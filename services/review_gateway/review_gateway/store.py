@@ -53,6 +53,11 @@ DISCARD_UNDO = timedelta(hours=48)
 KEEP_AFTER_ANSWER = timedelta(days=14)
 STALE_FILE_S = 24 * 3600
 _SEEN_RESOLUTION = timedelta(hours=1)
+#: PHONE-IDLE-EXPIRY: a phone not seen for longer than this must be paired again. The PC shows it from its own copy
+#: (``PHONE_IDLE_LIMIT`` in the PC's ``review_gateway_protocol``).
+PHONE_IDLE_LIMIT = timedelta(days=60)
+#: A device row that is still paired; the parameter is ``_idle_cutoff``.
+_PAIRED = "revoked_at IS NULL AND COALESCE(seen_at, enrolled_at) >= ?"
 #: PHONE-UX-28: the length of the PC's pairing codes, and the characters they leave out with the look-alike they hold
 #: instead (``PAIRING_ALPHABET`` in the PC's ``review_gateway_protocol``).
 PAIRING_CODE_LENGTH = 9
@@ -181,6 +186,12 @@ def new_device_id() -> str:
         candidate = secrets.token_urlsafe(12)
         if not candidate.startswith("-"):
             return candidate
+
+
+def _idle_cutoff(now: datetime) -> str:
+    """A phone last seen (or, never seen, paired) before this is expired. A clock moved back expires nothing."""
+
+    return stamp(now - PHONE_IDLE_LIMIT)
 
 
 def _hash(value: str) -> str:
@@ -1269,8 +1280,10 @@ class Store:
             ).rowcount
             devices = db.execute(
                 "SELECT device_id, offer_id, label, enrolled_at, seen_at AS last_seen_at FROM device"
-                " WHERE revoked_at IS NULL ORDER BY enrolled_at DESC LIMIT ?",
-                (MAXIMUM_DEVICES,),
+                # Expired phones are listed (the PC drops a phone that is missing) but never crowd out a paired one.
+                " WHERE revoked_at IS NULL"
+                " ORDER BY COALESCE(seen_at, enrolled_at) < ?, enrolled_at DESC LIMIT ?",
+                (_idle_cutoff(now), MAXIMUM_DEVICES),
             ).fetchall()
         if back:
             self.events.raised("status")
@@ -1401,9 +1414,9 @@ class Store:
                     [(offer["offer_id"],) for offer in live],
                 )
                 return None
-            active = db.execute("SELECT count(*) FROM device WHERE revoked_at IS NULL").fetchone()[
-                0
-            ]
+            active = db.execute(
+                f"SELECT count(*) FROM device WHERE {_PAIRED}", (_idle_cutoff(moment),)
+            ).fetchone()[0]
             if active >= MAXIMUM_DEVICES:
                 raise GatewayError(403, "device_limit")
             token = secrets.token_urlsafe(32)
@@ -1429,7 +1442,10 @@ class Store:
         return device, token
 
     def authenticate(self, token: str) -> Device | None:
-        """Read on every request, so a revocation applies to the next one (S11)."""
+        """Read on every request, so a revocation applies to the next one (S11).
+
+        An expired phone is refused before ``seen_at`` is touched, so asking again does not bring it back.
+        """
 
         now = self.clock()
         with self.connection() as db:
@@ -1439,6 +1455,8 @@ class Store:
             ).fetchone()
             if row is None:
                 return None
+            if (row["seen_at"] or row["enrolled_at"]) < _idle_cutoff(now):
+                raise GatewayError(401, "pairing_expired")
             if row["seen_at"] is None or now - _instant(row["seen_at"]) > _SEEN_RESOLUTION:
                 db.execute(
                     "UPDATE device SET seen_at = ? WHERE device_id = ?",
@@ -1508,9 +1526,12 @@ class Store:
         return "applied"
 
     def enrolled(self, device_id: str) -> bool:
+        """Still paired: neither revoked nor expired."""
+
         with self.connection() as db:
             row = db.execute(
-                "SELECT 1 FROM device WHERE device_id = ? AND revoked_at IS NULL", (device_id,)
+                f"SELECT 1 FROM device WHERE device_id = ? AND {_PAIRED}",
+                (device_id, _idle_cutoff(self.clock())),
             ).fetchone()
         return row is not None
 
@@ -1520,16 +1541,27 @@ class Store:
                 "SELECT device_id, label, scopes, enrolled_at, seen_at, revoked_at FROM device"
                 " ORDER BY enrolled_at"
             ).fetchall()
-        return [{**dict(row), "scopes": json.loads(row["scopes"])} for row in rows]
+        cutoff = _idle_cutoff(self.clock())
+        return [
+            {
+                **dict(row),
+                "scopes": json.loads(row["scopes"]),
+                "expired": row["revoked_at"] is None
+                and (row["seen_at"] or row["enrolled_at"]) < cutoff,
+            }
+            for row in rows
+        ]
 
     def status(self) -> dict[str, int]:
         with self.connection() as db:
             counts = {
                 "items": "SELECT count(*) FROM item WHERE purged_at IS NULL",
                 "pending_records": "SELECT count(*) FROM outbox WHERE status = 'pending'",
-                "devices": "SELECT count(*) FROM device WHERE revoked_at IS NULL",
             }
             result = {name: db.execute(query).fetchone()[0] for name, query in counts.items()}
+            result["devices"] = db.execute(
+                f"SELECT count(*) FROM device WHERE {_PAIRED}", (_idle_cutoff(self.clock()),)
+            ).fetchone()[0]
             result.update(upload_queue.counts(db))
             result.update(upload_store.counts(db))
         result["media_bytes"] = sum(

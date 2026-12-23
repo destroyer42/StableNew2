@@ -1,6 +1,6 @@
 // The pairing screen.
 
-import { api } from "../../core/api.js";
+import { api, pairingExpired } from "../../core/api.js";
 import { el, show, view } from "../../core/dom.js";
 import { flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
@@ -17,10 +17,18 @@ export function openPairing(offered = "") {
   showPairing(OFFERED.test(offered) ? offered : "", true);
 }
 
+const EXPIRED =
+  "This phone was not used for 60 days. Pair it again from the PC. " +
+  "Choices not yet sent stay on this phone and go out once it is paired.";
+const LOST =
+  "Paired before? This browser has lost the pairing, usually because it cleared this site's data. " +
+  "In DuckDuckGo, open the ⋮ menu on this page and choose Fireproof this site, then pair once more.";
+
 export function showPairing(offered = "", canGoBack = false) {
   const shown = view.querySelector(".pair-code");
   if (shown) {
     if (offered) shown.value = offered; // a link scanned while this screen is open
+    if (pairingExpired()) view.querySelector(".pair-why").textContent = EXPIRED; // learned after the screen opened
     return; // and never wipe a code that is being typed
   }
   setTriage(null);
@@ -39,12 +47,7 @@ export function showPairing(offered = "", canGoBack = false) {
   const error = el("p", { class: "error", role: "alert" });
   const form = el("form", { class: "pair" }, [
     el("p", { text: "On the PC, create a pairing code and enter it here within five minutes." }),
-    el("p", {
-      class: "muted",
-      text:
-        "Paired before? This browser has lost the pairing, usually because it cleared this site's data. " +
-        "In DuckDuckGo, open the ⋮ menu on this page and choose Fireproof this site, then pair once more.",
-    }),
+    el("p", { class: "muted pair-why", text: pairingExpired() ? EXPIRED : LOST }),
     code,
     label,
     el("button", { type: "submit", class: "primary", text: "Pair this phone", hook: "pairing.pair" }),
