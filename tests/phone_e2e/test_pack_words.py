@@ -87,8 +87,8 @@ def box(phone, name: str) -> Any:
     return phone.get_by_label(name, exact=True)
 
 
-def asked(phone, gateway, step: str, count: int = 1) -> dict[str, Any]:
-    wait_for(lambda: len(controls(gateway, step)) == count, what=f"the {step}", page=phone)
+def asked(phone, gateway, step: str) -> dict[str, Any]:
+    wait_for(lambda: len(controls(gateway, step)) == 1, what=f"the {step}", page=phone)
     record = controls(gateway, step)[-1]
     assert record["control_request"]["control"] == "pack_words_save"
     return record
@@ -180,7 +180,7 @@ def test_a_refused_save_says_why_and_keeps_the_words(phone, gateway) -> None:
     expect(hook(phone, "create.own_draft")).to_contain_text("The pack has changed on the PC")
     expect(phone.locator(".pack-row").nth(1)).to_contain_text("Changed on the PC.")
     hook(phone, "create.own_save").click()
-    again = asked(phone, gateway, "prepare", count=2)
+    again = asked(phone, gateway, "prepare")  # the refused one is answered and gone
     assert again["control_request"]["target"]["digest"] == NEXT
 
 
