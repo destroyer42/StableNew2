@@ -41,14 +41,14 @@ from .phone_contract import (
     VIDEO_ACTIONS,
     VIDEO_CONTROLS,
 )
-from .wakeups import ANSWER_WAITERS, OUTBOX_WAITERS, Wakeup
+from .share import MAXIMUM_DEVICES, Share
+from .wakeups import ANSWER_WAITERS, ANSWER_WAITERS_PER_DEVICE, OUTBOX_WAITERS, Wakeup
 
 Clock = Callable[[], datetime]
 _LOG = logging.getLogger("review_gateway")
 
 OFFER_LIFETIME = timedelta(minutes=5)
 DEFAULT_ATTEMPTS = 5
-MAXIMUM_DEVICES = 50
 DISCARD_UNDO = timedelta(hours=48)
 KEEP_AFTER_ANSWER = timedelta(days=14)
 STALE_FILE_S = 24 * 3600
@@ -224,7 +224,8 @@ class Store:
         #: PHONE-LATENCY: a phone record was added to the outbox; the PC's waiting outbox read answers at once.
         self.outbox_added = Wakeup(OUTBOX_WAITERS)
         #: PHONE-LATENCY: the PC answered a request (or the phone cancelled one); a phone's waiting read looks again.
-        self.answered = Wakeup(ANSWER_WAITERS)
+        self.answer_places = Share(ANSWER_WAITERS_PER_DEVICE, ANSWER_WAITERS)
+        self.answered = Wakeup(self.answer_places.bound)
         #: PHONE-UX-20: what has changed, for the phones' live update streams. Raised after the commit.
         self.events = Events()
         with self.connection() as db:

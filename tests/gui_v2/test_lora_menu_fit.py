@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -78,6 +79,7 @@ def test_changing_the_model_refilters_the_menu_and_keeps_the_selection(panel):  
     panel._available_loras = list(panel._resources)
     selected = ("flux", SimpleNamespace(get=lambda: 0.8), None)
     panel._lora_entries = [selected]
+    panel._entry_widgets["flux"] = MagicMock()  # its row: slider and labels
     panel.lora_name_var.set("flux")
     panel.set_model_policy(policy_for_profile(ZIMAGE_PROFILE_V8), "z")
     assert panel.lora_name_combo["values"] == sorted([PIN, "turbo"])

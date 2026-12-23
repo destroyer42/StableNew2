@@ -32,12 +32,18 @@ from src.controller.app_controller_services.pack_draft_service import (
 from src.controller.app_controller_services.pack_model_batch_recipes import (
     ModelRecipe,
     capture_recipe_context,
-    replaced_by_pack,
+    model_facts,
     resolve_recipes,
     with_recipe,
 )
-from src.image_backends.forge_flux1_profile import flux1_profile_for_variant, variant_for_model
-from src.image_backends.model_policy import ControlMode, policy_for_profile, resolve_model_policy
+from src.controller.app_controller_services.pack_model_batch_settings import (
+    SOURCE_PACK,
+    SOURCE_PIPELINE,
+    SOURCE_RECIPE,
+    ModelSettings,
+    decide_settings,
+)
+from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
@@ -64,7 +70,7 @@ class BatchRequest:
     #: ``None`` keeps the Pipeline tab's current choice for that stage.
     adetailer: bool | None = None
     upscale: bool | None = None
-    #: ``True``: a model with a saved recipe uses it. ``False``: every model uses the Pipeline tab's settings.
+    #: ``True``: an ordinary SDXL model with a saved recipe uses it (``pack_model_batch_settings``).
     use_recipes: bool = True
 
     def problems(self) -> list[str]:
@@ -115,9 +121,8 @@ class BatchCell:
     records: tuple[Any, ...] = ()
     problem: str = ""
     #: Recipe settings the PromptPack's own saved settings replaced in this cell.
-    replaced: tuple[str, ...] = ()
-    #: The model's own fixed settings this cell uses (batch over several models only).
-    fixed: Mapping[str, Any] = field(default_factory=dict)
+    #: What was decided for this cell's model.
+    settings: ModelSettings | None = None
     #: Why Queue would refuse a compiled job, once per refused job. The cell's other jobs are still queued.
     refused: tuple[str, ...] = ()
 
@@ -160,6 +165,29 @@ class BatchPlan:
     def _time_words(self) -> str:
         return "unknown" if self.eta_seconds is None else format_duration(self.eta_seconds)
 
+    def _settings_words(self, model: str) -> str:
+        """Where the model's settings come from, and what its compiled jobs carry."""
+
+        cells = [cell for cell in self.cells if cell.model == model]
+        choice = next((cell.settings for cell in cells if cell.settings is not None), None)
+        if choice is None:
+            return "not decided"
+        if choice.problem:
+            return f"left out. {choice.problem}"
+        if choice.source == SOURCE_PIPELINE:
+            source = "Pipeline tab settings (override ticked)"
+        elif choice.source == SOURCE_PACK:
+            source = "each pack's saved settings, else the Pipeline tab's"
+        elif choice.source == SOURCE_RECIPE:
+            source = f"recipe {choice.label}"
+        else:
+            source = choice.label
+        note = getattr(self.recipes.get(model), "note", "")
+        if note and note != "no saved recipe":
+            source += f" ({note})"
+        carried = dict.fromkeys(_record_words(record) for cell in cells for record in cell.records)
+        return f"{source}: {'; '.join(carried)}" if carried else source
+
     def summary_lines(self) -> list[str]:
         request = self.request
         lines = [
@@ -183,30 +211,14 @@ class BatchPlan:
             )
         lines.append("")
         if not request.use_recipes:
-            lines.append(
-                "Settings: the Pipeline tab's settings for every model (saved recipes off)."
-            )
-        else:
-            lines.append("Settings per model (a saved recipe is used where the model has one):")
-            lines.extend(
-                f"  {(self.recipes.get(model) or ModelRecipe(model)).describe()}"
-                for model in request.models
-            )
-        fixed = {cell.model: cell.fixed for cell in self.cells if cell.fixed}
-        if fixed:
-            lines.append("Models with fixed settings (used instead of the settings above):")
-            lines.extend(f"  {model}: {describe_fixed(values)}" for model, values in fixed.items())
+            lines.append("Saved recipes are off for ordinary SDXL models.")
+        lines.append("Settings per model:")
+        lines.extend(f"  {model}: {self._settings_words(model)}" for model in request.models)
         lines.append("")
         for cell in self.cells:
             label = f"{cell.pack_name} / {cell.model}"
             if cell.records:
                 lines.append(f"  {label}: {cell.jobs} job(s), {cell.images} image(s)")
-                if cell.replaced:
-                    lines.append(
-                        "    The pack's saved settings replace the recipe's "
-                        + ", ".join(cell.replaced)
-                        + "."
-                    )
         lines.extend(self._not_queued_lines())
         if self.warnings:
             lines.append("")
@@ -280,37 +292,30 @@ def with_model(config: Mapping[str, Any], model: str) -> dict[str, Any]:
     return result
 
 
-_FIXED_KEYS = {
-    "sampler": "sampler_name",
-    "scheduler": "scheduler",
-    "steps": "steps",
-    "cfg_scale": "cfg_scale",
-}
+def _record_words(record: Any) -> str:
+    """The settings one compiled job carries, as Plan says them."""
+
+    words = [
+        f"sampler {record.sampler_name}",
+        f"scheduler {record.scheduler}",
+        f"{record.steps} steps",
+        f"CFG {record.cfg_scale:g}",
+        f"{record.width}x{record.height}",
+    ]
+    if record.vae:
+        words.append(f"VAE {record.vae}")
+    return ", ".join(words)
 
 
-def fixed_settings(model: str) -> dict[str, Any]:
-    """The sampler, scheduler, steps and CFG the model's own policy fixes, by configuration key ({} for none)."""
-
-    flux1 = flux1_profile_for_variant(variant_for_model(model))
-    policy = resolve_model_policy(model) if flux1 is None else policy_for_profile(flux1)
-    return {
-        key: control.value
-        for name, key in _FIXED_KEYS.items()
-        if (control := policy.control(name)).mode is ControlMode.FIXED
-    }
-
-
-def describe_fixed(values: Mapping[str, Any]) -> str:
-    words = {"sampler_name": "sampler {}", "scheduler": "scheduler {}", "steps": "{} steps", "cfg_scale": "CFG {:g}"}  # fmt: skip
-    return ", ".join(words[key].format(value) for key, value in values.items())
-
-
-def with_fixed_settings(config: Mapping[str, Any], fixed: Mapping[str, Any]) -> dict[str, Any]:
-    """``config`` with a fixed model's own values, over the Pipeline tab's, the recipe's and the pack's."""
+def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
+    """``config`` with the model's decided values, over the Pipeline tab's and the pack's."""
 
     result = dict(config)
-    result["txt2img"] = {**(result.get("txt2img") or {}), **fixed}
-    mirrors = {**fixed, "sampler": fixed["sampler_name"]} if "sampler_name" in fixed else fixed
+    result["txt2img"] = {**(result.get("txt2img") or {}), **values}
+    mirrors = dict(values)
+    for key, mirror in (("sampler_name", "sampler"), ("vae", "vae_name")):
+        if key in values:
+            mirrors[mirror] = values[key]
     for section in (result, result["txt2img"]):
         section.update({key: value for key, value in mirrors.items() if key in section})
     return result
@@ -352,32 +357,46 @@ def compile_cells(
 ) -> tuple[BatchCell, ...]:
     """Compile every pack x model cell; a cell that cannot compile is reported, never dropped silently."""
 
-    recipes = recipes if request.use_recipes and recipes else {}
+    recipes = recipes or {}
     flags = cell_stage_flags(base, request)
     randomizer = dict(base.randomizer_metadata)
-    # One model picked alone keeps the operator's values, and with them the usual refusal of a wrong one.
-    fixed = {
-        model: fixed_settings(model) if len(request.models) > 1 else {} for model in request.models
+    override = getattr(base.draft_config, "stage_overrides", None) is not None
+    choices = {
+        model: decide_settings(
+            model_facts(base.recipe_context, model, recipes.get(model) or ModelRecipe(model)),
+            use_recipes=request.use_recipes,
+            override=override,
+        )
+        for model in request.models
     }
     cells: list[BatchCell] = []
     for source in sources:
         for model in request.models:
-            cell = BatchCell(source.pack_id, source.pack_name, model, fixed=fixed[model])
-            if source.problem:
-                cells.append(replace(cell, problem=source.problem))
+            choice = choices[model]
+            cell = BatchCell(source.pack_id, source.pack_name, model, settings=choice)
+            if source.problem or choice.problem:
+                cells.append(replace(cell, problem=source.problem or choice.problem))
                 continue
             try:
+                draft = base.draft_config
+                if not choice.use_override:
+                    draft = replace(draft, stage_overrides=None)
+                if choice.source == SOURCE_PACK and request.use_recipes:
+                    draft = with_recipe(draft, recipes.get(model))  # the SDXL family size
                 config = build_pack_config(
-                    deepcopy(with_recipe(base.draft_config, recipes.get(model))),
+                    deepcopy(draft),
                     deepcopy(dict(source.pack_config or {})),
                     flags,
                     randomizer,
                 )
+                config = with_model_settings(with_model(config, model), choice.values)
+                if choice.drop_variation:
+                    reset_seed_variation(config)
                 entries = build_pack_entries(
                     source.pack_id,
                     source.pack,
                     [dict(row) for row in source.rows],
-                    with_fixed_settings(with_model(config, model), fixed[model]),
+                    config,
                     dict(flags),
                     dict(randomizer),
                 )
@@ -395,7 +414,6 @@ def compile_cells(
                     cell,
                     records=records,
                     problem="" if compiled else "It compiled no jobs.",
-                    replaced=replaced_by_pack(recipes.get(model), records, ignore=fixed[model]),
                     refused=refused,
                 )
             )
@@ -453,8 +471,13 @@ def build_plan(
         warnings=collect_warnings(records),
         eta_seconds=eta,
         eta_jobs_from_history=from_history,
-        recipes=dict(recipes or {}) if request.use_recipes else {},
+        recipes=dict(recipes or {}),
     )
+
+
+def _used_recipe(request: BatchRequest, cell: BatchCell) -> bool:
+    source = cell.settings.source if cell.settings else ""
+    return source == SOURCE_RECIPE or (source == SOURCE_PACK and request.use_recipes)
 
 
 def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
@@ -477,10 +500,10 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
                     "model": cell.model,
                     "model_key": checkpoint_key(cell.model),
                     "recipe": recipe.provenance()
-                    if recipe is not None and recipe.applies
+                    if recipe is not None and recipe.applies and _used_recipe(plan.request, cell)
                     else None,
-                    "recipe_replaced_by_pack": list(cell.replaced),
-                    "fixed_settings": dict(cell.fixed),
+                    "settings_source": cell.settings.source if cell.settings else "",
+                    "model_settings": dict(cell.settings.values) if cell.settings else {},
                 },
                 "settings": "model_recipes" if plan.request.use_recipes else "pipeline_tab",
                 "cells": len(queueable),
@@ -572,7 +595,7 @@ def plan_batch(app: Any, request: BatchRequest, base: BatchBase) -> BatchPlan:
     from src.utils.file_io import read_prompt_pack
 
     sources = load_pack_sources(app, request.pack_ids, read_prompt_pack)
-    recipes = resolve_recipes(base.recipe_context, request.models) if request.use_recipes else {}
+    recipes = resolve_recipes(base.recipe_context, request.models)
     cells = compile_cells(request, base, sources, batch_compiler(app), recipes)
     return build_plan(request, cells, getattr(app, "duration_stats_service", None), recipes)
 

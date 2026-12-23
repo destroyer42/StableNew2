@@ -400,7 +400,12 @@ def build_phone_app(
             left = deadline - time.monotonic()
             if found["state"] != "pending" or left <= 0:
                 return JSONResponse(found)
-            changed = await store.answered.wait(generation, left)
+            if not store.answer_places.enter(device.device_id):
+                return JSONResponse(found)  # this phone has its share of waits: it asks again
+            try:
+                changed = await store.answered.wait(generation, left)
+            finally:
+                store.answer_places.leave(device.device_id)
             if not changed or store.answered.closed:
                 return JSONResponse(
                     found

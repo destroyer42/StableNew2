@@ -451,7 +451,8 @@ class ReviewGatewayDialog:
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
-        self._vars["grants"].set(_grants_text(status))
+        notes = (_unknown_phone_text(status), _grants_text(status))
+        self._vars["grants"].set(" ".join(note for note in notes if note))
         if status.pairing_code:
             self._vars["code"].set(
                 f"Code: {status.pairing_code}  (5 minutes, {self._pairing_scope})"
@@ -482,6 +483,17 @@ class ReviewGatewayDialog:
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+
+def _unknown_phone_text(status: SyncStatus) -> str:
+    """PHONE-PAIRING-TIGHTEN: the gateway listed a phone that was not paired from this PC."""
+
+    if not status.unknown_phone_removed_at:
+        return ""
+    return (
+        f"A phone that was not paired from this PC was removed from the gateway at {status.unknown_phone_removed_at}. "
+        "If it was yours, pair it again here."
+    )
 
 
 def _grants_text(status: SyncStatus) -> str:

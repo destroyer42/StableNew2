@@ -30,10 +30,10 @@ PlanBatch = Callable[[BatchRequest, Callable[[BatchPlan], None], Callable[[Excep
 QueueBatch = Callable[[BatchPlan, Callable[[int], None], Callable[[Exception], None]], None]
 
 _EXPLANATION = (
-    "A model with a saved recipe uses its own sampler, steps, CFG and size; other models use the "
-    "Pipeline tab's settings. Clear \"Use each model's saved recipe\" to use the Pipeline tab's "
-    "settings for every model. Plan compiles every combination first, so the totals below are "
-    "exactly what Queue adds."
+    "Models other than ordinary SDXL (and Lightning, Turbo, Hyper, DMD, LCM) always use their saved recipe or their "
+    "own settings; a model with neither is left out and named. Ordinary SDXL uses the Pipeline tab's settings when "
+    "override is ticked there, else its saved recipe if the box below is ticked, else the pack's saved settings. "
+    "Plan compiles every combination first, so the totals below are exactly what Queue adds."
 )
 
 
@@ -104,7 +104,7 @@ class BatchBuilderPanel(ttk.Frame):
         self.use_recipes_var = tk.BooleanVar(master=self, value=True)
         ttk.Checkbutton(
             options,
-            text="Use each model's saved recipe",
+            text="Use saved recipes for SDXL models",
             variable=self.use_recipes_var,
             command=self._changed,
         ).pack(side="left", padx=(12, 0))
