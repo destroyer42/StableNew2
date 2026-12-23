@@ -2,7 +2,8 @@
 
 M0 records no runs, so no cell carries a check state and no timing.  Entries a later package already wrote are kept as
 they are (a probe refresh never erases a run's record).  A cell is ``validated`` only when its ledger rows are all
-USABLE; a check state is never turned into "validated".
+USABLE, or when the owner's verdict and the judged run meet the same bar (M7, ``sittings.owner_states``); the owner's FAIL
+always takes it away.  A check state is never turned into "validated".
 """
 
 from __future__ import annotations
@@ -55,14 +56,26 @@ def check_not_foreign(path: Path) -> None:
         )
 
 
+def _newest_owner(old: Any, new: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The verdict that counts, of the one in the file and this run folder's: newest date, on one date FAIL, else new."""
+
+    known = [v for v in (old, new) if isinstance(v, Mapping) and v.get("date")]
+    if not known:
+        return None
+    ranked = [(str(v["date"]), v.get("verdict") == "FAIL", i) for i, v in enumerate(known)]
+    return dict(known[max(ranked)[2]])
+
+
 def build_features(
     results: Sequence[CellResult],
     plan: dict[str, Any],
     previous: dict[str, Any],
     runs: Mapping[str, Mapping[str, Any]] | None = None,
+    owner: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """``runs`` (M3): the latest run record per cell id.  ``ran_pass``/``ran_fail`` become ``check_state``; a failed
-    job leaves it as it was and shows in ``last_run``.  Without ``runs`` the output is exactly the M0 one."""
+    job leaves it as it was and shows in ``last_run``.  Without ``runs`` the output is exactly the M0 one.
+    ``owner`` (M7): the owner's verdict per cell id, shown as ``owner_verdict``."""
 
     old = {c["cell"]: c for c in previous.get("cells", []) if isinstance(c, dict) and "cell" in c}
     cells = []
@@ -90,6 +103,14 @@ def build_features(
                 k: last.get(k)
                 for k in ("tier", "state", "error", "batch_id", "digest", "duration_ms")
             }
+        verdict = _newest_owner(old.get(r.cell, {}).get("owner_verdict"), (owner or {}).get(r.cell))
+        if verdict is not None:
+            if verdict.get("validated") and state != "ran_pass":
+                verdict.update(validated=False, why="the cell's last run did not pass its checks")
+            entry["owner_verdict"] = verdict
+            entry["validated"] = verdict.get("verdict") != "FAIL" and (
+                r.validated or verdict.get("validated") is True
+            )
         cells.append(entry)
     return {
         "schema": FEATURES_SCHEMA,
@@ -136,13 +157,14 @@ def write_catalogue(
     plan: dict[str, Any],
     out_dir: Path,
     runs: Mapping[str, Mapping[str, Any]] | None = None,
+    owner: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> tuple[Path, Path]:
     out_dir = Path(out_dir)
     features_path = out_dir / FEATURES_FILE
     timings_path = out_dir / TIMINGS_FILE
     check_not_foreign(features_path)  # both checked before either is written
     check_not_foreign(timings_path)
-    features = build_features(results, plan, _read(features_path), runs)
+    features = build_features(results, plan, _read(features_path), runs, owner)
     timings = build_timings(plan, _read(timings_path), runs)
     out_dir.mkdir(parents=True, exist_ok=True)
     for path, document in ((features_path, features), (timings_path, timings)):
