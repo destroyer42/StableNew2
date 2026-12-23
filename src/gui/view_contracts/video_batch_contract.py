@@ -21,11 +21,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.gui.view_contracts.video_experiment_contract import WorkOutcome
+from src.utils import shared_ranges as ranges
 from src.video.workflow_readiness import not_qualified_warning
 
-MAX_BATCH_SOURCES = (
-    1000  # mirrors the service guard; the service remains the authority and warns above 25
-)
+#: The service's guard; the service remains the authority and warns above 25.
+MAX_BATCH_SOURCES = ranges.MAX_CLIP_BATCH
 
 
 @dataclass(frozen=True)

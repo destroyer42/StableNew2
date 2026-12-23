@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from src.utils import shared_ranges as ranges
+
 SEQUENCE_PLAN_SCHEMA: Final = "stablenew.video_sequence_plan.v1"
 #: The frozen execution policy a plan was admitted under (overlap semantics, anchor rules, assembly path). A runner
 #: that does not know the version refuses the plan rather than executing it under different rules.
@@ -73,8 +75,8 @@ COLOR_REFERENCE: Final = "segment0_first_frame"
 
 MIN_FPS: Final = 1
 MAX_FPS: Final = 120
-MAX_SEED_WORKFLOW: Final = 2**31 - 1
-MAX_SEED_SVD: Final = 2**32 - 1
+MAX_SEED_WORKFLOW: Final = ranges.MAX_VIDEO_SEED
+MAX_SEED_SVD: Final = ranges.MAX_IMAGE_SEED
 
 #: VUX-9c: the one declared frame-rate join.  A segment made at a lower rate is interpolated with RIFE x4, then the frame
 #: nearest in time to each output frame is taken; without RIFE the nearest native frame is taken (it judders).  An

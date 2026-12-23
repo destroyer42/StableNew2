@@ -224,7 +224,7 @@ def test_settings_reach_the_jobs_through_the_sites_overrides(site):
         ("cfg_scale", 5.5),
         ("height", 1216),
         ("loop_count", 2),
-        ("steps", 200),
+        ("steps", 150),
         ("width", 1000),
     )
     command = replace(catalog.prepare(key, site.target["digest"], (0,)), overrides=typed)
@@ -235,7 +235,7 @@ def test_settings_reach_the_jobs_through_the_sites_overrides(site):
         same_job(mine, theirs)
     job = phone.records[0]
     assert (job.steps, job.cfg_scale, job.width, job.height, job.batch_total) == (
-        200,
+        150,
         5.5,
         1000,
         1216,
@@ -246,7 +246,7 @@ def test_settings_reach_the_jobs_through_the_sites_overrides(site):
         notes["steps"] == "clamped" and notes["width"] == "clamped" and notes["cfg_scale"] is None
     )
     assert phone.settings == {
-        "steps": 200,
+        "steps": 150,
         "cfg_scale": 5.5,
         "width": 1000,
         "height": 1216,

@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from src.utils import shared_ranges as ranges
 from src.video.video_backend_types import (
     CONTROL_CAMERA_INTENT,
     CONTROL_END_ANCHOR,
@@ -60,8 +61,8 @@ def parse_seed_input(value: Any) -> int | None:
         seed = int(text)
     except (TypeError, ValueError) as exc:
         raise ValueError("Seed must be a non-negative integer or 'Random'.") from exc
-    if seed < 0 or seed >= 2**31:
-        raise ValueError("Seed must be between 0 and 2147483647.")
+    if seed < 0 or seed > ranges.MAX_VIDEO_SEED:
+        raise ValueError(f"Seed must be between 0 and {ranges.MAX_VIDEO_SEED}.")
     return seed
 
 

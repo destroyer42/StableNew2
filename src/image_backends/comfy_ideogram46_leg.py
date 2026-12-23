@@ -1,4 +1,4 @@
-"""IMG-IDEOGRAM46: the Ideogram 4.6 text-to-image leg of the Comfy image backend (a mixin of ``ComfyImageBackend``).
+"""IMG-IDEOGRAM46: the Ideogram 4.6 leg (text-to-image, and the edit of one picture) of the Comfy image backend (a mixin of ``ComfyImageBackend``).
 
 Fixed, fail-closed sequence, the same lease, runtime, dispatch and release as the Qwen-Image path: validate, check the
 files, lease the runtime, probe the nodes, then one ComfyUI request for the caption (the 4.6 prompt writer, skipped for a
@@ -10,13 +10,22 @@ from __future__ import annotations
 import shutil
 import tempfile
 import uuid
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.image_backends.comfy_ideogram46_edit import (
+    edit_output_size,
+    ideogram46_edit_source,
+    verify_edit_source,
+)
 from src.image_backends.comfy_ideogram46_graphs import (
+    IDEOGRAM46_EDIT_MAGIC,
     IDEOGRAM46_MAGIC,
+    SNAPBACK_NODE_CLASS,
     Ideogram46Graph,
+    build_edit_graph,
     build_magic_graph,
     build_t2i_graph,
     canonical_sha256,
@@ -31,6 +40,7 @@ from src.image_backends.comfy_ideogram46_lora import (
     ideogram46_lora_selection,
 )
 from src.image_backends.comfy_ideogram46_profile import (
+    IDEOGRAM46_EDIT_STAGES,
     Ideogram46Plan,
     Ideogram46Profile,
     Ideogram46ProfileError,
@@ -41,6 +51,8 @@ from src.image_backends.comfy_ideogram46_profile import (
     validate_ideogram46_njr,
 )
 from src.image_backends.comfy_image_readiness import evaluate_floors
+from src.image_backends.comfy_klein_edit import KleinReference
+from src.image_backends.forge_klein_profile import MODE_SINGLE_REFERENCE_EDIT
 from src.image_backends.ideogram4_caption import (
     CaptionError,
     is_authored_caption,
@@ -75,6 +87,8 @@ class Ideogram46LegMixin:
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         )
         validate_ideogram46_njr(njr, list(stage_names))
+        if profile.edits:
+            return  # the edit's own check covers its instruction, and it takes no LoRA
         prompt = str(getattr(njr, "positive_prompt", "") or "")
         self._ideogram46_caption_check(profile, prompt)
         problems = ideogram46_lora_selection(
@@ -112,6 +126,8 @@ class Ideogram46LegMixin:
         self, request: ImageExecutionRequest
     ) -> tuple[Ideogram46Profile, Ideogram46Graph, Ideogram46Plan]:
         profile = self._require_ideogram46_profile(request.backend_options, request.selected_model)
+        if profile.edits:
+            return self._validate_ideogram46_edit(profile, request)
         if request.stage_name != "txt2img":
             raise Ideogram46ProfileError(f"{profile.display_name} supports only txt2img")
         if request.input_image_path is not None:
@@ -133,6 +149,47 @@ class Ideogram46LegMixin:
         )
         return profile, graph_for_ideogram46_profile(profile), plan
 
+    def _validate_ideogram46_edit(
+        self, profile: Ideogram46Profile, request: ImageExecutionRequest
+    ) -> tuple[Ideogram46Profile, Ideogram46Graph, Ideogram46Plan]:
+        source = self._ideogram46_source(profile, request)
+        assert source is not None
+        if (request.width, request.height) not in ((None, None), (source.width, source.height)):
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} makes an edit at the picture's own size "
+                f"({source.width}x{source.height}), not {request.width}x{request.height}"
+            )
+        seeded = resolve_ideogram46_plan(  # the seed and image-count rules; the size is the picture's own
+            profile,
+            width=None,
+            height=None,
+            seed=request.seed,
+            images=request.image_count,
+            rng=getattr(self, "_rng", None),
+        )
+        plan = replace(seeded, width=source.width, height=source.height)
+        return profile, graph_for_ideogram46_profile(profile), plan
+
+    @staticmethod
+    def _ideogram46_source(
+        profile: Ideogram46Profile, request: ImageExecutionRequest
+    ) -> KleinReference | None:
+        """The frozen picture of an edit request; ``None`` for text-to-image."""
+
+        if not profile.edits:
+            return None
+        if (request.stage_name,) != IDEOGRAM46_EDIT_STAGES:
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} v{profile.version} only edits one existing picture"
+            )
+        return ideogram46_edit_source(
+            profile,
+            request.stage_config,
+            input_paths=[request.input_image_path] if request.input_image_path else [],
+            prompt=str(request.prompt or ""),
+            negative=str(request.negative_prompt or ""),
+        )
+
     # -- execution -----------------------------------------------------------------------------------------------
 
     def _execute_ideogram46(
@@ -146,6 +203,9 @@ class Ideogram46LegMixin:
         )
 
         profile, graph, plan = self._validate_ideogram46_request(request)
+        source = self._ideogram46_source(profile, request)
+        if source is not None:
+            verify_edit_source(source)
         text = self._ideogram46_text(profile, request.prompt)
         needs_magic = not is_authored_caption(text)
         problems, loras = ideogram46_lora_files(
@@ -181,6 +241,14 @@ class Ideogram46LegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **(
+                {
+                    "mode": MODE_SINGLE_REFERENCE_EDIT,
+                    "source": {"name": source.name, **source.to_dict()},
+                }
+                if source is not None
+                else {}
+            ),
         }
         try:
             result = self._execute_ideogram46_on_runtime(
@@ -251,6 +319,8 @@ class Ideogram46LegMixin:
         client = self._client(base_url)  # type: ignore[attr-defined]
         info = client.get_object_info()
         problems = list(probe_ideogram46_graph(profile, graph, info, magic=needs_magic))
+        edit_source = self._ideogram46_source(profile, request)
+        snapback = edit_source is not None and SNAPBACK_NODE_CLASS in info
         lora_problems, loras = listed_loras(evidence.get("loras", ()), info)
         problems.extend(lora_problems)
         if problems:
@@ -264,6 +334,13 @@ class Ideogram46LegMixin:
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
         text = self._ideogram46_text(profile, request.prompt)
+        image: str | None = None
+        writer = IDEOGRAM46_MAGIC
+        if edit_source is not None:
+            writer = IDEOGRAM46_EDIT_MAGIC
+            [image] = self._upload_klein_references(client, (edit_source,))  # type: ignore[attr-defined]
+            evidence["source"]["comfy_name"] = image
+            evidence["snapback"] = snapback
         if needs_magic:
             magic_graph = build_magic_graph(
                 profile,
@@ -271,6 +348,7 @@ class Ideogram46LegMixin:
                 width=plan.width,
                 height=plan.height,
                 seed=plan.seed,
+                image=image,
             )
             magic_id, _, magic_entry = self._queue_and_wait(
                 pipeline,
@@ -278,14 +356,14 @@ class Ideogram46LegMixin:
                 client,
                 profile,
                 magic_graph,
-                IDEOGRAM46_MAGIC.reference(),
+                writer.reference(),
                 job_part,
             )
             caption = caption_from_history(magic_entry)
             evidence["caption"] = {
                 "mode": MODE_MAGIC_PROMPT,
                 "prompt_id": magic_id,
-                "graph": IDEOGRAM46_MAGIC.reference(),
+                "graph": writer.reference(),
                 "submitted_graph_sha256": canonical_sha256(magic_graph),
                 "caption_text": caption,
             }
@@ -293,15 +371,28 @@ class Ideogram46LegMixin:
             resolution = resolve_caption(text)
             caption = resolution.caption_json
             evidence["caption"] = resolution.to_manifest()
-        prompt_graph = build_t2i_graph(
-            profile,
-            caption=caption,
-            width=plan.width,
-            height=plan.height,
-            seed=plan.seed,
-            filename_prefix=f"stablenew/{job_part}/{name_part}",
-            loras=loras,
-        )
+        prefix = f"stablenew/{job_part}/{name_part}"
+        if edit_source is not None and image is not None:
+            prompt_graph = build_edit_graph(
+                profile,
+                caption=caption,
+                image=image,
+                seed=plan.seed,
+                filename_prefix=prefix,
+                snapback=snapback,
+            )
+            width, height = edit_output_size(edit_source, snapback=snapback)
+            plan = replace(plan, width=width, height=height)
+        else:
+            prompt_graph = build_t2i_graph(
+                profile,
+                caption=caption,
+                width=plan.width,
+                height=plan.height,
+                seed=plan.seed,
+                filename_prefix=prefix,
+                loras=loras,
+            )
         returned_id, prompt_id, entry = self._queue_and_wait(
             pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
         )
@@ -343,7 +434,7 @@ class Ideogram46LegMixin:
             files[profile.magic_lora.filename] = profile.magic_lora.sha256
         metadata: dict[str, Any] = {
             "name": target.stem,
-            "stage": "txt2img",
+            "stage": request.stage_name,
             "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
             "job_id": request.job_id,
             "image_backend_id": self.backend_id,  # type: ignore[attr-defined]
@@ -358,6 +449,7 @@ class Ideogram46LegMixin:
             "final_prompt": caption,
             "original_negative_prompt": "",
             "final_negative_prompt": "",
+            **({"input_image": str(request.input_image_path)} if profile.edits else {}),
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,

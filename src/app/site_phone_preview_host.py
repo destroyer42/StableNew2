@@ -456,6 +456,30 @@ class PhonePreviewHost:
             raise SiteOutputError("source_changed")
         return PhonePreviewInput(path.name, (job,), preview.require_queueable)
 
+    def compile_gateway_ideogram46_edit(
+        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+    ) -> PhonePreviewInput:
+        """IMG-IDEOGRAM46-EDIT: Review's Ideogram 4.6 edit of exactly the image at ``path``, by ``instruction``."""
+
+        preview = prepare_review_batch(
+            self._app,
+            image_paths=[str(path)],
+            stages=["img2img"],
+            fallback_config={},  # the edit freezes its whole configuration itself
+            prompt_delta=instruction,
+            prompt_mode="replace",
+            source_metadata_by_image=ReviewWorkflowAdapter.with_ideogram46_edit_request(
+                None, [path]
+            ),
+            extra_metadata=dict(metadata),
+        )
+        if preview.blocked or len(preview.jobs) != 1:
+            raise SiteOutputError("compile_failed")
+        job = preview.jobs[0]
+        if job.source.parent_artifact_id != f"sha256:{digest}":
+            raise SiteOutputError("source_changed")
+        return PhonePreviewInput(path.name, (job,), preview.require_queueable)
+
     def compile_gateway_outpaint(
         self,
         path: Path,

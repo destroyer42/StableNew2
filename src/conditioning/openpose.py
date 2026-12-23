@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.utils import shared_ranges as ranges
+
 CONTRACT = "openpose.v1"
 #: PromptPack slot key and (frozen) NJR config key. The word "controlnet" is deliberate: exact-profile targets already
 #: refuse any enabled key that contains it, so an unsupported target can never silently drop this conditioning.
@@ -31,8 +33,8 @@ DEFAULT_GUIDANCE_START = 0.0
 DEFAULT_GUIDANCE_END = 1.0
 DEFAULT_CONTROL_MODE = CONTROL_MODES[0]
 DEFAULT_RESIZE_MODE = "Resize and Fill"
-MIN_WEIGHT = 0.0
-MAX_WEIGHT = 2.0
+MIN_WEIGHT = ranges.MIN_CONTROLNET_WEIGHT
+MAX_WEIGHT = ranges.MAX_CONTROLNET_WEIGHT
 
 #: Library image formats (case-insensitive extensions). Anything else is not an OpenPose library image.
 SUPPORTED_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
