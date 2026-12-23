@@ -38,6 +38,7 @@ def test_engine_settings_dialog_collects_values(tmp_path: Path, tk_root: tk.Tk) 
     assert values["webui_base_url"] == "http://example.org"
     assert values["webui_autostart_enabled"] is False
     assert "output_dir" in values
+    assert values["user_data_off_pc_dir"] == ""  # off until the owner names a folder
     assert values["prompt_optimizer"]["enabled"] is False
 
     dialog.master.destroy()

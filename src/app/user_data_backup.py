@@ -4,9 +4,14 @@
 recipes, settings, ratings, the phone ledger with its pairing files and the private catalogue into a folder of its own
 (``user-data-<UTC stamp>``) beside the job database copies. It only reads the sources.
 
-Only the file types in ``COPIED_SUFFIXES`` are copied, so pictures, clips and models never are. SQLite files go through
+Only the file types in ``COPIED_SUFFIXES`` are copied, plus the owner's own source pictures where a ``Source`` says so;
+generated pictures, clips and models never are. A picture unchanged since the previous copy is hard linked to it, so
+every dated folder is complete while only new or changed pictures are written. SQLite files go through
 the backup API (``copy_and_check``), everything else byte for byte: the DPAPI files stay encrypted, nothing is decrypted
 and no file content is logged. The folder gets its final name only once it is complete and has its ``manifest.json``.
+
+``copy_off_pc`` then puts the newest complete copy in the folder named by the ``user_data_off_pc_dir`` setting (empty:
+off). It only writes to a folder the PC can already reach; there is no upload code.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from src.queue.job_database_backup import (
     KEEP_OFF_DISK_COPIES,
@@ -39,11 +45,17 @@ FOLDER_NAME = "user-data"
 MANIFEST_NAME = "manifest.json"
 KEEP_LOCAL_COPIES = 2  # on C:, used only while the second drive cannot be
 MAX_FILE_BYTES = 1_500_000_000  # the phone ledger was about 0.5 GB in December 2026
-MAX_COPY_BYTES = 2_000_000_000
+MAX_COPY_BYTES = 2_000_000_000  # without the pictures, which have their own bound
+MAX_PICTURE_BYTES = 5_000_000_000  # the source pictures were about 0.12 GB in December 2026
+OFF_PC_SETTING = "user_data_off_pc_dir"
+OFF_PC_FOLDER_NAME = "StableNew-user-data"
+KEEP_OFF_PC_COPIES = 1
+OFF_PC_FREE_BYTES = 1_000_000_000  # left free on the off-PC folder's drive
 _SQLITE_SUFFIXES = frozenset({".sqlite3", ".sqlite", ".db"})
 COPIED_SUFFIXES = _SQLITE_SUFFIXES | frozenset(
     ".json .jsonl .txt .csv .yaml .yml .md .html .py .zip .dpapi".split()
 )
+PICTURE_SUFFIXES = frozenset(".png .jpg .jpeg .webp .bmp .gif .tif .tiff .heic .heif".split())
 _STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 _OWN_FOLDER = re.compile(r"user-data-(\d{8}T\d{6}Z)(\.partial)?")
 _CHUNK = 1024 * 1024
@@ -51,10 +63,21 @@ _CHUNK = 1024 * 1024
 
 @dataclass(frozen=True)
 class Source:
-    """A folder (copied with its subfolders) or one file, kept under ``label`` in the copy."""
+    """A folder (copied with its subfolders) or one file, kept under ``label`` in the copy.
+
+    ``pictures``: "" copies none; "all" every picture; "originals" only Photo Optimize's imported photos
+    (``assets/<id>/original/``), not the results beside them.
+    """
 
     label: str
     path: Path
+    pictures: str = ""
+
+    def takes_picture(self, path: Path) -> bool:
+        if self.pictures == "originals":
+            parts = path.relative_to(self.path).parts
+            return len(parts) == 4 and parts[0] == "assets" and parts[2] == "original"
+        return self.pictures == "all" and path.suffix.lower() in PICTURE_SUFFIXES
 
 
 class _Cancelled(Exception):
@@ -67,6 +90,7 @@ def default_sources(repo_root: Path | None = None) -> list[Source]:
     from src.generation_profiles.store import GenerationProfileStore
     from src.prompting.global_prompt_paths import resolve_global_prompt_dir
     from src.promptpacks.paths import resolve_prompt_pack_dir
+    from src.review.archive import configured_output_root
     from src.state.workspace_paths import WorkspacePaths
     from src.utils.settings_storage import resolve_settings_dir
 
@@ -82,8 +106,14 @@ def default_sources(repo_root: Path | None = None) -> list[Source]:
         Source("prompt-packs-migration", packs.parent / "PromptPack-Migration-Backup"),
         Source("private-catalogue", _primary_checkout(root) / "docs" / "private"),
         Source("learning", workspace.learning_discovered_root(create=False)),
-        Source("photo-optimize", workspace.photo_optimize_root(create=False)),
-        Source("photo-optimize-old", workspace.legacy_photo_optimize_root()),
+        Source("photo-optimize", workspace.photo_optimize_root(create=False), "originals"),
+        Source("photo-optimize-old", workspace.legacy_photo_optimize_root(), "originals"),
+        Source("phone-uploads", configured_output_root() / "phone_uploads", "all"),
+        Source(
+            "identity-references",
+            workspace.state_dir(create=False) / "identity_references",
+            "all",
+        ),
     ]
     local = os.environ.get("LOCALAPPDATA")
     if local:
@@ -144,6 +174,7 @@ def back_up_user_data(
     max_file_bytes: int = MAX_FILE_BYTES,
     max_copy_bytes: int = MAX_COPY_BYTES,
     keep_off_disk: int = KEEP_OFF_DISK_COPIES,
+    max_picture_bytes: int = MAX_PICTURE_BYTES,
 ) -> BackupOutcome:
     """Make one copy if one is due. Long-running: call it on a background thread.
 
@@ -164,6 +195,7 @@ def back_up_user_data(
         return BackupOutcome("recent", "the newest copy is less than a day old", existing[0][1])
 
     name = f"user-data-{now.astimezone(UTC):{_STAMP_FORMAT}}"
+    bounds = (max_file_bytes, max_copy_bytes, max_picture_bytes)
     problem = ""
     try:
         if remote is not None:
@@ -171,16 +203,14 @@ def back_up_user_data(
             if not remote.parent.is_dir():
                 problem = f"the second drive folder {remote.parent} is missing"
             else:
-                outcome = _write_copy(
-                    remote, name, sources, closing, max_file_bytes, max_copy_bytes
-                )
+                outcome = _write_copy(remote, name, sources, closing, bounds)
                 if outcome.status == "made":
                     _prune(remote, outcome.path, keep_off_disk)
                     return outcome
                 if outcome.status == "cancelled":
                     return outcome
                 problem = outcome.detail
-        outcome = _write_copy(local, name, sources, closing, max_file_bytes, max_copy_bytes)
+        outcome = _write_copy(local, name, sources, closing, bounds)
     except _Cancelled:
         return BackupOutcome("cancelled", "StableNew is closing")
     if outcome.status != "made":
@@ -197,42 +227,51 @@ def _write_copy(
     name: str,
     sources: Sequence[Source],
     closing: Callable[[], bool],
-    max_file_bytes: int,
-    max_copy_bytes: int,
+    bounds: tuple[int, int, int],
 ) -> BackupOutcome:
+    max_file_bytes, max_copy_bytes, max_picture_bytes = bounds
     partial = folder / f"{name}.partial"
     final = folder / name
     try:
         folder.mkdir(parents=True, exist_ok=True)
         _restrict(folder)
-        for leftover in folder.iterdir():  # from a crash or a kill
-            match = _OWN_FOLDER.fullmatch(leftover.name)
-            if match and match.group(2):
-                _remove(leftover)
+        _remove_partials(folder)
 
         files: list[tuple[str, Path, int]] = []
+        pictures: list[tuple[str, Path, int]] = []
         skipped: list[dict[str, str]] = []
-        total = 0
+        total = picture_total = 0
         for source in sources:
-            for relative, path, size in _files(source):
+            for relative, path, size, is_picture in _files(source):
                 if path.suffix.lower() in _SQLITE_SUFFIXES:
                     wal = path.with_name(path.name + "-wal")
                     size += wal.stat().st_size if wal.exists() else 0
-                if size > max_file_bytes or total + size > max_copy_bytes:
+                used, bound = (
+                    (picture_total, max_picture_bytes) if is_picture else (total, max_copy_bytes)
+                )
+                if size > max_file_bytes or used + size > bound:
                     reason = f"{size / 1e6:.0f} MB is over the size limit"
                     skipped.append({"file": relative, "reason": reason})
-                    continue
-                total += size
-                files.append((relative, path, size))
-        if not files and not skipped:
+                elif is_picture:
+                    picture_total += size
+                    pictures.append((relative, path, size))
+                else:
+                    total += size
+                    files.append((relative, path, size))
+        if not files and not pictures and not skipped:
             return BackupOutcome("failed", "no user data was found to copy")
         free = shutil.disk_usage(folder).free
+        if pictures and free < 2 * (total + picture_total):  # never at the cost of the small files
+            reason = "not enough free space for the source pictures"
+            skipped += [{"file": relative, "reason": reason} for relative, _path, _size in pictures]
+            pictures = []
         if free < 2 * total:
             return BackupOutcome(
                 "low_disk",
                 f"{free / 1e9:.1f} GB is free in {folder}; the user data copy needs {2 * total / 1e9:.1f} GB",
             )
 
+        previous, known = _previous_pictures(folder)
         partial.mkdir()
         entries = []
         for relative, path, _size in files:
@@ -248,6 +287,15 @@ def _write_copy(
                 skipped.append({"file": relative, "reason": entry})
             else:
                 entries.append({"file": relative, "size": entry[0], "sha256": entry[1]})
+        for relative, path, _size in pictures:
+            if closing():
+                raise _Cancelled
+            try:
+                entries.append(
+                    _copy_picture(path, partial, relative, previous, known.get(relative), closing)
+                )
+            except OSError as exc:
+                skipped.append({"file": relative, "reason": str(exc.strerror or exc)})
         if not entries:
             return BackupOutcome("failed", _describe(skipped) or "nothing could be copied")
         manifest = {
@@ -266,6 +314,157 @@ def _write_copy(
     return BackupOutcome("made", _describe(skipped), final)
 
 
+def _previous_pictures(folder: Path) -> tuple[Path, dict[str, dict[str, Any]]]:
+    """The newest complete copy in ``folder`` and its picture entries by name."""
+
+    for _made, path in copies(folder)[:1]:
+        try:
+            entries = _read_manifest(path)["files"]
+            return path, {item["file"]: item for item in entries if "mtime_ns" in item}
+        except (OSError, ValueError, KeyError, TypeError):
+            logger.warning("The manifest of %s cannot be read; pictures are copied again", path)
+    return folder, {}
+
+
+def _read_manifest(copy: Path) -> dict[str, Any]:
+    manifest = json.loads((copy / MANIFEST_NAME).read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{MANIFEST_NAME} is not a JSON object")
+    return manifest
+
+
+def _copy_picture(
+    source: Path,
+    partial: Path,
+    relative: str,
+    previous: Path,
+    known: dict[str, Any] | None,
+    closing: Callable[[], bool],
+) -> dict[str, Any]:
+    """The manifest entry of one picture: linked to the previous copy when unchanged, else copied."""
+
+    info = _long(source).stat()
+    target = _long(partial / relative)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if known and (known.get("size"), known["mtime_ns"]) == (info.st_size, info.st_mtime_ns):
+        old = _long(previous / relative)
+        try:
+            if old.stat().st_size == info.st_size:
+                os.link(old, target)
+                return dict(known)
+        except OSError:
+            pass  # gone, or the drive has no hard links: copy it
+    size, digest = _copy_bytes(_long(source), target, closing)
+    return {"file": relative, "size": size, "sha256": digest, "mtime_ns": info.st_mtime_ns}
+
+
+def off_pc_folder() -> str:
+    """The folder named for the off-PC copy, read from the settings file on every pass; "" is off."""
+
+    from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
+
+    try:
+        data = json.loads((resolve_settings_dir() / SETTINGS_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    value = data.get(OFF_PC_SETTING) if isinstance(data, dict) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def copy_off_pc(
+    database: Path,
+    folder: str,
+    *,
+    job_running: Callable[[], bool] = lambda: False,
+    closing: Callable[[], bool] = lambda: False,
+    off_disk_dir: Path | None = None,
+) -> BackupOutcome:
+    """Put the newest complete copy in ``folder`` unless it is there already.
+
+    ``folder`` may be a network share that hangs: call it on a thread nothing waits for. Besides the usual statuses:
+    ``off`` (no folder is set), ``missing`` (it cannot be reached now) and ``waiting`` (there is no copy yet). Each file is
+    checked against the manifest twice: as it is read here and as it is read back there.
+    """
+
+    if not folder:
+        return BackupOutcome("off", "no off-PC copy is set")
+    if closing():
+        return BackupOutcome("cancelled", "StableNew is closing")
+    if job_running():
+        return BackupOutcome("busy", "a job is running")
+    chosen = Path(folder)
+    if not chosen.is_absolute():
+        return BackupOutcome("failed", f"{folder} is not a full folder path")
+    homes = [backup_folder(database)] + ([off_disk_dir.parent] if off_disk_dir else [])
+    if any(chosen.absolute().is_relative_to(home.absolute()) for home in homes):
+        return BackupOutcome("failed", f"{folder} is this PC's own backup folder; name another one")
+    made = sorted((item for home in homes for item in copies(home / FOLDER_NAME)), reverse=True)
+    if not made:
+        return BackupOutcome("waiting", "there is no user data copy yet")
+    if not chosen.is_dir():  # never created: an unplugged drive must not make a stray folder
+        return BackupOutcome("missing", f"{folder} cannot be reached")
+
+    newest = made[0][1]
+    target = chosen / OFF_PC_FOLDER_NAME
+    final = target / newest.name
+    if any(path == final for _made, path in copies(target)):
+        return BackupOutcome("recent", "the newest copy is already there", final)
+    partial = target / f"{newest.name}.partial"
+    try:
+        entries = _read_manifest(newest)["files"]
+        needed = sum(item["size"] for item in entries)
+        target.mkdir(exist_ok=True)
+        _remove_partials(target)
+        free = shutil.disk_usage(target).free
+        if free < needed + OFF_PC_FREE_BYTES:
+            return BackupOutcome(
+                "low_disk",
+                f"{folder} needs {(needed + OFF_PC_FREE_BYTES) / 1e9:.1f} GB free for the copy",
+            )
+        partial.mkdir()
+        for item in entries:
+            there = _long(partial / item["file"])
+            there.parent.mkdir(parents=True, exist_ok=True)
+            read = _copy_bytes(_long(newest / item["file"]), there, closing)
+            if read != (item["size"], item["sha256"]):
+                return BackupOutcome(
+                    "failed", f"{newest / item['file']} no longer matches its manifest"
+                )
+            if _digest(there, closing) != item["sha256"]:
+                return BackupOutcome(
+                    "failed", f"{item['file']} was not written correctly to {folder}"
+                )
+        _copy_bytes(newest / MANIFEST_NAME, partial / MANIFEST_NAME, closing)
+        os.replace(partial, final)
+    except _Cancelled:
+        return BackupOutcome("cancelled", "StableNew is closing")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return BackupOutcome("failed", f"the copy to {folder} failed: {exc}")
+    finally:
+        _remove(partial)
+    _prune(target, final, KEEP_OFF_PC_COPIES)
+    return BackupOutcome("made", "", final)
+
+
+def _remove_partials(folder: Path) -> None:
+    """Remove this module's own half-written folders, left by a crash or a kill."""
+
+    for leftover in folder.iterdir():
+        match = _OWN_FOLDER.fullmatch(leftover.name)
+        if match and match.group(2):
+            _remove(leftover)
+
+
+def _made_here(copy: Path) -> bool:
+    """Whether the manifest in ``copy`` is this module's own and belongs to that folder."""
+
+    try:
+        manifest = _read_manifest(copy)
+    except (OSError, ValueError):
+        return False
+    return copy.name == f"user-data-{manifest.get('made')}" and "sources" in manifest
+
+
 def _long(path: Path) -> Path:
     """Windows refuses paths over 260 characters without this prefix; some record names are that long."""
 
@@ -282,15 +481,16 @@ def _describe(skipped: list[dict[str, str]]) -> str:
     return f"not copied: {named}{more}"
 
 
-def _files(source: Source) -> list[tuple[str, Path, int]]:
-    """``(name in the copy, path, size)`` of every file to copy. Links and junctions are not followed."""
+def _files(source: Source) -> list[tuple[str, Path, int, bool]]:
+    """``(name in the copy, path, size, is a source picture)`` of every file to copy. Links and junctions are not followed."""
 
-    found: list[tuple[str, Path, int]] = []
+    found: list[tuple[str, Path, int, bool]] = []
 
     def add(path: Path, relative: str) -> None:
-        if path.suffix.lower() in COPIED_SUFFIXES and not _is_link(path):
+        is_picture = source.takes_picture(path)
+        if (is_picture or path.suffix.lower() in COPIED_SUFFIXES) and not _is_link(path):
             try:
-                found.append((relative, path, path.stat().st_size))
+                found.append((relative, path, _long(path).stat().st_size, is_picture))
             except OSError:
                 pass  # removed since it was listed
 
@@ -325,19 +525,31 @@ def _copy_file(source: Path, target: Path, closing: Callable[[], bool]) -> tuple
             raise _Cancelled
         if outcome.status != "made":
             return f"the database copy {outcome.status}: {outcome.detail}"
-        digest = hashlib.sha256()
-        with target.open("rb") as copied:
-            while chunk := copied.read(_CHUNK):
-                digest.update(chunk)
-        return target.stat().st_size, digest.hexdigest()
+        return target.stat().st_size, _digest(target, closing)
+    return _copy_bytes(source, target, closing)
+
+
+def _copy_bytes(source: Path, target: Path, closing: Callable[[], bool]) -> tuple[int, str]:
     digest = hashlib.sha256()
     size = 0
     with source.open("rb") as original, target.open("wb") as copied:
         while chunk := original.read(_CHUNK):
+            if closing():
+                raise _Cancelled
             copied.write(chunk)
             digest.update(chunk)
             size += len(chunk)
     return size, digest.hexdigest()
+
+
+def _digest(path: Path, closing: Callable[[], bool]) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(_CHUNK):
+            if closing():
+                raise _Cancelled
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _restrict(folder: Path) -> None:
@@ -371,11 +583,13 @@ def _prune(folder: Path, just_made: Path | None, keep: int) -> None:
 
     others = [path for _made, path in copies(folder) if path != just_made]
     for path in others[max(keep, 1) - 1 :]:
-        _remove(path)
+        if _made_here(path):
+            _remove(path)
 
 
 def _remove(path: Path) -> None:
-    if not path.is_dir() or _is_link(path):
+    # Not _is_link: a synced folder's own directories can carry another kind of reparse point.
+    if not path.is_dir() or path.is_symlink() or path.is_junction():
         return
     try:
         whole = os.path.abspath(path)  # prefixed so that long names inside can be removed too

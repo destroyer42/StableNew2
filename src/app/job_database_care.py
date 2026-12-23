@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
-from src.app.user_data_backup import Source, back_up_user_data
+from src.app.user_data_backup import Source, back_up_user_data, copy_off_pc
 from src.queue.job_database_backup import (
     OFF_DISK_DIR,
     BackupOutcome,
@@ -54,10 +54,12 @@ def schedule_job_database_care(
     *,
     warn: Warn,
     user_data: Callable[[], list[Source]] | None = None,
+    off_pc: Callable[[], str] | None = None,
 ) -> Callable[[], None]:
     """Check the database shortly after startup, then back it up when due; returns the call that stops it.
 
     ``user_data`` lists the files of the daily user data copy (USER-DATA-BACKUP); without it none is made.
+    ``off_pc`` gives the folder outside this PC that also gets the newest one ("" when none is set).
     """
 
     queue = job_queue_of(app)
@@ -73,6 +75,8 @@ def schedule_job_database_care(
     told: set[str] = set()
     retry_at = [0.0]
     user_retry_at = [0.0]
+    off_pc_busy = threading.Lock()
+    off_pc_retry_at = [0.0]
 
     def job_running() -> bool:
         try:
@@ -165,6 +169,73 @@ def schedule_job_database_care(
         else:  # recent, busy, cancelled: routine
             logger.debug("User data backup: %s (%s)", outcome.status, outcome.detail)
 
+    def report_off_pc(outcome: BackupOutcome) -> None:  # Tk thread
+        if outcome.status == "made":
+            for key in [key for key in told if key.startswith("off_pc")]:
+                told.discard(key)
+            operator_log(f"User data also copied off this PC to {outcome.path}")
+        elif outcome.status == "off":
+            tell_once(
+                "off_pc_off",
+                "No off-PC copy of the user data is set (Engine Settings > Off-PC backup folder).",
+            )
+        elif outcome.status in ("missing", "low_disk", "failed"):
+            if outcome.status == "failed":
+                off_pc_retry_at[0] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+            logger.warning("Off-PC user data copy not made: %s", outcome.detail)
+            tell_once(
+                f"off_pc:{outcome.detail}", f"Off-PC user data copy not made: {outcome.detail}"
+            )
+        else:  # recent, waiting, busy, cancelled: routine
+            logger.debug("Off-PC user data copy: %s (%s)", outcome.status, outcome.detail)
+
+    def start_off_pc() -> None:  # Tk thread, after the daily copy
+        if off_pc is None or stop.is_set() or time.monotonic() < off_pc_retry_at[0]:
+            return
+        if not off_pc_busy.acquire(blocking=False):  # still waiting for a slow or hung share
+            return
+        done = threading.Event()
+        outcomes: list[BackupOutcome] = []
+
+        def work() -> None:
+            try:
+                outcomes.append(
+                    copy_off_pc(
+                        database,
+                        off_pc(),
+                        job_running=job_running,
+                        closing=stop.is_set,
+                        off_disk_dir=OFF_DISK_BACKUP_DIR,
+                    )
+                )
+            except (OSError, ValueError, RuntimeError) as exc:  # shown like a failed copy
+                logger.warning("Off-PC user data copy failed", exc_info=True)
+                outcomes.append(BackupOutcome("failed", type(exc).__name__))
+            finally:
+                off_pc_busy.release()
+                done.set()
+
+        def collect() -> None:
+            if stop.is_set():
+                return
+            if not done.is_set():
+                root.after(POLL_MS, collect)
+                return
+            for outcome in outcomes:
+                report_off_pc(outcome)
+
+        try:
+            # Its own thread: a share that hangs must not hold up the daily copies.
+            get_thread_registry().spawn(
+                target=work,
+                name="OffPcCopy",
+                purpose="Copy the user data to the off-PC folder",
+            )
+        except RuntimeError:  # shutting down
+            off_pc_busy.release()
+            return
+        root.after(POLL_MS, collect)
+
     def report(found: list[tuple[str, str]], outcomes: list[BackupOutcome]) -> None:  # Tk thread
         for kind, text in found:
             if kind == "c_only":
@@ -239,6 +310,7 @@ def schedule_job_database_care(
             report(found, outcomes)
             for outcome in user_outcomes:
                 report_user_data(outcome)
+            start_off_pc()
 
         try:
             get_thread_registry().spawn(
