@@ -22,7 +22,7 @@ def path_fingerprint(path: Path | None) -> tuple[Any, ...]:
     try:
         stat = path.stat()
         return (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
-    except Exception:
+    except (OSError, RuntimeError, ValueError):
         return (str(path), "missing")
 
 
