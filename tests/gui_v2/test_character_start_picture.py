@@ -5,6 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -12,6 +13,7 @@ from PIL import Image
 from src.generation_profiles.characters import CharacterShelf, start_picture
 from src.generation_profiles.store import GenerationProfileStore
 from src.gui.character_dialog import CharacterDialog
+from src.gui.views.video_workflow_driver_host_v2 import DriverClipHost, DriverInputs, job_shape
 from src.gui.views.video_workflow_source_card_v2 import fill_character_menu
 
 
@@ -77,3 +79,20 @@ def test_the_source_card_menu_uses_the_start_picture(tk_root, shelf: CharacterSh
         assert len(written) == 1 and "missing or has changed" in tab.status_var.get()
     finally:
         menu.destroy()
+
+
+def test_a_ready_made_movement_is_drawn_for_the_forms_picture_and_length() -> None:
+    nothing: Any = lambda *_args: None  # noqa: E731
+    host = DriverClipHost(
+        nothing,
+        read_inputs=lambda: DriverInputs(True, "", "C:/pictures/start.png", {}),
+        inspect=nothing,
+        prep_panel=SimpleNamespace(),
+        apply_frames=nothing,
+        on_change=nothing,
+    )
+
+    assert job_shape(host) == ("C:/pictures/start.png", None), "the whole movement"
+    host.requested_seconds = 2.0
+    assert job_shape(host) == ("C:/pictures/start.png", 2.0)
+    assert job_shape(None) == ("", None)

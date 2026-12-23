@@ -506,10 +506,12 @@ def _seconds(text: Any) -> float:
     return max(0.0, value)
 
 
-def job_shape(start_picture: str, host: DriverClipHost | None) -> tuple[str, float | None]:
+def job_shape(host: DriverClipHost | None) -> tuple[str, float | None]:
     """What a ready-made movement is drawn for: the start picture and the length asked for (None: all of it)."""
 
-    return start_picture.strip(), host.requested_seconds if host is not None else None
+    if host is None:
+        return "", None
+    return host._read_inputs().source_path, host.requested_seconds
 
 
 __all__ = [

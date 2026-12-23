@@ -3407,8 +3407,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return controller
 
     def _motion_library_ports(self) -> MotionLibraryPorts:
-        shape = lambda: job_shape(self.source_image_var.get(), self._driver_host)  # noqa: E731
-        return motion_library_ports(self._library_controller, shape)
+        return motion_library_ports(self._library_controller, lambda: job_shape(self._driver_host))
 
     def _open_motion_conversion(self) -> None:
         """PR-VID-MOTION-354: the non-modal Convert Motion dialog (Blender, CPU only); queues nothing."""
