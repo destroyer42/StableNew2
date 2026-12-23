@@ -30,6 +30,7 @@ from src.gui.view_contracts.workspace_density_contract import disclosure_title, 
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
+from src.utils import shared_ranges as ranges
 
 from .photo_optimize_editors import PhotoBatchEditor
 
@@ -857,7 +858,7 @@ class PhotoOptimizeLayoutMixin:
         ttk.Spinbox(
             img2img_box,
             from_=1,
-            to=200,
+            to=ranges.MAX_STEPS,
             increment=1,
             textvariable=self.img2img_steps_var,
             width=8,
@@ -954,7 +955,7 @@ class PhotoOptimizeLayoutMixin:
         ttk.Spinbox(
             adetailer_box,
             from_=1,
-            to=200,
+            to=ranges.MAX_STEPS,
             increment=1,
             textvariable=self.adetailer_steps_var,
             width=8,
@@ -1039,7 +1040,7 @@ class PhotoOptimizeLayoutMixin:
         ttk.Spinbox(
             upscale_box,
             from_=1,
-            to=200,
+            to=ranges.MAX_STEPS,
             increment=1,
             textvariable=self.upscale_steps_var,
             width=8,

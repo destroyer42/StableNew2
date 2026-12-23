@@ -28,8 +28,8 @@ BODIES: Final[dict[str, str]] = {
     "capture_any": r"([^{c}]*)",  # one group: everything after the colon
     "named_any": r"(?P<body>[^{c}]*)",  # one named group; used with close=False for an unterminated tag
     "name_weight": r"([^:{c}]+):([^{c}]+)",  # name and a required, loosely read weight
-    "name_decimal": r"([^<>:]+):([0-9]*\.?[0-9]+)",  # name and a required plain decimal weight
-    "name_opt_decimal": r"([^:{c}]+)(?::([0-9.]+))?",  # name and an optional weight
+    "name_decimal": r"([^<>:]+):([-+]?[0-9]*\.?[0-9]+)",  # name and a required plain decimal weight
+    "name_opt_decimal": r"([^:{c}]+)(?::([-+]?[0-9.]+))?",  # name and an optional weight
     "spaced_signed": r"\s*([^<>:]+?)\s*(?::\s*([-+]?\d*\.?\d+)\s*)?",  # spaces allowed, signed optional weight
 }
 

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -270,7 +271,12 @@ def run_shard(
             groups, index, out_dir, root=root, workers=workers, extra_pytest_args=extra_pytest_args
         )
     elif files:
+        xml_path.unlink(
+            missing_ok=True
+        )  # an earlier attempt's result must not stand in for this one
         returncode = _run_pytest(argsfile, xml_path, root, extra_pytest_args)
+        if returncode in (0, NO_TESTS_COLLECTED) and not xml_path.is_file():
+            returncode = 1
     else:
         # More shards than active files: an empty shard must run nothing. An empty @argsfile would make pytest fall
         # back to ``testpaths`` and execute the entire suite in this shard.
@@ -302,9 +308,23 @@ def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]
         *pytest_args(),
         f"--junitxml={xml_path}",
         *extra,
+        *_display_args(extra),
         f"@{argsfile}",
     ]
     return subprocess.run(command, cwd=root, check=False).returncode
+
+
+def _display_args(extra: Sequence[str]) -> list[str]:
+    """Keep a one-process run on the display it was given.
+
+    pytest-xvfb starts a second X server even under ``xvfb-run`` and stops it in a Python atexit hook, before Tk
+    closes its connection: the process then dies with "XIO: fatal IO error" and exit 1 after every test passed.
+    Without ``DISPLAY`` the plugin stays on (it is the only server), and ``-n`` workers keep one screen each.
+    """
+
+    if "-n" in extra or not os.environ.get("DISPLAY"):
+        return []
+    return ["-p", "no:xvfb"]
 
 
 #: The two groups of a shard with workers, in the order they run.
