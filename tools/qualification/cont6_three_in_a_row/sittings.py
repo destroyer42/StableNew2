@@ -161,13 +161,15 @@ def build_part(
     results: Mapping[str, Any],
     *,
     encode: Encoder = encode_chain,
+    units: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """One sitting into ``sitting_<part>`` with its key in ``keys_<part>``."""
+    """One sitting into ``sitting_<part>`` with its key in ``keys_<part>``. A later test passes its own ``units``."""
 
     sitting_dir, keys_dir = layout.root / f"sitting_{part}", layout.root / f"keys_{part}"
     if sitting_dir.exists():
         raise SittingRefused(f"{sitting_dir} exists; a sitting is never rebuilt over its answers")
-    units = (part_a_units if part == "a" else part_b_units)(plan, results)
+    if units is None:
+        units = (part_a_units if part == "a" else part_b_units)(plan, results)
     if not units:
         raise SittingRefused(f"no clip of part {part} finished, so there is nothing to rate")
     spec_plan = plan["sitting"][f"part_{part}"]

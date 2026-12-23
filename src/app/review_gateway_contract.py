@@ -229,6 +229,14 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "character_plan": frozenset(
+        {
+            "character",
+            "revision",
+            "focus",
+            "use",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "row",
@@ -333,6 +341,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
         }
     ),
     "pose_set": frozenset(
+        {
+            "",
+        }
+    ),
+    "character_plan": frozenset(
         {
             "",
         }

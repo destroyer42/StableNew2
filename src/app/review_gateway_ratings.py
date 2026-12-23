@@ -34,13 +34,18 @@ from typing import Any
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from src.app.rating_waiting import OutlookSender, rating_acknowledgement
 from src.app.review_gateway_client import (
     GatewayClient,
     GatewayConflict,
     GatewayError,
     GatewayRejected,
 )
-from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
+from src.app.review_gateway_protocol import (
+    SCHEMA_VERSION,
+    utc_now,
+    utc_text,
+)
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
 from src.learning import probe_rating
 from src.review import review_scores
@@ -48,6 +53,7 @@ from src.utils.atomic_io import atomic_write_bytes
 from src.video.clip_audio import clip_has_sound
 from src.video.movement_setup import FEATURE as SETUP_FEATURE
 from src.video.movement_setup import FORM as SETUP_FORM
+from src.video.rating_prepared import open_next, prepared_sets
 from src.video.video_eval_rating_task import (
     PROBE_FORM,
     RatingConflict,
@@ -69,6 +75,8 @@ FEATURE = "rating_tasks"
 HEARTBEAT_SECONDS = 600.0
 #: A cycle encodes at most this many clips, so a large sitting never holds phone decisions back for long.
 ENCODES_PER_CYCLE = 4
+#: ... and starts none after this long, so submitted answers are asked for again within about half a minute.
+ENCODE_SECONDS_PER_CYCLE = 20.0
 MOBILE_EDGE = 1280
 #: The ranking grid's tiles: three to a phone's width.
 THUMB_EDGE = 400
@@ -284,6 +292,8 @@ class RatingTaskSync:
         #: ``task id -> (registration bytes digest, when it was last sent)``; empty after a restart, so all are sent.
         self._sent: dict[str, tuple[str, float]] = {}
         self._encodes_left = 0
+        self._encode_until = float("inf")
+        self._outlook = OutlookSender(self.folder, HEARTBEAT_SECONDS)
         #: Cached copies this process has already decoded once (or written itself); never checked again.
         self._verified: set[Path] = set()
         self._checks_left = 0
@@ -294,6 +304,8 @@ class RatingTaskSync:
         #: (``None``: it does not say), and when the last one was written to the eval files.
         self.waiting: int | None = None
         self.last_applied_at = ""
+        #: TO-RATE-FLOW: when the gateway last answered a whole step; "" before the first in this run.
+        self.reached_at = ""
         self._history_read = False
 
     def _read_history(self) -> None:
@@ -317,22 +329,35 @@ class RatingTaskSync:
                 self._prepare(busy, cancel)
             except (OSError, ValueError) as error:  # the other sittings go on
                 log.warning("Today's rating set was not made (%s)", type(error).__name__)
+        self._exchange(client, busy, cancel)
+        if not cancel.is_set():
+            self._outlook.step(client, self._monotonic())
+            self.reached_at = utc_text(utc_now())
+
+    def _exchange(self, client: GatewayClient, busy: bool, cancel: Event) -> None:
         if not self.folder.is_dir():
             return
         specs = {spec.task_id: spec for _path, spec, _error in self._load() if spec is not None}
         self._apply(client, specs, cancel)
-        # Applying may have registered a follow-up.
+        # Applying may have registered a follow-up, and a finished set gives its place to the next prepared one.
         entries = self._load()
+        open_next(
+            self.folder,
+            {spec.task_id: spec for _path, spec, _error in entries if spec is not None},
+            cancel.is_set,
+        )
+        held = {one.task_id for one in prepared_sets(self.folder)}
         from src.app.rating_waiting import clear_unregistered, clear_waiting, note_waiting
 
         clear_unregistered(self.folder, {path.stem for path, _spec, _error in entries})
         # RATING-LOOP-1: under a running job one clip per step, so a set still arrives while the queue is busy.
         self._encodes_left = 1 if busy else ENCODES_PER_CYCLE
+        self._encode_until = self._monotonic() + ENCODE_SECONDS_PER_CYCLE
         self._checks_left = CACHE_CHECKS_PER_CYCLE
         for path, spec, _error in sorted(entries, key=lambda entry: _has_video(entry[1])):
             if cancel.is_set():
                 return
-            if spec is None:
+            if spec is None or spec.task_id in held:
                 continue
             needed = {PROBE_FORM: probe_rating.FEATURE, SETUP_FORM: SETUP_FEATURE}
             if needed.get(str(spec.data.get("form")), "") not in {"", *client.features}:
@@ -364,7 +389,8 @@ class RatingTaskSync:
                 log.warning(
                     "Rating set %s is not published (%s)", spec.task_id, type(error).__name__
                 )
-                note_waiting(self.folder, spec.task_id, "failed", renditions=self._made)
+                reason = "files_gone" if isinstance(error, FileNotFoundError) else "failed"
+                note_waiting(self.folder, spec.task_id, reason, renditions=self._made)
         self._withdraw(client, {path.stem for path, _spec, _error in entries})
 
     def _load(self) -> list[tuple[Path, RatingSpec | None, str]]:
@@ -410,7 +436,7 @@ class RatingTaskSync:
                 if image:
                     made = encode_rating_image(source, partial)
                 else:
-                    if self._encodes_left <= 0:
+                    if self._encodes_left <= 0 or self._monotonic() >= self._encode_until:
                         raise _Waiting
                     self._encodes_left -= 1
                     made = self._video_encoder(source, partial, cancel.is_set)
@@ -678,7 +704,7 @@ class RatingTaskSync:
             if not (isinstance(submission_id, str) and _UUID.fullmatch(submission_id)):
                 continue  # nothing to acknowledge
             if not (isinstance(task_id, str) and _TASK_ID.fullmatch(task_id)):
-                client.acknowledge_rating(_acknowledgement(submission_id, "invalid_record"))
+                client.acknowledge_rating(rating_acknowledgement(submission_id, "invalid_record"))
                 self._answered()
                 continue
             done = self._state(task_id).get("submissions", {}).get(submission_id)
@@ -702,7 +728,7 @@ class RatingTaskSync:
                     done["reason"] or "written to the eval files",
                 )
             client.acknowledge_rating(
-                _acknowledgement(submission_id, done["reason"], done["reveal"])
+                rating_acknowledgement(submission_id, done["reason"], done["reveal"])
             )
             self._answered()
 
@@ -750,23 +776,6 @@ def _has_video(spec: RatingSpec | None) -> bool:
         for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]
         if value
     )
-
-
-def _acknowledgement(
-    submission_id: str, reason: str, reveal: list[dict[str, Any]] | None = None
-) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
-        "type": "rating_acknowledgement",
-        "submission_id": submission_id,
-        "outcome": "refused" if reason else "applied",
-        "acknowledged_at": utc_text(utc_now()),
-    }
-    if reason:
-        payload["reason_code"] = reason
-    elif reveal:
-        payload["reveal"] = reveal
-    return payload
 
 
 __all__ = [

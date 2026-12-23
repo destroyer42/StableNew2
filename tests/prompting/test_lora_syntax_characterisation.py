@@ -51,7 +51,7 @@ OLD = {
     ): (r"<\s*(?:lora|lyco)\s*:\s*([^<>:]+?)\s*(?::\s*([-+]?\d*\.?\d+)\s*)?>", IC),
     ("src.image_backends.forge_klein_lora", "_LORA_TAG"): (r"<\s*(lora|lyco)\s*:([^>]*)>", IC),
     ("src.image_backends.forge_zimage_lora", "_LORA_TAG"): (
-        r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>",
+        r"<lora:([^<>:]+):([-+]?[0-9]*\.?[0-9]+)>",
         0,
     ),
     (
@@ -74,11 +74,11 @@ OLD = {
     ("src.learning.lora_variant", "_LORA_TOKEN_RE"): (r"<lora:([^:>]+):([^>]+)>", IC),
     ("src.learning.lora_variant", "_LYCO_RE"): (r"<\s*lyco\s*:", IC),
     ("src.gui.utils.lora_embedding_parser", "_BRACE_PATTERN"): (
-        r"\{lora:([^:}]+)(?::([0-9.]+))?\}",
+        r"\{lora:([^:}]+)(?::([-+]?[0-9.]+))?\}",
         0,
     ),
     ("src.gui.utils.lora_embedding_parser", "_ANGLE_PATTERN"): (
-        r"<lora:([^:>]+)(?::([0-9.]+))?>",
+        r"<lora:([^:>]+)(?::([-+]?[0-9.]+))?>",
         0,
     ),
     ("src.image_backends.ideogram4_lora", "_ANY_TAG"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", IC),
@@ -129,7 +129,7 @@ def test_options_build_each_shape():
     assert opener_source(("lora",), spaced=False) == "<lora:"
     assert compile_tag(("lora",), spaced=False, ignore_case=False).flags == re.compile("x").flags
     assert tag_source(("lora",), body="name_opt_decimal", spaced=False, delimiters="brace") == (
-        r"\{lora:([^:}]+)(?::([0-9.]+))?\}"
+        r"\{lora:([^:}]+)(?::([-+]?[0-9.]+))?\}"
     )
     assert tag_source(("lora",), body="named_any", close=False) == r"<\s*lora\s*:(?P<body>[^>]*)"
 

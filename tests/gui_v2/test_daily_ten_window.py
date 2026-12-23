@@ -116,3 +116,10 @@ def test_a_set_that_cannot_be_read_is_said_and_the_window_stays_usable(tk_root, 
     assert window.status_var.get() == "This did not work. Try again."
     assert _state(window.switch) == "normal"
     window.destroy()
+
+
+def test_an_empty_window_says_why_no_other_set_is_there(tk_root, rig: Rig) -> None:
+    window = DailyTenWindow(tk_root, rig.daily, phone_sets=lambda: "No set is prepared.")
+    _settle(window)
+    assert window.status_var.get() == "Nothing to rate now. Other sets: No set is prepared."
+    window.destroy()

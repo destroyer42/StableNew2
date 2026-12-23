@@ -100,6 +100,17 @@ EXAMPLES = {
             "use_basic": ["negative"],
         },
     ),
+    # CTW-1: what is trained for one character; no target.
+    "character_plan": (
+        {},
+        {
+            "step": "queue",
+            "character": "char-a",
+            "revision": 2,
+            "focus": ["face", "hands"],
+            "use": "stills",
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},

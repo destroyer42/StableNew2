@@ -409,7 +409,7 @@ def validate_spec(data: Any) -> RatingSpec:
     return RatingSpec(data, Path(root))
 
 
-def _check_files(spec: RatingSpec) -> None:
+def check_files(spec: RatingSpec) -> None:
     if spec.adapter == REVIEW_SCORES:
         from src.review import review_scores
 
@@ -439,15 +439,26 @@ def _check_files(spec: RatingSpec) -> None:
         raise RatingSpecError(str(error)) from None
 
 
-def register_rating_task(data: Mapping[str, Any], folder: str | Path) -> Path:
+def register_rating_task(
+    data: Mapping[str, Any],
+    folder: str | Path,
+    *,
+    prepared: bool = False,
+    order: int | None = None,
+) -> Path:
     """Register one sitting: validate it, check its files and write ``<folder>/<task_id>.json``.
 
     Registering the same content again is a no-op; different content under a used id is refused.  The time it was made
     (``created_at``, stamped on every call) is not content.
+
+    ``prepared`` holds the set back until a place is free (``rating_prepared.py``); registering it again without that
+    opens it now, and with it checks its files anew.
     """
 
+    from src.video import rating_prepared
+
     spec = validate_spec(dict(data))
-    _check_files(spec)
+    check_files(spec)
     target = Path(folder) / f"{spec.task_id}.json"
     encoded = (json.dumps(dict(data), indent=1) + "\n").encode("utf-8")
     _need(len(encoded) <= _SPEC_LIMIT, "the rating set is too large")
@@ -456,6 +467,16 @@ def register_rating_task(data: Mapping[str, Any], folder: str | Path) -> Path:
             {**json.loads(target.read_bytes()), "created_at": data.get("created_at")} == dict(data),
             f"{target.name} is already registered with other content; use a new task_id",
         )
+        _need(
+            not prepared or rating_prepared.is_prepared(folder, spec.task_id),
+            f"{target.name} is already registered and open",
+        )
+    if prepared:
+        # The marker first: without it the set would open the moment its file is there.
+        rating_prepared.mark(spec, folder, order)
+    else:
+        rating_prepared.unmark(folder, spec.task_id)
+    if target.exists():
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(target, encoded)

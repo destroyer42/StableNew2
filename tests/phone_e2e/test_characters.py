@@ -1,8 +1,10 @@
-"""CHAR-TRAIN-2B in a real browser: Characters under More, read only.
+"""CHAR-TRAIN-2B and CTW-1 in a real browser: Characters under More.
 
 - nothing is offered until the PC publishes its "characters" section (an older PC);
 - the list says each character's steps done and state, and a character opens to its six steps;
-- a step not built yet says "Not available yet" with its reason, and nothing on the screen creates, edits or starts.
+- with a PC that sends the walkthrough: the step bar, the coach, the checklist and the next action, and what is
+  trained is saved after a check;
+- from an older PC a step not built yet says "Not available yet" with its reason, and nothing on the screen creates, edits or starts.
 
 CI-only (the browser is not installed locally).
 """
@@ -11,15 +13,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.characters_fixture import characters_body
+from tests.phone_e2e.characters_fixture import characters_body, coached_body
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 
 
-def publish_characters(gateway) -> None:
-    body = characters_body()
+def publish_characters(gateway, body=None) -> None:
+    body = body or characters_body()
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     response = gateway.sync.put(
         "/sync/v1/catalog-sections/characters",
@@ -36,10 +39,10 @@ def publish_characters(gateway) -> None:
     assert response.status_code == 200, response.text
 
 
-def open_more(phone, gateway, *, published: bool = True) -> None:
+def open_more(phone, gateway, *, published: bool = True, body=None) -> None:
     gateway.publish("one")
     if published:
-        publish_characters(gateway)
+        publish_characters(gateway, body)
     pair(phone, gateway, scopes=("review", "queue"))
     if published:
         wait_for(
@@ -76,3 +79,131 @@ def test_the_list_and_the_steps_are_read_only(phone, gateway) -> None:
 
     hook(phone, "characters.back").click()
     expect(hook(phone, "characters.list")).to_be_visible()
+
+
+def controls(gateway, step: str) -> list[dict[str, Any]]:
+    return [
+        record
+        for record in gateway.outbox()
+        if record["kind"] == "control_request"
+        and record["control_request"]["control"] == "character_plan"
+        and record["control_request"]["params"]["step"] == step
+    ]
+
+
+def test_the_walkthrough_shows_the_step_the_coach_the_checklist_and_what_is_next(
+    phone, gateway
+) -> None:
+    open_more(phone, gateway, body=coached_body())
+    hook(phone, "characters.row").click()
+    expect(hook(phone, "characters.open.char-a")).to_have_text(
+        "Character A · Step 5 of 8 · Rate in To Rate"
+    )
+
+    hook(phone, "characters.open.char-b").click()
+    expect(hook(phone, "characters.bar").locator("li")).to_have_count(8)
+    expect(hook(phone, "characters.step.title")).to_contain_text("2. The character")
+    expect(hook(phone, "characters.coach")).to_have_text("About Reference.")
+    expect(hook(phone, "characters.advice")).to_have_count(0)
+    expect(hook(phone, "characters.gate").locator("li")).to_have_text(
+        ["✓ Trigger word", "○ Build phrase (needed to go on)"]
+    )
+    # The set-up is the PC's: said in words, no button.
+    expect(hook(phone, "characters.next")).to_contain_text("Finish the set-up")
+    expect(hook(phone, "characters.next").locator("button")).to_have_count(0)
+
+    hook(phone, "characters.bar.train").click()
+    expect(hook(phone, "characters.step.state")).to_have_text("Not available yet")
+    expect(phone.locator("#characters-sheet")).to_contain_text("Not built yet")
+
+    hook(phone, "characters.back").click()
+    hook(phone, "characters.open.char-a").click()
+    hook(phone, "characters.rate").click()
+    expect(phone.locator("#characters-sheet")).to_have_count(0)
+    assert phone.evaluate("location.hash").startswith("#/rate")
+
+
+def test_what_is_trained_is_checked_then_saved(phone, gateway) -> None:
+    open_more(phone, gateway, body=coached_body())
+    hook(phone, "characters.row").click()
+    hook(phone, "characters.open.char-b").click()
+    hook(phone, "characters.bar.type").click()
+    expect(hook(phone, "characters.type.outfit")).to_be_disabled()
+    expect(hook(phone, "characters.focus.face")).to_be_disabled()
+    expect(hook(phone, "flow.check")).to_be_disabled()  # nothing changed yet
+    hook(phone, "characters.focus.hands").check()
+    hook(phone, "characters.use.video").check()
+    hook(phone, "flow.check").click()
+
+    (asked,) = wait_for(lambda: controls(gateway, "prepare"), what="the plan's check")
+    request = asked["control_request"]
+    assert request["target"] == {}
+    assert request["params"] == {
+        "step": "prepare",
+        "character": "char-b",
+        "revision": 3,
+        "focus": ["face", "body", "hands"],
+        "use": "video",
+    }
+    revision = "e" * 64
+    gateway.acknowledge(
+        asked["record_id"],
+        receipt={
+            "action_summary": {
+                "expires_at": gateway.clock.stamp(minutes=30),
+                "action": "character_plan",
+                "revision": revision,
+                "title": "What is trained",
+                "lines": ["Character B: One character", "Nothing runs."],
+                "job_count": 0,
+                "queue_position": "none",
+                "warnings": [],
+            }
+        },
+    )
+    hook(phone, "flow.go").click()
+    (confirmed,) = wait_for(lambda: controls(gateway, "confirm"), what="the plan's save")
+    assert confirmed["control_request"]["params"] == {
+        "step": "confirm",
+        "prepared_record": asked["record_id"],
+        "summary_revision": revision,
+    }
+    body = coached_body()
+    body["characters"][1]["walk"].update(revision=4, focus=["face", "body", "hands"], use="video")
+    publish_characters(gateway, body)
+    gateway.acknowledge(
+        confirmed["record_id"],
+        receipt={"result": {"character_plan": {"character": "char-b", "revision": 4}}},
+    )
+    again = hook(phone, "characters.again")
+    expect(again).to_be_visible()
+    wait_for(
+        lambda: phone.evaluate(
+            "JSON.parse(localStorage.getItem('rg.section.characters')).body.characters[1].walk.revision"
+        )
+        == 4,
+        what="the saved character on the phone",
+        page=phone,
+    )
+    again.click()
+    expect(hook(phone, "characters.focus.hands")).to_be_checked()
+    expect(hook(phone, "characters.use.video")).to_be_checked()
+
+
+def test_a_refused_plan_says_why_where_it_was_chosen(phone, gateway) -> None:
+    open_more(phone, gateway, body=coached_body())
+    hook(phone, "characters.row").click()
+    hook(phone, "characters.open.char-b").click()
+    hook(phone, "characters.bar.type").click()
+    hook(phone, "characters.focus.hands").check()
+    hook(phone, "flow.check").click()
+    (asked,) = wait_for(lambda: controls(gateway, "prepare"), what="the plan's check")
+    gateway.acknowledge(
+        asked["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "settings_stale"},
+    )
+
+    expect(hook(phone, "characters.refused")).to_contain_text("settings changed on the PC")
+    expect(hook(phone, "characters.choices")).to_be_visible()

@@ -1,0 +1,14 @@
+/* CTW-1: a character's walkthrough in the Characters sheet (core.css's .sheet). */
+.character-bar { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s2) 0; padding: 0; list-style: none; }
+.character-bar button { min-height: var(--target); padding: 0 var(--s2); font-size: var(--text-s); }
+.character-bar .now { font-weight: 700; }
+.character-bar [aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.character-coach { margin: var(--s2) 0; padding: var(--s1) var(--s3); border-left: 3px solid var(--accent); background: var(--card); }
+.character-coach p { margin: var(--s1) 0; }
+.character-gate { margin: var(--s1) 0; padding: 0; list-style: none; }
+.character-gate .open { color: var(--muted); }
+.character-choice { margin: var(--s2) 0; padding: var(--s1) var(--s2); border: 1px solid var(--line); }
+.character-choice label { display: flex; align-items: center; gap: var(--s2); min-height: var(--target); }
+.character-choice label .muted { display: block; font-size: var(--text-s); }
+.character-choice input { flex: none; width: auto; min-height: 0; margin: 0; }
+.character-choice label > span { flex: 1; }
