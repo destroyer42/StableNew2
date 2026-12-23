@@ -174,7 +174,7 @@ def test_a_delete_in_another_lane_moves_it_here_and_no_move_leads_here(phone, ga
     hook(phone, "lanes.move").click()
     expect(phone.locator("#sheet")).to_contain_text("Gallery")
     expect(phone.locator("#sheet")).not_to_contain_text("Deleted")
-    phone.keyboard.press("Escape")
+    hook(phone, "core.sheet").click(position={"x": 5, "y": 5})  # outside its body
     hook(phone, "lanes.delete").click()
     hook(phone, "decide.apply").click()
     release_held(phone)
