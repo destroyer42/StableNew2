@@ -295,7 +295,8 @@ class MaskEditorDialog(tk.Toplevel):
         identity = self._guided.source.identity  # type: ignore[union-attr]
         stored = Image.new("L", (identity.width, identity.height), 0)
         stored.paste(255, region.box)
-        return self._turned(stored).getbbox()
+        box: tuple[int, int, int, int] | None = self._turned(stored).getbbox()
+        return box
 
     def _invalidate(self) -> None:
         self._version += 1
