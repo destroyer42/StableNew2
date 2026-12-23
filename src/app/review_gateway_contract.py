@@ -445,6 +445,8 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|face_match"
     r"|face_models"
+    r"|model_pages"
+    r"|model_pages/[0-9]{1,2}"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"

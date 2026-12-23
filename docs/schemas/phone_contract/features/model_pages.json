@@ -1,0 +1,81 @@
+{
+  "about": "MODEL-PAGE: one page per model, from the PC's model facts.",
+  "gateway_features": [
+    "model_pages"
+  ],
+  "sections": {
+    "model_pages": {
+      "names": [
+        "model_pages",
+        "model_pages/[0-9]{1,2}"
+      ]
+    }
+  },
+  "definitions": {
+    "section_body_model_pages": {
+      "description": "MODEL-PAGE: what the PC knows about each picture model, read only. 'model_pages' is the head: copy (which reading this is; empty when there is none yet), state (reading, ready or failed), pages (how many model_pages/<n> hold it), count (how many models) and problems (sources that could not be read). A page has the same copy and its models. An answer says not known, known or clash, and each fact its source, its day and what it is about. No path, hash or prompt text is in it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["copy"],
+      "properties": {
+        "copy": {"type": "string", "pattern": "^([0-9a-f]{16})?$"},
+        "state": {"enum": ["reading", "ready", "failed"]},
+        "pages": {"type": "integer", "minimum": 0, "maximum": 100},
+        "count": {"type": "integer", "minimum": 0},
+        "problems": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 200}},
+        "models": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/model_page"}}
+      }
+    },
+    "model_page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "key", "name", "fixed", "entries", "answers"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 130},
+        "key": {"type": "string", "maxLength": 120},
+        "name": {"type": "string", "maxLength": 120},
+        "keep": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kept", "deleted", "few"],
+          "properties": {
+            "kept": {"type": "integer", "minimum": 0},
+            "deleted": {"type": "integer", "minimum": 0},
+            "few": {"type": "boolean"}
+          }
+        },
+        "fixed": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 40}},
+        "entries": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}},
+        "answers": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ask", "state", "facts"],
+            "properties": {
+              "ask": {"type": "string", "pattern": "^[a-z_]{1,24}$"},
+              "state": {"enum": ["known", "not known", "clash"]},
+              "more": {"type": "integer", "minimum": 1},
+              "facts": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["text", "source", "when", "scope"],
+                  "properties": {
+                    "text": {"type": "string", "minLength": 1, "maxLength": 260},
+                    "source": {"type": "string", "maxLength": 100},
+                    "when": {"type": "string", "maxLength": 60},
+                    "scope": {"enum": ["file", "family", "shared name"]}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
