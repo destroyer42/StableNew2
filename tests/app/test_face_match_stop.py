@@ -48,6 +48,8 @@ class Bench:
         self.reference = self.picture("ref.png", 1)
         self.sent: list[tuple[str, str, str]] = []
         self.services: list[FaceMatchService] = []
+        #: What each finished child said, for the message of a wait that gives up.
+        self.outcomes: list[str] = []
         self.before = self.processes()
 
     def processes(self) -> set[int]:
@@ -88,6 +90,15 @@ class Bench:
         chosen = hashlib.sha256(FileDigests().of(self.reference).encode()).hexdigest()
         return sum(store.get(digest, chosen) is not None for _, digest, _ in self.sent)
 
+    def wait_until(self, condition: Callable[[], Any], timeout: float = 60.0) -> None:
+        deadline = time.monotonic() + timeout
+        while not condition():
+            assert time.monotonic() < deadline, (
+                f"the condition never held; children started: {self.children()}; "
+                f"children ended: {self.outcomes or 'none'}"
+            )
+            time.sleep(0.02)
+
     def close_app(self) -> None:
         """What the app's shutdown does with this worker: the registry's signal and join, nothing else."""
 
@@ -98,22 +109,29 @@ class Bench:
         assert not self.processes() - self.before
 
 
-def wait_until(condition: Callable[[], Any], timeout: float = 60.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, "the condition never held"
-        time.sleep(0.02)
-
-
 @pytest.fixture
 def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Bench]:
+    # A regular package: a bare folder loses to the repository's own ``tools`` when PYTHONPATH names the repository,
+    # as the gate runner sets it, and the child would then run the real scorer.
     (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "__init__.py").touch()
     (tmp_path / "tools" / "ident_score.py").write_text(STAND_IN, encoding="utf-8")
     monkeypatch.setattr(scorer_module, "ROOT", tmp_path)
     monkeypatch.setattr(IdentScorer, "installed", lambda self: True)
     monkeypatch.setattr(IdentScorer, "_python", lambda self: Path(sys.executable))
     made = Bench(tmp_path)
     made.send("first.png", 2)
+    real = managed_process.run_bounded
+
+    def recorded(command: Any, **options: Any) -> managed_process.ProcessOutcome:
+        outcome = real(command, **options)
+        made.outcomes.append(
+            f"code {outcome.returncode}, cancelled {outcome.cancelled}, "
+            f"launch error {outcome.launch_error!r}, stderr {outcome.stderr[-2000:]!r}"
+        )
+        return outcome
+
+    monkeypatch.setattr(managed_process, "run_bounded", recorded)
     yield made
     for service in made.services:
         service.shutdown(STOP_BOUND)
@@ -121,7 +139,7 @@ def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Bench]:
 
 def test_closing_ends_a_running_score_and_it_is_made_again_next_time(bench: Bench) -> None:
     bench.start()
-    wait_until(bench.children)
+    bench.wait_until(bench.children)
 
     bench.close_app()
 
@@ -130,7 +148,7 @@ def test_closing_ends_a_running_score_and_it_is_made_again_next_time(bench: Benc
     (bench.root / "quick").touch()
     reset_process_global_runtime_state()  # the next start of the app
     bench.start()
-    wait_until(lambda: bench.stored() == 1)
+    bench.wait_until(lambda: bench.stored() == 1)
 
 
 def test_a_stop_before_the_child_has_started_leaves_none(
@@ -148,7 +166,7 @@ def test_a_stop_before_the_child_has_started_leaves_none(
 
     monkeypatch.setattr(managed_process, "run_bounded", stop_first)
     bench.start()
-    wait_until(lambda: ended)
+    bench.wait_until(lambda: ended)
 
     bench.close_app()
 
@@ -168,7 +186,7 @@ def test_a_stop_between_two_pictures_starts_no_second_child(
 
     monkeypatch.setattr(FaceMatchStore, "put", put_then_close)
     bench.start()
-    wait_until(lambda: bench.stored() == 1)
+    bench.wait_until(lambda: bench.stored() == 1)
 
     bench.close_app()
 
