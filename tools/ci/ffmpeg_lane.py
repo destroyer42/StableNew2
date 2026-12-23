@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import inspect
-import os
 import re
 import subprocess
 import sys
@@ -102,12 +101,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     xml_path = args.out_dir / "ffmpeg-lane.xml"
     command = [sys.executable, "-m", "pytest", "-p", "ffmpeg_lane", *census_shards.pytest_args()]
     command += [f"--junitxml={xml_path}", f"@{argsfile}"]
-    path = os.pathsep.join(
-        filter(None, [str(Path(__file__).resolve().parent), os.environ.get("PYTHONPATH")])
-    )
-    returncode = subprocess.run(
-        command, cwd=ROOT, env={**os.environ, "PYTHONPATH": path}, check=False
-    ).returncode
+    environment = census_shards.pytest_environment(ROOT, str(Path(__file__).resolve().parent))
+    returncode = subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
     if not xml_path.is_file():
         return returncode or 1
     groups = skip_ceiling.load()

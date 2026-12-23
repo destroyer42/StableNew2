@@ -139,6 +139,8 @@ Trap: the dead-reference scan treats every whitespace-free backticked token with
 | Docs-only checks | `git diff --check`, then `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` in `tools/ci/` |
 | Hosted verdict (Level 3) | the PR's `required`, `full-suite`, `windows` checks |
 
+Heavy test runs (`--parity`, the full census, the Windows lane) do not belong on the owner's PC while it is in use; push and let hosted CI run them.
+
 The default gate skips the census, the Windows lane and `ci_truth.py`: green does not predict `full-suite`. `--full [--workers N]` appends `run_sharded_census.py` (default 2 workers, one isolated checkout each, about 13 minutes); the Windows lane stays hosted-only.
 
 **CI parity (`--parity`).** [V] The gate runs with `STABLENEW_TESTS_CI_PARITY=1` (hides FFmpeg, FFprobe, RIFE, `nvidia-smi`, as on the hosted runner), then `tools/ci/affected_tests.py` (`--base`, default `origin/main`; `--list` prints the selection) runs: changed test files; tests under a changed folder `conftest.py`; tests importing a changed module (directly, via a `tests` helper or a split-out facade); tests naming a changed file; and source-wide tests (10a). `HOSTED_RUNNER_SKIPS` (Windows-only golden-path journeys) is left out. `parallel_files`' free files run in two processes (`--workers 1`: one). A change to `WHOLE_SUITE_FILES` (`pyproject.toml`, the requirements files, `tests/conftest.py`) prints a NOTE to run `--full --parity`. Early warning only: misses distant dependents, Linux paths and fonts.

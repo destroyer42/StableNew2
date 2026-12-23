@@ -126,8 +126,8 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "windows_lane": "true",
         "partial": "true",
         "all_tests": "false",
-        "test_shards": "2",
-        "shard_matrix": "[0, 1]",
+        "test_shards": "3",
+        "shard_matrix": "[0, 1, 2]",
     }
 
 

@@ -21,6 +21,10 @@ FILES = {
     "src/catalog_animate.py": "SPEC = 1\n",
     "src/registry.py": "from src.catalog import SPEC\n",
     "src/other.py": "VALUE = 2\n",
+    "src/lent.py": "VALUE = 5\n",
+    "src/pack/__init__.py": "from src.pack.engine import Engine as Motor\nfrom .wheel import Wheel\n",
+    "src/pack/engine.py": "Engine = 6\n",
+    "src/pack/wheel.py": "Wheel = 7\n",
     "tools/review_deploy_tool.py": "VALUE = 3\n",
     "services/gateway/review_gateway/__init__.py": "",
     "services/gateway/review_gateway/store.py": "VALUE = 4\n",
@@ -30,6 +34,11 @@ FILES = {
     "tests/video/test_catalog.py": "from src.catalog import SPEC\n",
     "tests/video/test_registry.py": "from src import registry\n",
     "tests/video/test_uses_a_helper.py": "from tests.helpers.fakes import VALUE\n",
+    "tests/video/test_lends.py": "from src.lent import VALUE\n",
+    "tests/video/test_borrows.py": "from tests.video.test_lends import VALUE\n",
+    "tests/video/test_borrows_again.py": "from tests.video import test_borrows\n",
+    "tests/pack/test_motor.py": "from src.pack import Motor\n",
+    "tests/pack/test_wheel.py": "from src.pack import Wheel\n",
     "tests/tools/test_deploy_by_path.py": "TOOL = 'tools/review_deploy_tool.py'\n",
     "tests/gateway/test_store.py": "from review_gateway.store import VALUE\n",
     "tests/gateway/test_schema.py": "SCHEMA = 'sync-contract.v1.json'\n",
@@ -64,6 +73,21 @@ def test_a_split_out_module_selects_its_own_and_its_facades_tests(tree: Path) ->
 
 def test_a_change_reaches_tests_through_a_helper_module(tree: Path) -> None:
     assert _select(tree, "src/other.py") == ["tests/video/test_uses_a_helper.py"]
+
+
+def test_a_change_reaches_tests_that_borrow_from_another_test_file(tree: Path) -> None:
+    # #1309: the failing test built its backend with another test file's ``_backend``.
+    assert _select(tree, "src/lent.py") == [
+        "tests/video/test_borrows.py",
+        "tests/video/test_borrows_again.py",
+        "tests/video/test_lends.py",
+    ]
+
+
+def test_a_change_reaches_only_the_tests_that_take_its_names_from_the_package(tree: Path) -> None:
+    # #1309: that ``_backend`` came from ``from src.video import ComfyWorkflowVideoBackend``.
+    assert _select(tree, "src/pack/engine.py") == ["tests/pack/test_motor.py"]
+    assert _select(tree, "src/pack/wheel.py") == ["tests/pack/test_wheel.py"]
 
 
 def test_files_loaded_by_path_and_service_packages_are_found(tree: Path) -> None:

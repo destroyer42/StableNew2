@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +13,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
+import affected_tests  # noqa: E402
 import census_shards as cs  # noqa: E402
+import ffmpeg_lane  # noqa: E402
 
 pytestmark = pytest.mark.tool_nightly
 
@@ -89,3 +92,31 @@ def test_a_failure_a_crash_or_a_missing_result_file_still_fails_the_shard(
         json.loads((out / "census-shard-0.result.json").read_text(encoding="utf-8"))["exit_code"]
         == result
     )
+
+
+@pytest.mark.parametrize("already", [None, "elsewhere"])
+def test_every_hosted_runner_puts_the_repository_root_on_pythonpath(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, already: str | None
+) -> None:
+    """A test that starts Python in another folder must behave alike in the gate, the Windows lane and the shards."""
+
+    seen: list[tuple[Path, list[str]]] = []
+
+    def fake_run(command, *, cwd, env, **_kwargs):
+        seen.append((Path(cwd), env["PYTHONPATH"].split(os.pathsep)))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    if already:
+        monkeypatch.setenv("PYTHONPATH", already)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(ffmpeg_lane, "lane_files", lambda: ["tests/test_a.py"])
+
+    cs._run_pytest(tmp_path / "a.args", tmp_path / "a.xml", tmp_path, [])
+    ffmpeg_lane.main(["--out-dir", str(tmp_path / "lane")])
+    affected_tests.run(["tests/test_a.py"], root=tmp_path, workers=1)
+
+    assert len(seen) == 3
+    for root, path in seen:
+        assert str(root) in path
+        assert ("elsewhere" in path) is bool(already)
