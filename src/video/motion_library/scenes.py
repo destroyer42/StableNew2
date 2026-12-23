@@ -173,7 +173,9 @@ class MotionSceneStore:
         for scene in found.scenes:
             if scene.scene_id == scene_id:
                 return scene
-        if any(isinstance(raw, Mapping) and raw.get("scene_id") == scene_id for raw in found.unparsed):
+        if any(
+            isinstance(raw, Mapping) and raw.get("scene_id") == scene_id for raw in found.unparsed
+        ):
             raise MotionSceneError(
                 "This motion scene was saved by a newer StableNew, so it cannot run here. It is kept unchanged."
             )
