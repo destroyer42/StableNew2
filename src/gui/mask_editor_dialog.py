@@ -34,7 +34,6 @@ from src.pipeline.policy_warnings import pending_warnings
 from src.review.correction_advice import GuidedReprocess
 from src.utils import shared_ranges as ranges
 
-
 #: EXIF orientation -> the turn that shows the stored pixels upright, as ``ImageOps.exif_transpose`` does.
 _TURNS = {
     2: Image.Transpose.FLIP_LEFT_RIGHT,
