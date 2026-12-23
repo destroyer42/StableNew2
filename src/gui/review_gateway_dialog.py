@@ -12,8 +12,8 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
-from src.app.review_gateway_protocol import PHONE_IDLE_LIMIT, parse_timestamp
-from src.app.review_gateway_store import Device, pairing_link
+from src.app.review_gateway_protocol import parse_timestamp
+from src.app.review_gateway_store import PHONE_IDLE_LIMIT, Device, pairing_link
 from src.app.review_gateway_sync import ReviewGatewaySync, SyncStatus
 from src.utils.qr_code import qr_modules
 

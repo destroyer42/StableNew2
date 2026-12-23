@@ -24,7 +24,7 @@ import secrets
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from src.app.review_gateway_contract import ACTIONS as ACTIONS
@@ -206,8 +206,6 @@ PAIRING_ALPHABET = "23456789ACDFHJKMNPQRTVWXY"
 PAIRING_CODE_LENGTH = 9
 PAIRING_TTL_SECONDS = 300
 PAIRING_MAX_ATTEMPTS = 5
-#: PHONE-IDLE-EXPIRY: the gateway refuses a phone not seen for longer than this (``PHONE_IDLE_LIMIT`` in its store).
-PHONE_IDLE_LIMIT = timedelta(days=60)
 
 
 class ProtocolError(ValueError):

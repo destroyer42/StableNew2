@@ -54,7 +54,7 @@ KEEP_AFTER_ANSWER = timedelta(days=14)
 STALE_FILE_S = 24 * 3600
 _SEEN_RESOLUTION = timedelta(hours=1)
 #: PHONE-IDLE-EXPIRY: a phone not seen for longer than this must be paired again. The PC shows it from its own copy
-#: (``PHONE_IDLE_LIMIT`` in the PC's ``review_gateway_protocol``).
+#: (``PHONE_IDLE_LIMIT`` in the PC's ``review_gateway_store``).
 PHONE_IDLE_LIMIT = timedelta(days=60)
 #: A device row that is still paired; the parameter is ``_idle_cutoff``.
 _PAIRED = "revoked_at IS NULL AND COALESCE(seen_at, enrolled_at) >= ?"
