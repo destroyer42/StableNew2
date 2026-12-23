@@ -1145,7 +1145,7 @@ class Store:
                     self._reconcile_upload(db, key)
             moved = []
             if section["name"].partition("/")[0] == "lanes" and changed:
-                moved = lane_policy.note_deleted(db)
+                moved = lane_policy.note_deleted(db, stamp(self.clock()))
             topics = _shown_in(db, moved)
         self.events.raised(*topics)
         if changed:
@@ -1659,7 +1659,7 @@ class Store:
                 if now - _instant(since) >= window:
                     expired.append((row["library_id"], row["sha256"]))
             expired += [key for key in self._stale_undecided(db, now) if key not in pins]
-            left = lane_policy.left_deleted(db)
+            left = lane_policy.left_deleted(db, now)
             expired += [key for key in left if key not in expired]
             # An original stays while a result made from it is still to be judged beside it.
             wanted = {
