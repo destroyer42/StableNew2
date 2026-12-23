@@ -1428,44 +1428,27 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         raises: a release problem is reported, not allowed to mask the job's own outcome.
         """
 
+        report: dict[str, Any] = {"policy": "release_owned_runtime_after_job"}
         if get_thread_registry().is_shutdown_requested():
-            return {"policy": "release_owned_runtime_after_job", "released": False, "deferred": "app_shutdown"}
+            return {**report, "released": False, "deferred": "app_shutdown"}
         manager = self._resolve_process_manager()
         if manager is None:
-            return {"policy": "release_owned_runtime_after_job", "ownership": "none", "released": False}
+            return {**report, "ownership": "none", "released": False}
         try:
             owned = bool(manager.owns_process)
             pid = manager.pid
         except Exception as exc:  # noqa: BLE001 - an unreadable owner is never stopped
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "unknown",
-                "released": False,
-                "error": f"{type(exc).__name__}: {exc}"[:300],
-            }
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            return {**report, "ownership": "unknown", "released": False, "error": error}
         if not owned:
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "not_owned",
-                "released": False,
-            }
+            return {**report, "ownership": "not_owned", "released": False}
+        report |= {"ownership": "owned", "pid": pid}
         try:
             manager.stop(reason=why)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "owned",
-                "pid": pid,
-                "released": False,
-                "error": f"{type(exc).__name__}: {exc}"[:300],
-            }
-        return {
-            "policy": "release_owned_runtime_after_job",
-            "ownership": "owned",
-            "pid": pid,
-            "released": released,
-        }
+            return {**report, "released": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return {**report, "released": released}
 
     def _ensure_runtime_ready(
         self,
