@@ -26,7 +26,8 @@ Checked against code: base, ADetailer, finishing. Each text package checks its o
 |---|---|
 | CFG "around 5-9", Steps "around 20-35" as a common safe range (base; CFG and steps reused by ADetailer) | Wrong for few-step models: the app's own recipes (`evidence_baseline.py`) use CFG 1 to 2 and 4 to 12 steps, and say ordinary settings burn the picture |
 | Deflicker pass: "It has not run here" (`comfy_finishing_passes.py`) | Out of date: measured on 22 December 2026 |
-| ADetailer "Denoising" | True, but names no value; the app suggests 0.32 (one face), 0.30 (several), 0.25 (hands) |
+| ADetailer "Denoising" | True, but names no value. The card starts at 0.32 (0.30 for several faces), yet in the test 0.35 repaired nothing and 0.5 did |
+| Clip upscale: "about 10 min more" (`video_workflow_finish_panel_v2.py`) | Out of date: now measured at 137 to 143 s for SeedVR2 and 14 to 21 s for RelayVSR, 81 frames |
 | Shift | Not a setting on either screen: each video workflow fixes it. It needs a short idea page, no hover |
 | SVI | Only the name of an experimental engine. It belongs on the engine page |
 
@@ -345,10 +346,17 @@ name: Denoising
 aliases: [ADetailer denoise, face denoise, denoising strength]
 what: How strongly ADetailer redraws the face or hand it found. Low keeps the original, high makes a new one.
 when: Raise it when a face or hand is still broken after the pass. Lower it when the person no longer looks like themselves.
-good: Start with the suggested value, 0.32 for one face, 0.30 for several and 0.25 for hands. Change it by 0.05 at a time.
-good_range: [0.25, 0.32]
-cost: The higher it is, the more the face can change. Time is not measured.
-watch_out: A high value can change who the person is, or give a face that does not fit the picture.
+good: About 0.5 to repair a face. The card starts lower, which is gentle but may repair nothing.
+good_range: [0.5, 0.5]
+cost: The higher it is, the more the face can change. The face pass adds about 8 seconds.
+watch_out: From 0.65 it did harm in the test. The hand pass repaired no fingers at 0.25 or 0.40.
+measured:
+  - value: 0.5 repaired 6 of 6 small faces and 5 of 6 large ones; 0.2 and 0.35 repaired none
+    how: SDXL pictures with the face_yolov8n finder. Nothing between 0.35 and 0.5 was tested.
+    date: "2026-12-02"
+  - value: about 8 seconds
+    how: The same test, one face pass per picture.
+    date: "2026-12-02"
 facts: adetailer.denoise
 where: "PC: Generate, ADetailer card, Face Pass and Hand Pass."
 related: [faces.adetailer, faces.adetailer.confidence, image.denoise]
@@ -364,11 +372,11 @@ checked: "2026-12-23"
 
 - Keep the seed and change only this setting.
 - The face is good but looks like someone else: go down.
-- The eyes or teeth are still wrong: go up one step. If that does not help, look at Confidence; the face may not be found.
+- The eyes or teeth are still wrong: go up by 0.05. If that does not help, look at Confidence; the face may not be found.
 
 ## With a character
 
-With "Character LoRA" on, StableNew uses 0.30 for the face unless you chose a value yourself.
+With "Character LoRA" on, StableNew uses 0.30 for the face unless you chose a value yourself. That value was not part of the test.
 ```
 
 ## 4. Build plan
