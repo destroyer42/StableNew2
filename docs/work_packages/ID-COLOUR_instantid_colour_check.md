@@ -2,8 +2,8 @@
 
 Status: open
 
-**Status:** harness, plan, colour report and blind sitting are built and tested (no GPU run yet; the owner approved a GPU check to run
-after the current video run). It belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), section 3.7 and 3.8). No product
+**Status:** harness, plan, colour report and blind sitting are built and tested, and the check was run and rated on 7 December 2026
+([result](#result-7-december-2026)). It belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), section 3.7 and 3.8). No product
 default changes: the InstantID weights live only in the screen's `plan.json`, which is untouched.
 
 **Why.** In the CL-S1 screen, arm A3 (InstantID, no OpenPose) won on identity but its pictures are over-saturated and blown out
@@ -11,6 +11,22 @@ default changes: the InstantID weights live only in the screen's `plan.json`, wh
 head-and-shoulders close-ups although the prompts ask for full body. The likely cause is the recipe, not the scene: InstantID's
 adapter (weight 0.8) and keypoints ControlNet (weight 0.8, guidance 0 to 1) at the shared CFG 7.5. The check varies one or more of
 those on four of the screen's cases and compares colour, likeness and framing against the screen's own pictures.
+
+## Result, 7 December 2026
+
+Added 23 December from the saved answers of sitting `idcolour-check` (four cases, one seed each) and the check's colour
+report. V0 is the old recipe; V4 is CFG 4.5, adapter 0.6, keypoints 0.7 ending at 0.6.
+
+| Variant | Natural colour: yes | Would keep | Same person | Chroma p95 within +5 of A0 |
+|---|---|---|---|---|
+| V0, old recipe | 0 of 4 | 2 of 4 | 4 of 4 | 1 of 4 |
+| V1, CFG 4.5 alone | 3 of 4 | 4 of 4 | 4 of 4 | 2 of 4 |
+| V2, adapter 0.6 alone | 0 of 4 | 1 of 4 | 4 of 4 | 0 of 4 |
+| V3, keypoints end at 0.6 alone | 0 of 4 | 2 of 4 | 4 of 4 | 1 of 4 |
+| V4, all three | 4 of 4 | 4 of 4 | 4 of 4 | 2 of 4 |
+
+Framing was full body in all. By eye V4 is the best; by the colour line under [Reading the result](#reading-the-result)
+it does not pass (mean change in chroma p95 +8.7). No default was changed by this record.
 
 **Plan digest:** `902364f6c037175693c3270ba6a9bbcea2dbee92e04fb5e62dd5aa63ecbb86e9`
 
