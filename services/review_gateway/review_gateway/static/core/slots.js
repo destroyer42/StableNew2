@@ -33,6 +33,10 @@ const NAMES = Object.freeze([
   "review.home", // render ({status, sections}): the Review home's rows after the folders (Learned)
   "delete.suggest", // ask ({item}): reason ids to offer on a Delete's chip row, asked once when it is made
   "rating.done", // render ({task}): lines under the result of a sitting the PC has recorded, never before
+  // MODEL-PAGE.
+  "model.links", // render ({key?, entry?, hook}): a button to that model's own page (or to the list of models)
+  "model.next", // ask ({key, tested}): the next test there is for a model: {title?, hash} or {reason, text?}; without a key: a promise
+  // of what the answer needs from the PC
   // PHONE-BATCH.
   "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet
 ]);

@@ -288,7 +288,9 @@ def test_the_first_read_is_on_a_worker_and_the_same_facts_are_not_sent_again() -
 
     bench.step(601.0)  # the second read starts
     bench.finish()
-    assert bench.step(602.0) == []
+    assert (
+        bench.step(601.5) == []
+    )  # at 602 the publisher sends everything once more, as for all sections
     assert len(threads) == 2
     assert threading.current_thread() not in threads
 

@@ -2,7 +2,7 @@
  {
   "name": "model_pages/0",
   "body": {
-   "copy": "3642e70482fe5c5c",
+   "copy": "c4563275dc77c5e1",
    "models": [
     {
      "id": "alpha one",
@@ -91,7 +91,7 @@
        "state": "known",
        "facts": [
         {
-         "text": "sampler_name must be one of euler, heun",
+         "text": "Sampler must be one of euler, heun",
          "source": "app rules for this model",
          "when": "a rule in the app, without a day",
          "scope": "file"
@@ -358,7 +358,7 @@
  {
   "name": "model_pages",
   "body": {
-   "copy": "3642e70482fe5c5c",
+   "copy": "c4563275dc77c5e1",
    "state": "ready",
    "pages": 1,
    "count": 4,
