@@ -53,6 +53,7 @@ from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
+from src.video.comfy_healthcheck import read_system_stats
 
 
 class KleinComfyLegMixin:
@@ -329,7 +330,9 @@ class KleinComfyLegMixin:
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
         with timings.part("system_stats"):
-            system_stats = client.get_system_stats()
+            system_stats = read_system_stats(
+                client, self._process_manager, cancel_token=request.cancel_token
+            )
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)

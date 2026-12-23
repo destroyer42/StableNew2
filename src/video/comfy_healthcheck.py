@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
 
 import requests
 
-from src.controller.runtime_state import CancelToken
+from src.api.http_transport import DispatchOutcomeUnknown
+from src.controller.runtime_state import CancellationError, CancelToken
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_STATS_PATH = "/system_stats"
 OBJECT_INFO_PATH = "/object_info"
@@ -22,6 +26,65 @@ OBJECT_INFO_REQUEST_TIMEOUT_SECONDS = 60.0
 #: When a slow start is waited for past its normal limit, the time left for ``/object_info`` from the moment the
 #: server first answers: room for two full requests.
 SERVER_UP_GRACE_SECONDS = 2 * OBJECT_INFO_REQUEST_TIMEOUT_SECONDS
+#: How long a job goes on asking an owned ComfyUI that is working but does not answer ``/system_stats``.
+BUSY_ANSWER_MAX_SECONDS = 60.0
+_BUSY_RETRY_DELAY_SECONDS = 1.0
+
+
+def read_system_stats(
+    client: Any, manager: Any = None, *, cancel_token: Any = None
+) -> dict[str, Any]:
+    """``/system_stats`` for a job; an owned ComfyUI that is only busy is asked again instead of failing the job.
+
+    ComfyUI's HTTP thread can stall for seconds while it loads or unloads a model. An unanswered request is repeated
+    only when the owned launch did real work while it waited (``manager.work_counters()``), and for at most
+    ``BUSY_ANSWER_MAX_SECONDS``. A refused connection, a process that exited or did no work, and a ComfyUI StableNew
+    does not own fail on the first unanswered request.
+    """
+
+    def counters() -> Any:
+        read = getattr(manager, "work_counters", None)
+        return read() if callable(read) else None
+
+    def check_cancelled() -> None:
+        if cancel_token is not None and cancel_token.is_cancelled():
+            raise CancellationError("Cancelled while waiting for a busy ComfyUI")
+
+    give_up_at = time.monotonic() + BUSY_ANSWER_MAX_SECONDS
+    before = counters()
+    logged = False
+    while True:
+        try:
+            return client.get_system_stats()
+        except DispatchOutcomeUnknown as exc:
+            check_cancelled()
+            after = counters()
+            idle = before is None or after is None or after == before
+            if idle or time.monotonic() >= give_up_at:
+                raise
+            before = after
+            if not logged:
+                logged = True
+                logger.warning("ComfyUI is busy and did not answer; asking again (%s)", exc)
+        # Image jobs may carry a token with ``is_cancelled`` only.
+        getattr(cancel_token, "wait", time.sleep)(_BUSY_RETRY_DELAY_SECONDS)
+        check_cancelled()
+
+
+def endpoint_gone(base_url: str, *, timeout: float = 0.5) -> bool:
+    """Whether nothing usable serves ``base_url``: connection refused, or an answer that is not ComfyUI's.
+
+    A server that accepts the connection but does not answer in time is busy, not gone. ``/object_info`` is not read:
+    it can take seconds on a healthy server.
+    """
+
+    try:
+        response = requests.get(_build_url(base_url, SYSTEM_STATS_PATH), timeout=timeout)
+        return response.status_code != 200 or not isinstance(response.json(), dict)
+    except requests.exceptions.ReadTimeout:
+        return False
+    except (requests.RequestException, ValueError):
+        return True
 
 
 def probe_comfy_endpoint(base_url: str, *, timeout: float = 0.5) -> str:
@@ -186,7 +249,9 @@ __all__ = [
     "ComfyHealthCheckTimeout",
     "OBJECT_INFO_PATH",
     "SYSTEM_STATS_PATH",
+    "endpoint_gone",
     "probe_comfy_endpoint",
+    "read_system_stats",
     "validate_comfy_health",
     "wait_for_comfy_ready",
 ]

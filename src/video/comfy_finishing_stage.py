@@ -40,6 +40,7 @@ from src.video.comfy_finishing_passes import (
     requested_passes,
     require_frozen_pass,
 )
+from src.video.comfy_healthcheck import read_system_stats
 from src.video.comfy_process_manager import build_default_comfy_process_config
 from src.video.comfy_progress import progress_socket, prompt_progress
 from src.video.frames_out import FramesOutRecord, frames_output_fps, natural_frame_order
@@ -509,7 +510,9 @@ class ComfyFinishingSteps:
         deadline = time.monotonic() + (UPSCALE_UNLOAD_WAIT_SECONDS if unloaded else 0.0)
         while True:
             readiness = self._readiness.evaluate(
-                upscale_readiness_spec(), system_stats=client.get_system_stats()
+                upscale_readiness_spec(), system_stats=read_system_stats(
+                    client, self._resolve_process_manager(), cancel_token=token
+                )
             )
             # Waiting for ComfyUI to free its models helps the upscale fit; below the threshold it then runs anyway.
             fits = readiness.ready and not readiness.vram_advisories

@@ -25,7 +25,7 @@ from src.utils.process_observation import (
     observe_tree_activity,
 )
 from src.utils.thread_registry import get_thread_registry
-from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
+from src.video.comfy_healthcheck import endpoint_gone, probe_comfy_endpoint, wait_for_comfy_ready
 from src.video.comfy_request_guard_check import log_request_guard_state
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
 from src.video.comfy_start_control import (
@@ -392,10 +392,11 @@ class ComfyProcessManager:
             return process
 
     def serving_identity(self) -> str | None:
-        """``pid:start-time`` of the process that answers on this launch's port, or ``None`` when nothing healthy does.
+        """``pid:start-time`` of the process that answers on this launch's port, or ``None`` when nothing usable does.
 
         The pid StableNew tracks is the (contained) venv launcher; the serving interpreter is its child and can be
-        replaced while the launcher stays alive, so a warm claim compares this, not the launcher pid.  Raises
+        replaced while the launcher stays alive, so a warm claim compares this, not the launcher pid.  A server
+        too busy to answer in time still listens, so it keeps its identity.  Raises
         ``OSError`` when the listener cannot be observed at all (no verdict).
         """
 
@@ -403,7 +404,7 @@ class ComfyProcessManager:
         if root is None or not self.is_running():
             return None
         base_url = self._configured_base_url()
-        if probe_comfy_endpoint(base_url, timeout=0.5) != "healthy":
+        if endpoint_gone(base_url, timeout=0.5):
             return None
         port = urlsplit(base_url).port
         if port is None:
@@ -412,6 +413,12 @@ class ComfyProcessManager:
         if found is None:
             raise OSError("no listener of the owned launch tree was found")
         return found
+
+    def work_counters(self) -> Any:
+        """Work done so far by the live owned launch tree; ``None`` when there is none or it cannot be read."""
+
+        pid = self.pid
+        return self._observe_activity(pid) if pid is not None and self.is_running() else None
 
     def _start_exit_watch(self, managed: ManagedProcess, process: Any) -> None:
         """Log every exit of this launch and every replacement of its serving child (who asked, code, uptime, RAM)."""

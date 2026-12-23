@@ -45,7 +45,7 @@ from src.video.comfy_finishing_stage import (
     _mapping_dict,
     _raise_if_cancelled,
 )
-from src.video.comfy_healthcheck import wait_for_comfy_ready
+from src.video.comfy_healthcheck import read_system_stats, wait_for_comfy_ready
 from src.video.comfy_process_manager import (
     ComfyAutostartOff,
     ComfyLaunchFailed,
@@ -873,7 +873,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         attention_evidence: dict[str, Any] | None = None
         if self._readiness.policy_for(spec) is not None:
             _raise_if_cancelled(token, "before resource readiness")
-            system_stats = client.get_system_stats()
+            system_stats = read_system_stats(
+                client, self._resolve_process_manager(), cancel_token=token
+            )
             _raise_if_cancelled(token, "during the resource request")
             if attention_profile is not None and attention_manager is not None:
                 attention_evidence = attention_manager.verify_a14b_attention(
