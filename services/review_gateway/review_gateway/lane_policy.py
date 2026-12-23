@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timedelta
 from typing import Any
 
 from . import catalog_sections
@@ -22,6 +23,9 @@ ON_LEAVE = "on_leave"
 #: DELETE-OWN-LANE: the PC's lane of deleted items (the feature is ``lane_item_note``), and the most of them held here.
 DELETED_LANE = "deleted"
 DELETED_LIMIT = 60
+#: How long a copy made for that lane stays once the lane lists it no more. The PC sends the lane's pages one after the
+#: other, so an item that moves between two pages is on neither for a while, and the PC sends a copy only once.
+DELETED_GRACE = timedelta(days=1)
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS lane_pin (
@@ -136,8 +140,9 @@ def _listed(db: sqlite3.Connection, overview: dict[str, Any], lane_id: str) -> l
     return items
 
 
-def note_deleted(db: sqlite3.Connection) -> list[tuple[str, str]]:
-    """Bring ``deleted_item`` up to the "Deleted" lane the PC lists now. Returns the items that joined or left it."""
+def note_deleted(db: sqlite3.Connection, at: str) -> list[tuple[str, str]]:
+    """Bring ``deleted_item`` up to the "Deleted" lane the PC lists now, ``at`` this time. Returns the items that joined
+    or left it."""
 
     overview = _body(db, "lanes") or {"lanes": []}
     listed: set[tuple[str, str]] = set()
@@ -151,6 +156,7 @@ def note_deleted(db: sqlite3.Connection) -> list[tuple[str, str]]:
     db.executemany(
         "UPDATE deleted_item SET listed = 0 WHERE library_id = ? AND sha256 = ?", before - listed
     )
+    note_pins(db, before - listed, at)  # the grace time counts from here
     db.executemany(
         "INSERT INTO deleted_item VALUES (?, ?, 1, 0)"
         " ON CONFLICT (library_id, sha256) DO UPDATE SET listed = 1",
@@ -191,16 +197,19 @@ def _marked(db: sqlite3.Connection, key: tuple[str, str], column: str) -> bool:
     return found is not None
 
 
-def left_deleted(db: sqlite3.Connection) -> list[tuple[str, str]]:
-    """Copies made for the "Deleted" lane that it does not list any more, with nothing waiting for the PC."""
+def left_deleted(db: sqlite3.Connection, now: datetime) -> list[tuple[str, str]]:
+    """Copies made for the "Deleted" lane that it has not listed for ``DELETED_GRACE``, with nothing waiting for the
+    PC."""
 
     return [
         (row["library_id"], row["sha256"])
         for row in db.execute(
-            "SELECT library_id, sha256 FROM deleted_item WHERE revived AND NOT listed"
+            "SELECT library_id, sha256, seen_at FROM deleted_item LEFT JOIN lane_pin USING (library_id, sha256)"
+            " WHERE revived AND NOT listed"
             " AND NOT EXISTS (SELECT 1 FROM outbox WHERE outbox.library_id = deleted_item.library_id"
             " AND outbox.sha256 = deleted_item.sha256 AND outbox.status = 'pending')"
         ).fetchall()
+        if row["seen_at"] is None or now - datetime.fromisoformat(row["seen_at"]) >= DELETED_GRACE
     ]
 
 

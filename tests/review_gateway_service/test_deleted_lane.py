@@ -18,7 +18,7 @@ def entry(item, **members) -> dict:
     return {**item, "media": "image", "state": "waiting", "since": SINCE, **members}
 
 
-def list_deleted(rig, *entries, lane="deleted"):
+def list_deleted(rig, *entries, lane="deleted", pages=1):
     lanes = [
         {
             "id": lane,
@@ -26,13 +26,20 @@ def list_deleted(rig, *entries, lane="deleted"):
             "waiting": len(entries),
             "started": 0,
             "done_7d": 0,
-            "pages": 1,
+            "pages": pages,
             "items": list(entries),
         }
     ]
     body = {"lanes": lanes, "not_on_phone": {}}
     revision = hashlib.sha256(json.dumps(body).encode()).hexdigest()
     return put(rig, section(rig, "lanes", body, revision=revision))
+
+
+def second_page(rig, *entries) -> None:
+    body = {"lane": "deleted", "page": 2, "items": list(entries)}
+    revision = hashlib.sha256(json.dumps(body).encode()).hexdigest()
+    answer = put(rig, section(rig, "lanes/deleted/2", body, revision=revision), "lanes/deleted/2")
+    assert answer.status_code < 300, answer.text
 
 
 def purge(rig, name: str) -> dict[str, str]:
@@ -134,9 +141,33 @@ def test_a_copy_goes_when_its_item_leaves_the_lane(lane_rig) -> None:
 
     list_deleted(lane_rig)
     lane_rig.gateway.retention()
+    assert thumb(lane_rig, item) == 200, "it may only be on its way to another page"
+    lane_rig.clock.advance(days=1)
+    lane_rig.gateway.retention()
 
     assert thumb(lane_rig, item) == 404
     assert status(lane_rig, "one") == "purged"
+
+
+def test_a_copy_outlives_its_items_move_from_one_page_to_another(lane_rig) -> None:
+    """The PC sends the pages one by one and a copy only once, so an item on neither page must not lose it."""
+
+    moving, other = purge(lane_rig, "moving"), purge(lane_rig, "other")
+    list_deleted(lane_rig, entry(moving), pages=2)
+    second_page(lane_rig, entry(other))
+    lane_rig.publish("moving")
+    lane_rig.publish("other")
+
+    list_deleted(
+        lane_rig, entry(other), pages=2
+    )  # page 2 is still the old one: "moving" is on neither
+    lane_rig.gateway.retention()
+    second_page(lane_rig, entry(moving))
+    lane_rig.clock.advance(days=30)
+    lane_rig.gateway.retention()
+
+    assert thumb(lane_rig, moving) == 200
+    assert thumb(lane_rig, other) == 200
 
 
 def test_a_copy_is_in_no_list_and_no_count(lane_rig) -> None:

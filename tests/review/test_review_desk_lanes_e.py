@@ -10,6 +10,8 @@ from PIL import Image
 
 from src.learning.learning_record import LearningRecordWriter
 from src.review import review_lanes
+from src.review.archive import archive_file
+from src.review.review_desk_deleted import restore_deleted, save_deleted_reasons
 from src.review.review_desk_lanes import (
     decision_metadata,
     delete_metadata,
@@ -172,12 +174,74 @@ def test_used_by_counts_only_current_decisions(tmp_path):
     assert usage_counts(tmp_path / "missing.jsonl") == ({}, {})
 
 
-def test_deleted_pictures_are_in_no_lane_of_the_desk(tmp_path):
+def test_deleted_pictures_are_in_the_deleted_lane_and_in_no_other(tmp_path):
     writer = LearningRecordWriter(tmp_path / "evidence.jsonl")
     path = _png(tmp_path / "out" / "d.png")
     _decide(writer, path, "retain", keep_metadata(default_lists(), path, lane_id="rework"))
     _decide(writer, path, "discard", delete_metadata(default_lists(), path, reasons=["hands"]))
 
-    lanes = read_desk_lanes(writer.records_path)
-
+    # Not in the archive (yet, or no longer): there is nothing to restore, so it is not listed.
+    lanes = read_desk_lanes(writer.records_path, output_root=tmp_path / "out")
     assert lanes.finished == () and not any(lanes.lanes.values())
+
+    assert archive_file(path, output_root=tmp_path / "out", active_inputs=None).moved
+    lanes = read_desk_lanes(writer.records_path, output_root=tmp_path / "out")
+    assert [item.path for item in lanes.items("deleted")] == [path]
+    assert lanes.finished == ()
+    assert [name for name, items in lanes.lanes.items() if items] == ["deleted"]
+    # Without the output root the archive is not looked at.
+    assert not any(read_desk_lanes(writer.records_path).lanes.values())
+
+
+def _deleted(tmp_path, count=1):
+    """``count`` discarded and archived images, as the Deleted lane reads them."""
+
+    writer, root = LearningRecordWriter(tmp_path / "evidence.jsonl"), tmp_path / "out"
+    for number in range(count):
+        path = _png(root / f"d{number}.png", number)
+        _decide(writer, path, "discard", {})
+        assert archive_file(path, output_root=root, active_inputs=None).moved
+    return writer, root, read_desk_lanes(writer.records_path, output_root=root).items("deleted")
+
+
+def test_reasons_for_several_deleted_items_keep_each_note_unless_one_was_typed(tmp_path):
+    writer, root, items = _deleted(tmp_path, 2)
+    lists = default_lists()
+    save_deleted_reasons(writer, items[:1], lists, reasons=["other"], note="mine", output_root=root)
+
+    for _again in range(2):
+        assert save_deleted_reasons(
+            writer, items, lists, reasons=["face"], note=None, output_root=root
+        ) == (2, [])
+        assert len(_rows(writer)) == 5  # the second time they say so already
+
+    found = read_desk_lanes(writer.records_path, output_root=root).items("deleted")
+    notes = {item.entry.digest: item.entry.note for item in found}
+    assert notes == {items[0].entry.digest: "mine", items[1].entry.digest: ""}
+    assert {item.entry.reasons for item in found} == {("face",)}
+
+
+def test_an_item_decided_differently_meanwhile_is_left_alone(tmp_path):
+    writer, root, items = _deleted(tmp_path)
+    lists = default_lists()
+    assert restore_deleted(writer, items, lists, output_root=root) == (1, [])
+    rows = _rows(writer)
+
+    for count, problems in (
+        save_deleted_reasons(writer, items, lists, reasons=["face"], note=None, output_root=root),
+        restore_deleted(writer, items, lists, output_root=root),
+    ):
+        assert count == 0 and "no longer deleted" in problems[0]
+    assert _rows(writer) == rows and items[0].path.exists()
+
+
+def test_a_restore_onto_another_file_is_refused_and_the_item_stays_deleted(tmp_path):
+    writer, root, items = _deleted(tmp_path)
+    _png(items[0].path, 99)
+    before = items[0].path.read_bytes()
+
+    count, problems = restore_deleted(writer, items, default_lists(), output_root=root)
+
+    assert count == 0 and "not restored" in problems[0]
+    assert items[0].path.read_bytes() == before
+    assert read_desk_lanes(writer.records_path, output_root=root).count("deleted") == 1

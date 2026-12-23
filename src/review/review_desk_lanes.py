@@ -20,6 +20,7 @@ from typing import Any
 
 from src.review import review_lanes
 from src.review.clip_job import clip_decision_job
+from src.review.deleted_lane import shown_deleted
 from src.review.review_evidence import (
     DISPOSITION_HOLD,
     DISPOSITION_SOURCE,
@@ -36,6 +37,7 @@ from src.review.review_evidence import (
     save_disposition,
 )
 from src.review.review_lanes import (
+    DELETED_LANE_ITEMS,
     DONE,
     FINISHED_FOR,
     LaneEntry,
@@ -45,6 +47,7 @@ from src.review.review_lanes import (
 )
 from src.review.review_lists import (
     DELETE,
+    DELETED_LANE,
     DONE_LANE,
     IMAGE,
     KEEP,
@@ -69,6 +72,8 @@ ACTION_LABELS: Mapping[str, str] = {
     "album": "Album",
     "prompt_edit": "Edit prompt",
 }
+#: The state of an item of the Deleted lane: it waits for nothing.
+DELETED = "deleted"
 STORYBOARD_LANE = "storyboard"
 HARVEST_LANE = "harvest"
 #: The desktop lists at most this many items of one lane (newest first); the count is still the whole lane.
@@ -231,8 +236,12 @@ def read_desk_lanes(
     facts: review_lanes.LaneFacts | None = None,
     index_path: Path | None = None,
     now: datetime | None = None,
+    output_root: Path | None = None,
 ) -> DeskLanes:
-    """Bring the index up to the evidence and read every lane (blocking; run it on a worker)."""
+    """Bring the index up to the evidence and read every lane (blocking; run it on a worker).
+
+    With ``output_root``, whose archive is looked at, also the Deleted lane: what is discarded now and still there.
+    """
 
     index = LaneIndex(index_path or review_lanes.default_index_path())
     known = facts or NoLaneFacts()
@@ -249,6 +258,9 @@ def read_desk_lanes(
                     finished.append(DeskLaneItem(entry, state, done_at))
                 continue
             lanes.setdefault(entry.lane, []).append(DeskLaneItem(entry, state))
+        if output_root is not None:
+            gone = shown_deleted(index.deleted(2 * DELETED_LANE_ITEMS), output_root)
+            lanes[DELETED_LANE] = [DeskLaneItem(entry, DELETED) for entry in gone]
     finally:
         index.close()
 
@@ -282,6 +294,7 @@ def read_desk_lanes_if_changed(
     index_path: Path | None = None,
     now: datetime | None = None,
     timer: Callable[[], float] = time.monotonic,
+    output_root: Path | None = None,
 ) -> tuple[DeskLanes | None, LanesSeen]:
     """``read_desk_lanes``, unless the evidence and the lane index are as they were when ``seen`` was taken.
 
@@ -305,7 +318,10 @@ def read_desk_lanes_if_changed(
         taken = LanesSeen(stamp, index.fingerprint(), timer())
     finally:
         index.close()
-    return read_desk_lanes(records_path, facts=facts, index_path=index_path, now=now), taken
+    lanes = read_desk_lanes(
+        records_path, facts=facts, index_path=index_path, now=now, output_root=output_root
+    )
+    return lanes, taken
 
 
 def usage_counts(records_path: Path) -> tuple[dict[str, int], dict[str, int]]:
@@ -390,6 +406,7 @@ def save_lane_move(
 
 __all__ = [
     "ACTION_LABELS",
+    "DELETED",
     "HARVEST_LANE",
     "MAX_LISTED",
     "SEEN_FOR_SECONDS",

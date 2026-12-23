@@ -2,7 +2,7 @@
 // its items (design 3.5, 8). PHONE-NAV (owner, 2026-11-29): they have their own tab next to Review, with the total.
 
 import { setTabCount } from "../../core/nav.js";
-import { showLaneItem } from "./item.js";
+import { itemUndone, showLaneItem } from "./item.js";
 import { leaveLanes, redraw, showLane, showLanes } from "./lanes.js";
 import { forgetMoves, laneModel, noteMoves, refreshLanes } from "./model.js";
 
@@ -44,7 +44,7 @@ export default {
     bus.on("app:started", countTab);
     bus.on("route:start", leaveLanes);
     bus.on("decision:held", () => (noteMoves(), changed()));
-    bus.on("decision:undone", (keys) => (forgetMoves(keys), changed()));
+    bus.on("decision:undone", (keys) => (forgetMoves(keys), changed(), itemUndone()));
     bus.on("catalog:changed", (name) => isLanes(name) && changed());
   },
 };

@@ -12,6 +12,7 @@ export const triage =
     "applied": " · done",
     "deleted_no_lane": "Deleted · Keep it to give it a lane", "still_loading": "Still loading",
     "swipe": { "keep": "KEEP", "delete": "DELETE", "favorite": "FAVORITE" },
+    "delete_because": "Delete it because of", "delete_for": "Delete: {label}",
     "delete": "Delete", "favorite_button": "★ Favorite", "favorite": "Favorite", "keep": "Keep",
     "load_failed": "This item could not be loaded.", "decide_unseen": "Decide without seeing it",
     "previous_item": "Previous item", "next_item": "Next item", "position": "{n} / {total}", "info": "More info", "more": "More", "full_size": "See it full size",

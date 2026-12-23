@@ -12,7 +12,7 @@ import { forgetPlace, notePlace } from "../../core/place.js";
 import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
-import { refreshLists, reviewLists } from "../../core/lists.js";
+import { membersFor, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
 import { decideUndoably, queueDecision } from "../../core/outbox.js";
 import { loadScopes } from "../../core/session.js";
@@ -23,7 +23,7 @@ import { AHEAD, awaitMore, keepAhead, readAhead, readTo } from "./ahead.js";
 import { chipRow, showChips } from "./chips.js";
 import { showSummary } from "./summary.js";
 import { toolLine } from "./tools.js";
-import { drawLanes, showState, tagRow } from "./tray.js";
+import { drawLanes, drawReasons, showState, tagRow } from "./tray.js";
 import { doubleTaps, openViewer, zoomInPlace } from "../../core/viewer.js";
 import { decideScreen } from "./zones.js";
 
@@ -60,6 +60,7 @@ export function updateTriageStatus() {
   const line = document.querySelector(".triage .laneline");
   const lists = line && holdLists();
   if (lists) drawLanes(line, lists, item, node, updateTriageStatus);
+  if (lists) drawReasons(document.querySelector(".triage .whyline"), lists, item, (reason) => decide("delete", false, false, [reason]));
 }
 
 // The swipe is the core's (itemscreen.js); this says when one is not a swipe here.
@@ -138,7 +139,8 @@ export function renderItem() {
   );
 
   const state = el("span", { id: "state", role: "status", hook: "triage.state" });
-  const tray = [state, ...(tags ? [tags, toolLine(item)] : [lanes].filter(Boolean))];
+  const why = lanes && el("div", { class: "whyline", hidden: "" });
+  const tray = [state, ...(tags ? [tags, toolLine(item)] : [why, lanes].filter(Boolean))];
   show(runName(runId), true, screen({ info, stage, tray, choices, last: [chipRow()] }));
   updateTriageStatus();
   prefetch(list.slice(index + 1, index + 1 + PREFETCH));
@@ -153,7 +155,8 @@ export function step(direction) {
   renderItem();
 }
 
-function decide(verdict, favorite, confirmed = false) {
+// ``reasons``: a Delete by one of the reasons beside the lanes (DELETE-OWN-LANE).
+function decide(verdict, favorite, confirmed = false, reasons = []) {
   const triage = currentTriage();
   if (!triage || Date.now() < triage.lockedUntil) return;
   if (!triage.ready) {
@@ -162,7 +165,7 @@ function decide(verdict, favorite, confirmed = false) {
   }
   const item = triage.list[triage.index];
   const warning = verdict === "delete" && !confirmed && slots.claim("delete.warn", { items: [item] });
-  if (warning) return warning.confirm(() => decide(verdict, favorite, true));
+  if (warning) return warning.confirm(() => decide(verdict, favorite, true, reasons));
   const lists = reviewLists();
   const tags = lists ? [] : [...triage.tags].filter((tag) => !(verdict === "delete" && tag === "needs_fix"));
   const hold = holdLists();
@@ -171,8 +174,9 @@ function decide(verdict, favorite, confirmed = false) {
   // that rating, so it is offered nothing (a lane hold is no rating).
   const rated = ["keep", "delete"].includes(item.decision?.verdict);
   const suggest = lists && verdict === "delete" && !rated ? slots.ask("delete.suggest", { item }).flat() : [];
-  const [held] = decideUndoably([[item, verdict, favorite, tags, stays]], "triage");
-  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest });
+  const members = reasons.length ? membersFor(lists, { verdict, reasons }) : stays;
+  const [held] = decideUndoably([[item, verdict, favorite, tags, members]], "triage");
+  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest, reasons });
   buzz();
   const done = t(favorite ? "triage.done_favorite" : verdict === "keep" ? "triage.done_keep" : "triage.done_delete");
   const waits = stays.lane ? waitsText(hold, stays.lane) : "";

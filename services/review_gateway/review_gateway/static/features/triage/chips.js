@@ -47,7 +47,7 @@ export const chipRow = () => row;
 export function showChips(item, verdict, favorite, held, lists, lane = null, extra = {}) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
   const aside = { verdict: "delete", reasons: [], note: "", open: false };
-  const state = { verdict, reasons: [], note: "", lane, why: false, aside };
+  const state = { verdict, reasons: [...(extra.reasons || [])], note: "", lane, why: false, aside };
   const compact = lists.body.lane_hold === true;
   const { offer = null, askWhy = true, suggest = [] } = extra;
   const media = mediaOf(item);
@@ -193,7 +193,7 @@ function send(asideChange = null, { parking = false, typing = false } = {}) {
   if (asideChange) Object.assign(shown.state.aside, asideChange);
   const before = shown.lane;
   const { targets } = shown;
-  const records = targets.map(recordFor);
+  let records = targets.map(recordFor);
   const amended = records.map((record, i) => amendHeld(targets[i].key, record));
   const rank = (i) => (records[i].verdict === "keep" ? 0 : 1);
   const order = targets.map((target, i) => i).sort((a, b) => rank(a) - rank(b));
@@ -201,6 +201,9 @@ function send(asideChange = null, { parking = false, typing = false } = {}) {
     orderHeld(order.map((i) => targets[i].key)); // a rescue made the final a Keep: it goes first
     shown.targets = order.map((i) => targets[i]);
   } else {
+    // The record before is on its way with its note, so a note cleared since then is said to be.
+    for (const words of [shown.state, shown.state.aside]) words.had = words.sent ?? words.had;
+    records = targets.map(recordFor);
     noteLeavingAlbum(shown.item.decision?.lane, records.find((record) => record.verdict === "keep")?.lane);
     const keys = decideUndoably(
       order.map((i) => {
@@ -211,6 +214,7 @@ function send(asideChange = null, { parking = false, typing = false } = {}) {
     );
     shown.targets = order.map((i, at) => ({ ...targets[i], key: keys[at] }));
   }
+  for (const words of [shown.state, shown.state.aside]) words.sent = words.note.trim();
   shown.lane = shown.state.verdict === "keep" ? shown.state.lane?.id : undefined;
   if (typing) return;
   const rescued = () => row.querySelector(".rescue")?.textContent;

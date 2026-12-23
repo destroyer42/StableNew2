@@ -5,7 +5,7 @@ import { el, toast } from "../../core/dom.js";
 import { groupDecided, isStageGroup, memberHeld, membersOf } from "../../core/groups.js";
 import { LABELS, t } from "../../core/labels.js";
 import { chooseLane, standing } from "../../core/lanefree.js";
-import { TAGS, laneChips, laneText, mediaOf, reviewLists } from "../../core/lists.js";
+import { TAGS, laneChips, laneText, mediaOf, quickReasons, reviewLists } from "../../core/lists.js";
 import { NOT_SAVED } from "../../core/outbox.js";
 import { slots } from "../../core/slots.js";
 import { currentTriage } from "../../core/store.js";
@@ -88,6 +88,26 @@ export function drawLanes(line, lists, item, state, chosen) {
   };
   line.replaceChildren(...[...front, state, tools, laneChips(lists, mediaOf(item), current, pick)].filter(Boolean));
   if (scroller) scroller.scrollLeft = left;
+}
+
+// DELETE-OWN-LANE: the Delete reasons of a picture that is not decided and in no lane. One tap deletes it with that
+// reason and moves on; a plain Delete asks nothing. They have the tray's first part and scroll by themselves, so the
+// lanes stay in sight and the picture keeps its height.
+export function drawReasons(line, lists, item, chosen) {
+  if (!line) return;
+  const open = mediaOf(item) === "image" && !standing(lists, item).verdict;
+  line.hidden = !open;
+  if (!open) return line.replaceChildren();
+  if (line.firstChild) return;
+  line.append(
+    el(
+      "div",
+      { class: "chips", role: "group", "aria-label": t("triage.delete_because"), hook: "triage.delete-reasons" },
+      quickReasons(lists, "image").map(({ id, label }) =>
+        el("button", { type: "button", text: label, "data-reason": id, "aria-label": t("triage.delete_for", { label }), hook: "triage.delete-reason", onclick: () => chosen(id) }),
+      ),
+    ),
+  );
 }
 
 // Without the PC's lists: the six reason tags, chosen before the decision.

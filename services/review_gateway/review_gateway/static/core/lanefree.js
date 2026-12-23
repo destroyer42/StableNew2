@@ -20,8 +20,8 @@ export function holdLists() {
 
 export const defaultLane = (lists, item) => lists.body.default_lane?.[mediaOf(item)] || "gallery";
 
-// DELETE-OWN-LANE: the PC's lane of deleted items. Until this page has a screen for it, it is passed over: what it
-// lists is deleted, not kept.
+// DELETE-OWN-LANE: the PC's lane of deleted items. What it lists is deleted, not kept, so it says nothing of where an
+// item stands, and it is no lane to move one to.
 export const DELETED = "deleted";
 
 // The item's entry in the PC's "lanes" section (its pages included), or null.
@@ -47,6 +47,7 @@ const laneMember = (id, action, album) => ({
 // phone's own record says it first; the PC's lanes section says what was done on the PC.
 export function standing(lists, item) {
   const decision = item.state === "refused" || item.state === "rejected" ? null : item.decision;
+  if (item.laneState && item.lane === DELETED && !decision) return { verdict: "delete", lane: null };
   if (item.laneState && !decision) {
     // An item of a lane screen.
     return { verdict: item.held ? "hold" : "keep", favorite: Boolean(item.favorite), lane: laneMember(item.lane, item.action, item.album) };
