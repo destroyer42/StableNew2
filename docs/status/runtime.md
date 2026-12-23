@@ -5,7 +5,7 @@ Part of `STATUS.md`; the rules in its "Keeping this file true" cover this file.
 **Runtime and AI** (`docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`, `docs/Subsystems/AiAssist/AI_ASSIST.md`)
 
 - Single-flight endpoint lifecycle, backend-scoped outage containment, GPU-loss quarantine, shutdown fence, crash-safe writes.
-- External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
+- External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except at the next start: a normal app close re-queues the running job, and a crash or kill puts back a job that provably had made nothing.
 - A runtime-fault admission refusal returns the job to the queue and holds claims until a fresh check passes, instead of failing every queued job.
 - A lost GPU now holds queued ComfyUI video jobs too: the job in flight fails, the rest stay queued (GPU-LOSS-HOLD); tested with fakes, not on a real GPU loss.
 - Idle-GPU runner: IG-1 to IG-5, IG-7, IG-8 built; IG-9 first live batch ran 2026-12-11 (4 jobs completed, one at a time; phone Hold, Resume, mid-batch fix not yet checked by the owner; no batch Cancel on the phone); IG-6 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md` 9.1). RG-145 follows

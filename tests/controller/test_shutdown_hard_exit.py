@@ -17,6 +17,7 @@ import pytest
 from src.controller.app_controller_services import shutdown_coordinator as coordinator
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
+from src.utils.dispatch_marks import note_sent
 from tests.controller.test_shutdown_quiescence_140 import (
     Harness,
     _quiescent,
@@ -270,9 +271,24 @@ def _record_exit(monkeypatch: pytest.MonkeyPatch, built: Harness) -> list[tuple[
     return exits
 
 
+@pytest.mark.parametrize(
+    ("sent", "status", "action"),
+    [
+        (True, JobStatus.FAILED, "restart_interrupted_action_required"),
+        (False, JobStatus.QUEUED, "requeued_after_crash"),
+    ],
+    ids=["sent-to-an-external-backend", "nothing-sent"],
+)
 def test_a_hung_job_is_recorded_exactly_as_a_crash_records_it(
-    hung: Harness, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    hung: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    sent: bool,
+    status: JobStatus,
+    action: str,
 ) -> None:
+    if sent:
+        note_sent(lambda: False)
     exits = _record_exit(monkeypatch, hung)
 
     with caplog.at_level(logging.WARNING):
@@ -291,9 +307,10 @@ def test_a_hung_job_is_recorded_exactly_as_a_crash_records_it(
     try:
         assert next_start.recover_interrupted_jobs() == 1
         job = next_start.get_job_model("A")
-        assert job.status is JobStatus.FAILED
-        assert job.execution_metadata.last_control_action == "restart_interrupted_action_required"
-        assert job.started_at is not None
+        assert job.status is status
+        assert job.execution_metadata.last_control_action == action
+        assert job.execution_metadata.interrupt.interruptions == 1
+        assert (job.started_at is not None) is sent
         assert [next_start.get_job_model(j).status for j in "BC"] == [JobStatus.QUEUED] * 2
     finally:
         next_start.close()

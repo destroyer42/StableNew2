@@ -15,6 +15,7 @@ from typing import Any
 import requests
 from requests.adapters import HTTPAdapter
 
+from src.api.dispatch_tracking import tracked_request
 from src.api.forge_model_residency import observe_response
 from src.api.healthcheck import (
     clear_readiness_failure_state,
@@ -961,9 +962,7 @@ class SDWebUIClient:
         **kwargs: Any,
     ):
         """Context manager that closes responses after use."""
-        response = self._perform_request(
-            method,
-            endpoint,
+        response = tracked_request(self, method, endpoint)(
             timeout=timeout,
             max_retries=max_retries,
             backoff_factor=backoff_factor,

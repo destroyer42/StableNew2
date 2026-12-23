@@ -159,9 +159,13 @@ StableNew may control lifecycle only for a process its appropriate process
 manager launched and owns. An external A1111/Comfy process may use supported
 API, health/progress observation, and A1111 interrupt/cancellation, but is
 never adopted, terminated, killed, or restarted automatically; ambiguous
-dispatched generation POSTs are never automatically replayed (one exception, owner
-decision 2026-11-27: a normal application close re-queues the running job, which
-runs whole on the next start; a crash or kill does not). Do not change
+dispatched generation POSTs are never automatically replayed inside a running application.
+Two owner decisions let the next start run an interrupted job again, whole: a normal
+application close re-queues the running job (2026-11-27), and after a crash or kill a job runs
+again only when its row proves that it had made nothing yet and that no backend can still be
+working on it (nothing sent, or sent to a process StableNew owned, which died with it)
+(2026-12-22). Any output, an external backend, missing proof or a second interruption leaves
+the job failed for the operator (`src/queue/interrupted_recovery.py`). Do not change
 external hardware, GPU, firmware, model, backend, or configuration state unless
 the approved work package explicitly authorizes that action.
 

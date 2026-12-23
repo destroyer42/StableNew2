@@ -650,6 +650,11 @@ class ComfyProcessManager:
         except Exception:
             return False
 
+    @property
+    def configured_base_url(self) -> str:
+        """The address this manager is configured to serve (read-only)."""
+        return self._configured_base_url()
+
     def _configured_base_url(self) -> str:
         if self._config.base_url:
             return self._config.base_url

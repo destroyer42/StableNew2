@@ -19,6 +19,7 @@ from src.queue.job_model import JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.single_node_runner import SingleNodeJobRunner
+from src.utils.dispatch_marks import note_sent
 from tests.queue.test_shutdown_admission_fence_140 import DEADLINE, Stack, _wait_until
 
 ACTION = "interrupted_by_app_close"
@@ -81,9 +82,12 @@ def test_a_user_cancel_followed_by_a_close_stays_cancelled(stack: Stack) -> None
     assert _queued_after_restart(stack.path) == ["B", "C"]
 
 
-def test_a_process_that_dies_without_closing_is_still_never_replayed(stack: Stack) -> None:
+def test_a_process_that_dies_with_a_request_in_an_external_backend_is_never_replayed(
+    stack: Stack,
+) -> None:
     stack.ignore_cancel = True
     _run_first(stack, auto_run=False)
+    note_sent(lambda: False)  # the crash rule itself: test_crash_requeue_rule.py
     snapshot = stack.path.with_name("after-crash.sqlite3")  # what the next start finds on disk
     with sqlite3.connect(stack.path) as source, sqlite3.connect(snapshot) as target:
         source.backup(target)

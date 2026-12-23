@@ -12,7 +12,7 @@
     "src/pipeline/executor.py": 1688
   },
   "source_ceilings": {
-    "src/api/client.py": 2591,
+    "src/api/client.py": 2590,
     "src/api/webui_process_manager.py": 1927,
     "src/app/review_gateway_protocol.py": 1545,
     "src/gui/controllers/learning_controller.py": 3988,
@@ -34,7 +34,7 @@
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,
     "src/queue/job_queue.py": 1601,
-    "src/queue/job_repository.py": 1787,
+    "src/queue/job_repository.py": 1727,
     "src/video/comfy_workflow_backend.py": 2110
   },
   "recorded_large_files": [

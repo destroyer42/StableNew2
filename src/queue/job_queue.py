@@ -42,6 +42,7 @@ from src.queue.idle_batch_eligibility import (
     is_low,
     sorted_tokens,
 )
+from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
@@ -776,11 +777,11 @@ class JobQueue(DispatchSlot):
         self._notify_state_listeners()
         return job
 
-    def requeue_for_app_close(self, job_id: str) -> Job | None:
+    def requeue_for_app_close(self, job_id: str, *, worker_returned: bool = False) -> Job | None:
         """Requeue local work whole; detach serial attempts with their ownership intact."""
         from src.queue.app_close import requeue_for_app_close
 
-        return requeue_for_app_close(self, job_id)
+        return requeue_for_app_close(self, job_id, worker_returned=worker_returned)
 
     def mark_running(self, job_id: str) -> Job | None:
         """Move a job to RUNNING; ``None`` when unknown or when the dispatch fence refuses a QUEUED job."""
@@ -1130,7 +1131,7 @@ class JobQueue(DispatchSlot):
                     queue_item, job, skipped = found
                     for item in (queue_item, *skipped):
                         heapq.heappush(self._queue, item)
-                    candidate = self._candidate(job)
+                    candidate = open_attempt(self._candidate(job))
             if found is not None:
                 try:
                     self._commit_transition(
@@ -1192,9 +1193,8 @@ class JobQueue(DispatchSlot):
         ):
             setattr(target, name, getattr(source, name))
         live, committed = target.execution_metadata, source.execution_metadata
-        live.serial_attempt = committed.serial_attempt
-        live.last_control_action = committed.last_control_action
-        live.return_to_queue_count = committed.return_to_queue_count
+        for name in ("serial_attempt", "last_control_action", "return_to_queue_count", "interrupt"):
+            setattr(live, name, getattr(committed, name))
         if adopt_checkpoints:
             live.stage_checkpoints = list(committed.stage_checkpoints)
 
