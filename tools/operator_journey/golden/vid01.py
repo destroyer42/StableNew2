@@ -9,7 +9,11 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
-from tools.operator_journey.golden.gui import select_history_row
+from tools.operator_journey.golden.catalogue import picker_version
+from tools.operator_journey.golden.gui import (
+    choose_source_image,
+    select_history_row,
+)
 from tools.operator_journey.golden.img01 import read_njr
 from tools.operator_journey.golden.media import inspect_image, inspect_video, sha256_file
 from tools.operator_journey.golden.provenance import settings_report, text_identity
@@ -17,7 +21,7 @@ from tools.operator_journey.golden.session import GoldenRun, JourneyAbort, Journ
 from tools.operator_journey.golden.video_fixture import fixture_video_runtime
 
 WORKFLOW_ID = "wan22_ti2v_5b_i2v_v1"
-WORKFLOW_VERSION = "1.3.0"
+WORKFLOW_VERSION = picker_version(WORKFLOW_ID)
 MOTION_PROMPT = "the lighthouse beam slowly sweeps across the water"
 SEED = 7001
 
@@ -95,20 +99,14 @@ def run_vid01(
 
         # 1-2. Video Workflow tab; choose the reference image through the file dialog.
         d.select_tab(w.center_notebook, "Video Workflow - Adv")
-        run.answer_file(str(source_image))
-        d.invoke(d.find_button(tab, "Browse..."), label="Source image Browse")
-        d.wait_until(
-            lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
-            timeout=10,
-            description="the chosen source image is shown",
-        )
+        choose_source_image(run, tab, source_image)
         run.snap("source")
 
         # 3-4. Engine, motion prompt, length.
         if not tab.advanced_section.is_expanded():
             # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-            # the Settings editor with "Change".
-            d.invoke(tab.suggested_line.change_button, label="Settings: Change")
+            # the Advanced section.
+            d.invoke(tab.advanced_section.toggle_button, label="Settings: Advanced")
             d.pump(0.5)
         labels = [str(v) for v in tab.workflow_combo.cget("values")]
         # Choose the visible label the tab maps to the expected workflow id: several engines share "TI2V-5B" in

@@ -267,10 +267,16 @@ class OperatorWorkspace:
         saved_defaults = ConfigManager.__init__.__defaults__
         saved_env = {key: os.environ.get(key) for key in _ENV_KEYS}
         saved_cwd = os.getcwd()
+        import src.pipeline.output_naming as output_naming
         import src.video.motion_library.config as motion_config
         import src.video.storyboard_store as storyboard_store
 
         saved_user_stores = (storyboard_store.default_root, motion_config._user_data_dir)
+        # The operator's untracked display-name override sits in the checkout's config directory; the journey looks
+        # for its own (absent) copy in the workspace instead.
+        saved_local_names = output_naming.LOCAL_NAMES_FILE
+        output_naming.LOCAL_NAMES_FILE = str(self.root / output_naming.LOCAL_NAMES_FILE)
+        output_naming.model_names.cache_clear()
         # Storyboards, the Motion Library setting and the Blender setting live under the operator's
         # %LOCALAPPDATA%\StableNew with no override; redirect their resolvers (LOCALAPPDATA itself stays: FFmpeg
         # discovery reads it).
@@ -305,6 +311,8 @@ class OperatorWorkspace:
             yield self
         finally:
             os.chdir(saved_cwd)
+            output_naming.LOCAL_NAMES_FILE = saved_local_names
+            output_naming.model_names.cache_clear()
             storyboard_store.default_root, motion_config._user_data_dir = saved_user_stores
             workspace_paths._root = saved_root
             ConfigManager.__init__.__defaults__ = saved_defaults
