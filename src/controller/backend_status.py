@@ -63,6 +63,7 @@ class ForgeFacts:
     label: str = "Forge"
     outage_status: str | None = None
     outage_message: str = ""
+    start_not_needed: bool = False
     process_running: bool = False
     process_owned: bool = False
     starting: bool = False
@@ -187,6 +188,11 @@ def derive_forge_status(facts: ForgeFacts) -> BackendStatus:
         text, why = _planned_stop_text(facts.planned_stop_reason, label)
         return BackendStatus(f"{label}: {text}", GRAY, why, can_launch=True)
 
+    if facts.start_not_needed:
+        return BackendStatus(
+            f"{label}: off, not needed", GRAY, _clip(facts.outage_message), can_launch=True
+        )
+
     if outage == _OUTAGE_UNVERIFIED:
         return BackendStatus(
             f"{label}: checking",
@@ -282,6 +288,7 @@ class BackendStatusSource:
             label="A1111" if identity == "a1111_webui" else "Forge",
             outage_status=str(outage.get("status")) if outage.get("status") else None,
             outage_message=str(outage.get("message") or ""),
+            start_not_needed=outage.get("start_not_needed") is True,
             process_running=running,
             process_owned=bool(getattr(manager, "owns_process", False))
             if manager is not None

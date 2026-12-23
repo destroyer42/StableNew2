@@ -37,6 +37,7 @@ from src.api.webui_failure_evidence import (
     FailureAssessment,
     FailureCategory,
 )
+from src.controller import webui_outage_projection as projection
 from src.controller.engine_failure_brake import EngineFailureBrake, failure_evidence
 from src.controller.runtime_admission_hold import AdmissionAssess, RuntimeAdmissionHold
 from src.controller.video_backend_hold import NOT_HELD, VideoBackendHold
@@ -132,6 +133,7 @@ class WebUIOutageCoordinator:
         self._incidents: deque[dict[str, Any]] = deque(maxlen=8)
         self._listening_to: Any = None
         self._startup_gate = False
+        self._start_not_needed = False
         self._gate: RuntimeHandoffGate | None = None  # armed by production wiring only
 
     # -- queue-facing helpers ---------------------------------------------------------------------------------------
@@ -164,6 +166,12 @@ class WebUIOutageCoordinator:
             self._health = WebUIHealth.UNVERIFIED
             self._incident_id = self._incident_id or f"startup-{uuid.uuid4().hex[:8]}"
             self._queue.hold_webui_dispatch(reason=reason, incident_id=self._incident_id)
+
+    def note_start_not_needed(self) -> None:
+        """Forge was deliberately not launched at start. Projection only: the startup hold stays as it is."""
+
+        with self._lock:
+            self._start_not_needed = True
 
     # -- assessment -------------------------------------------------------------------------------------------------
 
@@ -535,18 +543,10 @@ class WebUIOutageCoordinator:
             running = int(summary.get("running_webui") or 0)
             if not summary["hold"] and health is not WebUIHealth.RECOVERING:
                 health = WebUIHealth.HEALTHY if health is not WebUIHealth.UNVERIFIED else health
-            messages = {
-                WebUIHealth.HEALTHY: "WebUI is available.",
-                WebUIHealth.UNVERIFIED: "WebUI is being verified; WebUI jobs stay queued until it is ready.",
-                WebUIHealth.RECOVERING: "WebUI is being recovered; WebUI jobs stay queued.",
-                WebUIHealth.UNAVAILABLE: "WebUI is unavailable; WebUI jobs stay queued and independent jobs continue.",
-                WebUIHealth.ACTION_REQUIRED: (
-                    "WebUI needs operator action (Launch or Retry); WebUI jobs stay queued and "
-                    "independent jobs continue."
-                ),
-            }
-            message = messages[health]
             handoff = self._gate.projection() if self._gate is not None else {}
+            running_now = self._process_running(manager)
+            off = self._start_not_needed and projection.still_off(health.value, running_now)
+            message = projection.message_for(health.value, off)
             settled = (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED)
             if handoff.get("detail") and health not in settled:
                 message = str(handoff["detail"])
@@ -562,20 +562,17 @@ class WebUIOutageCoordinator:
             return {
                 "status": health.value,
                 "message": message,
+                "start_not_needed": off,
                 "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-                "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
-                "owned_runtime": bool(getattr(manager, "owns_process", False)) if manager is not None else False,
-                "owned_pid": getattr(manager, "pid", None) if manager is not None and manager.owns_process else None,
-                "process_running": self._process_running(manager),
+                **projection.runtime_facts(manager),
+                "process_running": running_now,
                 "held_webui_jobs": held,
                 "running_webui_jobs": running,
                 "independent_jobs_eligible": int(summary["independent"]),
                 "recovery_attempts": self._attempts,
                 "last_recovery_result": self._last_recovery,
                 "first_failure_category": self._first_failure,
-                "first_failure_code": self._first_assessment.error_code if self._first_assessment else None,
-                "dispatch_certainty": self._first_assessment.certainty.value if self._first_assessment else None,
-                "identity_gap": self._first_assessment.identity_gap if self._first_assessment else None,
+                **projection.first_failure_facts(self._first_assessment),
                 "incident_id": self._incident_id,
                 "held_jobs_remain_queued": True,
                 "last_probe_reason": probe.reason if probe else None,

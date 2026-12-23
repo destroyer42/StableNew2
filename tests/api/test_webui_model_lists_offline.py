@@ -240,3 +240,22 @@ def test_start_up_publishes_saved_lists_but_never_over_a_live_answer() -> None:
     controller.state.resources = {"models": ["live"]}
     publish_saved_model_lists(controller)
     assert len(published) == 1
+
+
+def test_forge_off_still_fills_every_list_and_shows_files_added_since(root: Path) -> None:
+    client = _Forge(root)
+    client.get_upscalers = lambda: [{"name": "Built-in"}] if client.running else []
+    (root / "embeddings").mkdir()
+    (root / "embeddings" / "emb.pt").write_bytes(b"x")
+    _service(root, client).refresh_all()
+    client.running = False
+    (root / "models" / "Stable-diffusion" / "new.safetensors").write_bytes(b"x")
+    (root / "models" / "VAE" / "newvae.safetensors").write_bytes(b"x")
+    (root / "models" / "VAE" / "notes.txt").write_bytes(b"x")
+    service = _service(root, client)
+
+    for lists in (service.offline_resources(), service.refresh_all()):
+        assert _names(lists["models"]) == ["alpha", "beta", "new"]
+        assert len(lists["vaes"]) == 2 and any("newvae" in n for n in _names(lists["vaes"]))
+        assert _names(lists["upscalers"]) == ["Built-in"]
+        assert _names(lists["embeddings"]) == ["emb"]
