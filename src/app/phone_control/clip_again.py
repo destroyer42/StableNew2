@@ -205,7 +205,8 @@ def choices(parent: IntentSnapshot, parent_spec: Any, engines: Sequence[Engine])
             row["why"] = why
         elif engine.key != own:
             frames = on_engine(parent, parent_spec, engine).frame_count
-            row["seconds"] = round(engine.policy.seconds(frames), 1)
+            if frames is not None:
+                row["seconds"] = round(engine.policy.seconds(frames), 1)
         rows.append(row)
     return {
         **({"engine": own} if own else {}),
