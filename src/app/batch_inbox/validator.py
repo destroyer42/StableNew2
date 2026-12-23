@@ -228,6 +228,80 @@ def _video_workflow(value: dict[str, Any], roots: _Roots) -> s.VideoWorkflowInte
     )
 
 
+def _mask(value: Any, roots: _Roots) -> s.MaskEdit:
+    item = _object(value, "mask", s.MASK_KEYS)
+    extra: dict[str, Any] = {}
+    if "denoise" in item:
+        extra["denoise"] = _number(item["denoise"], "mask.denoise", s.MIN_DENOISE, s.MAX_DENOISE)
+    if "blur" in item:
+        extra["blur"] = _whole(item["blur"], "mask.blur", 0, s.MAX_MASK_BLUR)
+    if "padding" in item:
+        extra["padding"] = _whole(item["padding"], "mask.padding", 0, s.MAX_MASK_PADDING)
+    return s.MaskEdit(path=_path(item["path"], "mask.path", roots), **extra)
+
+
+def _outpaint(value: Any) -> s.OutpaintEdit:
+    item = _object(value, "outpaint", s.OUTPAINT_KEYS)
+    extra: dict[str, Any] = {}
+    for side in ("left", "right", "top", "bottom"):
+        if side in item:
+            extra[side] = _whole(item[side], f"outpaint.{side}", 0, s.MAX_OUTPAINT)
+            if extra[side] % s.OUTPAINT_STEP:
+                raise _invalid(f"outpaint.{side} must be a multiple of {s.OUTPAINT_STEP}")
+    if not any(extra.values()):
+        raise _invalid("outpaint adds nothing; give at least one side")
+    if "denoise" in item:
+        extra["denoise"] = _number(
+            item["denoise"], "outpaint.denoise", s.MIN_DENOISE, s.MAX_DENOISE
+        )
+    if "blur" in item:
+        extra["blur"] = _whole(item["blur"], "outpaint.blur", 0, s.MAX_MASK_BLUR)
+    return s.OutpaintEdit(**extra)
+
+
+def _controlnet(value: Any, roots: _Roots) -> s.ControlNetUnit:
+    item = _object(value, "controlnet", s.CONTROLNET_KEYS)
+    model = _text(item["model"], "controlnet.model", s.MAX_CONTROLNET_MODEL)
+    if "/" in model or "\\" in model:
+        raise _invalid("controlnet.model is a file name, not a path")
+    extra: dict[str, float] = {}
+    if "weight" in item:
+        extra["weight"] = _number(
+            item["weight"], "controlnet.weight", s.MIN_CONTROLNET_WEIGHT, s.MAX_CONTROLNET_WEIGHT
+        )
+    for name in ("guidance_start", "guidance_end"):
+        if name in item:
+            extra[name] = _number(item[name], f"controlnet.{name}", 0, 1)
+    if extra.get("guidance_start", 0.0) >= extra.get("guidance_end", 1.0):
+        raise _invalid("controlnet.guidance_start must be below guidance_end")
+    return s.ControlNetUnit(
+        modality=_choice(item["modality"], "controlnet.modality", s.CONTROLNET_MODALITIES),
+        model=model,
+        map=_path(item["map"], "controlnet.map", roots),
+        **extra,
+    )
+
+
+def _image_edit(value: dict[str, Any], roots: _Roots) -> dict[str, Any]:
+    """The one edit block of an ``image_recipe``, checked against the keys that cannot go with it."""
+
+    named = [key for key in s.IMAGE_EDIT_KEYS if key in value]
+    if not named:
+        return {}
+    if len(named) > 1:
+        raise _invalid(f"{' and '.join(named)} cannot go together")
+    key = named[0]
+    if key == "controlnet":
+        if "source" in value:
+            raise _invalid("controlnet is txt2img: it takes no source")
+        return {key: _controlnet(value[key], roots)}
+    if "source" not in value:
+        raise BatchRejected(RejectReason.FIELD_MISSING, f"{key} needs 'source'")
+    if "width" in value:
+        raise _invalid(f"{key} takes its size from the source; leave out width and height")
+    return {key: _mask(value[key], roots) if key == "mask" else _outpaint(value[key])}
+
+
 def _image_recipe(value: dict[str, Any], roots: _Roots) -> s.ImageRecipeIntent:
     if ("width" in value) != ("height" in value):
         raise _invalid("width and height go together")
@@ -250,6 +324,7 @@ def _image_recipe(value: dict[str, Any], roots: _Roots) -> s.ImageRecipeIntent:
     recipe = _text(value["recipe"], "recipe", s.MAX_RECIPE_NAME)
     if "/" in recipe or "\\" in recipe:
         raise _invalid("recipe is a name or id, not a path")
+    extra.update(_image_edit(value, roots))
     return s.ImageRecipeIntent(
         recipe=recipe,
         revision=_whole(value["revision"], "revision", 1, s.MAX_REVISION),

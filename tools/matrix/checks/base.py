@@ -10,7 +10,8 @@ RAN_PASS = "ran_pass"
 RAN_FAIL = "ran_fail"
 
 #: Extra facts a later run may pass besides the intent: ``metadata`` (an already-read dict), ``lora_name``,
-#: ``frames`` (expected frame count), ``expect_audio``.
+#: ``frames`` (expected frame count), ``expect_audio``; for edits ``source_png`` and ``mask_png`` (bytes), ``mask_blur``,
+#: ``size`` and ``offset`` (outpaint), ``controlnet`` (``model``, ``weight``, ``map_sha256``).
 Context = Mapping[str, Any]
 
 

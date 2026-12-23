@@ -17,7 +17,7 @@ from pathlib import Path
 
 from tools.matrix import state as st
 from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
-from tools.matrix.inventory import face_model_folders, load_inventory
+from tools.matrix.inventory import controlnet_folder, face_model_folders, load_inventory
 from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
@@ -252,6 +252,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         face_folders=face_model_folders(args.webui_root)
         if args.webui_root or args.asset_cache
         else (),
+        controlnet_root=controlnet_folder(args.webui_root)
+        if args.webui_root or args.asset_cache
+        else None,
     )
     results = run_probe(spec, inventory, ledger_statuses(load_ledger(args.ledger)))
     sha = args.main_sha or main_sha()

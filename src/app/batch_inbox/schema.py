@@ -53,6 +53,23 @@ INTENT_EVAL_SUITE_RUN = "eval_suite_run"
 INTENT_VIDEO_WORKFLOW = "video_workflow"
 INTENT_IMAGE_RECIPE = "image_recipe"
 
+#: The blocks an ``image_recipe`` may carry, at most one of them. ``mask`` and ``outpaint`` need ``source`` and take its
+#: size; ``controlnet`` is txt2img, so it takes no ``source``.
+IMAGE_EDIT_KEYS = ("mask", "outpaint", "controlnet")
+MASK_KEYS = (("path",), ("denoise", "blur", "padding"))
+OUTPAINT_KEYS = ((), ("left", "right", "top", "bottom", "denoise", "blur"))
+CONTROLNET_KEYS = (("modality", "model", "map"), ("weight", "guidance_start", "guidance_end"))
+#: The limits of ``MaskEditSettings`` and ``OutpaintSettings``; a test keeps them equal.
+MIN_DENOISE, MAX_DENOISE = 0.01, 1.0
+MAX_MASK_BLUR = 64
+MAX_MASK_PADDING = 256
+#: One side grows by a multiple of 8 (the latent grid), at most this much.
+OUTPAINT_STEP, MAX_OUTPAINT = 8, 1024
+#: Maps a person or a tool prepared: the map is sent as it is, no preprocessor runs.
+CONTROLNET_MODALITIES = ("canny", "depth", "openpose")
+MIN_CONTROLNET_WEIGHT, MAX_CONTROLNET_WEIGHT = 0.05, 2.0
+MAX_CONTROLNET_MODEL = 200
+
 #: ``(required, optional)`` keys. Anything else is refused by name.
 HEADER_KEYS = (
     ("schema", "batch_id", "label", "reason", "created_by", "authorization", "review", "intents"),
@@ -65,7 +82,7 @@ INTENT_KEYS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     INTENT_VIDEO_WORKFLOW: (("kind", "workflow", "version"), ("fields", "sources")),
     INTENT_IMAGE_RECIPE: (
         ("kind", "recipe", "revision", "prompt"),
-        ("negative_prompt", "seed", "width", "height", "source"),
+        ("negative_prompt", "seed", "width", "height", "source", *IMAGE_EDIT_KEYS),
     ),
 }
 #: The closed ``video_workflow`` form fields. Files are named only by ``sources`` and the ``*_path(s)`` fields, which
@@ -144,6 +161,36 @@ class VideoWorkflowIntent:
 
 
 @dataclass(frozen=True)
+class MaskEdit:
+    """``path``: a grayscale PNG as large as the source; white changes, black is kept."""
+
+    path: str
+    denoise: float = 0.45
+    blur: int = 4
+    padding: int = 32
+
+
+@dataclass(frozen=True)
+class OutpaintEdit:
+    left: int = 0
+    right: int = 0
+    top: int = 0
+    bottom: int = 0
+    denoise: float = 0.85
+    blur: int = 8
+
+
+@dataclass(frozen=True)
+class ControlNetUnit:
+    modality: str
+    model: str
+    map: str
+    weight: float = 1.0
+    guidance_start: float = 0.0
+    guidance_end: float = 1.0
+
+
+@dataclass(frozen=True)
 class ImageRecipeIntent:
     recipe: str
     revision: int
@@ -153,6 +200,9 @@ class ImageRecipeIntent:
     width: int | None = None
     height: int | None = None
     source: str = ""
+    mask: MaskEdit | None = None
+    outpaint: OutpaintEdit | None = None
+    controlnet: ControlNetUnit | None = None
     kind: str = INTENT_IMAGE_RECIPE
 
 

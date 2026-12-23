@@ -181,6 +181,8 @@ def probe_image_cell(
                 REFUSED,
                 f"{prod.display_name}: {feature} is unsupported" + (f" ({note})" if note else ""),
             )
+    if feature in product.EDIT_FEATURES and "edit_refused" in refused_when and prod.edits[feature]:
+        return _result(probe, statuses, REFUSED, prod.edits[feature])
     if no_go and "ledger_no_go" in refused_when:
         return _result(probe, statuses, REFUSED, f"ledger NO-GO: {', '.join(no_go)}")
 
