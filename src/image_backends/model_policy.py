@@ -603,7 +603,7 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
 
 
 def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
-    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img only."""
+    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img and (v4) edits."""
 
     fixed = ControlMode.FIXED
     return ModelPolicy(
@@ -614,7 +614,7 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         allowed_backends=(profile.backend_id,),
         required_backend=profile.backend_id,
         profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
+        stages=(STAGE_TXT2IMG, *((STAGE_IMG2IMG,) if profile.max_references else ())),
         modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler),
@@ -648,7 +648,12 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
                 if profile.max_loras
                 else "No negative prompt (it has no effect at CFG 1), LoRA, "
             )
-            + "embeddings, editing or extra stages yet. Forge stays the default."
+            + (
+                "embeddings or extra stages. An explicit edit takes one or two reference pictures and no LoRA (not yet "
+                "compared). Forge stays the default."
+                if profile.max_references
+                else "embeddings, editing or extra stages yet. Forge stays the default."
+            )
         ),
     )
 

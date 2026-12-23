@@ -4,15 +4,27 @@ Review requests the edit explicitly (``ReprocessSourceItem.metadata[KLEIN_EDIT_M
 never inferred from an image's name or content. The result is an ordinary immutable reprocess NJR
 whose stage chain is exactly ``img2img`` on ``forge_webui``, frozen to Klein profile v1 and carrying
 exactly one source image. There is no multi-reference and no ``ImageStitch Integrated`` payload.
+
+An item can ask for ComfyUI instead (COMFY-KLEIN-EDIT part 2): its request is then the mapping
+``{"engine": "comfyui"}``, with ``"second_reference": path`` for a second reference picture. Every other request stays on
+Forge, unchanged.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from src.image_backends.comfy_klein_edit import (
+    edit_mode,
+    freeze_reference,
+    klein_comfy_edit_config,
+    klein_edit_references,
+)
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_EDIT_PROFILE, KLEIN_EDIT_STAGES
 from src.image_backends.forge_klein_profile import (
     KLEIN_EDIT_METADATA_KEY,
     MODE_SINGLE_REFERENCE_EDIT,
@@ -21,7 +33,11 @@ from src.image_backends.forge_klein_profile import (
     latest_klein_profile,
     validate_klein_intent,
 )
-from src.image_backends.image_backend_types import configured_image_backend_id
+from src.image_backends.image_backend_types import (
+    COMFY_IMAGE_BACKEND_ID,
+    FORGE_IMAGE_BACKEND_ID,
+    configured_image_backend_id,
+)
 
 if TYPE_CHECKING:
     from src.pipeline.reprocess_builder import ReprocessSourceItem
@@ -50,6 +66,74 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _comfy_request(item: Any) -> Mapping[str, Any] | None:
+    """The item's request when it asks for ComfyUI; ``None`` for Forge, which has no second reference picture."""
+
+    request = item.metadata.get(KLEIN_EDIT_METADATA_KEY) if item.metadata else None
+    if not isinstance(request, Mapping):
+        return None
+    engine = str(request.get("engine") or FORGE_IMAGE_BACKEND_ID)
+    if engine == COMFY_IMAGE_BACKEND_ID:
+        return request
+    if engine != FORGE_IMAGE_BACKEND_ID:
+        raise KleinProfileError(f"A Klein edit runs on Forge or ComfyUI, not on '{engine}'.")
+    if request.get("second_reference"):
+        raise KleinProfileError("A second reference picture needs ComfyUI; Forge edits from one.")
+    return None
+
+
+def _prepare_comfy_edit_item(
+    item: ReprocessSourceItem, stages: list[str], request: Mapping[str, Any]
+) -> tuple[ReprocessSourceItem, dict[str, Any]]:
+    """Freeze one ComfyUI edit: both files, their hashes and their order."""
+
+    profile = KLEIN_COMFY_EDIT_PROFILE
+    if tuple(stages) != KLEIN_EDIT_STAGES:
+        raise KleinProfileError(f"{profile.display_name} edits a picture with img2img only.")
+    prompt = str(item.prompt or "")
+    if not prompt.strip():
+        raise KleinProfileError("Describe the edit: the Klein edit prompt is empty.")
+    if item.image_edit is not None:
+        raise KleinProfileError(f"{profile.display_name} takes no mask with an edit.")
+    references = [freeze_reference(profile, item.input_image_path, "picture to edit")]
+    second = request.get("second_reference")
+    if second:
+        references.append(freeze_reference(profile, str(second), "second reference picture"))
+    config = klein_comfy_edit_config(references)
+    klein_edit_references(
+        profile, config["img2img"], input_paths=[item.input_image_path], prompt=prompt
+    )
+    first = references[0]
+    metadata = dict(item.metadata or {})
+    metadata[KLEIN_EDIT_METADATA_KEY] = {
+        "engine": COMFY_IMAGE_BACKEND_ID,
+        "model_profile": profile.reference(),
+        "mode": edit_mode(references),
+        "source_image_name": first.name,
+        "source_image_sha256": first.sha256,
+        "source_width": first.width,
+        "source_height": first.height,
+        **(
+            {
+                "second_reference": references[1].path,
+                "second_reference_sha256": references[1].sha256,
+            }
+            if second
+            else {}
+        ),
+    }
+    frozen = replace(
+        item,
+        negative_prompt="",
+        model=profile.model_name,
+        vae=None,
+        config={},
+        metadata=metadata,
+        image_edit=None,
+    )
+    return frozen, config
+
+
 def prepare_klein_edit_item(
     item: ReprocessSourceItem,
     stages: list[str],
@@ -61,6 +145,9 @@ def prepare_klein_edit_item(
     Validation runs here so the operator gets the reason in the Review dialog before anything is queued.
     """
 
+    comfy = _comfy_request(item)
+    if comfy is not None:
+        return _prepare_comfy_edit_item(item, stages, comfy)
     profile = latest_klein_profile()
     source = Path(item.input_image_path)
     if not source.is_file():

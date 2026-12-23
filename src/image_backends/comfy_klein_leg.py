@@ -16,11 +16,19 @@ from typing import Any
 
 from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
+from src.image_backends.comfy_klein_edit import (
+    KleinReference,
+    edit_mode,
+    klein_edit_references,
+    verify_reference_files,
+)
 from src.image_backends.comfy_klein_graphs import (
     KleinComfyGraph,
+    build_edit_graph,
     build_t2i_graph,
     canonical_sha256,
     check_klein_comfy_installation,
+    edit_graph_for,
     graph_for_klein_comfy_profile,
     probe_klein_comfy_graph,
 )
@@ -30,6 +38,7 @@ from src.image_backends.comfy_klein_lora import (
     selection_from_config,
 )
 from src.image_backends.comfy_klein_profile import (
+    KLEIN_EDIT_STAGES,
     KleinComfyPlan,
     KleinComfyProfile,
     KleinComfyProfileError,
@@ -122,6 +131,8 @@ class KleinComfyLegMixin:
         self, request: ImageExecutionRequest
     ) -> tuple[KleinComfyProfile, KleinComfyGraph, KleinComfyPlan]:
         profile = self._require_klein_comfy_profile(request.backend_options, request.selected_model)
+        if profile.max_references and (request.stage_name,) == KLEIN_EDIT_STAGES:
+            return self._validate_klein_comfy_edit(profile, request)
         if request.stage_name != "txt2img":
             raise KleinComfyProfileError(f"{profile.display_name} supports only txt2img")
         if request.input_image_path is not None:
@@ -145,6 +156,74 @@ class KleinComfyLegMixin:
         check_klein_comfy_negative(profile, negative, request.prompt)
         return profile, graph_for_klein_comfy_profile(profile, negative=negative), plan
 
+    def _validate_klein_comfy_edit(
+        self, profile: KleinComfyProfile, request: ImageExecutionRequest
+    ) -> tuple[KleinComfyProfile, KleinComfyGraph, KleinComfyPlan]:
+        """The edit's own check: its frozen references, and an output at the edited picture's size."""
+
+        self._klein_comfy_prompt_check(profile, str(request.prompt or ""))
+        references = self._klein_comfy_references(profile, request)
+        first = references[0]
+        if (request.width, request.height) not in ((None, None), (first.width, first.height)):
+            raise KleinComfyProfileError(
+                f"{profile.display_name} makes an edit at the edited picture's own size "
+                f"({first.width}x{first.height}), not {request.width}x{request.height}"
+            )
+        plan = resolve_klein_comfy_plan(
+            profile,
+            width=first.width,
+            height=first.height,
+            seed=request.seed,
+            images=request.image_count,
+            rng=getattr(self, "_rng", None),
+        )
+        return profile, edit_graph_for(profile, len(references)), plan
+
+    @staticmethod
+    def _klein_comfy_references(
+        profile: KleinComfyProfile, request: ImageExecutionRequest
+    ) -> tuple[KleinReference, ...]:
+        """The references of an edit request in order; empty for text-to-image."""
+
+        if (request.stage_name,) != KLEIN_EDIT_STAGES:
+            return ()
+        return klein_edit_references(
+            profile,
+            request.stage_config,
+            input_paths=[request.input_image_path] if request.input_image_path else [],
+            prompt=str(request.prompt or ""),
+            negative=str(request.negative_prompt or ""),
+        )
+
+    def _upload_klein_references(
+        self, client: Any, references: tuple[KleinReference, ...]
+    ) -> tuple[str, ...]:
+        """Give ComfyUI each reference under a name made from its content, and return the names it stored them under.
+
+        Two references can have the same file name in different folders, and ComfyUI keeps one file per name.
+        """
+
+        from src.image_backends.comfy_image_backend import ComfyImageUnavailable
+
+        names: list[str] = []
+        folder = Path(tempfile.mkdtemp(prefix="stablenew-klein-ref-", dir=self._temp_root))  # type: ignore[attr-defined]
+        try:
+            for reference in references:
+                suffix = Path(reference.path).suffix.lower() or ".png"
+                copy = folder / f"stablenew_klein_{reference.sha256[:32]}{suffix}"
+                shutil.copyfile(reference.path, copy)
+                stored = client.upload_image(copy, expected_sha256=reference.sha256)
+                name = str((stored or {}).get("name") or "").strip()
+                if not name:
+                    raise ComfyImageUnavailable(
+                        f"ComfyUI did not accept the reference picture {reference.name}"
+                    )
+                subfolder = str(stored.get("subfolder") or "").strip().strip("/\\")
+                names.append(f"{subfolder}/{name}" if subfolder else name)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        return tuple(names)
+
     # -- execution -----------------------------------------------------------------------------------------------
 
     def _execute_klein_comfy(
@@ -158,7 +237,9 @@ class KleinComfyLegMixin:
         )
 
         profile, graph, plan = self._validate_klein_comfy_request(request)
-        loras = self._klein_comfy_loras(profile, request)
+        references = self._klein_comfy_references(profile, request)
+        verify_reference_files(references)
+        loras = [] if references else self._klein_comfy_loras(profile, request)
         if loras:
             graph = graph_for_klein_comfy_profile(
                 profile, negative=str(request.negative_prompt or ""), lora=True
@@ -187,6 +268,17 @@ class KleinComfyLegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **(
+                {
+                    "mode": edit_mode(references),
+                    "references": [
+                        {"position": position, "name": item.name, **item.to_dict()}
+                        for position, item in enumerate(references, 1)
+                    ],
+                }
+                if references
+                else {}
+            ),
         }
         try:
             result = self._execute_klein_comfy_on_runtime(
@@ -243,18 +335,35 @@ class KleinComfyLegMixin:
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
-        prompt_graph = build_t2i_graph(
-            profile,
-            prompt=strip_lora_tags(request.prompt).strip()
-            if loras
-            else str(request.prompt).strip(),
-            width=plan.width,
-            height=plan.height,
-            seed=plan.seed,
-            filename_prefix=f"stablenew/{job_part}/{name_part}",
-            negative=str(request.negative_prompt or "").strip(),
-            loras=tuple(loras),
-        )
+        prefix = f"stablenew/{job_part}/{name_part}"
+        references = self._klein_comfy_references(profile, request)
+        if references:
+            with timings.part("upload"):
+                images = self._upload_klein_references(client, references)
+            for item, image in zip(evidence["references"], images, strict=True):
+                item["comfy_name"] = image
+            prompt_graph = build_edit_graph(
+                profile,
+                prompt=str(request.prompt).strip(),
+                width=plan.width,
+                height=plan.height,
+                seed=plan.seed,
+                filename_prefix=prefix,
+                images=images,
+            )
+        else:
+            prompt_graph = build_t2i_graph(
+                profile,
+                prompt=strip_lora_tags(request.prompt).strip()
+                if loras
+                else str(request.prompt).strip(),
+                width=plan.width,
+                height=plan.height,
+                seed=plan.seed,
+                filename_prefix=prefix,
+                negative=str(request.negative_prompt or "").strip(),
+                loras=tuple(loras),
+            )
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
                 pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -300,7 +409,7 @@ class KleinComfyLegMixin:
         nag = profile.nag.to_dict() if profile.nag is not None and negative else None
         metadata: dict[str, Any] = {
             "name": target.stem,
-            "stage": "txt2img",
+            "stage": request.stage_name,
             "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
             "job_id": request.job_id,
             "image_backend_id": self.backend_id,  # type: ignore[attr-defined]
@@ -313,6 +422,9 @@ class KleinComfyLegMixin:
             else request.prompt,
             "original_negative_prompt": str(request.negative_prompt or ""),
             "final_negative_prompt": negative,
+            **(
+                {"input_image": str(request.input_image_path)} if evidence.get("references") else {}
+            ),
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,
