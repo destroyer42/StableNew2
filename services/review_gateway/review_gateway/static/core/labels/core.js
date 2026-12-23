@@ -6,6 +6,10 @@ export const core =
     "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
     "review": "Review", "cancel": "Close", "close": "Close", "try_again": "Try again", "batch": "Batch",
     "and": " and ", "show_more": "Show more",
+    "help": {
+      "about": "About {name}", "read_more": "Read more", "settings": "Settings", "measured": "Measured", "where": "Where it is",
+      "related": "Related", "links": "Outside pages", "checked": "Checked {date}"
+    },
     "reason": {
       "digest_mismatch": "the file changed on the PC",
       "unknown_item": "the PC no longer has this item",

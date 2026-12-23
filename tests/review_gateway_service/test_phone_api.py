@@ -459,6 +459,10 @@ def test_the_script_renders_metadata_only_as_text_and_calls_no_other_host() -> N
             "Function(",
         ):
             assert forbidden not in text, (path.name, forbidden)
+        if path.parent == STATIC / "help":
+            # HELP-WIKI: built page data, no code. An outside page may stand there only as the target of a link the
+            # reader taps: ["title", "https://..."] in links, or ["link", "words", "https://..."] in the longer text.
+            text = re.sub(r'(\["[^"]+", ?(?:"[^"]+", ?)?)"https://[^"]+"\]', r"\1]", text)
         assert not re.search(r"(https?:)?//[a-z0-9-]+\.[a-z]", text, re.IGNORECASE), path.name
 
 

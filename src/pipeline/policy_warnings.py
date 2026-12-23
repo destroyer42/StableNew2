@@ -40,7 +40,7 @@ CODE_VIDEO_SOURCE_CROPPED = "video_source_cropped"
 CODE_VIDEO_UPSCALE_EXPERIMENTAL = "video_upscale_experimental"
 #: SMOOTH-DEFAULT: smoothing was asked for and this PC (or this workflow) cannot do it; the clip runs unsmoothed.
 CODE_VIDEO_SMOOTHING_UNAVAILABLE = "video_smoothing_unavailable"
-#: VIDEO-13A: an opt-in finishing pass (FILM, Deflicker) that has not run here.
+#: VIDEO-13A: an opt-in finishing pass (RelayVSR, FILM, Deflicker) that ran here on a few clips only.
 CODE_VIDEO_FINISHING_EXPERIMENTAL = "video_finishing_experimental"
 #: V1 end frame: the end image is cut to the start image's size and loses more than the workflow allows.
 CODE_VIDEO_END_FRAME_CROPPED = "video_end_frame_cropped"

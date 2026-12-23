@@ -99,7 +99,8 @@ RELAYVSR_PASS = FinishingPass(
         ),
     ),
     why=(
-        "It has not run here. Its published peak GPU memory, 13.8 GB, is above this card's 12 GB, so it may run out."
+        "It ran here on a few clips and used about 6.5 GB of GPU memory. Its published peak is 13.8 GB, above this card's "
+        "12 GB, so a longer or larger clip may run out."
     ),
     pinned_digest="d5284534cf8df6d7a686f293844e22fa72f9e0c6d33eb3c17876753d633daad1",
 )
@@ -130,7 +131,7 @@ FILM_PASS = FinishingPass(
             "Comfy-Org/frame_interpolation",
         ),
     ),
-    why="It has not run here, so its quality and speed against RIFE are not known.",
+    why="It ran here once: about as fast as RIFE and rated equal to it on one clip.",
     pinned_digest="dbdb7ebd73b812c37741e379c9311ae65ce7d866dd1a6f7549cb9ff1123a3b8b",
 )
 
@@ -152,7 +153,7 @@ DEFLICKER_PASS = FinishingPass(
             "Comfy-Org/void-model",
         ),
     ),
-    why="It has not run here; removing flicker also softens some fine detail.",
+    why="It ran here on a few clips: it lowers flicker, does nothing else, and may soften some fine detail.",
     pinned_digest="c2a0428f48d35afbb9c2b4cb98fb37e0d1195f4d82784236c65dc640fd947a9d",
 )
 

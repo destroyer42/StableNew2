@@ -141,7 +141,7 @@ _FINISH = [
     ("loop", "Loop", "finish"),
     ("trim_start", "Trim start (s)", "finish"),
     ("trim_end", "Trim end (s)", "finish"),
-    ("upscale", "Upscale ×2 (experimental, about 10 min more)", "finish"),
+    ("upscale", "Upscale ×2 (experimental)", "finish"),
 ]
 _ENGINE = [
     ("engine", "Engine", "advanced"),
