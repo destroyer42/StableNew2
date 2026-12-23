@@ -26,6 +26,7 @@ from src.learning.evidence_proposals import (
 )
 from src.learning.fixed_profile_proposals import (
     fixed_profile,
+    offered_by_own_runtime,
     project_baseline,
     step_documents,
 )
@@ -248,7 +249,9 @@ def _fixed_proposals(
         return []
     problems = []
     model = str(baseline["txt2img"].get("model") or "")
-    if checkpoint_key(model) not in {checkpoint_key(name) for name in resources["models"]}:
+    if checkpoint_key(model) not in {
+        checkpoint_key(name) for name in resources["models"]
+    } and not offered_by_own_runtime(model):
         problems.append("This model's file is not in the current model list, so a test cannot run.")
     raw = context.baseline.get("txt2img") or {}
     if raw.get("loras") or raw.get("lora_strengths"):

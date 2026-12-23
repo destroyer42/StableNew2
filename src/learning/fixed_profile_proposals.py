@@ -5,7 +5,7 @@ model's name, and nothing is offered that the profile's own check refuses. When 
 one plain sentence that says so. These models make one picture per job, so a test repeats one comparison over a fixed
 list of seeds: one proposal per seed, each with one picture per value.
 
-Pure: no discovery, no saving, no queueing, and no profile, default or recipe is ever changed.
+No discovery beyond the pickers' own installed-model check, no saving, no queueing, and no profile, default or recipe is ever changed.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from typing import Any
 from src.generation_profiles.identity import ResolvedModel
 from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.model_policy import ControlMode, ModelPolicy
+from src.utils.checkpoint_identity import checkpoint_key
 
 #: The same seeds every time, so a finished pair is recognised and the next seed is offered.
 TEST_SEEDS = (42, 43, 44, 45, 46, 47)
@@ -37,6 +38,14 @@ def fixed_profile(target: ResolvedModel) -> Any | None:
     if not policy.qualified or not policy.profile_ref:
         return None
     return resolve_model_profile({"image": {"model_profile": dict(policy.profile_ref)}})
+
+
+def offered_by_own_runtime(model: str) -> bool:
+    """The model pickers add these beside the WebUI's list, which is all Learning is handed (local files only)."""
+
+    from src.image_backends.model_backend_routing import offered_backend_models
+
+    return checkpoint_key(model) in {checkpoint_key(name) for _, name in offered_backend_models()}
 
 
 def _join(names: list[str]) -> str:

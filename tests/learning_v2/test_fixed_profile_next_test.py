@@ -162,7 +162,20 @@ def test_a_structural_profile_without_verified_bytes_still_asks_for_them():
     assert _actions(context)[0].kind == "resolve_identity"
 
 
-def test_a_missing_file_or_an_active_lora_blocks_the_test_and_says_so():
+OFFERS = "src.image_backends.model_backend_routing.offered_backend_models"
+
+
+@pytest.mark.parametrize("kind", [IDEOGRAM, QWEN20])
+def test_a_model_with_its_own_runtime_needs_no_webui_list_entry(kind, monkeypatch):
+    context = _case(kind)
+    name = context.resources["models"][0]
+    monkeypatch.setattr(OFFERS, lambda: (("Shown name", name),))
+    webui_only = replace(context, resources={**context.resources, "models": ["other"]})
+    assert _actions(webui_only)[0].kind == "run_experiment"
+
+
+def test_a_missing_file_or_an_active_lora_blocks_the_test_and_says_so(monkeypatch):
+    monkeypatch.setattr(OFFERS, lambda: ())
     context = _case(IDEOGRAM)
     gone = replace(context, resources={**context.resources, "models": []})
     [action] = _actions(gone)
