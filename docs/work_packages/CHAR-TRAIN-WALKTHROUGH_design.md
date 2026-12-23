@@ -138,8 +138,9 @@ Eight screens over the six stored steps. The stored step is in brackets.
 
 ### Step 6. Clips (`training_clips`, only when use is Clips)
 
-Sketch only: short clips from kept stills, keep or reject in To Rate, gate by count. Shown as "not advised yet" until a video
-LoRA trial shows a gain (LORA-ID-07 did not).
+Sketch only: short clips from kept stills, keep or reject in To Rate, gate by count. The owner keeps clips in the
+walkthrough beside pictures (decision 3, 23 Dec). The coach says what is known: the first Wan LoRA changed a clip by only 1
+to 2.5% of the pixel range (LORA-ID-07, measured 23 Dec), so the clip trainer takes its settings from WAN-LORA-RETRAIN.
 
 ### Step 7. Train (`training`)
 
@@ -280,8 +281,11 @@ Sizes: S under 300 lines with tests, M 300 to 800, L over 800.
 | 7 | CHAR-TRAIN-7 | Step 8 first half: test grid, blind pick, register and use | 6 | M |
 | 8 | CTW-4 | Step 8 second half: "what is wrong" checklist, fix table, one-tap fix rounds, versions | 7 | M |
 | 9 | CTW-5 | Face only type (smallest second type) | 5 | S |
-| 10 | CHAR-TRAIN-5 | Step 6 clips | a video LoRA trial that shows a gain | M; hold |
+| 10 | CHAR-TRAIN-5 | Step 6 clips | 3B; trainer settings from WAN-LORA-RETRAIN | M |
 | 11 | CTW-6 | Outfit, setting, style: one design note each, then build | 8 | L |
+| 12 | CTW-7 | Design note: where AI Assist advice fits the coach (reads the reference, names what the set lacks, proposes the fix after the test). The coach table gets an empty advice field in CTW-1 | CTW-1; AI-LOOK-AGREEMENT | S |
+| 13 | EDIT-TOOL-COMPARE | Klein edit against Qwen edit by kind of change, rated; says when the coach offers which | idle GPU, about 2 h | S |
+| 14 | QWEN-EDIT-APP | Qwen Image Edit as an app queue job. Klein edit has one (`comfy_klein_edit.py`); Qwen edit runs only in test scripts | EDIT-TOOL-COMPARE | M |
 
 CTW-1 is useful at once: the tab and the phone page stop being a bare list, the owner sees the whole path and what a good
 reference is before choosing one, and every later package only fills in a step. The phone half of CHAR-TRAIN-4 ("new
@@ -293,24 +297,26 @@ character start on the phone") moves into CTW-2.
   state; old records read with the defaults; the phone section validates against the contract; PC and phone text are equal.
 - Later packages: a fake backend in CI, then one real run on the PC with the owner's go, as CHAR-TRAIN section 8 says.
 
-## 8. Open decisions for the owner
+## 8. Decisions (the owner, To Rate, 23 December 2026)
 
-1. Build the walkthrough on the six steps that exist, not as a new flow? Recommended: yes.
-2. One LoRA per character with weighted groups (face, body, hands), not separate face, body and hand LoRAs? Recommended:
-   yes. Separate part LoRAs fight each other at use time. "Face only" stays as its own type.
-3. Train pictures (SDXL) first and keep clips (Wan) on hold until a trial shows a gain? Recommended: yes.
-4. Gates warn and allow "train early" from 25 kept? Recommended: yes.
-5. Keep the face score as flag and sort only? Recommended: yes, as decided on 20 Dec.
-6. Default numbers: 100 made for 50 kept, batches of 25, 3 references advised, 6 angles? Recommended: yes; LORA-ID-04 may
-   change the mix.
-7. Do approved angles from step 3 count as the character's views, deciding CHAR-VIEWS-1 with it? Recommended: yes.
-8. Coach text: fixed text in the app, improved by hand from results? Recommended: yes. AI Assist advice can be added later.
-9. Klein edit as the default variation tool, Qwen as the alternative? Recommended: yes, from the 19 Dec rating.
-10. Still open from CHAR-TRAIN: may the app close itself for a training run? Recommended: decide after the memory measurement.
+1. Build the walkthrough on the six steps that exist, not as a new flow: **yes**.
+2. One LoRA per character with weighted groups (face, body, hands), not separate part LoRAs: **yes**. "Face only" stays
+   as its own type.
+3. Pictures first and clips on hold: **no**. "Keep both image and video clips." Step 6 stays in the build (section 6, row 10).
+4. Gates warn, and "train early" is allowed from 25 kept: **yes**.
+5. The face score stays a flag and a sort order: **yes**.
+6. Default numbers (100 made for 50 kept, batches of 25, 3 references advised, 6 angles): **yes**; LORA-ID-04 may change the mix.
+7. Approved angles from step 3 count as the character's views (decides CHAR-VIEWS-1): **yes**.
+8. Coach text is fixed text, improved by hand: **yes**. "But look for opportunities to utilize AI assist and plan for that
+   eventuality." CTW-1 leaves an advice field in the coach table; CTW-7 is the plan.
+9. Klein edit as the default variation tool, Qwen as the alternative: **yes**. "Keep both as options, and let's do more
+   testing to see when and where one is better than the other." Ratings so far: Klein 7 of 8 and Qwen 6 of 8 "same person"
+   (19 Dec); a Qwen edit 12 of 12 (LORA-ID-10, 22 Dec). The work is rows 13 and 14 of section 6.
+10. The app may close itself for a training run: **yes**.
 
 ## 9. Not checked
 
-- Whether the Klein and Qwen edit graphs run as app queue jobs without new handler work (CTW-3 checks first).
+- Checked 23 Dec: Klein edit runs as an app queue job; Qwen edit does not (row 14). CTW-3 starts with Klein.
 - Whether a `choice` sitting fits keep or reject over 25 pictures as it stands, or needs a small extension.
 - Which trainer settings LORA-ID-06 passed with; the presets in step 7 come from that run's record.
 - The fix table is from general LoRA practice, not from this app's results. CTW-4 should record which fix helped.
