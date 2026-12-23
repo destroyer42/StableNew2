@@ -42,6 +42,8 @@ DROPS_NEGATIVE = {
     "z_image.lora",
     "z_image.adetailer",
     "z_image.upscale",
+    "z_image.inpaint",
+    "z_image.outpaint",
     "ideogram4.lora",
 }
 LORA_FAMILIES = ("sdxl", "flux", "z_image", "ideogram4", "flux2_klein", "qwen_image")
@@ -124,7 +126,10 @@ def test_every_cell_carries_the_intent_asked_for(built):
         assert ("hr_scale" in job["config"]) == (feature == "hires"), cell
         assert ("adetailer" in stages) == (feature == "adetailer"), cell
         assert ("upscale" in stages) == (feature == "upscale"), cell
-        assert ("img2img" in stages) == (feature == "img2img"), cell
+        # Review's mask and outpaint editors build an img2img job; no other cell but img2img itself has that stage
+        assert ("img2img" in stages) == (feature in ("img2img", "inpaint", "outpaint")), cell
+        assert bool(want["edit"]) == (feature in ("inpaint", "outpaint")), cell
+        assert bool(want["controlnet"]) == (feature == "controlnet"), cell
 
 
 def test_sdxl_hires_adetailer_upscale_img2img_details(built):

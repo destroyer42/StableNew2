@@ -1,10 +1,12 @@
 """Checks of a masked inpaint, an outpaint and a ControlNet picture, from the finished file (MATRIX-M6).
 
 * Masked inpaint: outside the mask the picture is the source, within a stated tolerance.  The mask's edge is blended over
-  its blur, so a margin of ``3 * blur + 8`` pixels around the mask is not judged.
+  its blur, so a margin around the mask is not judged.  The numbers are ``MASK_TOLERANCE``, provisional until a real
+  picture is measured; every result of the check says so.
 * Outpaint: the picture has the planned size, and the original lies in it unchanged (the app pastes it back exactly).
-* ControlNet: the unit that was sent is in the record the app saved with the picture.  A PNG's own metadata does not hold
-  it; the manifest the same save writes beside the picture (``manifests/<name>.json``) does.
+* ControlNet: the unit that was sent is in the record the app saved.  The picture's own metadata is read first; when it
+  names no unit, the manifest the same save writes beside the picture (``manifests/<name>.json``) is accepted.  The result
+  says which of the two was read: a manifest is a record about the picture, never proof from the picture.
 """
 
 from __future__ import annotations
@@ -12,19 +14,34 @@ from __future__ import annotations
 import io
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageChops, ImageFilter
 
-from tools.matrix.checks import media
+from tools.matrix.checks import media, metadata
 from tools.matrix.checks.base import CheckResult, Context, fail, ok
 
-#: A channel value may differ this much from the source (of 255), in all but this share of the judged pixels.
-PIXEL_TOLERANCE = 8
-OUTLIER_SHARE = 0.001
-#: Inside the mask at least this share must differ by more than the tolerance, or the edit did nothing.
-MIN_CHANGED_SHARE = 0.01
+
+@dataclass(frozen=True)
+class MaskTolerance:
+    """The one place for the numbers of ``outside_mask_unchanged``."""
+
+    #: A channel value may differ this much from the source (of 255) ...
+    pixel: int = 8
+    #: ... in all but this share of the judged pixels.
+    outlier_share: float = 0.001
+    #: Inside the mask at least this share must differ by more than ``pixel``, or the edit did nothing.
+    min_changed_share: float = 0.01
+    #: Pixels around the mask that are not judged: ``margin_per_blur * blur + margin_base``.
+    margin_per_blur: int = 3
+    margin_base: int = 8
+    #: Added to every result until the numbers rest on a measured real picture.
+    note: str = "provisional tolerance, not yet measured on a real picture"
+
+
+MASK_TOLERANCE = MaskTolerance()
 
 
 def _rgb(data: Any) -> Image.Image:
@@ -64,21 +81,22 @@ def outside_mask_unchanged(output: Any, intent: Mapping[str, Any], ctx: Context)
         mask = opened.convert("L").point(lambda value: 255 if value else 0)
     if mask.size != source.size:
         return fail(name, f"mask is {mask.size}, the source is {source.size}")
-    margin = 3 * int(ctx.get("mask_blur", 0)) + 8
-    outside = _off_share(picture, source, ImageChops.invert(_grown(mask, margin)), PIXEL_TOLERANCE)
-    if outside > OUTLIER_SHARE:
+    limits = MASK_TOLERANCE
+    margin = limits.margin_per_blur * int(ctx.get("mask_blur", 0)) + limits.margin_base
+    outside = _off_share(picture, source, ImageChops.invert(_grown(mask, margin)), limits.pixel)
+    if outside > limits.outlier_share:
         return fail(
             name,
-            f"{outside:.2%} of the pixels outside the mask changed by more than {PIXEL_TOLERANCE}/255 "
-            f"(at most {OUTLIER_SHARE:.1%})",
+            f"{outside:.2%} of the pixels outside the mask changed by more than {limits.pixel}/255 "
+            f"(at most {limits.outlier_share:.1%}; {limits.note})",
         )
-    inside = _off_share(picture, source, mask, PIXEL_TOLERANCE)
-    if inside < MIN_CHANGED_SHARE:
-        return fail(name, "nothing changed inside the mask")
+    inside = _off_share(picture, source, mask, limits.pixel)
+    if inside < limits.min_changed_share:
+        return fail(name, f"nothing changed inside the mask ({limits.note})")
     return ok(
         name,
         f"outside the mask (margin {margin} px) {outside:.3%} of the pixels differ by more than "
-        f"{PIXEL_TOLERANCE}/255; inside {inside:.0%} do",
+        f"{limits.pixel}/255; inside {inside:.0%} do ({limits.note})",
     )
 
 
@@ -113,6 +131,30 @@ def _manifest_of(output: Path) -> tuple[dict[str, Any] | None, str]:
     return manifest, ""
 
 
+def _units_in(record: Any) -> list[Any]:
+    units = record.get("units") if isinstance(record, Mapping) else None
+    return list(units) if isinstance(units, list) else []
+
+
+def _recorded_units(output: Path, ctx: Context) -> tuple[list[Any], str, str]:
+    """``(units, where they were read, problem)``: the picture's own metadata first, then the manifest beside it."""
+
+    payload, unreadable = metadata.load_payload(output, ctx)
+    if payload is None:
+        return [], "", unreadable
+    for holder in (payload, payload.get("stage_manifest")):
+        units = _units_in(holder.get("controlnet_units") if isinstance(holder, Mapping) else None)
+        if units:
+            return units, "the picture's own metadata", ""
+    manifest, problem = _manifest_of(output)
+    if manifest is None:
+        return [], "", f"the picture's metadata names no ControlNet unit and {problem}"
+    units = _units_in(manifest.get("controlnet_units"))
+    if not units:
+        return [], "", "no ControlNet unit is recorded in the picture or in the manifest beside it"
+    return units, "the manifest beside the picture (the picture itself names no unit)", ""
+
+
 def controlnet_recorded(output: Any, intent: Mapping[str, Any], ctx: Context) -> CheckResult:
     name = "controlnet_recorded"
     problem = media.file_problem(output)
@@ -121,16 +163,14 @@ def controlnet_recorded(output: Any, intent: Mapping[str, Any], ctx: Context) ->
     wanted = ctx.get("controlnet")
     if not wanted:
         return fail(name, "no ControlNet unit to compare with")
-    manifest, problem = _manifest_of(Path(str(output)))
-    if manifest is None:
+    units, where, problem = _recorded_units(Path(str(output)), ctx)
+    if problem:
         return fail(name, problem)
-    record = manifest.get("controlnet_units")
-    units = record.get("units") if isinstance(record, dict) else None
-    if not units:
-        return fail(name, "no ControlNet unit is recorded with the picture")
     if len(units) != 1:
-        return fail(name, f"{len(units)} ControlNet units are recorded, expected 1")
+        return fail(name, f"{len(units)} ControlNet units are recorded in {where}, expected 1")
     unit = units[0]
+    if not isinstance(unit, Mapping):
+        return fail(name, f"the ControlNet unit in {where} is not a record")
     # ``unit_model`` and the sent hash are only written when the request is sent, never by planning.
     problems = [
         f"{what} is {got!r}, expected {want!r}"
@@ -145,5 +185,5 @@ def controlnet_recorded(output: Any, intent: Mapping[str, Any], ctx: Context) ->
     if not unit.get("unit_model"):
         problems.append("no model name sent to Forge is recorded")
     if problems:
-        return fail(name, "; ".join(problems))
-    return ok(name, f"{unit['modality']} unit {unit['unit_model']} at {unit['weight']} was sent")
+        return fail(name, f"read from {where}: " + "; ".join(problems))
+    return ok(name, f"{unit['modality']} unit {unit['unit_model']} at {unit['weight']}, read from {where}")
