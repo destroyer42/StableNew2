@@ -20,11 +20,12 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from src.app.review_gateway_protocol import ActionInput, utc_now, utc_text
+from src.app.review_gateway_protocol import ActionInput, parse_timestamp, utc_now, utc_text
 from src.app.site_phone_credentials import protect_for_current_user, unprotect_for_current_user
 from src.review.stage_groups import PAIR_THEM, STAGE_VERSION_MODES, StageMember
 from src.utils.atomic_io import atomic_write_bytes
@@ -41,6 +42,10 @@ EARLIER_WITHDRAWN = "earlier_versions_withdrawn"
 EARLIER_WITHDRAW_CURSOR = "earlier_versions_withdraw_cursor"
 _EARLIER_WITHDRAWAL_KEYS = (EARLIER_WITHDRAWN, EARLIER_WITHDRAW_CURSOR)
 _SETTINGS_LIMIT = 16384
+#: PHONE-PAIRING-TIGHTEN: how long after a pairing offer's end an enrollment with it is still taken, and how long after
+#: it an offer nobody used is closed for good (longer: this PC's clock and the gateway's can differ).
+ENROLL_GRACE = timedelta(minutes=2)
+OFFER_CLOSE_AFTER = timedelta(minutes=10)
 
 
 def _local_state_dir() -> Path:
@@ -1039,7 +1044,8 @@ class SyncLedger:
             )
 
     def bind_device(self, device_id: str, offer_id: str, label: str, enrolled_at: str) -> bool:
-        """Record an enrollment the gateway reported; only for an offer this PC issued and has not bound yet."""
+        """Record an enrollment the gateway reported; only for an offer this PC issued, has not bound yet and had not
+        expired when the phone enrolled. A device already recorded stays as it is."""
 
         with self._transaction() as db:
             existing = db.execute(
@@ -1048,9 +1054,13 @@ class SyncLedger:
             if existing is not None:
                 return bool(existing["offer_id"] == offer_id)
             offer = db.execute(
-                "SELECT scopes, label, device_id FROM offers WHERE offer_id = ?", (offer_id,)
+                "SELECT scopes, label, device_id, expires_at FROM offers WHERE offer_id = ?",
+                (offer_id,),
             ).fetchone()
             if offer is None or offer["device_id"] is not None:
+                return False
+            expires = parse_timestamp(str(offer["expires_at"]))
+            if parse_timestamp(enrolled_at) > expires + ENROLL_GRACE:
                 return False
             db.execute("UPDATE offers SET device_id = ? WHERE offer_id = ?", (device_id, offer_id))
             db.execute(
@@ -1190,6 +1200,21 @@ class SyncLedger:
                 "UPDATE device_queue_grants SET sent = 1 WHERE device_id = ? AND seq = ?",
                 (device_id, seq),
             )
+
+    def close_expired_offers(self, listed_at: datetime) -> int:
+        """End every unused offer that had expired when the gateway was asked for its devices at ``listed_at``: the
+        phone that used one in time was in that list, so none can be bound to it later. Returns how many ended."""
+
+        with self._transaction() as db:
+            ended = [
+                (str(row["offer_id"]),)
+                for row in db.execute(
+                    "SELECT offer_id, expires_at FROM offers WHERE sent = 1 AND device_id IS NULL"
+                )
+                if parse_timestamp(str(row["expires_at"])) + OFFER_CLOSE_AFTER < listed_at
+            ]
+            db.executemany("UPDATE offers SET device_id = '' WHERE offer_id = ?", ended)
+            return len(ended)
 
     def revoke_device(self, device_id: str, at: str) -> bool:
         with self._transaction() as db:

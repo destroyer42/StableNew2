@@ -149,6 +149,30 @@ def test_the_newest_rows_are_kept_when_the_table_is_full(rig, monkeypatch) -> No
     assert [row[1] for row in stored(rig)] == [2, 3, 4]
 
 
+def test_a_phone_over_its_daily_samples_is_refused_and_the_others_are_not(rig, monkeypatch) -> None:
+    monkeypatch.setattr(timing_store, "DAILY_SAMPLES", 3)
+    first = rig.pair()
+    send(rig.phone, samples=[SAMPLE] * 2)
+
+    refused = send(rig.phone, key=f"{KEY}-2", samples=[SAMPLE] * 2)
+    assert (refused.status_code, refused.json()) == (429, {"error": "too_many_samples"})
+    assert [row[0] for row in stored(rig)] == [first] * 2  # refused whole
+    assert send(rig.phone, samples=[SAMPLE] * 2).json() == {"state": "duplicate"}
+    assert send(rig.phone, key=f"{KEY}-3").status_code == 200  # up to the limit
+
+    other = rig.new_phone()
+    rig.pair(other, code="M7RX3N9D")
+    assert send(other).status_code == 200
+
+    rig.clock.advance(days=1, seconds=1)
+    assert send(rig.phone, key=f"{KEY}-4").status_code == 200
+
+
+def test_one_phone_cannot_fill_the_table_and_an_evening_fits() -> None:
+    assert timing_store.DAILY_SAMPLES * timing_store.KEPT.days < timing_store.MAXIMUM_ROWS
+    assert timing_store.DAILY_SAMPLES >= 2000
+
+
 def test_rows_older_than_thirty_days_are_not_read_and_are_removed(rig) -> None:
     rig.pair()
     send(rig.phone)
