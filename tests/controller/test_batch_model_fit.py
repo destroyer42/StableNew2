@@ -94,15 +94,14 @@ def test_each_fixed_model_gets_its_own_settings_and_the_run_time_check_takes_the
         check(_as_the_runner_asks(record))
 
 
-def test_the_preview_and_the_job_record_show_the_fixed_settings(tmp_path: Path):
+def test_the_preview_and_the_job_record_show_the_models_own_settings(tmp_path: Path):
     plan = _harness(tmp_path).plan(_request(KLEIN.model_name, SDXL))
 
-    assert f"  {KLEIN.model_name}: " + batch.describe_fixed(
-        batch.fixed_settings(KLEIN.model_name)
-    ) in (plan.summary_lines())
+    (line,) = [x for x in plan.summary_lines() if x.startswith(f"  {KLEIN.model_name}: its own")]
+    assert f"sampler {KLEIN.sampler}, " in line and f"{KLEIN.steps} steps" in line
     stamped = {r.base_model: batch.batch_identity(r)["cell"] for r in batch.stamp_batch(plan, "b")}
-    assert stamped[KLEIN.model_name]["fixed_settings"]["steps"] == KLEIN.steps
-    assert stamped[SDXL]["fixed_settings"] == {}
+    assert stamped[KLEIN.model_name]["model_settings"]["steps"] == KLEIN.steps
+    assert stamped[SDXL]["model_settings"] == {}
 
 
 def test_the_models_values_beat_the_packs_own_settings(tmp_path: Path):
@@ -120,26 +119,21 @@ def test_the_models_values_beat_the_packs_own_settings(tmp_path: Path):
     assert [record.steps for record in cells[0].records] == [KLEIN.steps]
 
 
-def test_one_model_picked_alone_keeps_its_values_and_the_refusal(tmp_path: Path):
+def test_one_model_picked_alone_gets_its_own_settings_too(tmp_path: Path):
     plan = _harness(tmp_path).plan(_request(KLEIN.model_name))
-    assert not plan.queueable
-    assert "runs exactly 4 steps" in "\n".join(plan.summary_lines())
+
+    assert [record.steps for record in plan.records] == [KLEIN.steps] * 2
 
 
 # -- 4. refused models -----------------------------------------------------------------------------------------------
 
 
-def test_a_model_that_cannot_take_the_size_is_listed_once_and_the_others_queue(tmp_path: Path):
-    harness = _harness(tmp_path, size=(768, 1024))
-    plan = harness.plan(_request(IDEOGRAM.model_name, KLEIN.model_name, SDXL))
+def test_the_pipeline_size_does_not_reach_a_model_with_its_own_sizes(tmp_path: Path):
+    plan = _harness(tmp_path, size=(768, 1024)).plan(_request(IDEOGRAM.model_name, SDXL))
 
-    lines = [line for line in plan.summary_lines() if "runs only these sizes" in line]
-    assert len(lines) == 1
-    assert lines[0].startswith(f"  {IDEOGRAM.model_name}: 2 job(s). ")
-    assert {record.base_model for record in plan.records} == {KLEIN.model_name, SDXL}
+    sizes = {record.base_model: (record.width, record.height) for record in plan.records}
+    assert sizes == {IDEOGRAM.model_name: IDEOGRAM.geometries[0], SDXL: (768, 1024)}
     assert plan.jobs == 4
-    assert batch.submit_batch(harness.app, plan, batch_id="b") == 4
-    assert len(harness.queued()) == 4
 
 
 # -- 2 and 3. what the model files say ------------------------------------------------------------------------------
