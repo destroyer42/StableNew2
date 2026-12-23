@@ -161,7 +161,7 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
   });
   const kept = [row.loras ? plural(row.loras, "LoRA") : "", row.embeddings ? plural(row.embeddings, "embedding") : ""];
   const keeps = kept.filter(Boolean).join(" and ");
-  const error = el("p", { class: "error", role: "alert", text: reason });
+  const error = el("p", { class: "error", role: "alert", hook: "create.row_error", text: reason });
   const own = ownFields({
     pack, row, boxes, reload,
     say: (text) => (error.textContent = text),

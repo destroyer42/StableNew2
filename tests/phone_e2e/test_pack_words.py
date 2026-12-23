@@ -176,7 +176,7 @@ def test_a_refused_save_says_why_and_keeps_the_words(phone, gateway) -> None:
         reason_code="action_unavailable",
         receipt={"detail": "source_changed"},
     )
-    expect(phone.locator("#sheet .error", has_text="the pack changed on the PC")).to_be_visible()
+    expect(hook(phone, "create.row_error")).to_contain_text("the pack changed on the PC")
     expect(box(phone, "Prompt")).to_have_value("An oak at noon.")
     # The pack as it is now comes in, still with the typed words: the next save names the new fingerprint.
     expect(hook(phone, "create.own_draft")).to_contain_text("The pack has changed on the PC")
@@ -190,7 +190,7 @@ def test_with_the_pc_away_nothing_is_sent_and_the_words_stay(phone, gateway) -> 
     open_row(phone, gateway, seen=False)
     box(phone, "Prompt").fill("An oak at noon.")
     hook(phone, "create.own_save").click()
-    expect(phone.locator("#sheet .error", has_text="The PC is away")).to_be_visible()
+    expect(hook(phone, "create.row_error")).to_contain_text("The PC is away")
     expect(box(phone, "Prompt")).to_have_value("An oak at noon.")
     assert controls(gateway, "prepare") == []
 
