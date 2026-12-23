@@ -1,0 +1,154 @@
+"""The Review tab's two edits of one picture (FLUX.2 Klein and Ideogram 4.6): their check boxes and form values."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from tkinter import ttk
+from typing import Any
+
+from src.gui.tooltip import attach_tooltip
+
+
+@dataclass(frozen=True)
+class SingleEdit:
+    """The edit that is checked: how it marks its picture, and its own words for what it needs."""
+
+    title: str
+    needs_one: str
+    mark: Callable[[dict[str, dict[str, Any]], list[Path]], dict[str, dict[str, Any]]]
+
+    def problem(self, count: int, instruction: str) -> str:
+        """Why this edit cannot start, or ``""``."""
+
+        if count != 1:
+            return self.needs_one
+        return "" if instruction else "Describe the desired edit in the prompt box."
+
+
+class SingleEditChoice:
+    """The part of ``ReviewTabFrame`` that offers the edits; the frame owns the form it fills and gives back."""
+
+    klein_edit_var: tk.BooleanVar
+    ideogram46_edit_var: tk.BooleanVar
+    stage_img2img_var: tk.BooleanVar
+    stage_adetailer_var: tk.BooleanVar
+    stage_upscale_var: tk.BooleanVar
+    prompt_mode_var: tk.StringVar
+    negative_mode_var: tk.StringVar
+    batch_size_var: tk.IntVar
+    prompt_text: tk.Text
+    negative_text: tk.Text
+    _klein_snapshot: dict[str, Any] | None
+    _prompt_mode_edits: dict[str, str]
+    _negative_mode_edits: dict[str, str]
+    _prompt_prev_mode: str
+    _negative_prev_mode: str
+    _workflow_adapter: Any
+    _get_text: Callable[[tk.Text], str]
+    _sync_edit_box_to_mode: Callable[[str], None]
+
+    def _build_single_edit_checks(self, run_box: Any) -> None:
+        klein_check = ttk.Checkbutton(
+            run_box,
+            text="FLUX.2 Klein single-reference edit (Forge)",
+            variable=self.klein_edit_var,
+            style="Dark.TCheckbutton",
+        )
+        klein_check.grid(row=6, column=0, sticky="w", pady=(6, 0))
+        attach_tooltip(
+            klein_check,
+            "Edit exactly one selected image with FLUX.2 Klein 4B FP8 (img2img only, fixed Euler/Beta/"
+            "4 steps/CFG 1.0; the 768x1024 and 1024x1024 sizes are qualified). Requires the Forge "
+            "backend. Describe the desired edit in the prompt box; it replaces the prompt.",
+        )
+        self.klein_check = klein_check
+        ideogram46_check = ttk.Checkbutton(
+            run_box,
+            text="Ideogram 4.6 edit of one picture (ComfyUI)",
+            variable=self.ideogram46_edit_var,
+            style="Dark.TCheckbutton",
+        )
+        ideogram46_check.grid(row=7, column=0, sticky="w", pady=(6, 0))
+        attach_tooltip(
+            ideogram46_check,
+            f"Change exactly one selected image with Ideogram 4.6 on ComfyUI, by an instruction such as 'make the "
+            f"bicycle red'. Type it in the prompt box; it replaces the prompt. The image needs {self._workflow_adapter.IDEOGRAM46_EDIT_LIMITS}. "
+            "No negative prompt, LoRA or mask.",
+        )
+        self.ideogram46_check = ideogram46_check
+
+    def _single_edit(self) -> SingleEdit | None:
+        """The checked edit, or ``None`` for an ordinary re-work."""
+
+        if self.klein_edit_var.get():
+            return SingleEdit(
+                "Klein edit",
+                "FLUX.2 Klein single-reference edit needs exactly one selected image "
+                "(multi-reference is not supported).",
+                self._workflow_adapter.with_klein_edit_request,
+            )
+        if self.ideogram46_edit_var.get():
+            return SingleEdit(
+                "Ideogram 4.6 edit",
+                "An Ideogram 4.6 edit needs exactly one selected image.",
+                self._workflow_adapter.with_ideogram46_edit_request,
+            )
+        return None
+
+    def _on_klein_edit_toggled(self) -> None:
+        if self.klein_edit_var.get() and self.ideogram46_edit_var.get():
+            self.ideogram46_edit_var.set(False)  # one edit at a time; this restores the form first
+        self._apply_edit_toggle(bool(self.klein_edit_var.get()))
+
+    def _on_ideogram46_edit_toggled(self) -> None:
+        if self.ideogram46_edit_var.get() and self.klein_edit_var.get():
+            self.klein_edit_var.set(False)
+        self._apply_edit_toggle(bool(self.ideogram46_edit_var.get()))
+
+    def _apply_edit_toggle(self, checked: bool) -> None:
+        """Both single-picture edits (Klein, Ideogram 4.6) fix the same form values and give them back afterwards."""
+
+        if checked:
+            if self._klein_snapshot is not None:
+                return  # a repeated callback while the edit stays checked never overwrites the snapshot
+            self._prompt_mode_edits[self._prompt_prev_mode] = self._get_text(self.prompt_text)
+            self._negative_mode_edits[self._negative_prev_mode] = self._get_text(self.negative_text)
+            self._klein_snapshot = {
+                "img2img": self.stage_img2img_var.get(),
+                "adetailer": self.stage_adetailer_var.get(),
+                "upscale": self.stage_upscale_var.get(),
+                "prompt_mode": self.prompt_mode_var.get(),
+                "negative_mode": self.negative_mode_var.get(),
+                "batch_size": self.batch_size_var.get(),
+                "prompt_edits": dict(self._prompt_mode_edits),
+                "negative_edits": dict(self._negative_mode_edits),
+            }
+            self.stage_img2img_var.set(True)
+            self.stage_adetailer_var.set(False)
+            self.stage_upscale_var.set(False)
+            self.prompt_mode_var.set("replace")
+            self.negative_mode_var.set("replace")
+            self.batch_size_var.set(1)
+            return
+        snapshot, self._klein_snapshot = (
+            self._klein_snapshot,
+            None,
+        )  # transient: cleared once restored
+        if snapshot is None:
+            return
+        self.stage_img2img_var.set(snapshot["img2img"])
+        self.stage_adetailer_var.set(snapshot["adetailer"])
+        self.stage_upscale_var.set(snapshot["upscale"])
+        self.prompt_mode_var.set(snapshot["prompt_mode"])
+        self.negative_mode_var.set(snapshot["negative_mode"])
+        self.batch_size_var.set(snapshot["batch_size"])
+        # The edit session's own typing must not leak into the ordinary per-mode edits.
+        self._prompt_mode_edits = dict(snapshot["prompt_edits"])
+        self._negative_mode_edits = dict(snapshot["negative_edits"])
+        self._prompt_prev_mode = snapshot["prompt_mode"] or "append"
+        self._negative_prev_mode = snapshot["negative_mode"] or "append"
+        self._sync_edit_box_to_mode("prompt")
+        self._sync_edit_box_to_mode("negative")

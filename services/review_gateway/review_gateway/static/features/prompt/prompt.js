@@ -142,6 +142,7 @@ function modeButtons(state, switchTo) {
       el("button", {
         type: "button",
         text: MODES[mode],
+        "data-hook": `prompt.mode-${mode}`,
         "aria-pressed": String(mode === state.mode),
         onclick: () => mode !== state.mode && switchTo(mode),
       }),
@@ -202,7 +203,7 @@ function editor(state) {
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     el("p", { class: "muted", text: ABOUT[state.mode] }),
-    edit && state.hint ? el("p", { class: "muted", text: state.hint }) : null,
+    edit && state.hint ? el("p", { class: "muted", "data-hook": "prompt.hint", text: state.hint }) : null,
     positive,
     edit ? null : loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
     edit ? null : field(state, "negative"),

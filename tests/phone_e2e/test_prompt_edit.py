@@ -342,8 +342,8 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
             ),
         },
     )
-    phone.get_by_label("Prompt", exact=True).fill("a blue heron")
-    phone.get_by_role("button", name="Edit with Ideogram 4.6").click()
+    phone.locator("[data-prompt=positive]").fill("a blue heron")
+    hook(phone, "prompt.mode-edit").click()
     switched = unanswered(gateway, "prepare")
     assert switched["action_request"]["params"]["settings"] == {"mode": "edit"}
     # The PC has no instruction yet: it answers with the form.
@@ -358,12 +358,13 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
         },
     )
 
-    box = phone.get_by_label("What to change", exact=True)
+    box = phone.locator("[data-prompt=positive]")
     expect(box).to_have_value("")  # the edited prompt is not an instruction
-    expect(phone.get_by_text("Sides from 256 to 1536 pixels.")).to_be_visible()
-    expect(phone.get_by_label("Negative prompt")).to_have_count(0)
+    expect(hook(phone, "prompt.hint")).to_have_text("Sides from 256 to 1536 pixels.")
+    expect(phone.locator(".prompt-field")).to_have_text(["What to change"])
+    expect(phone.locator("[data-prompt=negative]")).to_have_count(0)
     hook(phone, "flow.check").click()
-    expect(phone.get_by_text("Say what to change.")).to_be_visible()
+    expect(phone.locator(".sheet .error:visible")).to_have_text("Say what to change.")
     box.fill("make the bicycle red")
     hook(phone, "flow.check").click()
     checked = unanswered(gateway, "prepare")
@@ -385,9 +386,9 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
             },
         },
     )
-    expect(phone.get_by_text("The picture to edit is 4000x3000", exact=False)).to_be_visible()
+    expect(phone.locator(".sheet")).to_contain_text("The picture to edit is 4000x3000")
     hook(phone, "flow.back").click()
-    expect(phone.get_by_label("What to change", exact=True)).to_have_value("make the bicycle red")
+    expect(phone.locator("[data-prompt=positive]")).to_have_value("make the bicycle red")
 
 
 def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
@@ -399,10 +400,10 @@ def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
     )
     gateway.stop()
     open_action(phone, "Edit prompt")
-    phone.get_by_label("Prompt", exact=True).fill("a blue heron")
-    phone.get_by_role("button", name="Edit with Ideogram 4.6").click()
-    expect(phone.get_by_label("What to change", exact=True)).to_have_value("")
-    phone.get_by_label("What to change", exact=True).fill("make the bicycle red")
+    phone.locator("[data-prompt=positive]").fill("a blue heron")
+    hook(phone, "prompt.mode-edit").click()
+    expect(phone.locator("[data-prompt=positive]")).to_have_value("")
+    phone.locator("[data-prompt=positive]").fill("make the bicycle red")
     hook(phone, "flow.check").click()
 
     gateway.start()
