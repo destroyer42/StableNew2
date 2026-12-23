@@ -7,7 +7,7 @@ import { section } from "./catalog.js";
 export const NAME = "character_starts";
 export const characterStarts = () => section(NAME)?.body?.starts || [];
 
-export const MISSING = "This start picture is not among the reviewed pictures. On the PC, make one of the character's StableNew pictures its start picture.";
+export const MISSING = "This start picture is not among the reviewed pictures. On the PC, choose one of the character's own pictures that is in Review.";
 
 // The picture, ``null`` when the gateway does not hold it; throws when it cannot be asked.
 export async function characterPicture(start) {

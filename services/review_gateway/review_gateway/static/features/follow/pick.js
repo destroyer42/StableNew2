@@ -3,7 +3,7 @@
 
 import { api } from "../../core/api.js";
 import { MISSING, characterPicture, characterStarts } from "../../core/characterstarts.js";
-import { el, show, toast } from "../../core/dom.js";
+import { el, show } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { startGrid, startPage } from "../../core/startpictures.js";
 import { loadRun } from "../../core/store.js";
@@ -30,13 +30,14 @@ const note = (text) => el("p", { class: "muted", text });
 function characterRow(chosen) {
   const starts = characterStarts();
   if (!starts.length) return [];
+  const said = el("p", { class: "muted", role: "status", hook: "follow.character-note" });
   const pick = async (start) => {
     try {
       const item = await characterPicture(start);
       if (item) chosen(item);
-      else toast(MISSING);
+      else said.textContent = MISSING;
     } catch {
-      toast("The PC is not reachable from this phone.");
+      said.textContent = "The PC is not reachable from this phone.";
     }
   };
   return [
@@ -44,8 +45,9 @@ function characterRow(chosen) {
     el(
       "div",
       { class: "chips", role: "group", "aria-label": "Characters" },
-      starts.map((start) => el("button", { type: "button", text: start.name, "data-hook": "start.character", onclick: () => pick(start) })),
+      starts.map((start) => el("button", { type: "button", text: start.name, hook: `follow.character.${start.id}`, onclick: () => pick(start) })),
     ),
+    said,
   ];
 }
 

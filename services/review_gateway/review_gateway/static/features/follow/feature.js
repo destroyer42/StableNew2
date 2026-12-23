@@ -25,7 +25,7 @@ const tools = ({ item, place }) =>
     : null;
 
 const follow = ({ movement }) =>
-  offered() ? el("button", { type: "button", class: "follow-this", text: "Follow this ▸", onclick: () => openFollow({ movement: movement.id }) }) : null;
+  offered() ? el("button", { type: "button", class: "follow-this", hook: "follow.this", text: "Follow this ▸", onclick: () => openFollow({ movement: movement.id }) }) : null;
 
 // At the top of the Make a clip sheet: today's way, and this one.
 const modes = ({ item }) =>
