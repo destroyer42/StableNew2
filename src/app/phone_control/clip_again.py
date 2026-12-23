@@ -4,6 +4,13 @@ The phone names an engine by its key in the ``engines`` section and the finishin
 not name stays as the clip's job had it, so a request without these keys builds the job it always built. An engine that
 cannot take what the clip was made with (an end picture, a driving video, a LoRA) is refused with the reason: nothing is
 dropped or swapped silently. Nothing here admits or queues.
+
+The page asks ``item_settings`` with ``again: true``, only when ``review_lists.body.again_engine`` says the PC answers it
+(the PC says so only to a gateway with the health feature ``clip_again_engine``). ``result.item_settings.again`` lists the
+engines, each that cannot take the clip with its ``why``, and the clip's own finishing; the page sends only what differs
+from it. An engine change follows the desktop form (``workflow_tasks.reconcile``): the frame count is kept where the new
+engine offers it, else its default; its controls start at their defaults; the words are kept. A batch changes only the
+engine. A phone page with this needs a gateway redeploy, then the PC.
 """
 
 from __future__ import annotations
