@@ -40,6 +40,14 @@ NEITHER = "neither"
 
 
 @dataclass(frozen=True)
+class PairRef:
+    """The stage group a decision belongs to (16 hex) and the member's part in it."""
+
+    group: str
+    role: str
+
+
+@dataclass(frozen=True)
 class StageMember:
     """One image's place in its group: the manifest ``stage_group`` object, plus its own stage (PC only)."""
 
@@ -151,6 +159,7 @@ __all__ = [
     "NEITHER",
     "PAIR_THEM",
     "STAGE_VERSION_MODES",
+    "PairRef",
     "SUPERSEDED",
     "StageMember",
     "enabled_stage_types",

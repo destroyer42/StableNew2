@@ -49,6 +49,7 @@ from src.app.review_gateway_details import DETAILS as DETAILS
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
+from src.review.stage_groups import PairRef as PairRef
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
 #: PHONE-FAST: the phone's review sections (the schema's ``item_source``).
@@ -311,14 +312,6 @@ def utc_now() -> datetime:
 class ItemRef:
     library_id: str
     sha256: str
-
-
-@dataclass(frozen=True)
-class PairRef:
-    """REVIEW-LANES: the stage group a decision belongs to (16 hex) and the member's part in it."""
-
-    group: str
-    role: str
 
 
 @dataclass(frozen=True)

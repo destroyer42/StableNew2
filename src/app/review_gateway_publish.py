@@ -70,8 +70,8 @@ from src.app.review_gateway_store import (
     EARLIER_WITHDRAWN,
     SyncLedger,
 )
-from src.app.site_library_reconcile import key_for, version_of
-from src.app.site_media_files import SiteOutputError, checked_digest, inside, open_scoped
+from src.app.site_library_reconcile import key_for
+from src.app.site_media_files import SiteOutputError, checked_digest, open_scoped
 from src.app.site_output_library import LibraryItem, OutputLibrary
 from src.app.site_video_playback import VIDEO_LIMIT
 from src.pipeline.artifact_contract import OUTPUT_ROLE_RETAINED_SOURCE
@@ -119,15 +119,6 @@ LABEL_GROUP_PAGES = 2
 #: How long an earlier stage version waits before its job is looked at again.
 STAGE_HOLD_S = 15.0
 HELD = "held"
-#: The media types of archived files, by extension (``send_archived``).
-_ARCHIVED_TYPES = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-}
 _SKIPPED_FOLDERS = (ARCHIVE_DIR_NAME, ".stablenew-library")
 _RUN_SAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _SEED = re.compile(r"-?[0-9]{1,19}")
@@ -1336,61 +1327,6 @@ class GatewayPublisher:
         if clip_facts is not None:
             self._join_earlier(client, clip_facts)
         return "published"
-
-    def send_archived(
-        self,
-        client: GatewayClient,
-        ref: tuple[str, str],
-        file_digest: str,
-        path: Path,
-        cancel: Event,
-    ) -> bool:
-        """DELETE-OWN-LANE: send a deleted item's media again from the archive, under the id and SHA-256 the gateway
-        knows it by. ``True`` once the gateway has it. The gateway keeps what it knew about the item, so the manifest
-        says no more than it must; a clip goes without its phone-sized version (the phone then plays the original)."""
-
-        path = inside(self.root, path)
-        info = path.stat()
-        mime = _ARCHIVED_TYPES.get(path.suffix.lower(), "")
-        kind = mime.partition("/")[0]
-        if not mime or not 0 < info.st_size <= (IMAGE_LIMIT if kind == "image" else VIDEO_LIMIT):
-            return False
-        item = LibraryItem(path.relative_to(self.root).as_posix(), mime, version_of(info))
-        with open_scoped(self.root, path) as stream:
-            if checked_digest(stream, size_limit=info.st_size) != file_digest:
-                return False
-        thumb = self._library.grid_preview(item, cancel=cancel)
-        if thumb is None or not thumb.ready or thumb.mime not in CONTENT_TYPES:
-            return False
-        with (
-            self._original(
-                item, path, file_digest, info.st_size, cancel, ref[1] == file_digest
-            ) as original,
-            self._extra_bodies(item, path, cancel, lambda: False) as extra,
-        ):
-            if original is None or original.variant.sha256 != ref[1]:
-                return False  # other bytes than were sent would be another item
-            preview = MediaVariant(
-                hashlib.sha256(thumb.data).hexdigest(), len(thumb.data), thumb.mime
-            )
-            bodies = {"thumb_320": _Body(preview, data=thumb.data), "original": original, **extra}
-            created = datetime.fromtimestamp(item.effective_time / 1_000_000, UTC)
-            manifest = item_manifest(
-                item=ItemRef(*ref),
-                kind=kind,
-                run_id=run_id_for(item.path, created),
-                created_at=created,
-                media={name: body.variant for name, body in bodies.items()},
-            )
-            state, missing = client.post_manifest(manifest)
-            if state == "incomplete":
-                for body in bodies.values():
-                    if cancel.is_set():
-                        return False
-                    if body.variant.sha256 in missing:
-                        self._send(client, body)
-                state, _missing = client.post_manifest(manifest)
-        return state == "ready"
 
     @contextmanager
     def _original(

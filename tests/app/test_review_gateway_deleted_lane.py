@@ -219,6 +219,7 @@ def listed(*names):
 class Copies:
     def __init__(self, monkeypatch, tmp_path, answers=None):
         monkeypatch.setattr("src.app.review_gateway_deleted.archived_file", lambda *_: tmp_path)
+        monkeypatch.setattr("src.app.review_gateway_deleted.send_archived", self.send_archived)
         self.meta: dict[str, str] = {}
         self.sent: list[str] = []
         self.now = 0.0
@@ -228,7 +229,7 @@ class Copies:
         )
         self.copies = DeletedCopies(ledger, tmp_path, timer=lambda: self.now)
 
-    def send_archived(self, _client, ref, _digest, _path, _cancel) -> bool:
+    def send_archived(self, _publisher, _client, ref, _digest, _path, _cancel) -> bool:
         self.sent.append(ref[0])
         return self.answers.get(ref[0], True)
 
