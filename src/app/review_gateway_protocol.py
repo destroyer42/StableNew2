@@ -168,8 +168,9 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
 # -- PHONE-CONTROL (design 5.3) -------------------------------------------------------------------------------------
 CONTROLS = frozenset(CONTROL_PARAMS)
-#: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
-MAX_LANE_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS
+MAX_LANE_ITEMS = (
+    ranges.MAX_PHONE_ACTION_ITEMS
+)  # REVIEW-LANES: one ``lane_op``; PHONE-BATCH OD-B1: one batch action
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
