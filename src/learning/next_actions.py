@@ -18,6 +18,7 @@ from typing import Any
 from src.generation_profiles.identity import ResolvedModel
 from src.learning import study_catalog
 from src.learning.evidence_autopilot import VARIABLES, ProposalPlan
+from src.learning.fixed_profile_proposals import SEED_INDEX
 from src.learning.intelligence_contracts import (
     ACTION_COMPLETE_RATINGS,
     ACTION_INVESTIGATE_EXECUTION,
@@ -246,13 +247,23 @@ def _plan_actions(
     found: list[tuple[int, NextAction]] = []
     suppressed: list[tuple[str, str]] = []
     blockers: list[str] = []
+    seed_offered = False
     for position, proposal in enumerate(inputs.plan.proposals if inputs.plan else ()):
         doc = proposal.document
         variable = str(doc["variable"])
         reasons = [str(r) for r in doc.get("blocked_reasons", [])]
+        by_seed = SEED_INDEX in doc
+        if proposal.runnable and by_seed and seed_offered:
+            continue  # one seed at a time; the next one follows when this one has run
         if proposal.runnable:
             matches = sorted(
-                (v for v in applicable if _matches(v, doc, sha)),
+                (
+                    v
+                    for v in (inputs.experiments if by_seed else applicable)
+                    if (
+                        v.proposal_id == doc["proposal_id"] if by_seed else _matches(v, doc, sha)
+                    )
+                ),
                 key=lambda v: (_STATE_RANK.get(v.state, 0), v.experiment_id),
             )
             best = matches[-1] if matches else None
@@ -281,6 +292,7 @@ def _plan_actions(
                             why = f"an equivalent controlled run is complete ({conclusion.status})"
                     suppressed.append((variable, f"Not proposed again: {why}."))
                     continue
+            seed_offered = seed_offered or by_seed
             severity, code = _coverage_severity(doc)
             images = int(doc["expected_images"])
             work = {
@@ -400,9 +412,21 @@ def _plan_actions(
                     ),
                 )
             )
+        elif variable == "recipe":
+            blockers.extend(reasons)  # already one plain sentence
         elif doc["status"] == "blocked":
             blockers.extend(f"{variable}: {r}" for r in reasons)
     return found, suppressed, blockers
+
+
+def _plain_reasons(inputs: ActionInputs) -> set[str]:
+    """The planner's own sentence for a model with nothing to vary."""
+    return {
+        str(reason)
+        for p in (inputs.plan.proposals if inputs.plan else ())
+        if p.document["variable"] == "recipe"
+        for reason in p.document.get("blocked_reasons", [])
+    }
 
 
 def _recommendation_action(inputs: ActionInputs) -> list[NextAction]:
@@ -454,12 +478,19 @@ def build_actions(inputs: ActionInputs) -> NextActionSet:
         key=lambda v: v.experiment_id,
     )
     sha = inputs.target.identity.sha256 or ""
+    # An exact profile has no byte hash; its own tests are recognised by their proposal id.
+    seeded = {
+        p.proposal_id
+        for p in (inputs.plan.proposals if inputs.plan else ())
+        if SEED_INDEX in p.document
+    }
     relevant = sorted(
         (
             v
             for v in inputs.experiments
             if is_applicable(v, inputs.target)
             or (sha and (sha, inputs.target.identity.family) in v.model_pairs)
+            or v.proposal_id in seeded
         ),
         key=lambda v: v.experiment_id,
     )
@@ -471,7 +502,9 @@ def build_actions(inputs: ActionInputs) -> NextActionSet:
     ranked.extend((-1, a) for a in _recommendation_action(inputs))
     offered = {a.kind for _, a in ranked if a.eligibility == ELIGIBILITY_READY}
     if not offered & {ACTION_RUN_EXPERIMENT, ACTION_REPEAT_EXPERIMENT}:
-        why = ["No supported, current, non-duplicate controlled experiment is available."]
+        why = [r for r in blockers if r in _plain_reasons(inputs)] or [
+            "No supported, current, non-duplicate controlled experiment is available."
+        ]
         why.extend(reason for _, reason in suppressed)
         ranked.append(
             (
@@ -485,7 +518,7 @@ def build_actions(inputs: ActionInputs) -> NextActionSet:
                     ["no_safe_experiment"],
                     ("Why nothing can be proposed without inventing evidence.", "no_alternative"),
                     eligibility=ELIGIBILITY_BLOCKED,
-                    blockers=blockers[:6],
+                    blockers=list(dict.fromkeys(blockers))[:6],
                 ),
             )
         )

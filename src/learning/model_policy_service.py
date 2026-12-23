@@ -199,7 +199,7 @@ def validate_experiment(controller, experiment, baseline, values, *, frozen_cont
     capabilities = project_learning_capabilities(
         policy, model, stage, selected_loras=representative, lora_resolver=lora_resolver(controller)
     )
-    capabilities.require(experiment.variable_under_test)
+    capabilities.require(experiment.variable_under_test, values)
     context = policy_context(policy, model, stage)
     if frozen_context and context != frozen_context:
         raise ValueError("Frozen model policy context does not match experiment")

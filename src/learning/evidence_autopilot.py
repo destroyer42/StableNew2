@@ -14,7 +14,21 @@ from src.generation_profiles.contract import SETTING_KEYS, validate_settings
 from src.generation_profiles.evidence_catalog import CLASSES, EvidenceCatalog
 from src.generation_profiles.identity import ResolvedModel
 from src.learning import baseline_authoring as authoring
-from src.learning.evidence_proposals import CONTRACT_V2, ExperimentProposal, evidence_gaps, propose
+from src.learning.evidence_proposals import (
+    CONTRACT_V2,
+    DECISION,
+    REQUIRED_EVIDENCE,
+    RUBRIC,
+    EvidenceGap,
+    ExperimentProposal,
+    evidence_gaps,
+    propose,
+)
+from src.learning.fixed_profile_proposals import (
+    fixed_profile,
+    project_baseline,
+    step_documents,
+)
 from src.learning.model_capabilities import project_learning_capabilities
 
 GENERATOR = "evidence-autopilot/1"
@@ -83,6 +97,7 @@ def model_baseline(baseline: Mapping[str, Any], target: ResolvedModel) -> dict[s
             "upscale_enabled": False,
         },
     }
+    project_baseline(result, target)
     authoring.align_aliases(result, "txt2img")
     return result
 
@@ -217,6 +232,65 @@ def _seal(doc: dict[str, Any], context: dict[str, Any]) -> ExperimentProposal:
     return ExperimentProposal(doc)
 
 
+def _fixed_proposals(
+    context: ProposalPlanningContext,
+    baseline: Mapping[str, Any],
+    resources: Mapping[str, list[str]],
+    identity: Mapping[str, Any],
+    gaps: tuple[EvidenceGap, ...],
+    core: dict[str, Any],
+) -> list[ExperimentProposal]:
+    """What a fixed profile lets Learning compare; empty when nothing (the gap then carries the reason)."""
+    from src.utils.checkpoint_identity import checkpoint_key
+
+    target = context.target
+    if fixed_profile(target) is None or any(gap.variable == "identity" for gap in gaps):
+        return []
+    problems = []
+    model = str(baseline["txt2img"].get("model") or "")
+    if checkpoint_key(model) not in {checkpoint_key(name) for name in resources["models"]}:
+        problems.append("This model's file is not in the current model list, so a test cannot run.")
+    raw = context.baseline.get("txt2img") or {}
+    if raw.get("loras") or raw.get("lora_strengths"):
+        problems.append("The Learning baseline has a LoRA switched on; remove it to plan this test.")
+    if raw.get("subseed_strength"):
+        problems.append(SUBSEED_BLOCK_REASON)
+    proposals = []
+    for index, fields in enumerate(step_documents(target, baseline, problems)):
+        doc = {
+            "contract": CONTRACT_V2,
+            "identity": identity,
+            "catalog_revision": context.catalog.revision,
+            "evidence_refs": [],
+            "name": f"{identity['display_name']}: "
+            f"{' vs '.join(map(str, fields['values']))} steps, seed {index + 1}",
+            "rubric": list(RUBRIC),
+            "decision_criteria": DECISION,
+            "required_evidence": list(REQUIRED_EVIDENCE),
+            "requirements": "Explicit operator selection, current resources and whole-batch compile/admission; no automatic generation.",
+            "publication": "Existing controlled per-setting eligibility and explicit separate publication only.",
+            "prompt_context": "Choose once at Preview; planning does not resolve prompts.",
+            "baseline_origin": context.baseline_origin
+            if context.baseline_origin in ("learning", "pipeline", "profile")
+            else "learning",
+            **fields,
+        }
+        # Not tied to the catalog or the model list: a finished seed must stay recognised when those change.
+        stable = {key: core[key] for key in ("model_identity", "baseline_digest", "generator_version")}
+        sealed = dict(_seal(doc, core).document)
+        sealed["proposal_id"] = (
+            "evidence800-"
+            + digest(
+                {
+                    "context": stable,
+                    "design": {k: doc[k] for k in ("variable", "values", "seed_policy")},
+                }
+            )[:32]
+        )
+        proposals.append(ExperimentProposal(sealed))
+    return proposals
+
+
 class EvidenceProposalPlanner:
     def plan(self, context: ProposalPlanningContext) -> ProposalPlan:
         target, catalog = context.target, context.catalog
@@ -241,8 +315,8 @@ class EvidenceProposalPlanner:
         }
         coverage = {c.field: c for c in catalog.coverage(target.identity, variant=context.variant)}
         gaps = evidence_gaps(catalog, target, variant=context.variant)
-        proposals = []
-        for gap in sorted(
+        proposals = _fixed_proposals(context, baseline, resources, identity, gaps, core)
+        for gap in () if proposals else sorted(
             gaps,
             key=lambda g: (
                 g.priority,

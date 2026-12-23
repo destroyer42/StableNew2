@@ -9,11 +9,12 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from src.generation_profiles.contract import SETTING_KEYS, ModelIdentity
+from src.generation_profiles.contract import IDENTITY_EXACT, SETTING_KEYS, ModelIdentity
 from src.generation_profiles.evidence_catalog import EvidenceCatalog
 from src.generation_profiles.identity import ResolvedModel
 from src.image_backends.model_policy import EVIDENCE_REGISTRY
 from src.learning import baseline_authoring as authoring
+from src.learning.fixed_profile_proposals import fixed_reason, unprofiled_reason
 from src.learning.experiment_store import LearningExperimentStore
 from src.learning.model_capabilities import project_learning_capabilities, variable_name
 from src.learning.variable_metadata import get_variable_by_internal_name
@@ -47,13 +48,16 @@ class EvidenceGap:
 def evidence_gaps(
     catalog: EvidenceCatalog, target: ResolvedModel, *, variant: str = ""
 ) -> tuple[EvidenceGap, ...]:
-    if target.policy.qualified and target.policy.exact_identity_authority:
+    # A structural profile still needs the file's verified bytes; an exact profile is its own identity.
+    if target.policy.qualified and (
+        target.policy.exact_identity_authority or target.identity.sha256
+    ):
         return (
             EvidenceGap(
                 "P4",
                 "recipe",
                 "metadata_only",
-                "Immutable executable profile owns fixed settings and specific qualification restrictions; research cannot vary them.",
+                fixed_reason(target.policy),
             ),
         )
     if (
@@ -75,7 +79,7 @@ def evidence_gaps(
                 "P4",
                 "recipe",
                 "metadata_only",
-                "Canonical policy/exact profile owns execution; no independently variable qualified recipe.",
+                unprofiled_reason(target.policy),
             ),
         )
     if variant:
@@ -430,6 +434,16 @@ def freeze_proposal_context(
     return frozen
 
 
+def _same_model(saved: ModelIdentity, other: ModelIdentity) -> bool:
+    """The same verified bytes, or, for an exact profile (which has no byte hash), the same profile version."""
+    if saved.kind == IDENTITY_EXACT:
+        return bool(saved.exact_profile) and (
+            (other.kind, other.exact_profile, other.family)
+            == (saved.kind, saved.exact_profile, saved.family)
+        )
+    return bool(saved.sha256) and (other.sha256, other.family) == (saved.sha256, saved.family)
+
+
 def validate_proposal_snapshot(
     snapshot: Mapping[str, Any], *, current: ModelIdentity | None = None
 ) -> None:
@@ -451,9 +465,9 @@ def validate_proposal_snapshot(
         )
     saved = ModelIdentity.from_dict(proposal["identity"])
     frozen = ModelIdentity.from_dict(snapshot["model_identity"])
-    if not saved.sha256 or frozen.sha256 != saved.sha256 or frozen.family != saved.family:
+    if not _same_model(saved, frozen):
         raise ValueError("Qualification checkpoint identity changed or is unverified")
-    if current is not None and (current.sha256 != saved.sha256 or current.family != saved.family):
+    if current is not None and not _same_model(saved, current):
         raise ValueError("Qualification checkpoint bytes changed since Preview")
     if snapshot.get("variant_values") != proposal["values"]:
         raise ValueError(
