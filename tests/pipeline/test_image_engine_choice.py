@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
@@ -15,7 +16,7 @@ from src.assets.compatibility import (
     ModelFamily,
 )
 from src.gui_v2.history_compare_model import recipe_differences
-from src.image_backends import model_policy
+from src.image_backends import comfy_klein_graphs, model_policy
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.pipeline import image_engine_choice as choice
@@ -31,6 +32,7 @@ from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr, with_automatic_engine
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
+from tests.helpers.klein_comfy_files import install_klein_files
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 from tests.pipeline.test_animatediff_retirement import _builder, _entry
 
@@ -197,7 +199,14 @@ KLEIN_PLAIN = frozenset({ProvenFeature("flux2_klein", "txt2img", BASE)})
 
 
 @pytest.fixture
-def klein_is_proven(monkeypatch: pytest.MonkeyPatch, settings: dict[str, Any]) -> dict[str, Any]:
+def klein_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Path]:
+    return install_klein_files(monkeypatch, tmp_path / "comfy")
+
+
+@pytest.fixture
+def klein_is_proven(
+    monkeypatch: pytest.MonkeyPatch, settings: dict[str, Any], klein_files: dict[str, Path]
+) -> dict[str, Any]:
     monkeypatch.setattr(choice, "PROVEN_ON_COMFYUI", KLEIN_PLAIN)
     return settings
 
@@ -271,6 +280,45 @@ def test_a_klein_replay_keeps_its_engine_and_names(klein_is_proven: dict) -> Non
         again = derive_njr(saved, NjrDerivation(job_id="again"))
         assert again.workload == saved.workload and again.stages == saved.stages
         assert names(again) == names(saved)
+
+
+@pytest.mark.parametrize(
+    ("role", "words"),
+    [("diffusion_model", "model"), ("text_encoder", "text encoder"), ("vae", "VAE")],
+)
+@pytest.mark.parametrize("renamed", [True, False])
+def test_a_missing_or_wrong_klein_file_keeps_the_job_on_forge(
+    klein_is_proven: dict, klein_files: dict[str, Path], role: str, words: str, renamed: bool
+) -> None:
+    # ComfyUI chosen by hand, through Klein's own ComfyUI entry in the model list.
+    recipe = {"steps": 4, "cfg_scale": 1.0, "sampler_name": "euler", "scheduler": "beta"}
+    by_hand = pc_run(model=KLEIN_COMFY, **recipe)
+    assert ENGINE_CHOICE_KEY not in by_hand.provenance.metadata or names(by_hand) is None
+    require_image_admission(by_hand)
+    file = klein_files[role]
+    if renamed:
+        file.rename(file.with_name("mine-" + file.name))
+        problem = f"ComfyUI does not have these Klein files: {words} {file.name}."
+    else:
+        file.write_bytes(b"cut short")
+        problem = f"These Klein files have the wrong size: {words} {file.name}."
+    built = cli(model=KLEIN)
+    assert engine(built) == "forge_webui" and built.base_model == KLEIN and names(built) is None
+    assert reason(built) == f"Forge, because ComfyUI cannot take this job: {problem}"
+    with pytest.raises(ValueError) as refused:
+        require_image_admission(by_hand)
+    assert str(refused.value) == problem
+
+
+def test_without_a_comfyui_setup_klein_stays_on_forge(
+    klein_is_proven: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def none_set() -> Any:
+        raise ValueError("no StableNew-managed ComfyUI launch configuration is set")
+
+    monkeypatch.setattr(comfy_klein_graphs, "comfy_model_folders", none_set)
+    built = cli(model=KLEIN)
+    assert engine(built) == "forge_webui" and "cannot read ComfyUI's model folders" in reason(built)
 
 
 # -- the submit paths ------------------------------------------------------------------------------------------------

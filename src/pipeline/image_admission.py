@@ -7,7 +7,7 @@ block as early as it can be known: ``JobService.submit_njrs`` refuses such a job
 check for work admitted before this rule existed.
 
 No endpoint or GPU is touched, and the only files read are the selected Forge model's header and folder listing
-(``forge_model_files``). ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
+(``forge_model_files``), and the names and sizes of Klein's files in ComfyUI's model folders. ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
 """
 
 from __future__ import annotations
@@ -118,6 +118,7 @@ def _require_fixed_recipe(
         resolve_ideogram46_plan,
         validate_ideogram46_config,
     )
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
     from src.image_backends.comfy_klein_profile import (
         KleinComfyProfile,
         resolve_klein_comfy_plan,
@@ -128,6 +129,9 @@ def _require_fixed_recipe(
 
     if runs_klein_edit(thaw_json(getattr(record, "backend_options", None) or {}), stage_names):
         validate_klein_comfy_njr(record, list(stage_names))
+        klein = resolve_model_profile(thaw_json(getattr(record, "backend_options", None) or {}))
+        assert isinstance(klein, KleinComfyProfile)
+        require_klein_comfy_files(klein)
         return
     options = thaw_json(getattr(record, "backend_options", None) or {})
     if runs_ideogram46_edit(options, stage_names):
@@ -152,6 +156,7 @@ def _require_fixed_recipe(
     if isinstance(profile, KleinComfyProfile):
         validate_klein_comfy_config(profile, config, negative=negative)
         resolve_klein_comfy_plan(profile, **request)
+        require_klein_comfy_files(profile)
     else:
         validate_ideogram46_config(profile, config, negative=negative)
         resolve_ideogram46_plan(profile, **request)

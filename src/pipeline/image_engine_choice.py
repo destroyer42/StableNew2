@@ -48,12 +48,13 @@ from src.image_backends.operation_compatibility import (
 )
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, WorkloadKind, thaw_json
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
+from src.utils import reused_model
 
 logger = logging.getLogger(__name__)
 
 #: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``. A job whose
 #: model has another name on ComfyUI also saves ``"model": {"chosen": <Forge name>, "runs": <ComfyUI name>}``.
-ENGINE_CHOICE_KEY = "image_engine_choice"
+ENGINE_CHOICE_KEY = reused_model.ENGINE_CHOICE_KEY
 
 #: The feature every enabled stage uses: the plain stage itself.
 BASE = "base"
@@ -260,8 +261,13 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     """Why ComfyUI itself would refuse this listed job (its own offline admission check), or ``None``."""
 
     from src.image_backends.comfy_image_backend import ComfyImageBackend
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
+    from src.image_backends.comfy_klein_profile import frozen_klein_comfy_profile
 
     try:
+        klein = frozen_klein_comfy_profile(record.workload.backend_options)
+        if klein is not None:
+            require_klein_comfy_files(klein)
         ComfyImageBackend().validate_njr_intent(
             record, [stage.stage_type for stage in record.stages if stage.enabled]
         )
