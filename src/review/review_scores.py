@@ -11,6 +11,9 @@ a file whose bytes changed, or a rating this sitting already wrote with other sc
 before anything is written. Writing the same answers again changes nothing. The sitting is then finished in the lane
 index, so its items leave the Rate lane (design D5).
 
+A ``partial`` sitting (LEARNING-DAILY-TEN) takes what is answered: items may be left out, one already rated on the PC
+(``rate_item``) keeps that rating, and a picture moved to the archive is still found. Its index is then ``closed``.
+
 No image file is rewritten, nothing is queued, and nothing here uses Tk, the network or a GPU. The registration file
 format is unchanged; this module adds only an adapter.
 """
@@ -21,12 +24,13 @@ import json
 import logging
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from src.learning.learning_record import LearningRecordWriter, evidence_file_lock
+from src.review.archive import archived_location
 from src.review.review_evidence import (
     RATING_KIND,
     file_sha256,
@@ -47,6 +51,9 @@ INDEX_SCHEMA = "stablenew.review-scores-index.v1"
 SCORES_TASK = "review_scores_task"
 SCORES_ITEM = "review_scores_item"
 SCORES = "review_scores"
+#: On the rows of a sitting the application made by itself: which one, and that the owner gave the stars.
+RATING_ORIGIN = "rating_origin"
+RATED_BY = "rated_by"
 #: The overall score is the rating; the rest are its subscores.
 OVERALL = "overall"
 #: Subscore -> the criteria it is made from. Anatomy is the worse of face and hands: a defect in either is one.
@@ -67,6 +74,8 @@ class SittingItem:
     path: Path
     sha256: str
     library_id: str
+    #: Where the archive is, for a partial sitting: its picture may be deleted before it is rated.
+    output_root: str = ""
 
 
 def _index_document(spec: RatingSpec) -> dict[str, Any]:
@@ -90,7 +99,8 @@ def _index_document(spec: RatingSpec) -> dict[str, Any]:
 def sitting_items(spec: RatingSpec) -> list[SittingItem]:
     """Every unit of the sitting with the bytes it was registered for. Raises ``RatingConflict``."""
 
-    entries = _index_document(spec)["items"]
+    document = _index_document(spec)
+    entries = document["items"]
     found: list[SittingItem] = []
     for item in spec.items:
         entry = entries.get(item["item_id"])
@@ -107,9 +117,18 @@ def sitting_items(spec: RatingSpec) -> list[SittingItem]:
                 spec.path(clip["path"]),
                 digest,
                 str(entry.get("library_id") or ""),
+                str(document.get("output_root") or ""),
             )
         )
     return found
+
+
+def locate(item: SittingItem) -> Path | None:
+    """The item's file, or its archived copy; ``None`` when neither is there."""
+
+    if item.path.is_file():
+        return item.path
+    return archived_location(item.path, output_root=item.output_root or None, digest=item.sha256)
 
 
 def check_registration(spec: RatingSpec) -> None:
@@ -125,7 +144,8 @@ def check_identity(spec: RatingSpec) -> None:
     """Every item is still the bytes it was registered for, so a score never lands on other bytes."""
 
     for item in sitting_items(spec):
-        if file_sha256(item.path) != item.sha256:
+        path = (locate(item) if spec.partial else None) or item.path
+        if file_sha256(path) != item.sha256:
             raise RatingConflict("clip_changed")
 
 
@@ -157,13 +177,22 @@ def _own_rows(records: Path, task_id: str) -> dict[str, Mapping[str, Any]]:
 
 
 def is_rated(spec: RatingSpec) -> bool:
-    """Every item has a rating written by this sitting (applied before, or a restart after writing)."""
+    """Every item has a rating written by this sitting (applied before, or a restart after writing), or a partial
+    sitting was closed with what it had."""
 
     try:
+        if spec.partial and _index_document(spec).get("closed") is True:
+            return True
         written = _own_rows(spec.result_path("records"), spec.task_id)
         return all(item.item_id in written for item in sitting_items(spec))
     except (OSError, RatingConflict):
         return False
+
+
+def rated_items(spec: RatingSpec) -> frozenset[str]:
+    """The items this sitting has already rated (read-only)."""
+
+    return frozenset(_own_rows(spec.result_path("records"), spec.task_id))
 
 
 def _scores(values: Mapping[str, Any]) -> dict[str, int]:
@@ -204,12 +233,91 @@ def build_rating(item: SittingItem, task_id: str, scores: Mapping[str, int], not
     return record
 
 
+def _marked(record: Any, document: Mapping[str, Any]) -> Any:
+    if document.get("origin"):
+        record.metadata[RATING_ORIGIN] = str(document["origin"])
+        record.metadata[RATED_BY] = "owner"
+    return record
+
+
+def _update_index(spec: RatingSpec, **changes: Any) -> None:
+    write_index(spec.result_path("index"), {**_index_document(spec), **changes})
+
+
+def close(spec: RatingSpec) -> None:
+    """End a partial sitting with what is rated."""
+
+    with evidence_file_lock(spec.result_path("records")):
+        _update_index(spec, closed=True)
+
+
+def _here(item: SittingItem) -> SittingItem | None:
+    """The item at the place its bytes are now, or ``None`` when they are gone or changed."""
+
+    path = locate(item)
+    if path is None or file_sha256(path) != item.sha256:
+        return None
+    return replace(item, path=path)
+
+
+def rate_item(spec: RatingSpec, item_id: str, scores: Mapping[str, int], notes: str) -> None:
+    """One item of a partial sitting rated on the PC. Raises ``RatingConflict`` (nothing written) or ``OSError``."""
+
+    known = {criterion["criterion_id"] for criterion in spec.criteria}
+    if OVERALL not in scores or set(scores) - known or not set(scores.values()) <= {1, 2, 3, 4, 5}:
+        raise RatingConflict("invalid_record")
+    item = next((found for found in sitting_items(spec) if found.item_id == item_id), None)
+    if item is None:
+        raise RatingConflict("invalid_record")
+    here = _here(item)
+    if here is None:
+        raise RatingConflict("clip_changed")
+    records = spec.result_path("records")
+    with evidence_file_lock(records):
+        rated = rated_items(spec)
+        if item_id in rated or is_rated(spec):
+            raise RatingConflict("already_rated")
+        note = " ".join(notes.split())[:1000]
+        record = _marked(build_rating(here, spec.task_id, scores, note), _index_document(spec))
+        if not LearningRecordWriter(records).append_record(record):
+            raise OSError("the rating could not be written")
+        # The publisher watches the index, so the phone soon shows the item as done.
+        _update_index(spec, rated=sorted({*rated, item_id}))
+
+
+def _apply_partial(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]) -> None:
+    records, document = spec.result_path("records"), _index_document(spec)
+    with evidence_file_lock(records):
+        rated = rated_items(spec)
+        built = []
+        for item in sitting_items(spec):
+            answer = answers.get((item.item_id, item.clip_id))
+            if answer is None or item.item_id in rated:
+                continue
+            here = _here(item)
+            if here is None:
+                log.warning("%s of %s is gone; its rating is left out", item.item_id, spec.task_id)
+                continue
+            scores, notes = _scores(answer["values"]), str(answer["notes"])
+            built.append(_marked(build_rating(here, spec.task_id, scores, notes), document))
+        writer = LearningRecordWriter(records)
+        for record in built:
+            if not writer.append_record(record):
+                raise OSError(
+                    "a rating could not be written"
+                )  # the retry skips the rows already there
+        close(spec)
+
+
 def apply(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]) -> None:
     """Write checked answers (``video_eval_rating_task._checked``) as review ratings, then finish the sitting.
 
     Raises ``RatingConflict`` with nothing written, or ``OSError`` for the caller to retry.
     """
 
+    if spec.partial:
+        _apply_partial(spec, answers)
+        return
     items = sitting_items(spec)
     records = spec.result_path("records")
     lane_index = str(_index_document(spec).get("lane_index") or "")
@@ -271,8 +379,12 @@ __all__ = [
     "build_rating",
     "check_identity",
     "check_registration",
+    "close",
     "index_document",
     "is_rated",
+    "locate",
+    "rate_item",
+    "rated_items",
     "sitting_items",
     "subscores",
     "write_index",

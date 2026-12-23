@@ -142,6 +142,10 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
         or any(not item.get("reference") or item.get("clips") for item in manifest["items"])
     ):
         raise GatewayError(422, "invalid_criterion")  # one question a picture, and no clips
+    if kind != "scores" and (
+        manifest.get("partial") or any(item.get("rated") for item in manifest["items"])
+    ):
+        raise GatewayError(422, "invalid_criterion")
     types = {"pairs": "choice", "ranking": "rank"}
     for criterion in manifest["criteria"]:
         kind_of = criterion["type"]
@@ -261,8 +265,10 @@ def _progress(
         return sum(_item_done(item, given) for item in manifest["items"]), len(manifest["items"])
     required = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
     units = _units(manifest)
+    on_pc = {item["item_id"] for item in manifest["items"] if item.get("rated")}
     answered = sum(
-        all(criterion in given.get(unit, {}) for criterion in required) for unit in units
+        unit[0] in on_pc or all(criterion in given.get(unit, {}) for criterion in required)
+        for unit in units
     )
     return answered, len(units)
 
@@ -482,7 +488,7 @@ class RatingStore:
                 "criteria": manifest["criteria"],
                 "items": manifest["items"],
                 "answers": self._answers(db, task_id),
-                **({"form": manifest["form"]} if "form" in manifest else {}),
+                **{name: manifest[name] for name in ("form", "partial") if name in manifest},
             }
         return shown
 
@@ -566,7 +572,13 @@ class RatingStore:
             answers = self._answers(db, task_id)
             given = {(a["item_id"], a["clip_id"]): a["values"] for a in answers}
             answered, total = _progress(manifest, given)
-            if not answers or answered < total:
+            enough = answered == total
+            if manifest.get(
+                "partial"
+            ):  # LEARNING-DAILY-TEN: one whole answer from the phone will do
+                needed = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
+                enough = any(all(name in values for name in needed) for values in given.values())
+            if not answers or not enough:
                 raise GatewayError(422, "incomplete")
             if manifest.get("form") == movement_setup.FORM:
                 _check_setup_count(given)

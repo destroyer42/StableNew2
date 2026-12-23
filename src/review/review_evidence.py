@@ -279,6 +279,12 @@ def revise_image_rating(
     return record
 
 
+def image_settings(path: Path) -> dict[str, Any]:
+    """The generation settings in a picture's own metadata (``{}`` when it has none)."""
+
+    return _settings_from_image_metadata(_image_metadata(path))
+
+
 def image_source_job(path: Path) -> str:
     return str(_image_metadata(path).get("job_id") or "").strip()
 
@@ -1230,6 +1236,7 @@ __all__ = [
     "build_inspection_cleared_record",
     "build_inspection_record",
     "build_review_rating_record",
+    "image_settings",
     "clear_inspection",
     "file_sha256",
     "lookup_disposition",

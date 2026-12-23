@@ -552,7 +552,12 @@ def build_review_gateway_sync(
     )
     owner.append(sync)
     # RG-170: sittings registered beside the ledger are published to the phone; submitted ratings come back.
-    sync.attach_rating_tasks(RatingTaskSync(ledger.path.parent / "rating_tasks", ledger))
+    # LEARNING-DAILY-TEN: and once a day the sync worker makes one of about ten recent pictures.
+    from src.app.daily_ten_source import daily_ten_of, prepare_for
+
+    rating_folder = ledger.path.parent / "rating_tasks"
+    daily = daily_ten_of(app, folder=rating_folder, records=records)
+    sync.attach_rating_tasks(RatingTaskSync(rating_folder, ledger, prepare=prepare_for(daily)))
     # PHONE-MOTION PM-2: the Motion Library's movements and their previews, through the one Video Workflow controller
     # (resolved here, on the composing thread; a store of its own would lose the desktop's changes).
     sync.attach_motion_media(

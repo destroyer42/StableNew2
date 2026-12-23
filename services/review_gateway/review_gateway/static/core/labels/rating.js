@@ -13,6 +13,8 @@ export const rating =
     "offline_one": "Answers for 1 set are saved on this phone only. They are sent when there is a connection again.",
     "offline_many": "Answers for {n} sets are saved on this phone only. They are sent when there is a connection again.",
     "submit_title": "Submit ratings", "submit": "Submit",
+    "rated_on_pc": "Rated on the PC.",
+    "submit_partial": "Submit is final. The pictures you left out are not asked again. Submit now?",
     "submit_confirm": "Submit is final. The PC then records your answers. Submit now?"
   }
   /* labels:end */;

@@ -205,6 +205,7 @@ FEATURES = (
     "phone_upload",
     "picture_loras",
     "push_switch",
+    "rating_partial",
     "rating_thumbs",
     "recipe_extras",
 )
