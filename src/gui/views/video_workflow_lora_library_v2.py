@@ -97,11 +97,11 @@ class LoraLibraryWindow(tk.Toplevel):
         experts.grid(row=2, column=1, sticky="w", pady=2)
         self.expert_buttons = {}
         for value, text in _EXPERT_LABELS:
-            button = ttk.Radiobutton(
+            choice = ttk.Radiobutton(
                 experts, text=text, value=value, variable=self.expert_var, command=self._sync
             )
-            button.pack(side="left", padx=(0, 10))
-            self.expert_buttons[value] = button
+            choice.pack(side="left", padx=(0, 10))
+            self.expert_buttons[value] = choice
         self._label("Starting strength", 3)
         ttk.Combobox(
             self.form,
