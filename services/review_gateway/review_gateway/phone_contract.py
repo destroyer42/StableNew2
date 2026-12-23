@@ -100,6 +100,7 @@ SECTION_NAME = re.compile(
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
+    r"|character_starts"
     r"|characters"
     r"|face_match"
     r"|face_models"
@@ -130,6 +131,7 @@ CONTROL_SECTIONS = (
     "refpack",
     "review_lists",
     "lanes",
+    "character_starts",
     "characters",
     "face_match",
     "face_models",
@@ -192,6 +194,7 @@ FEATURES = (
     "queue_order",
     "item_sound",
     "analytics",
+    "character_starts",
     "characters",
     "character_coach",
     "clip_ltx_lora",

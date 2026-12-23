@@ -21,6 +21,7 @@ from src.app.phone_control.sections import MAX_SECTION_BYTES
 from src.app.review_gateway_protocol import encode_json, scrub_text
 from src.video.motion_library.models import MotionAsset
 from src.video.motion_library.phone_preview import PhonePreview
+from src.video.motion_library.ready_made import ready_made_assets
 from src.video.motion_library.store import LibraryError, MotionLibraryStore
 from src.video.motion_library.verification import (
     FILE_CHANGED,
@@ -72,6 +73,13 @@ def candidates(store: MotionLibraryStore) -> list[Candidate]:
         if check.state not in _UNUSABLE:
             found.append(Candidate(asset, path))
     return found
+
+
+def ready_made() -> list[Candidate]:
+    """The movements the app draws itself (REFPACK-MOTION-LIB), listed before the library's clips. There is no file yet:
+    the entry's digest is the movement's own, and the job draws the clip it needs."""
+
+    return [Candidate(asset, Path()) for asset in ready_made_assets()]
 
 
 def _words(value: Any, limit: int) -> str:
@@ -156,4 +164,5 @@ __all__ = [
     "entry",
     "is_listed",
     "motions_section",
+    "ready_made",
 ]

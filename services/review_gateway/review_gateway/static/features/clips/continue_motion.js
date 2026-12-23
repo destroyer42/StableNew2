@@ -8,7 +8,8 @@ import { t } from "../../core/labels.js";
 import { chipRow, field } from "./form.js";
 
 const DIGEST = /^[0-9a-f]{64}$/;
-const movements = () => section("motions")?.body?.motions || [];
+// Continuing keeps the person in the video, so a drawn stick figure (a ready-made movement) is not offered here.
+const movements = () => (section("motions")?.body?.motions || []).filter((one) => !one.id.startsWith("ready_"));
 const posterUrl = (digest) => (DIGEST.test(digest || "") ? `/motion-media/${digest}` : "");
 
 // ``changed(motion)`` runs when the sheet's kind is drawn or chosen.

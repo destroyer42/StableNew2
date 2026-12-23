@@ -144,7 +144,13 @@ MOVEMENTS: Final[Mapping[str, Movement]] = {
 }  # fmt: skip
 
 
-def _value(track: Track, frame: int) -> float:
+def last_key(movement: Movement) -> int:
+    """The frame the movement has ended by, at its own speed."""
+
+    return max(track[-1][0] for track in movement.tracks.values())
+
+
+def _value(track: Track, frame: float) -> float:
     """The track at ``frame``: eased between keys, held before the first and after the last."""
 
     if frame <= track[0][0]:
@@ -244,16 +250,24 @@ def check_size(size: Sequence[int]) -> tuple[int, int]:
 
 
 def movement_keypoints(
-    movement: Movement, size: Sequence[int] = BASE_SIZE, frames: int = FRAMES
+    movement: Movement,
+    size: Sequence[int] = BASE_SIZE,
+    frames: int = FRAMES,
+    *,
+    speed: float = 1.0,
 ) -> list[list[list[float]]]:
-    """``frames`` poses of 18 ``[x, y, score]`` points; the figure keeps its proportions, centred, at any size."""
+    """``frames`` poses of 18 ``[x, y, score]`` points; the figure keeps its proportions, centred, at any size.
+
+    ``speed`` above 1 plays the movement quicker, so all of it fits a shorter clip."""
 
     width, height = check_size(size)
     scale = min(width / BASE_SIZE[0], height / BASE_SIZE[1])
     dx, dy = (width - BASE_SIZE[0] * scale) / 2, (height - BASE_SIZE[1] * scale) / 2
     poses = []
     for frame in range(frames):
-        points, shown = joints({k: _value(track, frame) for k, track in movement.tracks.items()})
+        points, shown = joints(
+            {k: _value(track, frame * speed) for k, track in movement.tracks.items()}
+        )
         poses.append(
             [
                 [round(x * scale + dx, 2), round(y * scale + dy, 2), 1.0 if seen else 0.0]
@@ -263,8 +277,8 @@ def movement_keypoints(
     return poses
 
 
-def render_frame(pose: Sequence[Sequence[float]], size: Sequence[int]) -> np.ndarray:
-    """One RGB frame through the app's pose renderer; a point with a low score is left out."""
+def pose_person(pose: Sequence[Sequence[float]]) -> PosePerson:
+    """The 18 points as the person the app's pose code works with."""
 
     if len(pose) != len(POINT_NAMES):
         raise SkeletonClipError(f"a pose needs {len(POINT_NAMES)} points, this one has {len(pose)}")
@@ -272,7 +286,13 @@ def render_frame(pose: Sequence[Sequence[float]], size: Sequence[int]) -> np.nda
     for index, (x, y, score) in zip(_WHOLEBODY_INDEX, pose, strict=True):
         if index is not None:
             points[index], scores[index] = (x, y), score
-    return render_pose([PosePerson(points, scores)], int(size[0]), int(size[1]))[0]
+    return PosePerson(points, scores)
+
+
+def render_frame(pose: Sequence[Sequence[float]], size: Sequence[int]) -> np.ndarray:
+    """One RGB frame through the app's pose renderer; a point with a low score is left out."""
+
+    return render_pose([pose_person(pose)], int(size[0]), int(size[1]))[0]
 
 
 def _encode_command(
@@ -382,7 +402,9 @@ __all__ = [
     "SkeletonClipError",
     "check_size",
     "joints",
+    "last_key",
     "movement_keypoints",
+    "pose_person",
     "render_frame",
     "write_clip",
     "write_movement",

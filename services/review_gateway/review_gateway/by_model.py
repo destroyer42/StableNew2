@@ -200,6 +200,22 @@ def start_pictures(
     return {"items": stage_groups.group_items(items, rows), "next": following}
 
 
+def picture_with(store: Store, sha256: str) -> dict[str, Any]:
+    """REFPACK-MOTION-LIB: the newest reviewed picture that is exactly this file, as ``start_pictures`` answers."""
+
+    query = _SHOWABLE + f" AND item.kind IN {_KINDS['image']} AND item.sha256 = ?"
+    with store.snapshot() as db:
+        found = [
+            row for row in db.execute(query + _NEWEST_FIRST, (sha256,)) if _verdict(row) != "delete"
+        ][:1]
+        keys = json.dumps([(row["library_id"], row["sha256"]) for row in found])
+        rows = db.execute(
+            _ITEMS_WITH_STATE + f" AND {_WANTED}" + _OLDEST_FIRST, {"keys": keys}
+        ).fetchall()
+        items = store._items(db, rows)
+    return {"items": stage_groups.group_items(items, rows), "next": None}
+
+
 def phone_test_picture_routes(
     store: Store, session: Callable[[Request], Awaitable[Any]]
 ) -> list[Route]:
@@ -224,6 +240,11 @@ def phone_test_picture_routes(
         kinds = request.query_params.get("kinds", "")
         if kinds not in _KINDS:
             raise GatewayError(422, "invalid_request")
+        digest = request.query_params.get("sha256")
+        if digest is not None:
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise GatewayError(422, "invalid_request")
+            return JSONResponse(await run_in_threadpool(picture_with, store, digest))
         after = request.query_params.get("after")
         return JSONResponse(await run_in_threadpool(start_pictures, store, kinds, after))
 
@@ -240,6 +261,7 @@ __all__ = [
     "model_key",
     "models",
     "phone_test_picture_routes",
+    "picture_with",
     "pictures",
     "start_pictures",
 ]

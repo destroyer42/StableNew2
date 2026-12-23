@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from src.video.driving_video_inspection import DrivingVideoInspection, inspect_driving_video
+from src.video.follow_clip import source_orientation
 from src.video.motion_library.config import (
     load_library_root,
     save_library_root,
@@ -46,6 +47,11 @@ from src.video.motion_library.importer import (
     import_video,
 )
 from src.video.motion_library.models import LOCATOR_LINKED, MotionAsset
+from src.video.motion_library.ready_made import (
+    ReadyMadeRefused,
+    ensure_for_job,
+    is_ready_made,
+)
 from src.video.motion_library.relink import RelinkOutcome, relink_asset
 from src.video.motion_library.snapshot import LibrarySnapshot, build_snapshot
 from src.video.motion_library.store import LibraryError, MotionLibraryStore
@@ -222,10 +228,14 @@ class VideoMotionLibraryControllerMixin:
         workflow_id: str,
         workflow_version: str = "",
         cancel: threading.Event | None = None,
+        *,
+        start_picture: str = "",
+        seconds: float | None = None,
     ) -> HandoffPlan:
         """Verify the clip and check the selected workflow's declared driving-video contract.
 
-        Only describes; the tab fills its own form and the operator still previews and submits."""
+        Only describes; the tab fills its own form and the operator still previews and submits.  A
+        ready-made movement is first drawn for ``start_picture`` and ``seconds`` and kept in the library."""
 
         meta: Mapping[str, Any] | None = None
         for spec in self.list_workflow_specs():  # type: ignore[attr-defined]
@@ -240,7 +250,43 @@ class VideoMotionLibraryControllerMixin:
                 meta = self.workflow_record(workflow_id, workflow_version)  # type: ignore[attr-defined]
             except KeyError:
                 pass  # not registered: refused below as no workflow selected
+        if is_ready_made(asset_id) and meta is not None:
+            try:
+                asset_id = self.ready_made_clip(
+                    asset_id, meta, source_orientation(Path(start_picture)), seconds, cancel
+                )
+            except ReadyMadeRefused as refused:
+                return HandoffPlan(
+                    ok=False,
+                    asset_id=asset_id,
+                    workflow_id=workflow_id,
+                    workflow_version=str(meta.get("workflow_version") or ""),
+                    refusal=str(refused),
+                )
         return plan_driving_handoff(self.motion_library(), asset_id, meta, cancel=cancel)
+
+    def ready_made_clip(
+        self,
+        asset_id: str,
+        meta: Mapping[str, Any],
+        orientation: str,
+        seconds: float | None,
+        cancel: threading.Event | None = None,
+    ) -> str:
+        """REFPACK-MOTION-LIB: the library clip of a ready-made movement for this engine, picture shape and length (drawn
+        when the library has none).  Raises ``ReadyMadeRefused``."""
+
+        workflow_id, version = str(meta["workflow_id"]), str(meta["workflow_version"])
+        spec = self._workflow_registry.get(workflow_id, version)  # type: ignore[attr-defined]
+        return ensure_for_job(
+            self.motion_library(),
+            asset_id,
+            spec=spec,
+            record=meta,
+            orientation=orientation,
+            seconds=seconds,
+            cancel=cancel,
+        ).asset_id
 
     # ------------------------------------------------------------------ Harvest Motion (PR-VID-MOTION-400)
 

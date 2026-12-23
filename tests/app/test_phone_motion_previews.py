@@ -53,6 +53,14 @@ from tests.helpers.review_gateway_fakes import validate_def
 from tests.review_gateway_service.conftest import SECRET, FakeClock, Rig
 
 
+@pytest.fixture(autouse=True)
+def _library_clips_only(monkeypatch, request) -> None:
+    """These tests count the library's clips; the ready-made movements before them have a test of their own."""
+
+    if "ready_made" not in request.node.name:
+        monkeypatch.setattr(review_gateway_motions, "ready_made", list)
+
+
 def _record(**changes: Any) -> HarvestRecord:
     base: dict[str, Any] = {
         "original_sha256": "a" * 64,
@@ -676,3 +684,18 @@ def test_an_app_without_a_video_controller_sends_no_movements(tmp_path: Path) ->
     )
 
     assert sync._motions._library() is None
+
+
+@needs_ffmpeg
+def test_the_ready_made_movements_come_first_with_a_preview_each(env: Env) -> None:
+    from src.video.motion_library.ready_made import definition_digest, ready_made_assets
+
+    wanted = [asset.asset_id for asset in ready_made_assets()]
+    for _ in range(len(wanted) + 2):
+        env.step()
+
+    listed = env.shown()
+    assert [one["id"] for one in listed] == wanted
+    assert listed[0]["sha256"] == definition_digest(wanted[0])
+    assert all(one.get("preview") and one.get("poster") for one in listed)
+    assert env.store.assets() == (), "a preview adds nothing to the library"

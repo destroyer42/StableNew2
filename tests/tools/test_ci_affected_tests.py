@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -349,3 +350,68 @@ def test_git_path_scan_includes_runtime_state_even_in_a_clean_checkout() -> None
     test = "tests/safety/test_runtime_state_hygiene.py"
     for prefix in ("state/", "src/state/", "data/", "presets/"):
         assert test in affected_tests.source_wide_triggers([prefix + "probe.json"], [test])
+
+
+def _timed_tree(root: Path) -> list[str]:
+    names = [f"tests/test_{name}.py" for name in ("free_a", "free_b", "free_c", "window")]
+    for name in names:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("import tkinter\n" if "window" in name else "import json\n", "utf-8")
+    manifest = affected_tests.census_weights.build_manifest(
+        dict.fromkeys(names, 20_000), "unit test"
+    )
+    (root / "tools" / "ci").mkdir(parents=True)
+    (root / affected_tests.census_weights.TIMINGS_RELATIVE_PATH).write_text(
+        json.dumps(manifest), "utf-8"
+    )
+    return names
+
+
+def test_free_files_run_side_by_side_and_every_selected_file_runs_exactly_once(
+    tmp_path: Path,
+) -> None:
+    names = _timed_tree(tmp_path)
+    side, alone = affected_tests.worker_groups(names, 2, root=tmp_path)
+    assert len(side) == affected_tests.MAX_WORKERS
+    assert alone == ["tests/test_window.py"]
+    assert sorted([*alone, *(test for group in side for test in group)]) == sorted(names)
+    assert len(affected_tests.worker_groups(names, 8, root=tmp_path)[0]) == 2
+    assert affected_tests.worker_groups(names, 1, root=tmp_path) == ([], names)
+    assert affected_tests.worker_groups(names[:1], 2, root=tmp_path) == ([], names[:1])
+
+
+@pytest.mark.parametrize(
+    ("codes", "expected"), [((0, 0, 0), 0), ((0, 1, 0), 1), ((5, 0, 0), 0), ((5, 5, 5), 5)]
+)
+def test_a_failure_in_any_group_fails_the_run(
+    tmp_path: Path, monkeypatch, codes: tuple[int, int, int], expected: int
+) -> None:
+    names = _timed_tree(tmp_path)
+    results = iter(codes)
+
+    class Process:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self.code = next(results)
+
+        def wait(self) -> int:
+            return self.code
+
+        def poll(self) -> int:
+            return self.code
+
+    monkeypatch.setattr(affected_tests.subprocess, "Popen", Process)
+    monkeypatch.setattr(
+        affected_tests.subprocess,
+        "run",
+        lambda *args, **kwargs: affected_tests.subprocess.CompletedProcess(args, next(results)),
+    )
+    assert affected_tests.run(names, root=tmp_path) == expected
+
+
+def test_a_changed_file_is_parsed_again(tmp_path: Path) -> None:
+    module = tmp_path / "test_x.py"
+    module.write_text("import json\n", "utf-8")
+    assert affected_tests.imported_names(module, "test_x") == {"json"}
+    module.write_text("import pathlib\n", "utf-8")
+    assert affected_tests.imported_names(module, "test_x") == {"pathlib"}

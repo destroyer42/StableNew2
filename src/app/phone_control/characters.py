@@ -50,6 +50,7 @@ from src.generation_profiles.characters import (
     Character,
     CharacterShelf,
     hidden_in_sfw,
+    start_picture,
 )
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
@@ -61,6 +62,7 @@ FEATURE: Final = "characters"
 #: The gateway feature the walkthrough and the control need.
 COACH_FEATURE: Final = "character_coach"
 CONTROL: Final = "character_plan"
+STARTS_FEATURE: Final = "character_starts"
 MAX_CHARACTERS: Final = 50
 _LABELS: Final[Mapping[str, str]] = {
     NOT_STARTED: "Not started",
@@ -218,6 +220,22 @@ def characters_body(
     return body
 
 
+def character_starts_section(shelf: CharacterShelf | None = None, *, mode: Any = None) -> Section:
+    """REFPACK-MOTION-LIB: each character's start picture by digest; the phone finds the reviewed picture with it."""
+
+    found = [
+        {
+            "id": character.character_id,
+            "name": (character.name or character.character_id)[:80],
+            "sha256": reference.sha256,
+        }
+        for character in (shelf or CharacterShelf()).list_latest()[:MAX_CHARACTERS]
+        if not hidden_in_sfw(character, mode)
+        and (reference := start_picture(character)) is not None
+    ]
+    return Section("character_starts", {"starts": found})
+
+
 def _lookup(repository: Any) -> JobLookup | None:
     """Job history as the step runs read it, from the job repository the phone stack already holds."""
 
@@ -363,7 +381,9 @@ __all__ = [
     "FEATURE",
     "HANDLER",
     "MAX_CHARACTERS",
+    "STARTS_FEATURE",
     "CharacterPlanHandler",
+    "character_starts_section",
     "character_state",
     "characters_body",
     "characters_section",

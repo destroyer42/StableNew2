@@ -86,9 +86,11 @@ from src.video.follow_clip import (
     pose_cache_offered,
     prepare_follow,
     prepare_follow_whole,
+    ready_made_movement,
 )
 from src.video.motion_alignment_support import OUTCOME_ALIGNED, OUTCOME_STALE, fallback_warning
 from src.video.motion_library.hashing import sha256_file
+from src.video.motion_library.ready_made import is_ready_made, ready_made_assets
 from src.video.motion_presets import (
     NO_PRESET_ID,
     NO_PRESET_LABEL,
@@ -365,7 +367,7 @@ class FollowHandler(ControlHandler):
                 engine, asked, options.settings_version, clip=clip, seed=seed
             )
             done = self._prepared(context, engine, path, digest, clip, job, ask)
-            name = self._name(context, ask.asset_id)
+            name = self._name(context, done.prepared.binding["asset_id"], ask.asset_id)
             batch = batch_descriptor(vary, position, len(wanted), batch_id)
             try:
                 built, require_current = self._build(context, engine, done, ask, arm_seed, batch)
@@ -445,12 +447,20 @@ class FollowHandler(ControlHandler):
                     cancel=cancel,
                 )
                 start, start_sha = still.path, still.sha256
+            asset_id, asset_sha = ask.asset_id, ask.asset_sha
+            if is_ready_made(
+                asset_id
+            ):  # drawn for this picture and length, then an ordinary library clip
+                asset_id = ready_made_movement(
+                    video, engine, asset_id, asset_sha, start, ask.seconds, cancel
+                )
+                asset_sha = ""
             if ask.whole:
                 prepared = prepare_follow_whole(
                     video,
                     engine,
-                    asset_id=ask.asset_id,
-                    asset_sha256=ask.asset_sha,
+                    asset_id=asset_id,
+                    asset_sha256=asset_sha,
                     start_picture=start,
                     align=align,
                     join_blend_frames=ask.blend,
@@ -464,8 +474,8 @@ class FollowHandler(ControlHandler):
             prepared = prepare_follow(
                 video,
                 chosen,
-                asset_id=ask.asset_id,
-                asset_sha256=ask.asset_sha,
+                asset_id=asset_id,
+                asset_sha256=asset_sha,
                 start_picture=start,
                 seconds=ask.seconds,
                 align=align,
@@ -506,7 +516,9 @@ class FollowHandler(ControlHandler):
 
     # -- the job ----------------------------------------------------------------------------------------------------
 
-    def _name(self, context: ControlContext, asset_id: str) -> str:
+    def _name(self, context: ControlContext, asset_id: str, asked: str) -> str:
+        if is_ready_made(asked):
+            return next(item.display_name for item in ready_made_assets() if item.asset_id == asked)
         try:
             asset = context.video.motion_library().get(asset_id)
         except Exception as error:  # noqa: BLE001 - only the name is missing
@@ -575,7 +587,7 @@ class FollowHandler(ControlHandler):
         self, context: ControlContext, ask: _Ask, prepared: FollowPrepared
     ) -> None:
         try:
-            asset = context.video.motion_library().get(ask.asset_id)
+            asset = context.video.motion_library().get(prepared.binding["asset_id"])
         except Exception as error:  # noqa: BLE001 - treated as gone
             raise FollowRefused("movement_missing") from error
         if asset is None:
