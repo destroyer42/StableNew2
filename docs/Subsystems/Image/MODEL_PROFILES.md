@@ -50,6 +50,7 @@ Enforced where:
 - Before the first POST (`_before_dispatch`): host RAM (`check_klein_host_memory`), asset bytes (`verify_klein_assets`), served listing (`_assert_assets_listed`), any LoRA's served binding, an edit's source SHA-256 (`_verify_frozen_source`).
 - ComfyUI (`flux2_klein_4b_fp8_comfy`): v2 adds [NAG negatives](../../work_packages/KLEIN-COMFY-2_nag_negative_prompt.md).
 - ComfyUI v4 (explicit only, `comfy_klein_edit.py`): edits with `{"engine": "comfyui"}`, optional `second_reference`; SHA-256 bound; no LoRA, mask or negative. Other edits stay on Forge.
+- Ideogram 4.6 v3 (`IDEOGRAM46_EDIT_PROFILE`, `comfy_ideogram46_edit.py`): `single_reference_edit` only, never the latest version. One frozen source, no LoRA, mask or negative; the instruction goes through the prompt writer with the picture; `Ideogram46Snapback` runs when ComfyUI lists it and the manifest's `snapback` says so.
 - Projection: `_finalize_config` overwrites model, sampling, modules (`additional_modules` = text encoder + VAE) and, for edits, `denoising_strength` and drops mask keys. Edit denoise is forced, not validated [V].
 
 ### 2.2 Z-Image-Turbo (`z_image_turbo_fp8_scaled` v1 to v8; `z_image_turbo_bf16` v1 to v7; limited support)

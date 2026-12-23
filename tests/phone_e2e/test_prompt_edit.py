@@ -14,7 +14,11 @@ OWN = ("mode", "positive", "negative")
 def descriptors(mode: str, *, values: dict | None = None, modes=("regenerate", "rework")) -> dict:
     """The PC's ``prompt_edit`` set (``src/app/phone_control/prompt_edit.py``); ``values`` are the recorded prompts."""
 
-    labels = {"regenerate": "Regenerate", "rework": "Rework this picture"}
+    labels = {
+        "regenerate": "Regenerate",
+        "rework": "Rework this picture",
+        "edit": "Edit with Ideogram 4.6",
+    }
     entries = [
         {
             "key": "mode",
@@ -36,7 +40,7 @@ def descriptors(mode: str, *, values: dict | None = None, modes=("regenerate", "
                 "step": 0.05,
             }
         )
-    else:
+    elif mode != "edit":
         entries += [
             {"key": "steps", "label": "Steps", "kind": "integer", "min": 1, "max": 150},
             {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
@@ -95,9 +99,10 @@ def prepared(gateway, record, mode: str = "regenerate", **values) -> None:
     )
 
 
-def publish_sections(gateway) -> None:
+def publish_sections(gateway, *, edit: bool = False) -> None:
     sets = []
-    for target, mode in (("prompt_edit", "regenerate"), ("prompt_edit_rework", "rework")):
+    forms = [("prompt_edit", "regenerate"), ("prompt_edit_rework", "rework")]
+    for target, mode in [*forms, *([("prompt_edit_edit", "edit")] if edit else [])]:
         found = descriptors(mode)
         found = {**found, "target": target}
         if target != "prompt_edit":
@@ -125,10 +130,10 @@ def pc_there(gateway) -> None:
     gateway.outbox_page()
 
 
-def open_review(phone, gateway) -> None:
+def open_review(phone, gateway, *, edit: bool = False) -> None:
     gateway.publish("one")
     gateway.publish("two", colour=1)
-    publish_sections(gateway)
+    publish_sections(gateway, edit=edit)
     pc_there(gateway)
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
@@ -320,6 +325,94 @@ def test_a_picture_whose_prompt_the_phone_never_read_can_still_be_edited_away(
     assert queued[0]["action_request"]["params"]["settings"] == {
         "positive": "a blue heron",
         "mode": "rework",
+    }
+
+
+def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) -> None:
+    open_review(phone, gateway)
+    open_action(phone, "Edit prompt")
+    modes = ("regenerate", "rework", "edit")
+    first = unanswered(gateway, "prepare")
+    gateway.acknowledge(
+        first["record_id"],
+        receipt={
+            "action_summary": summary(gateway, "a" * 64),
+            "settings": descriptors(
+                "regenerate", values={"positive": POSITIVE, "negative": NEGATIVE}, modes=modes
+            ),
+        },
+    )
+    phone.get_by_label("Prompt", exact=True).fill("a blue heron")
+    phone.get_by_role("button", name="Edit with Ideogram 4.6").click()
+    switched = unanswered(gateway, "prepare")
+    assert switched["action_request"]["params"]["settings"] == {"mode": "edit"}
+    # The PC has no instruction yet: it answers with the form.
+    form = descriptors("edit", values={"positive": "", "negative": ""}, modes=modes)
+    gateway.acknowledge(
+        switched["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={
+            "detail": "prompt_required",
+            "settings": {**form, "hint": "Sides from 256 to 1536 pixels."},
+        },
+    )
+
+    box = phone.get_by_label("What to change", exact=True)
+    expect(box).to_have_value("")  # the edited prompt is not an instruction
+    expect(phone.get_by_text("Sides from 256 to 1536 pixels.")).to_be_visible()
+    expect(phone.get_by_label("Negative prompt")).to_have_count(0)
+    hook(phone, "flow.check").click()
+    expect(phone.get_by_text("Say what to change.")).to_be_visible()
+    box.fill("make the bicycle red")
+    hook(phone, "flow.check").click()
+    checked = unanswered(gateway, "prepare")
+    assert checked["action_request"]["params"]["settings"] == {
+        "positive": "make the bicycle red",
+        "mode": "edit",
+    }
+    gateway.acknowledge(
+        checked["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={
+            "detail": "setting_invalid",
+            "settings": {
+                "action": "prompt_edit",
+                "settings_version": 1,
+                "settings": [],
+                "hint": "The picture to edit is 4000x3000, which is too large.",
+            },
+        },
+    )
+    expect(phone.get_by_text("The picture to edit is 4000x3000", exact=False)).to_be_visible()
+    hook(phone, "flow.back").click()
+    expect(phone.get_by_label("What to change", exact=True)).to_have_value("make the bicycle red")
+
+
+def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
+    open_review(phone, gateway, edit=True)
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.settings'))"),
+        what="the settings section on the phone",
+        page=phone,
+    )
+    gateway.stop()
+    open_action(phone, "Edit prompt")
+    phone.get_by_label("Prompt", exact=True).fill("a blue heron")
+    phone.get_by_role("button", name="Edit with Ideogram 4.6").click()
+    expect(phone.get_by_label("What to change", exact=True)).to_have_value("")
+    phone.get_by_label("What to change", exact=True).fill("make the bicycle red")
+    hook(phone, "flow.check").click()
+
+    gateway.start()
+    phone.evaluate("window.dispatchEvent(new Event('online'))")
+    queued = wait_for(
+        lambda: actions(gateway, "queue"), what="the waiting edit", timeout=40, page=phone
+    )
+    assert queued[0]["action_request"]["params"]["settings"] == {
+        "positive": "make the bicycle red",
+        "mode": "edit",
     }
 
 

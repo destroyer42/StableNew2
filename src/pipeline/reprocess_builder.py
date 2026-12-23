@@ -32,6 +32,10 @@ from src.image_backends.image_backend_types import normalize_image_backend_optio
 from src.image_backends.model_policy_warnings import zimage_img2img_warning
 from src.pipeline.animatediff_retirement import ANIMATEDIFF_STAGE, AnimateDiffRetiredError
 from src.pipeline.artifact_contract import extract_artifact_paths
+from src.pipeline.ideogram46_edit_reprocess import (
+    is_ideogram46_edit_item,
+    prepare_ideogram46_edit_item,
+)
 from src.pipeline.image_engine_choice import names_image_engine
 from src.pipeline.job_models_v2 import (
     ImageWorkloadSpec,
@@ -1050,10 +1054,13 @@ class ReprocessJobBuilder:
 
         grouped: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
         base_config = fallback_config or {}
-        klein_group_keys: set[tuple[str, str, str, str, str]] = set()
+        edit_group_keys: set[tuple[str, str, str, str, str]] = set()
         for item in items:
-            is_klein = is_klein_edit_item(item)
-            if is_klein:
+            is_ideogram46 = is_ideogram46_edit_item(item)
+            is_klein = not is_ideogram46 and is_klein_edit_item(item)
+            if is_ideogram46:
+                item, merged_config = prepare_ideogram46_edit_item(item, list(stages))
+            elif is_klein:
                 item, klein_config = prepare_klein_edit_item(item, list(stages))
                 merged_config = klein_config
             else:
@@ -1088,8 +1095,8 @@ class ReprocessJobBuilder:
                 config_signature,
                 resolved_output_dir,
             )
-            if is_klein:
-                klein_group_keys.add(group_key)
+            if is_klein or is_ideogram46:
+                edit_group_keys.add(group_key)
             group = grouped.get(group_key)
             if group is None:
                 group = {
@@ -1107,8 +1114,8 @@ class ReprocessJobBuilder:
         jobs: list[NormalizedJobRecord] = []
         for group_key, group in grouped.items():
             group_items = list(group["items"])
-            # A Klein edit job carries exactly one source image (no multi-reference).
-            group_batch_size = 1 if group_key in klein_group_keys else batch_size
+            # An edit job (Klein or Ideogram 4.6) carries exactly one source image (no multi-reference).
+            group_batch_size = 1 if group_key in edit_group_keys else batch_size
             for idx in range(0, len(group_items), group_batch_size):
                 chunk = group_items[idx : idx + group_batch_size]
                 job_output_dir = (

@@ -7,6 +7,7 @@ from typing import Any
 
 from src.image_backends.comfy_ideogram46_lora import IDEOGRAM46_RULE
 from src.image_backends.comfy_ideogram46_profile import (
+    IDEOGRAM46_EDIT_STAGES,
     IDEOGRAM46_PROFILE_V1,
     Ideogram46Profile,
     Ideogram46ProfileError,
@@ -316,12 +317,14 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         )  # fmt: skip
         return "txt2img"
     if isinstance(profile, Ideogram46Profile):
+        expected = IDEOGRAM46_EDIT_STAGES if profile.edits else ("txt2img",)
         if (
             intent["backend_id"] != profile.backend_id
-            or tuple(intent["stage_names"]) != profile.modes
+            or tuple(intent["stage_names"]) != expected
         ):
+            allowed = "an explicit edit" if profile.edits else "txt2img"
             raise Ideogram46ProfileError(
-                f"{profile.display_name} supports only txt2img on the '{profile.backend_id}' backend"
+                f"{profile.display_name} supports only {allowed} on the '{profile.backend_id}' backend"
             )
         if intent.get("unsupported_features"):
             raise Ideogram46ProfileError(
@@ -333,12 +336,16 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             {
                 "model": intent["model_name"],
                 "steps": intent.get("steps"),
-                "width": intent.get("width"),
-                "height": intent.get("height"),
+                **({} if profile.edits else {"width": intent.get("width"), "height": intent.get("height")}),
             },
             negative=str(intent.get("negative_prompt") or ""),
         )
-        return "txt2img"
+        if profile.edits:
+            from src.image_backends.comfy_ideogram46_edit import check_edit_size
+
+            if intent.get("width") is not None or intent.get("height") is not None:
+                check_edit_size(profile, intent.get("width"), intent.get("height"))
+        return profile.modes[0]
     if isinstance(profile, KleinComfyProfile):
         stages = tuple(intent["stage_names"])
         edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES

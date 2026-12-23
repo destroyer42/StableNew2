@@ -1,7 +1,7 @@
 """IMG-IDEOGRAM46: the frozen Ideogram 4.6 Comfy graphs, the caption step and the install check (pure; no Comfy import).
 
-Two API-format Comfy prompts, each one immutable version: ``t2i`` (the picture) and ``magic`` (the 4.6 prompt writer, a
-separate request before the picture). Only typed slots are substituted (caption or prompt, seed, width, height, the output
+Three API-format Comfy prompts, each one immutable version: ``t2i`` (the picture), ``edit`` (one existing picture changed
+by an instruction) and ``magic`` (the 4.6 prompt writer, a separate request before the picture). Only typed slots are substituted (caption or prompt, seed, width, height, the output
 filename prefix); every node, link and other value is fixed. Any change is a new version; ``template_sha256`` pins each.
 The node values are the working graphs of the 2026-12-20 GPU trial (no negative prompt, no CFG).
 """
@@ -18,6 +18,7 @@ from typing import Any
 from src.image_backends.comfy_ideogram46_profile import (
     IDEOGRAM46_PROFILE_V1,
     IDEOGRAM46_PROFILE_V2,
+    IDEOGRAM46_PROFILE_V3,
     Ideogram46Plan,
     Ideogram46Profile,
     Ideogram46ProfileError,
@@ -58,6 +59,15 @@ T2I_NODE_CLASSES: tuple[str, ...] = (
     "SamplerCustomAdvanced",
     "VAEDecode",
     "SaveImage",
+)
+#: Optional: older ComfyUI versions do not have it. The edit then runs without it, and its record says so.
+SNAPBACK_NODE_CLASS = "Ideogram46Snapback"
+EDIT_NODE_CLASSES: tuple[str, ...] = (
+    *(kind for kind in T2I_NODE_CLASSES if kind != "EmptyFlux2LatentImage"),
+    "LoadImage",
+    "ResizeImageMaskNode",
+    "ReferenceMultiLatent",
+    "GetImageSize",
 )
 MAGIC_NODE_CLASSES: tuple[str, ...] = (
     "UNETLoader",
@@ -140,10 +150,95 @@ def build_t2i_graph(
     return nodes
 
 
-def build_magic_graph(
-    profile: Ideogram46Profile, *, prompt: str, width: int, height: int, seed: int
+def build_edit_graph(
+    profile: Ideogram46Profile,
+    *,
+    caption: str,
+    image: str,
+    seed: int,
+    filename_prefix: str,
+    snapback: bool,
 ) -> dict[str, dict[str, Any]]:
-    """The prompt writer: the model's LoRA on the text encoder only (``strength_model`` 0, ``strength_clip`` 1)."""
+    """The trial's edit graph. ``image`` is the uploaded name of the picture to edit, which also sets the size.
+
+    ``snapback`` puts back the pixels the edit did not change, from the picture before its resize to the 32-pixel grid.
+    """
+
+    if not profile.edits:
+        raise Ideogram46ProfileError(f"{profile.display_name} v{profile.version} has no edit graph")
+    nodes = _loaders(profile)
+    nodes["3"] = _n("VAELoader", vae_name=profile.vae.filename)
+    nodes["5"] = _n("CLIPTextEncode", text=caption, clip=["2", 0])
+    nodes["14"] = _n("LoadImage", image=image)
+    nodes["15"] = _n(
+        "ResizeImageMaskNode",
+        **{
+            "input": ["14", 0],
+            "resize_type": "stretch to multiple",
+            "resize_type.multiple": 32,
+            "scale_method": "lanczos",
+        },
+    )
+    nodes["16"] = _n(
+        "ReferenceMultiLatent",
+        **{
+            "positive": ["5", 0],
+            "vae": ["3", 0],
+            "resolution": "keep resolution",
+            "images.image0": ["15", 0],
+        },
+    )
+    nodes["17"] = _n("GetImageSize", image=["15", 0])
+    nodes["6"] = _n("BasicGuider", model=["1", 0], conditioning=["16", 0])
+    nodes["7"] = _n("KSamplerSelect", sampler_name=profile.sampler)
+    nodes["8"] = _n("RandomNoise", noise_seed=seed)
+    nodes["10"] = _n(
+        "Ideogram4Scheduler",
+        steps=profile.steps,
+        width=["17", 0],
+        height=["17", 1],
+        mu=1.25,
+        std=2.25,
+        alpha=0.25,
+    )
+    nodes["12"] = _n(
+        "SamplerCustomAdvanced",
+        noise=["8", 0],
+        guider=["6", 0],
+        sampler=["7", 0],
+        sigmas=["10", 0],
+        latent_image=["16", 2],
+    )
+    nodes["13"] = _n("VAEDecode", samples=["12", 0], vae=["3", 0])
+    result = "13"
+    if snapback:
+        result = "18"
+        nodes[result] = _n(
+            SNAPBACK_NODE_CLASS,
+            image=["13", 0],
+            reference=["14", 0],
+            change_threshold=15.0,
+            blur=8.0,
+            feather=60.0,
+            shade_match=True,
+        )
+    nodes[SAVE_NODE_ID] = _n("SaveImage", images=[result, 0], filename_prefix=filename_prefix)
+    return nodes
+
+
+def build_magic_graph(
+    profile: Ideogram46Profile,
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    image: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    """The prompt writer: the model's LoRA on the text encoder only (``strength_model`` 0, ``strength_clip`` 1).
+
+    ``image`` is the uploaded picture to edit: the writer looks at it and writes an edit instruction instead.
+    """
 
     nodes = _loaders(profile)
     nodes["4"] = _n(
@@ -166,6 +261,9 @@ def build_magic_graph(
         top_k=MAGIC_TOP_K,
         top_p=MAGIC_TOP_P,
     )
+    if image is not None:
+        nodes["14"] = _n("LoadImage", image=image)
+        nodes["7"]["inputs"]["images.image1"] = ["14", 0]
     nodes[CAPTION_NODE_ID] = _n("PreviewAny", source=["7", 0])
     return nodes
 
@@ -211,6 +309,21 @@ def _template(profile: Ideogram46Profile) -> dict[str, Any]:
     }
 
 
+def _edit_template(profile: Ideogram46Profile) -> dict[str, str]:
+    """The edit's two hashes, with neutral slot values: its picture graph (with Snapback) and its prompt writer."""
+
+    return {
+        "edit": canonical_sha256(
+            build_edit_graph(
+                profile, caption="", image="x.png", seed=0, filename_prefix="x", snapback=True
+            )
+        ),
+        "magic": canonical_sha256(
+            build_magic_graph(profile, prompt="", width=1024, height=1024, seed=0, image="x.png")
+        ),
+    }
+
+
 # Pinned as literals, not hashed at import: importing this module must not call sha256 (the asset registry's
 # no-rehash tests count every sha256 call in the process). A test recomputes both with _template().
 IDEOGRAM46_T2I = Ideogram46Graph(
@@ -234,8 +347,17 @@ IDEOGRAM46_MAGIC = Ideogram46Graph(
 )
 
 
+IDEOGRAM46_EDIT = Ideogram46Graph(
+    IDEOGRAM46_PROFILE_V3.graph_id, "1.0.0", EDIT_NODE_CLASSES, "6aff4a9327fb5b2ad83375323e4f0f127bde7ea84e88bc5c530bfdd70dc6c416"
+)
+#: The same prompt writer, shown the picture to edit.
+IDEOGRAM46_EDIT_MAGIC = Ideogram46Graph(
+    "ideogram_46_edit_magic_prompt", "1.0.0", (*MAGIC_NODE_CLASSES, "LoadImage"), "4d570dd2c424b3a85cbda4c949ac483b75cbcf8c825eb530f3bd76c5802c7df2"
+)
+
+
 def graph_for_ideogram46_profile(profile: Ideogram46Profile) -> Ideogram46Graph:
-    for graph in (IDEOGRAM46_T2I, IDEOGRAM46_T2I_LORA):
+    for graph in (IDEOGRAM46_T2I, IDEOGRAM46_T2I_LORA, IDEOGRAM46_EDIT):
         if (profile.graph_id, profile.graph_version) == (graph.graph_id, graph.version):
             return graph
     raise Ideogram46ProfileError(f"No frozen graph for {profile.display_name} v{profile.version}")
@@ -327,13 +449,18 @@ def check_ideogram46_installation(
 
 __all__ = [
     "CAPTION_NODE_ID",
+    "EDIT_NODE_CLASSES",
+    "IDEOGRAM46_EDIT",
+    "IDEOGRAM46_EDIT_MAGIC",
     "IDEOGRAM46_MAGIC",
     "IDEOGRAM46_T2I",
     "IDEOGRAM46_T2I_LORA",
     "LORA_NODE_CLASS",
     "SAVE_NODE_ID",
+    "SNAPBACK_NODE_CLASS",
     "Ideogram46Graph",
     "Ideogram46Plan",
+    "build_edit_graph",
     "build_magic_graph",
     "build_t2i_graph",
     "canonical_sha256",

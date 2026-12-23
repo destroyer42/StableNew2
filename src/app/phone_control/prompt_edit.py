@@ -1,9 +1,10 @@
 """PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone.
 
-Two modes (owner decision Q1). **Regenerate**, the default when the recipe allows it, is a fresh picture from the
+Three modes. **Edit** (IMG-IDEOGRAM46-EDIT) is Review's Ideogram 4.6 edit of this exact picture: ``positive`` is then
+the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
 recorded recipe with the same seed (``HistoryVariationDraft`` and ``compile_history_variation``). **Rework** is Review's
-img2img re-work of this exact picture with the prompt replaced. A mode left unnamed is the first of the two the picture
-allows. Settings on ``prompt_tweak`` and ``more_like_this`` stay refused (``setting_unknown``).
+img2img re-work of this exact picture with the prompt replaced. A mode left unnamed is the first of these two the
+picture allows. Settings on ``prompt_tweak`` and ``more_like_this`` stay refused (``setting_unknown``).
 
 A prepare's ``settings`` carry what the phone's editor starts from, as extra members of the ``mode``, ``positive`` and
 ``negative`` descriptors (a prompt is longer than a ``default`` may be): ``mode``'s ``default`` is the mode answered,
@@ -56,6 +57,7 @@ from src.app.review_gateway_settings import (
     resolved_values,
 )
 from src.app.site_media_files import SiteOutputError, open_scoped
+from src.image_backends.comfy_ideogram46_edit import EDIT_LIMITS_TEXT
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import (
     PHONE_BATCH_KEY,
@@ -76,7 +78,12 @@ SETTINGS_VERSION = 1
 #: Design section 9: the longest prompts a phone may send, and so be sent.
 LIMITS = {"positive": 4000, "negative": 2000}
 _LABELS = {"positive": "Prompt", "negative": "Negative prompt"}
-MODES = {"regenerate": "Regenerate", "rework": "Rework this picture"}
+EDIT = "edit"
+MODES = {
+    "regenerate": "Regenerate",
+    "rework": "Rework this picture",
+    EDIT: "Edit with Ideogram 4.6",
+}
 #: The rework's own settings are the Review img2img ones, under the same keys and bounds.
 _REWORK = "another_model"
 _SOURCE_BYTES = 256 * 1024 * 1024
@@ -87,6 +94,7 @@ _ESCAPE = re.compile(r"\\([()\[\]{}])")
 _HINTS = {
     "regenerate": "A fresh picture from the same recipe. Keep the seed to see what only your words changed.",
     "rework": "Not enough change? Raise Denoise. Lost the face or pose? Lower Denoise or raise Steps.",
+    EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {EDIT_LIMITS_TEXT}.",
 }
 
 
@@ -201,13 +209,13 @@ def _img2img_refused(host: Any, path: Path) -> bool:
 
 
 def _without_rework(compiled: CompiledAction) -> CompiledAction:
-    """The editor with Regenerate as its only mode, and the line saying why."""
+    """The editor without the rework mode, and the line saying why."""
 
     shown = dict(compiled.adjustable or {})
     shown["settings"] = [
         {
             **item,
-            "choices": [c for c in item["choices"] if c["id"] == "regenerate"],
+            "choices": [c for c in item["choices"] if c["id"] != "rework"],
             "help": _NO_REWORK,
         }
         if item["key"] == "mode"
@@ -234,7 +242,9 @@ def _descriptor_set(
         entry("positive", _LABELS["positive"], "text", max_length=LIMITS["positive"]),
         entry("negative", _LABELS["negative"], "text", max_length=LIMITS["negative"]),
     ]
-    if mode == "rework":
+    if mode == EDIT:
+        shown[1]["label"] = "What to change"
+    elif mode == "rework":
         rework = descriptors(_REWORK, samplers=samplers, defaults=values, locked=locked)
         assert rework is not None
         shown += [item for item in rework["settings"] if item["key"] != "prompt_extra"]
@@ -312,6 +322,7 @@ class PromptEditHandler(ControlHandler):
         return [
             _descriptor_set("regenerate"),
             _descriptor_set("rework", samplers=samplers, target=f"{ACTION}_rework"),
+            _descriptor_set(EDIT, target=f"{ACTION}_{EDIT}"),
         ]
 
     def compile_action(
@@ -339,15 +350,19 @@ class PromptEditHandler(ControlHandler):
         edits, requested = take_edits(requested)
         if edits is not None and words:
             raise ActionRefused("setting_invalid")
+        if mode == EDIT and edits is not None:
+            raise ActionRefused("setting_invalid")  # word edits change a prompt, not an instruction
         batch = _Batch.of(options.batch) if edits is not None else None
         source, why_not = self._source(context, path, digest)
         mode = mode or ("regenerate" if source is not None else "rework")
-        modes = tuple(MODES) if source is not None else ("rework",)
+        modes = tuple(MODES) if source is not None else ("rework", EDIT)
         # A model that cannot img2img its own picture is not offered "Rework this picture"; the note says why.
         unreworkable = source is not None and _img2img_refused(context.host, path)
         if unreworkable:
-            modes = ("regenerate",)
+            modes = ("regenerate", EDIT)
         try:
+            if mode == EDIT:
+                return self._ideogram46_edit(context, path, digest, words, requested, modes)
             if mode == "rework":
                 return self._rework(
                     context, path, digest, words, requested, modes, why_not, edits, batch
@@ -548,6 +563,82 @@ class PromptEditHandler(ControlHandler):
                 key: {"value": value, "source": "recorded"} for key, value in current.items()
             },
             result={"notes": notes} if edits is not None else None,
+        )
+
+    # -- edit -----------------------------------------------------------------------------------------------------
+
+    def _ideogram46_edit(
+        self,
+        context: ControlContext,
+        path: Path,
+        digest: str,
+        words: Mapping[str, Any],
+        requested: Mapping[str, Any],
+        modes: tuple[str, ...],
+    ) -> CompiledAction:
+        """Review's Ideogram 4.6 edit; a picture it cannot take is refused in one plain sentence."""
+
+        from src.image_backends.comfy_ideogram46_edit import (
+            check_edit_instruction,
+            freeze_edit_source,
+        )
+        from src.image_backends.comfy_ideogram46_profile import (
+            IDEOGRAM46_EDIT_PROFILE,
+            Ideogram46ProfileError,
+        )
+        from src.image_backends.model_policy_warnings import shown_model_warnings
+
+        if requested:
+            raise ActionRefused("setting_unknown")
+        if words.get("negative"):
+            raise ActionRefused("setting_invalid")
+        empty = {"positive": "", "negative": ""}
+        form = _editor(_descriptor_set(EDIT, modes=modes), EDIT, empty, negative_editable=False)
+        raw = words.get("positive") or ""
+        if not isinstance(raw, str):
+            raise ActionRefused("setting_invalid")
+        try:
+            source = freeze_edit_source(IDEOGRAM46_EDIT_PROFILE, path)
+            if not raw.strip():
+                raise ActionRefused("prompt_required", settings=form)  # the editor starts from this
+            instruction, cut = plain_words(raw, LIMITS["positive"])
+            instruction = check_edit_instruction(IDEOGRAM46_EDIT_PROFILE, instruction)
+        except Ideogram46ProfileError as error:
+            why = setting_set(
+                ACTION, [], version=SETTINGS_VERSION, action=ACTION, hint=str(error)[:200]
+            )
+            raise ActionRefused("setting_invalid", settings=why) from error
+        change = {"key": "positive", "label": "Edit", "from": "", "to": _brief([instruction])}
+        if cut:
+            change["note"] = "clamped"
+        settings = {"mode": EDIT, "positive": instruction}
+        draft = context.host.compile_gateway_ideogram46_edit(
+            path,
+            digest,
+            instruction=instruction,
+            metadata=_recorded_as(settings, [_diff_line(change)]),
+        )
+        [job] = draft.records
+        if job.positive_prompt != instruction:
+            log.error("A phone picture edit did not reach the compiled job")
+            raise ActionRefused("compile_failed")
+        return CompiledAction(
+            tuple(draft.records),
+            (
+                f"Ideogram 4.6 changes this exact picture ({source.width}x{source.height}) as you say.",
+                "The original stays as it is; the result is a new image in Reprocess.",
+                f"Checkpoint {_model(job)}.",
+            ),
+            tuple(shown_model_warnings(job)),
+            (ACTION, EDIT, str(job.base_model or ""), digest, _fingerprint(job)),
+            reprocess=True,
+            kind="rework",
+            require_current=draft.require_current,
+            title="Edit with Ideogram 4.6",
+            changes=(change,),
+            settings=settings,
+            settings_version=SETTINGS_VERSION,
+            adjustable=form,
         )
 
     # -- rework ---------------------------------------------------------------------------------------------------

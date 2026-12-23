@@ -199,7 +199,7 @@ def test_regenerate_is_the_default_and_keeps_the_seed_and_everything_else(
         "positive": POSITIVE,
         "negative": NEGATIVE,
         "mode": "regenerate",
-        "modes": ["regenerate", "rework"],
+        "modes": ["regenerate", "rework", "edit"],
         "note": "",
         "negative_editable": True,
         "positive_cut": False,
@@ -324,7 +324,7 @@ def test_a_source_without_a_seed_can_only_be_reworked(tmp_path, image, monkeypat
 
     compiled = _compile(tmp_path, image)
 
-    assert _editor(compiled)["modes"] == ["rework"]
+    assert _editor(compiled)["modes"] == ["rework", "edit"]
     assert "seed" in _editor(compiled)["note"]
 
 
@@ -398,7 +398,7 @@ def test_a_picture_that_cannot_be_regenerated_is_reworked_by_default(tmp_path, i
 
     compiled = _compile(tmp_path, image, positive="a blue heron")
 
-    assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == ["rework"]
+    assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == ["rework", "edit"]
     assert compiled.records[0].stage_chain_labels == ["img2img"]
     assert _editor(compiled)["note"].startswith("Regenerate is not possible")
     assert _refused(tmp_path, image, mode="regenerate") == "recipe_not_variable"
@@ -411,7 +411,7 @@ def test_a_multi_stage_recipe_is_reworked(tmp_path, image, monkeypatch):
     )
     _source(monkeypatch, _record(stage_chain=stages))
 
-    assert _editor(_compile(tmp_path, image))["modes"] == ["rework"]
+    assert _editor(_compile(tmp_path, image))["modes"] == ["rework", "edit"]
 
 
 # -- refusals -------------------------------------------------------------------------------------------------------
@@ -515,7 +515,7 @@ def test_a_prompt_too_long_to_send_is_cut_and_says_so(tmp_path, image, monkeypat
     assert compiled.records[0].positive_prompt == "fox, " * 1000
 
 
-def test_the_settings_section_offers_both_forms(tmp_path):
+def test_the_settings_section_offers_every_form(tmp_path):
     host = PhonePreviewHost(_app(), Mock(), tmp_path / "records.jsonl")
 
     section = settings_section(
@@ -525,6 +525,8 @@ def test_the_settings_section_offers_both_forms(tmp_path):
     _schema_check("section_body_settings", section.body)
     sets = {found["target"]: found for found in section.body["sets"]}
     assert sets["prompt_edit"]["action"] == "prompt_edit" and "prompt_edit_rework" in sets
+    assert [s["key"] for s in sets["prompt_edit_edit"]["settings"]] == ["mode", "positive", "negative"]
+    assert "make the bicycle red" in sets["prompt_edit_edit"]["hint"]
     assert [s["key"] for s in sets["prompt_edit"]["settings"]] == [
         "mode",
         "positive",
@@ -581,6 +583,83 @@ class _Phone:
                 ),
             )
         return record, outcome
+
+
+# -- edit with Ideogram 4.6 ------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def photo(tmp_path):
+    path = tmp_path / "photo.png"
+    Image.new("RGB", (832, 1216), "#223344").save(path)
+    return path
+
+
+def test_an_edit_is_one_ideogram_job_on_this_exact_picture(tmp_path, photo, monkeypatch):
+    _source(monkeypatch)
+
+    compiled = _compile(tmp_path, photo, mode="edit", positive="make the bicycle red")
+
+    [job] = compiled.records
+    assert job.positive_prompt == "make the bicycle red" and job.negative_prompt == ""
+    assert list(job.stage_chain_labels) == ["img2img"]
+    assert list(job.input_image_paths) == [str(photo)]
+    assert job.backend_options["image"]["model_profile"]["version"] == 3
+    assert (compiled.title, compiled.kind, compiled.reprocess) == (
+        "Edit with Ideogram 4.6",
+        "rework",
+        True,
+    )
+    assert _entries(compiled)["positive"]["to"] == "make the bicycle red"
+    assert phone_settings_block(job.extra_metadata)["phone_settings"]["mode"] == "edit"
+    editor = _editor(compiled)
+    assert editor["mode"] == "edit" and editor["positive"] == ""
+    assert editor["negative_editable"] is False
+    compiled.require_current()
+
+
+def test_an_edit_works_without_the_job_that_made_the_picture(tmp_path, photo, monkeypatch):
+    _no_source(monkeypatch)
+
+    assert _compile(tmp_path, photo, mode="edit", positive="make it night").records
+
+
+def test_an_edit_without_words_answers_with_its_form(tmp_path, photo, monkeypatch):
+    _source(monkeypatch)
+    with pytest.raises(ActionRefused) as refused:
+        _compile(tmp_path, photo, mode="edit")
+
+    assert refused.value.detail == "prompt_required"
+    assert _editor(refused.value.settings)["mode"] == "edit"
+    assert _editor(refused.value.settings)["positive"] == ""
+
+
+def test_a_picture_the_edit_cannot_take_is_refused_in_one_plain_sentence(
+    tmp_path, image, monkeypatch
+):
+    _source(monkeypatch)
+    with pytest.raises(ActionRefused) as refused:
+        _compile(tmp_path, image, mode="edit", positive="make it red")  # 64x64
+
+    assert refused.value.detail == "setting_invalid"
+    assert refused.value.settings["hint"].startswith("The picture to edit is 64x64;")
+    assert len(refused.value.settings["hint"]) < 200 and refused.value.settings["settings"] == []
+
+
+@pytest.mark.parametrize(
+    "settings, detail",
+    [
+        ({"negative": "blurry"}, "setting_invalid"),
+        ({"steps": 30}, "setting_unknown"),
+        ({"denoise": 0.4}, "setting_unknown"),
+        ({"positive": 5}, "setting_invalid"),
+        ({"positive": "<lora:fox:1> red"}, "setting_invalid"),
+    ],
+)
+def test_an_edit_takes_only_an_instruction(tmp_path, photo, monkeypatch, settings, detail):
+    _source(monkeypatch)
+
+    assert _refused(tmp_path, photo, mode="edit", **{"positive": "red", **settings}) == detail
 
 
 @pytest.fixture
@@ -642,3 +721,19 @@ def test_a_refused_edit_answers_with_its_own_code(phone):
 
     assert (outcome.outcome, outcome.reason) == ("refused", "action_unavailable")
     assert outcome.receipt["detail"] == "prompt_required"
+
+
+def test_the_answers_to_an_edit_are_ones_the_gateway_takes(tmp_path, photo, phone):
+    """``send`` checks each acknowledgement against the contract, the refusals with a sentence or a form too."""
+
+    phone.image = photo
+    _, form = phone.send({"step": "prepare", "settings": {"mode": "edit"}})
+    assert form.receipt["detail"] == "prompt_required"
+    assert _editor(form.receipt["settings"])["mode"] == "edit"
+    _, fine = phone.send(
+        {"step": "prepare", "settings": {"mode": "edit", "positive": "make the bicycle red"}}
+    )
+    assert fine.receipt["action_summary"]["title"] == "Edit with Ideogram 4.6"
+    Image.new("RGB", (3000, 2000)).save(photo)
+    _, large = phone.send({"step": "prepare", "settings": {"mode": "edit", "positive": "red"}})
+    assert large.receipt["settings"]["hint"].startswith("The picture to edit is 3000x2000;")

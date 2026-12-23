@@ -13,6 +13,7 @@ from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
 from src.gui.view_contracts.review_workspace_contract import item_key
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui_v2.model_policy_projection import project_model_selection
+from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.learning.learning_record import LearningRecordWriter
 from src.review.workflow_adapter import ReviewWorkflowAdapter
@@ -233,6 +234,48 @@ def test_review_klein_edit_requires_exactly_one_image_and_an_edit_prompt(tk_root
         tab.prompt_text.delete("1.0", tk.END)
         tab._start_rework()
         assert controller.calls == [] and "Describe the desired edit" in warnings[-1]
+    finally:
+        tab.destroy()
+
+
+def test_review_ideogram46_edit_submits_one_marked_image(tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tkinter import messagebox
+
+    warnings: list[str] = []
+    monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: None)
+    monkeypatch.setattr(messagebox, "showwarning", lambda title, message, **k: warnings.append(message))
+    tab, controller, images = _review(tk_root, tmp_path, count=2)
+    try:
+        tab.ideogram46_edit_var.set(True)
+        tab.prompt_text.insert("1.0", "make the bicycle red")
+        tab._start_rework()
+        assert controller.calls == [] and "exactly one" in warnings[-1]
+        assert tab._session.decide(item_key(images[1]), "retain")  # one image left marked
+        tab.prompt_text.delete("1.0", tk.END)
+        tab._start_rework()
+        assert controller.calls == [] and "Describe the desired edit" in warnings[-1]
+        tab.prompt_text.insert("1.0", "make the bicycle red")
+        tab._start_rework()
+        (call,) = controller.calls
+        assert (call["stages"], call["image_paths"]) == (["img2img"], [str(images[0])])
+        assert (call["prompt_mode"], call["negative_prompt_delta"], call["batch_size"]) == ("replace", "", 1)
+        assert call["source_metadata_by_image"] == {str(images[0]): {IDEOGRAM46_EDIT_METADATA_KEY: True}}
+    finally:
+        tab.destroy()
+
+
+def test_review_offers_one_edit_at_a_time_and_gives_the_form_back(tk_root: tk.Tk, tmp_path: Path) -> None:
+    tab, _controller, _ = _review(tk_root, tmp_path)
+    try:
+        _ordinary_review(tab)
+        before = _review_state(tab)
+        tab.klein_edit_var.set(True)
+        tab.ideogram46_edit_var.set(True)
+        assert not tab.klein_edit_var.get() and tab.stage_img2img_var.get() and not tab.stage_upscale_var.get()
+        tab.klein_edit_var.set(True)
+        assert not tab.ideogram46_edit_var.get() and tab.prompt_mode_var.get() == "replace"
+        tab.klein_edit_var.set(False)
+        assert _review_state(tab) == before
     finally:
         tab.destroy()
 
