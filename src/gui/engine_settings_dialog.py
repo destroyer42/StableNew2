@@ -16,6 +16,7 @@ from src.api.webui_runtime_identity import (
     resolve_effective_webui_base_url,
 )
 from src.config.prompting_defaults import DEFAULT_PROMPT_OPTIMIZER_SETTINGS
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.prompt_optimizer_view import (
@@ -430,6 +431,14 @@ class EngineSettingsDialog(ttk.Frame):
         width = max(self._body.winfo_reqwidth() + scrollbar_width, self._actions.winfo_reqwidth())
         padding = 16  # the action bar's pady
         return width, self._body.winfo_reqheight() + self._actions.winfo_reqheight() + padding
+
+    def pack_fitted(self, parent: tk.Misc) -> None:
+        """Fill the window holding this panel and size that window to the screen ``parent`` is on."""
+
+        self.pack(fill=tk.BOTH, expand=True)
+        width, height = self.natural_size()
+        window = self.winfo_toplevel()
+        fit_window_to_screen(window, content_width=width, content_height=height, parent=parent)
 
     def _safe_launch_facts(self) -> ComfyLaunchFacts:
         try:

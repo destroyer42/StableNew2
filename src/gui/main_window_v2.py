@@ -27,7 +27,6 @@ from src.gui.panels_v2.operator_readiness_panel_v2 import (
     is_intro_dismissed,
 )
 from src.gui.presentation_actions import TkPresentationActions
-from src.gui.screen_fit import fit_window_to_screen
 from src.gui.status_bar_v2 import StatusBarV2
 from src.gui.theme_v2 import (
     BACKGROUND_ELEVATED,
@@ -1858,9 +1857,7 @@ class MainWindowV2:
             on_cancel=lambda: dialog.destroy(),
             mac_pilot_desk=getattr(self.app_controller, "mac_pilot_desk", None),
         )
-        panel.pack(fill=tk.BOTH, expand=True)
-        width, height = panel.natural_size()
-        fit_window_to_screen(dialog, content_width=width, content_height=height, parent=self.root)
+        panel.pack_fitted(self.root)
         if focus_video_runtime:
             panel.focus_video_runtime(comfy_repair_reason)
         if on_closed is not None:

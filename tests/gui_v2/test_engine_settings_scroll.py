@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 
 from src.gui.engine_settings_dialog import IMAGE_BACKEND_HELP, EngineSettingsDialog
-from src.gui.screen_fit import fit_window_to_screen
 from src.gui.widgets import scrollable_frame_v2
 from src.utils.config import ConfigManager
 
@@ -152,8 +151,8 @@ def test_window_is_never_taller_than_the_usable_screen(
     monkeypatch.setattr("src.gui.screen_fit.work_area", lambda _w: (0, 0, 1280, area_height))
     window, dialog = _open(tk_root, tmp_path, 400)
     try:
-        width, height = dialog.natural_size()
-        fit_window_to_screen(window, content_width=width, content_height=height, parent=tk_root)
+        _width, height = dialog.natural_size()
+        dialog.pack_fitted(tk_root)
         tk_root.update()
         asked = int(window.geometry().split("+")[0].split("x")[1])
         assert asked <= min(height, area_height - 48)
