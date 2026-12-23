@@ -19,6 +19,8 @@ from tools.qualification.img154.core import GIB, MIB
 from tools.qualification.img154.monitor import MonitorConfig, SafetyMonitor
 from tools.qualification.img154b import sampler as sp
 
+pytestmark = pytest.mark.tool_nightly
+
 BASE = 1000.0
 
 

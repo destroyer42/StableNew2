@@ -12,6 +12,8 @@ import pytest
 
 from tools.qualification.img_forge_100 import compare, contact_sheet, preflight, provenance, run
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture
 def matrix(tmp_path: Path) -> dict:

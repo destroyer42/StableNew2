@@ -29,9 +29,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_estimate, clip_helpers
+from src.app.phone_control import clip_end, clip_estimate, clip_helpers
 from src.app.phone_control.clip_assembly import Clip, assemble, group_descriptor, short
-from src.app.phone_control.clip_sets import preset_label
+from src.app.phone_control.clip_sets import SETTINGS_VERSION, preset_label
 from src.app.phone_control.clips import default_engine, is_image, make_clip
 from src.app.phone_control.item_files import resolve_item
 from src.app.phone_control.plan import (
@@ -205,6 +205,8 @@ class ClipBatchHandler(ControlHandler):
         engine = catalog.get(str(settings.get("workflow_id", default.workflow_id)))
         if engine is None:
             raise ActionRefused("setting_invalid")
+        if engine in catalog.ending or clip_end.split(settings)[1]:
+            raise clip_end.refused("make_video", SETTINGS_VERSION, clip_end.ONE_CLIP)
         preset = str(settings.get("preset") or NO_PRESET_ID)
         name = (
             f"Clips: {engine.label if preset == NO_PRESET_ID else preset_label(preset)}"

@@ -26,6 +26,8 @@ from src.image_backends import (
 from tools.acceptance import img_comfy_381_compare as driver
 from tools.acceptance.img_forge_100_acceptance import InjectedRuntime
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 QUAL_100 = (
     REPO_ROOT

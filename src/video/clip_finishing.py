@@ -29,9 +29,24 @@ from src.pipeline.video import (
 )
 from src.video.clip_audio import AUDIO_ENCODE_ARGS, clip_has_sound
 from src.video.comfy_finishing_passes import RELAYVSR_PASS, checked_deflicker, checked_detail
+from src.video.setting_block import SettingBlock
 
 #: The stage-config and form key that carries the whole request.
 FINISHING_KEY = "finishing"
+#: The names a ``finishing`` block is read by (:class:`SettingBlock`).
+FINISHING_SETTINGS = (
+    "loop_mode",
+    "trim_start_seconds",
+    "trim_end_seconds",
+    "crossfade_seconds",
+    "upscale",
+    "upscale_method",
+    "upscale_detail",
+    "deflicker",
+    "deflicker_strength",
+    "deflicker_direction",
+    "deflicker_threshold",
+)
 LOOP_OFF = "off"
 LOOP_PING_PONG = "ping_pong"
 LOOP_CROSSFADE = "crossfade"
@@ -125,6 +140,7 @@ def normalize_finishing(value: Any) -> ClipFinishRequest | None:
 
     if not isinstance(value, Mapping):
         return None
+    value = SettingBlock(value, FINISHING_SETTINGS)
     mode = str(value.get("loop_mode") or LOOP_OFF).strip().lower()
     if mode not in FINISH_LOOP_MODES:
         raise ClipFinishError(

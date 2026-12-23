@@ -155,10 +155,12 @@ class LoRABrowserDialog(tk.Toplevel):
                     return
                 try:
                     value = float(strength.get())
-                    if not 0 <= value <= picker.SLIDER_MAX:
+                    low, high = picker.weight_range()
+                    if not low <= value <= high:
                         raise ValueError("invalid strength")
                 except ValueError:
-                    self.status.set(f"Enter a strength from 0 to {picker.SLIDER_MAX}.")
+                    low, high = picker.weight_range()
+                    self.status.set(f"Enter a strength from {low:g} to {high:g}.")
                     return
                 picker.choose_from_browser(name, value, enabled.get())
 

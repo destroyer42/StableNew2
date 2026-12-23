@@ -31,6 +31,8 @@ from tests.tools.test_img_forge_100_acceptance_driver import (  # noqa: F401 - f
 )
 from tools.acceptance import img_forge_100_acceptance as driver
 
+pytestmark = pytest.mark.tool_nightly
+
 SOURCE_BYTES = base64.b64decode(TINY_PNG_B64)
 # Captured at import, before canonical_context stubs the launch policy out (that stub hid the Pair-D defect).
 REAL_LAUNCH_POLICY = Pipeline._maybe_apply_workload_launch_policy

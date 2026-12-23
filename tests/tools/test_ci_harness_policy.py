@@ -16,6 +16,8 @@ import census_shards  # noqa: E402
 import harness_policy  # noqa: E402
 import validation_plan  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 HARNESS = "tests/tools/test_alpha_harness.py"
 WORKER_HARNESS = "tests/tools/test_beta_harness.py"
 HELPER_HARNESS = "tests/tools/test_gamma_harness.py"

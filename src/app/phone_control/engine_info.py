@@ -228,6 +228,10 @@ def engine_info_body(
             held["follow"], held["align"] = True, found["align"]
         else:
             shown[found["id"]] = found
+    for engine in (
+        catalog.ending
+    ):  # PHONE-END-PICTURE: facts about them too, last, so no other engine loses its place
+        shown.setdefault(engine.key, _catalog_entry(engine))
     results = recent_results(entries, shown)
     engines = list(shown.values())[:MAX_ENGINES]
     for entry in engines:

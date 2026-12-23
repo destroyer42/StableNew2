@@ -586,6 +586,17 @@ def test_a_refused_upload_does_not_stop_the_cycle(env: Env, monkeypatch) -> None
     )
 
 
+def test_a_tagged_movement_passes_the_gateway_and_is_read_back(env: Env) -> None:
+    plain = env.clip("plain")
+    tagged = env.clip("drawn", tags=["ttm-mask", "ttm-drag", "walking"])
+
+    env.step()
+
+    shown = {item["id"]: item for item in env.shown()}
+    assert shown[tagged]["tags"] == ["ttm-drag", "ttm-mask"]
+    assert "tags" not in shown[plain]  # what a PC from before the tags sends
+
+
 def test_the_publisher_only_sends_to_a_gateway_that_lists_the_feature(env: Env) -> None:
     sent: list[str] = []
 

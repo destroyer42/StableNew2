@@ -39,6 +39,18 @@ MATCH_CONFLICT = "conflict"
 MATCH_OTHER_MODEL = "other_model"
 
 
+def _is_gone(path: Path) -> bool:
+    """True only when the file is known to be absent; an unreadable path still counts as present."""
+
+    try:
+        path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
+
+
 class RegistryShaLookup:
     """SHA-256 of a checkpoint from the persisted registry snapshot only (never computed here)."""
 
@@ -70,6 +82,8 @@ class RegistryShaLookup:
                     elif checkpoint_key(location.path.name) != key:
                         continue
                     if registry.verified_sha256(location.path) != record.sha256:
+                        if _is_gone(location.path):
+                            continue  # moved or deleted since it was hashed: says nothing about a present file
                         return None
                     found.append(record)
             if found and len({record.sha256 for record in found}) == 1:

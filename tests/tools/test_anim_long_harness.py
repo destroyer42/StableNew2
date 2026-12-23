@@ -25,6 +25,8 @@ from tools.qualification.anim_long import plan as plan_mod
 from tools.qualification.anim_long import run as run_mod
 from tools.qualification.anim_long import sittings
 
+pytestmark = pytest.mark.tool_nightly
+
 PROMPT = "zxq-secret-words-of-the-subject"
 
 

@@ -29,6 +29,7 @@ from src.app.phone_control import clip_helpers, continue_motion
 from src.app.phone_control.clip_sets import SETTINGS_VERSION
 from src.app.phone_control.continue_sets import ContinueAsk, ask_changes, resolve_words
 from src.app.site_media_files import SiteOutputError, inside
+from src.app.site_phone_admission import PhonePreviewInput
 from src.controller.continue_clip import (
     ClipContinuation,
     ContinueRefused,
@@ -66,6 +67,8 @@ AdmitRecords = Callable[[list[Any]], Sequence[str]]
 #: ``(output root, image, its sha256, prompt, seed, **the clip's own) -> (spec, preview input)``:
 #: ``site_phone_video.gateway_make_video``.
 MakeVideo = Callable[..., tuple[Any, Any]]
+#: ``(frame, its SHA-256, prompt, negative prompt, the clip's length)`` -> the ``Clip`` to the end picture.
+ToPicture = Callable[[Path, str, str, str, float | None], Any]
 
 
 @dataclass(frozen=True)
@@ -253,6 +256,7 @@ def compile_continuation(
     ask: ContinueAsk | None = None,
     motion: continue_motion.MotionAsk | None = None,
     library: Any = None,
+    onto: ToPicture | None = None,
 ) -> PhoneContinuation:
     """Continue the clip at ``path`` (already re-hashed as ``digest``): its scene prompt with ``text`` or the edited
     words of ``ask``, from the frame ``ask`` chooses.
@@ -263,6 +267,9 @@ def compile_continuation(
 
     ``motion`` makes it a motion-driven take that follows one of ``library``'s (the video lane) movements; it is never
     made prompt-driven instead, and what stops it is raised as an ``ActionRefused`` that says why.
+
+    ``onto`` (PHONE-END-PICTURE) makes the clip from the chosen frame to an end picture: a clip of its own, never a
+    Storyboard take, as the PC makes it.
     """
 
     repository = service.job_repository()
@@ -286,6 +293,10 @@ def compile_continuation(
             frame_digest = _digest(frames, handoff)
         except OSError as exc:
             raise SiteOutputError("operation_unsupported") from exc
+        if onto is not None:
+            chosen = None if handoff.index is None else Path(frames[handoff.index])
+            made = _onto_picture(service, root, plan, handoff, chosen, Path(scratch), onto)
+            return replace(made, offer=offer)
         if motion is not None:
             if not clip.takes_storyboard:
                 raise continue_motion.refused(
@@ -498,6 +509,51 @@ def _kept_frame(
     return kept
 
 
+def _onto_picture(
+    service: StoryboardSubmissionService,
+    root: Path,
+    plan: _Plan,
+    handoff: Handoff,
+    chosen: Path | None,
+    scratch: Path,
+    onto: ToPicture,
+) -> PhoneContinuation:
+    clip = plan.clip
+    try:
+        frame = _kept_frame(service, root, clip.job_id, handoff, chosen, scratch)
+        inside(root, frame)
+        frame_digest = hashlib.sha256(frame.read_bytes()).hexdigest()
+    except (StoryboardRootError, OSError) as exc:
+        raise SiteOutputError("operation_unsupported") from exc
+    made = onto(frame, frame_digest, plan.prompt, plan.negative, clip.seconds)
+    length = f"{made.seconds:.1f} s"
+    asked = made.was.get("duration_seconds", ("", ""))
+    return PhoneContinuation(
+        lines=(
+            f"Makes a new clip from {handoff.describe()} to the end picture, outside any Storyboard.",
+            f"{made.shown['workflow_id']} · {length} · new seed",
+            f"Prompt: {shown_prompt(plan.prompt, plan.motion)}",
+        ),
+        warnings=made.warnings,
+        identity=("continue_clip", clip.job_id, frame_digest, *made.identity),
+        video=PhonePreviewInput("Continue clip", (made.record,), made.require_current),
+        length=length,
+        length_before="" if clip.seconds is None else f"{clip.seconds:.1f} s",
+        length_clamped=asked[1] == "clamped",
+        own=plan.own,
+        changes=(
+            *plan.changes,
+            {
+                "key": "end_picture",
+                "label": "End picture",
+                "from": "none",
+                "to": made.shown["end_picture"],
+            },
+        ),
+        values={**plan.values, "end_picture": made.shown["end_picture"]},
+    )
+
+
 def _from_frame(
     service: StoryboardSubmissionService,
     root: Path,
@@ -591,6 +647,7 @@ __all__ = [
     "AdmitRecords",
     "ContinueNeedsPrompt",
     "PhoneContinuation",
+    "ToPicture",
     "carried_lines",
     "compile_continuation",
     "phone_storyboard_service",

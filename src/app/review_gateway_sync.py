@@ -109,6 +109,8 @@ QUEUE_BATCH_FEATURE = "queue_batch"
 QUEUE_RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 #: BACKUP-C-ONLY-NOTICE: the gateway part that takes ``notices`` in ``pc_status`` (an older one would refuse it).
 PC_NOTICES_FEATURE = "pc_notices"
+#: PHONE-NOTIFY: the gateway takes ``pc_status.runs`` (when the last run finished).
+PC_RUNS_FEATURE = "pc_runs"
 #: Only such a gateway takes ``worker_away`` as the reason the AI gave no answer (and the ``assist`` section).
 ASSIST_READY_FEATURE = "assist_ready"
 #: PHONE-AI-RETRY: only such a gateway takes ``result.assist.retry`` (the offer of the uncensored model).
@@ -914,6 +916,8 @@ class ReviewGatewaySync:
             payload = {**payload, "queue": {**queue, "state": "paused"}}
         if "notices" in payload and PC_NOTICES_FEATURE not in self._gateway_features:
             payload = {key: value for key, value in payload.items() if key != "notices"}
+        if "runs" in payload and PC_RUNS_FEATURE not in self._gateway_features:
+            payload = {key: value for key, value in payload.items() if key != "runs"}
         comparable = {key: value for key, value in payload.items() if key != "published_at"}
         if (
             comparable == self._last_status

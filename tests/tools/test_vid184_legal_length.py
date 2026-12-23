@@ -20,6 +20,8 @@ from tools.qualification.vid184.legal_length import (
     trim_to_evidence_window,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 RUN_5_EVIDENCE_FRAMES = 39
 RUN_5_INTERNAL_LENGTH = 41
 RUNS_1_4_EVIDENCE_FRAMES = 60

@@ -30,7 +30,6 @@ from src.gui.view_contracts.storyboard_import_contract import (
     save_media_prefs,
 )
 from src.gui.view_contracts.storyboard_tree_contract import (
-    AI_NOT_SET_UP,
     MODE_TIPS,
     SEED_FIXED,
     SEED_RANDOM,
@@ -135,7 +134,6 @@ class StoryboardTabFrameV2(ttk.Frame):
         self._photos: dict[str, Any] = {}
         self._refresh_after: str | None = None
         self._frame_path = ""
-        self._ai_tooltip_text = ""
         self.target: tuple[str, int | None] | None = None
         self.compare_preview_fn: Any = prepare_review_preview
         self.compare_windows: list[StoryboardCompareWindowV2] = []
@@ -404,7 +402,7 @@ class StoryboardTabFrameV2(ttk.Frame):
             self.cut = None
             self.target = None
         self.tree, self.views, self._root_thumbnail = state.tree, state.views, state.root_thumbnail
-        self.contract = StoryboardTreeContract(self.tree, self.views, ai_reason=self._ai_reason)
+        self.contract = StoryboardTreeContract(self.tree, self.views)
         selected = (
             previous
             if previous == ROOT_PARENT or any(take.take_id == previous for take in self.tree.takes)
@@ -447,17 +445,6 @@ class StoryboardTabFrameV2(ttk.Frame):
     def _auto_refresh(self) -> None:
         self._refresh_after = None
         self.refresh()
-
-    def _ai_reason(self) -> str:
-        ai = getattr(self.app_controller, "ai_assist", None)
-        availability = getattr(ai, "availability", None)
-        if not callable(availability):
-            return ""
-        try:
-            code, reason = availability()
-        except (RuntimeError, OSError, ValueError):
-            return ""
-        return str(reason) if code is not None else ""
 
     # ------------------------------------------------------------------ rendering
 
@@ -659,7 +646,7 @@ class StoryboardTabFrameV2(ttk.Frame):
             return
         selected = self.contract.selected_id if self.contract else ROOT_PARENT
         self.tree = tree
-        self.contract = StoryboardTreeContract(tree, self.views, ai_reason=self._ai_reason)
+        self.contract = StoryboardTreeContract(tree, self.views)
         self.contract.select(selected)
         self._reapply_cut()
         self.title_var.set(f"{tree.title} · {_saved_text(tree)}")
@@ -738,7 +725,6 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.continue_title_var = tk.StringVar(value="Continue")
         self.mode_var = tk.StringVar(value="parallel")
         self.engine_var = tk.StringVar(value="")
-        self.ai_reason_var = tk.StringVar(value="")
         self.experimental_var = tk.BooleanVar(value=False)  # never restored from the file
         host.columnconfigure(0, weight=1)
         ttk.Label(host, textvariable=self.continue_title_var, style="Dark.TLabel").grid(
@@ -764,11 +750,6 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.sequential_radio.pack(side="left", padx=6)
         attach_tooltip(self.parallel_radio, MODE_TIPS["parallel"])
         attach_tooltip(self.sequential_radio, MODE_TIPS["sequential"])
-        self.ai_button = ttk.Button(top, text="Write with AI…", state="disabled")
-        self.ai_button.pack(side="right")
-        ttk.Label(host, textvariable=self.ai_reason_var, style="Dark.TLabel").grid(
-            row=2, column=0, sticky="e"
-        )
         # The title, mode bar and Queue/Preview stay put; the rows (up to 6 roomy prompt fields) scroll between them.
         host.rowconfigure(3, weight=1)
         self.continue_scroll = ScrollableFrame(host, request_width=True)
@@ -808,7 +789,6 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.preview_button.pack(side="left", padx=2)
         self.queue_button.pack(side="left", padx=2)
         self.add_row()
-        self._refresh_ai_button()
 
     def _row_recipe_bar(self, parent: tk.Misc, row: ContinueRowFields) -> ttk.Frame:
         """RECIPES-3 RC-3: Recipes and Save row... for one Continue row (fills that row only; nothing queues)."""
@@ -831,16 +811,6 @@ class StoryboardTabFrameV2(ttk.Frame):
             show(recipe_id)
         else:
             self._say("The Recipes tab is not available here.")
-
-    def _refresh_ai_button(self) -> None:
-        """Write with AI… is always disabled in this package; the reason is the readiness record's when reachable."""
-
-        text = self._ai_reason().strip() or AI_NOT_SET_UP
-        self.ai_button.configure(state="disabled")
-        self.ai_reason_var.set(text)
-        if text != self._ai_tooltip_text:
-            self._ai_tooltip_text = text
-            attach_tooltip(self.ai_button, text)
 
     @property
     def _row_widgets(self) -> list[ContinueRowFields]:
@@ -912,7 +882,6 @@ class StoryboardTabFrameV2(ttk.Frame):
         contract, tree = self.contract, self.tree
         if contract is None or tree is None:
             return
-        self._refresh_ai_button()
         selected = contract.selected_id
         if self.cut is not None:
             if self.target is None or self.target[0] not in contract.path_to(selected):

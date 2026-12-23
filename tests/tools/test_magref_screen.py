@@ -12,6 +12,8 @@ from tools.qualification.magref_screen import __main__ as cli
 from tools.qualification.magref_screen import screen
 from tools.qualification.wan_move import run as wan_run
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _plan(tmp_path: Path) -> dict:
     pictures = []

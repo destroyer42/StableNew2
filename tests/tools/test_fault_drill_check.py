@@ -9,6 +9,8 @@ import pytest
 
 from tools import fault_drill_check as drill
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 START = drill.parse_time("2026-12-14T09:00:00+00:00")
 

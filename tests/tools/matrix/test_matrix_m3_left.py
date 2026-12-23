@@ -23,6 +23,8 @@ from tools.matrix import jsonl, readback, report, runner
 from tools.matrix import state as st
 from tools.matrix.cli import main as cli_main
 
+pytestmark = pytest.mark.tool_nightly
+
 SDXL = "matrix-cccccccc-sdxl-settings"
 SDXL_CELLS = ["sdxl.txt2img", "sdxl.negative_prompt"]
 

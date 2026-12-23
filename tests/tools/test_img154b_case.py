@@ -29,6 +29,8 @@ from tools.qualification.img154b import runtime as rt
 from tools.qualification.img154b import sampler as sp
 from tools.qualification.img154b.bundle import EvidenceBundle
 
+pytestmark = pytest.mark.tool_nightly
+
 UTC_NOW = "2026-01-01T12:00:00+00:00"
 BOOT = "2026-01-01T00:00:00+00:00"
 DEVICE = "device-digest-1"

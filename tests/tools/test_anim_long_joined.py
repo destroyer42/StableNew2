@@ -13,6 +13,8 @@ import pytest
 from tools.qualification.anim_long import joined as j
 from tools.qualification.anim_long import run as run_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 JOB = "job1"
 USED = [5, 4, 4]  # 13 frames, joins at 5 and 9
 

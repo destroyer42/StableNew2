@@ -41,6 +41,8 @@ from tools.qualification.vl220 import (
 )
 from tools.qualification.vl220.contract import ContractViolation
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 
 #: The first synthetic set is byte-identical to the one the first supervised run used (its evidence file pins the case digest).

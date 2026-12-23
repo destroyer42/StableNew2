@@ -10,6 +10,8 @@ import pytest
 from src.app.batch_inbox.validator import parse_batch_bytes
 from tools.qualification.system840 import batches
 
+pytestmark = pytest.mark.tool_nightly
+
 PINNED = "VID-Q0.example-720p-1.0.0"
 
 

@@ -30,6 +30,7 @@ from src.image_backends.model_policy import resolve_model_policy, resolve_model_
 from src.image_backends.model_policy_warnings import (
     publish_shown_warnings,
     unqualified_model_warning,
+    unverified_hash_warning,
 )
 from src.image_backends.model_readiness import assess_model_readiness
 from src.pipeline.policy_warnings import PolicyWarning
@@ -196,6 +197,13 @@ class WebUIResourceService(BaseWebUIResourceService):
                         # N1: a real block (missing files) still says exactly what is missing and where it goes.
                         refusal, is_warning = missing, False
                 evidence = replace(evidence, refusal=refusal, warning=is_warning)
+            elif (
+                not vae
+                and evidence.family == ModelFamily.SDXL.value
+                and path is not None
+                and registry.verified_sha256(path) is None
+            ):
+                shown[entry.name] = unverified_hash_warning(entry.name)
             result.append(replace(entry, picker=replace(evidence, path=path)))
         if not vae:
             publish_shown_warnings(

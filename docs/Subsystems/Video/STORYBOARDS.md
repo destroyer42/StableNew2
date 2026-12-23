@@ -80,8 +80,7 @@ still image and stay exactly as they are; the shared word is a known wording ove
   (a whole number 0-2147483647, the existing seed contract; anything else is refused inline before anything is submitted).
   Hovering the headers, the seed controls and Parallel/Sequential explains them. **Parallel** queues one single-clip job per row; **Sequential**
   queues one chained job. The engine line shows the root's engine and is read-only. **Preview** submits nothing. A take whose frames are
-  missing or changed cannot be continued (its existing stitched MP4 still plays). **Write with AI…** is present and disabled
-  with its reason.
+  missing or changed cannot be continued (its existing stitched MP4 still plays).
 - **Compare these side by side** plays the finished siblings' own clips in synchronized playback (no ratings).
   **Export cut…** reveals the stitched MP4 or sends it to Movie Clips; a take without a video says `not encoded` and offers
   Resume; a middle take of a chain names the chain file and the timecode where the take ends. Failed or cancelled cards

@@ -26,6 +26,7 @@ from src.image_backends.model_readiness import (
 from src.pipeline.policy_warnings import (
     CODE_IMAGE_AUTOMATIC_CAPTION,
     CODE_IMAGE_MODE_UNQUALIFIED,
+    CODE_IMAGE_MODEL_HASH_MISSING,
     CODE_IMAGE_MODEL_UNQUALIFIED,
     CODE_IMAGE_SETTING_UNTESTED,
     PolicyWarning,
@@ -119,6 +120,28 @@ def unqualified_model_warning(
         why=_why(readiness),
         fix=_fix(readiness, webui_root),
         source_gate="forge.dependency_gate",
+    )
+
+
+def unverified_hash_warning(model: str) -> PolicyWarning:
+    """An SDXL checkpoint whose current file has no verified hash (new, moved or changed since it was hashed).
+
+    Its own recipe is bound to the file's bytes, so without the hash it gets the general SDXL settings. No block.
+    """
+
+    return PolicyWarning(
+        code=CODE_IMAGE_MODEL_HASH_MISSING,
+        subject=model,
+        title=f"{model} has no verified hash.",
+        why=(
+            "The file is new, or was moved or changed since StableNew last read it, so settings saved for exactly "
+            "this file (such as a Turbo recipe) cannot be matched and general SDXL settings may be used."
+        ),
+        fix=(
+            "In Learning, open Model Evidence Catalog, select the model and press Verify Selected, then refresh the "
+            "model list."
+        ),
+        source_gate="assets.registry_hash",
     )
 
 
@@ -299,5 +322,6 @@ __all__ = [
     "shown_model_warnings",
     "shown_warning_for",
     "unqualified_model_warning",
+    "unverified_hash_warning",
     "untested_value_warnings",
 ]

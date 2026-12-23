@@ -26,6 +26,8 @@ when their JSON structure can be read.
 
 A plan is invalid when an arm carries a setting the build does not read (the message names it). A workflow arm's
 `form` uses the Video Workflow form's names: smoothing is `interpolation`, not the batch inbox's `smooth`.
+The same holds inside `interpolation`, `cut_interpolation`, `finishing`, `camera_intent`, `controlnet` and `depth_input`:
+a name their readers do not read makes the plan invalid.
 
 The Run dropdown reads `<Output>/video_eval/<run_id>/run.json`, newest first, including runs that
 have yet to produce a report. Use **Build report**, **Open report**, or **Open folder** for the

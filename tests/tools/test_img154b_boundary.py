@@ -25,6 +25,8 @@ from tools.qualification.img154 import manifest as mf
 from tools.qualification.img154b import cli
 from tools.qualification.img154b import physical as ph
 
+pytestmark = pytest.mark.tool_nightly
+
 PACKAGE = Path(ph.__file__).parent
 MODULES = tuple(sorted(p.stem for p in PACKAGE.glob("*.py") if p.name != "__init__.py"))
 REPO_ROOT = PACKAGE.parents[2]

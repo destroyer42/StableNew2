@@ -89,6 +89,10 @@ async def _run(gateway: Gateway, configs: tuple[uvicorn.Config, ...]) -> int:
         target=gateway.uploader().run, args=(finished,), name="immich-uploader", daemon=True
     )
     uploads.start()
+    # PHONE-NOTIFY: a daemon thread nothing waits for; its failures end in the log.
+    threading.Thread(
+        target=gateway.push_events().run, args=(finished,), name="push-events", daemon=True
+    ).start()
     tasks = [asyncio.create_task(server.serve()) for server in servers]
     # One listener ending (or failing to bind) ends the service so systemd restarts both.
     await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

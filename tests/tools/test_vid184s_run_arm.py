@@ -10,6 +10,8 @@ import pytest
 
 from tools.qualification.vid184s import run_arm
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture(autouse=True)
 def _tmp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

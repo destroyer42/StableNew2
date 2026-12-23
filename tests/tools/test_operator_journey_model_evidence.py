@@ -5,6 +5,8 @@ import pytest
 from tools.operator_journey.fixtures import seed_sdxl_checkpoint_evidence
 from tools.operator_journey.workspace import OperatorWorkspace
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.mark.parametrize("model", ["arbitrary-checkpoint", "arbitrary-checkpoint.safetensors"])
 def test_fixture_evidence_uses_only_activated_workspace_cache(tmp_path, monkeypatch, model):

@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT))
 from tests.tools.test_ai114_stage_a_report import D12A, MODELS, _evidence  # noqa: E402
 from tools.qualification.ai111 import stage_a_report as report  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 CAPTURE_ID = "20261025T190000Z-0a1b2c3d"
 
 

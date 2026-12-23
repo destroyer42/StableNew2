@@ -17,7 +17,6 @@ The orchestrator asks Rob and quotes his answer in the child's prompt. A child n
 | Package | What Rob says yes to |
 | --- | --- |
 | VIDEO-02 | Repointing his machine-local Comfy settings to the new runtime (the old install stays as the rollback) |
-| VIDEO-03B | Downloading the lightx2v 260412 I2V distill LoRAs (the 720p experts, about 30 GB, only if he asks) |
 | VIDEO-04 | Merging the change from custom\_nodes "none" to an allow-list of StableNew's own nodes (owner review of the PR) |
 | VIDEO-05B | Downloading the SVI 2.0 Pro LoRAs for Wan 2.2 (MIT) |
 | VIDEO-05C | Going ahead after gate 2 (SVI Pro into the product) |
@@ -30,7 +29,7 @@ The orchestrator asks Rob and quotes his answer in the child's prompt. A child n
 
 | Wave | Packages | Gate at the end |
 | --- | --- | --- |
-| 1. Runtime and motion | VIDEO-01, 02, 03A, 03B, 04, 15 | Gate 1: every canary passes on the new ComfyUI (VIDEO-02) |
+| 1. Runtime and motion | VIDEO-01, 02, 03A, 04, 15 | Gate 1: every canary passes on the new ComfyUI (VIDEO-02) |
 | 2. Continue and length | VIDEO-05A, 05B, then 05C, 05D; 06A, 06B; 13A, 13B | Gate 2: SVI Pro beats today's Continue on the CONT-6 cases by CONT-6's own pass marks (VIDEO-05B) |
 | 3. Identity | VIDEO-07A, 07B, 08, 09A, 09B | Gate 3: one method holds the face in Rob's blind rating |
 | 4. Control | VIDEO-10A, 10B, 11, 12 | None; each is its own pick for Rob |
@@ -46,7 +45,6 @@ The orchestrator asks Rob and quotes his answer in the child's prompt. A child n
 | 01 Newest ComfyUI runtime contract | Coding plus a disposable build on the PC | Sonnet 5.5 high | 6 to 10M | Rob reviews |
 | 02 Canaries, promotion, new baseline, pinned memory | PC run | Sonnet 5.5 high | 4 to 7M | No PR; promotion on Rob's yes |
 | 03A Motion arms: 3-sampler schedule and 260412 | Coding | Sonnet 5.5 high | 5 to 8M | Standing rule (experimental, default unchanged) |
-| 03B Motion rating | PC run | Sonnet 5.5 medium | 3 to 5M | No PR |
 | 04 Owned-node path | Coding | Opus 5.5 high, plus a verify-change pass | 8 to 12M | Rob reviews |
 | 05A SVI Pro node and single-clip arm | Coding | Sonnet 5.5 high | 6 to 9M | Rob reviews (new node) |
 | 05B SVI Pro identity screen | PC run | Sonnet 5.5 high | 4 to 7M | No PR |
@@ -107,24 +105,6 @@ Rules for this session (shared by every VIDEO package):
 
 ## Work packages
 
-### VIDEO-03B. Motion rating (report items 3 and 4)
-
-```
-Work package VIDEO-03B: blind motion rating of the three arms against today's A14B. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1 passed) and VIDEO-03A merged.
-Rob's yes: downloading the 260412 distill LoRAs named in VIDEO-03A. Quote it here: <orchestrator pastes Rob's answer>. Without it, run arm (a) only.
-Outcome: the owner's blind ratings of motion and detail, with timings, for today's version and arms (a), (b) and (c).
-Open first: src/video/video_eval_suite.py, src/video/video_eval_motion.py and src/video/video_eval_motion_metrics.py by grep for how a suite and its metrics run; src/video/video_eval_rating_task.py (register_rating_task).
-Design:
-- Six start pictures from the existing motion eval suite, two seeds, 81 frames 480p: 4 arms x 6 x 2 = 48 clips. Same prompt per picture across arms.
-- Record wall time and peak VRAM per clip and the suite's motion metrics.
-- One blind sitting: per picture, which clip moves best and which looks best.
-Done looks like: a report with the table, the ratings applied, and a recommendation. Making an arm the default is a separate owner PR.
-Risk: low.
-Own node: no.
-Merge: no PR.
-```
-
 ### VIDEO-05A. SVI 2.0 Pro conditioning node and a single-clip arm (report item 5)
 
 ```
@@ -150,12 +130,12 @@ Merge: wait for the owner's review.
 
 ```
 Work package VIDEO-05B: SVI Pro against today's Continue on the CONT-6 cases. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 4 to 7M cache read.
-Needs: VIDEO-02 (gate 1 passed) and VIDEO-05A merged. VIDEO-03B's result, if done, picks the motion arm.
+Needs: VIDEO-02 (gate 1 passed) and VIDEO-05A merged.
 Rob's yes: downloading the SVI 2.0 Pro LoRAs pinned in VIDEO-05A. Quote it here: <orchestrator pastes Rob's answer>.
 Outcome: a pass or fail on gate 2, by CONT-6's own pass marks.
 Open first: tools/qualification/cont6_three_in_a_row/README.md, plan.json, face.py and sittings.py. tools/qualification/cont5_identity/README.md for how CONT-5 chained jobs.
 Design:
-- Reuse the CONT-6 cases, pass marks and face scoring unchanged; ident_score only sorts, the blind sitting is the identity verdict. Arms: today's Continue, and SVI Pro chaining latents directly in the harness (not through the app). If VIDEO-03B picked an arm, add SVI Pro with it as a third.
+- Reuse the CONT-6 cases, pass marks and face scoring unchanged; ident_score only sorts, the blind sitting is the identity verdict. Arms: today's Continue, and SVI Pro chaining latents directly in the harness (not through the app).
 - Three segments in a row per case, the same seeds as CONT-6 where it recorded them.
 - Write the harness as a new folder beside cont6_three_in_a_row, reusing its modules by import, not copy. This is the one repository change; it goes in a PR under the standing rule only if it has CPU tests and changes nothing under src/.
 - One blind sitting: same person or not, per segment.
@@ -204,7 +184,7 @@ Merge: wait for the owner's review.
 ```
 Work package VIDEO-10B: does the drag move what it should. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
 Needs: VIDEO-02 (gate 1) and VIDEO-10A merged.
-Design: six pictures, one subject drag and one camera move each, at 4 steps and at the VIDEO-03B pick if any. Timings, one blind sitting: followed the path, and looks right.
+Design: six pictures, one subject drag and one camera move each, at 4 steps. Timings, one blind sitting: followed the path, and looks right.
 Done looks like: a report and ratings, and whether it is worth a UI.
 Risk: medium.
 Own node: uses VIDEO-10A's.
@@ -215,7 +195,7 @@ Merge: no PR.
 
 ```
 Work package VIDEO-11: run the existing CAM-343 camera evaluation, with Uni3C added from core. Class: coding, then PC run. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 6 to 9M cache read.
-Needs: VIDEO-02 (gate 1). VIDEO-03B's result if done. No CAM-343 child running.
+Needs: VIDEO-02 (gate 1). No CAM-343 child running.
 Rob's yes: the Fun Camera download listed in CAM-343 (about 32 GB). Quote it here: <orchestrator pastes Rob's answer>.
 Why: pans, zooms and free camera paths. Uni3C is already in core (comfy_extras/nodes_model_patch.py at v0.38.0 and later); the repository's EDIT-CAM research note says it needs WanVideoWrapper, which is out of date.
 Open first: docs/work_packages/CAM-343_camera_control_evaluation.md (frozen), src/video/join_camera.py and join_camera_step.py, tools/qualification/join_camera/, grep docs for EDIT-CAM-RESEARCH and Uni3C.

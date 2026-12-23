@@ -568,3 +568,14 @@ def test_build_default_comfy_process_config_autostarts_when_command_configured(
 
     assert config is not None
     assert config.autostart_enabled is True
+
+
+def test_serves_ready_needs_a_passed_health_check_of_this_child(monkeypatch) -> None:
+    clock = _Clock(monkeypatch, server_up_at=1, ready_at=1)
+    manager = _starting_manager(monkeypatch, lambda _pid: (int(clock.now), 0, 0))
+    assert manager.serves_ready() is False  # launched, never answered
+    assert manager.check_health() is True
+    assert manager.serves_ready() is True
+    assert manager.serves_ready(required_flags=("--never-launched-with-this",)) is False
+    manager.stop()
+    assert manager.serves_ready() is False

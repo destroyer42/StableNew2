@@ -33,6 +33,8 @@ from tools.matrix.writer import (
     write_catalogue,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 SHA = "b" * 40
 #: Cells whose exact profile (locked recipe, guidance 1) makes the product drop the negative prompt on its own.
 DROPS_NEGATIVE = {

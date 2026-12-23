@@ -5,6 +5,10 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.tool_nightly
+
 
 def _load_tool():
     path = Path("tools/diagnostics/correlate_gpu_incidents.py")
