@@ -19,7 +19,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, pinch, touch, wait_for
-from tests.phone_e2e.sizes import LANDSCAPE, OWNER, SIZES, viewport
+from tests.phone_e2e.sizes import LANDSCAPE, OWNER, PICTURE, SIZES, viewport
 from tests.phone_e2e.test_create_from_item import open_picker
 from tests.phone_e2e.test_phone_replay_job import put_section
 from tests.phone_e2e.test_use_picture import MODELS, REVISION, asked, number, publish, shot, summary
@@ -181,14 +181,15 @@ def same_as_the_pc(drawing: dict[str, Any], width: int, height: int, bits: str) 
         return np.asarray(Image.open(io.BytesIO(draw_mask(drawing, size)))) > 0
 
     shown = (np.frombuffer(bits.encode(), np.uint8) == ord("1")).reshape(height, width)
-    rows = ((np.arange(360) + 0.5) / 360 * height).astype(int)
-    columns = ((np.arange(240) + 0.5) / 240 * width).astype(int)
+    across, down = PICTURE
+    rows = ((np.arange(down) + 0.5) / down * height).astype(int)
+    columns = ((np.arange(across) + 0.5) / across * width).astype(int)
     sampled = shown[rows][:, columns]
-    for mine, theirs in ((shown, drawn((width, height))), (sampled, drawn((240, 360)))):
+    for mine, theirs in ((shown, drawn((width, height))), (sampled, drawn(PICTURE))):
         edge = np.zeros_like(theirs)
-        for down in (-1, 0, 1):
-            for right in (-1, 0, 1):
-                edge |= np.roll(theirs, (down, right), (0, 1)) != theirs
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                edge |= np.roll(theirs, (dy, dx), (0, 1)) != theirs
         assert 0.05 < theirs.mean() < 0.6
         assert not ((mine != theirs) & ~edge).any()
         assert (mine != theirs).mean() < 0.01
