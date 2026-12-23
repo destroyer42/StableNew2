@@ -135,6 +135,12 @@ pinned ComfyUI is I. Any custom node needs the owner's yes first; none is propos
 | single-reference edit | M | `ReferenceLatent` graph (qualification code only); `klein_edit_reprocess.py` and `reprocess_builder.py` stop forcing Forge | Reference conditioning |
 | NAG negatives, face pass | M / L | Rows KLEIN-COMFY-2, -3 exist; Forge refuses both for Klein too | New features, not parity gaps |
 
+Klein 4B warm timing, 22 December 2026, one PC, before and after PR 1200 (KLEIN-COMFY-OVERHEAD, StableNew's own wait
+removed). Blocks Forge, ComfyUI, ComfyUI, Forge; each one discarded warm-up and 8 measured pictures of one repeated prompt.
+Median per picture: ComfyUI 5.0 s to 4.15 s, Forge 2.55 s to 2.9 s (rise not looked into). Spread inside an arm after: Forge
+0.3 s, ComfyUI 0.5 s, so Forge is still faster and stays the default. ComfyUI's log accounts for 1.86 s of its 4.15 s. With a
+new prompt per picture the order was seen to reverse (about 9 s Forge, 5 s ComfyUI); this design did not measure that.
+
 ### 4.3 Z-Image and FLUX.1
 
 | Gap | Size | Needs | Differ |

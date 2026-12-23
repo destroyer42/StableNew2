@@ -118,6 +118,7 @@
     "docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md": 73768,
     "docs/Subsystems/Testing/DOCS_ONLY_EVIDENCE_REUSE.md": 1934,
     "docs/Subsystems/Testing/E2E_Golden_Path_Test_Matrix_v2.6.md": 10482,
+    "docs/Subsystems/Testing/HARD_CASE_SET.md": 1056,
     "docs/Subsystems/Testing/KNOWN_PITFALLS_QUEUE_TESTING.md": 2364,
     "docs/Subsystems/Testing/Optional_Capability_Contract_v2.6.md": 4466,
     "docs/Subsystems/Testing/PR-DEVEX-CENSUS-140_Parallel_Sharded_Full_Census.md": 7562,
