@@ -48,6 +48,7 @@ from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
+from src.controller.app_controller_services.pack_run_settings import with_values
 from src.pipeline import adetailer_character_lora
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -489,6 +490,17 @@ class RunPackHandler(ControlHandler):
                 )
                 plain_record = self._compiled(context, plain_run).records[0]
             before = _values(plain_record)
+        if draft.settings_note:  # from the model's own settings on, so only the owner's changes show as changes
+            model_run = PreparePack(
+                command.request_id,
+                pack.info,
+                pack.digest,
+                slots[:1],
+                tuple((key, value) for key, value in typed.items() if key == "model"),
+                global_policy=extras_policy,
+            )
+            of_model = _values(self._compiled(context, model_run).records[0])
+            before = {**of_model, "model": before["model"]}
         return self._summary(
             context,
             pack,
@@ -605,6 +617,8 @@ class RunPackHandler(ControlHandler):
             f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps. "
             f"{stages_line(records)}"[:200],
         ]
+        if draft.settings_note:
+            lines.append(with_values(draft.settings_note, records)[:200])
         if own_words:
             lines.append(own_words)
         if edits:

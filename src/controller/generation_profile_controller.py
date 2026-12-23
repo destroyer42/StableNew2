@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
+from src.controller.app_controller_services.pack_run_settings import with_values
 from src.controller.recipe_extras_service import RecipeFit, build_lookup
 from src.generation_profiles.application import ApplicationPlan, policy_blocks
 from src.generation_profiles.contract import KIND_CUSTOM, ProfileError, ProfileRef
@@ -98,6 +99,10 @@ class GenerationProfileController:
         self._last_model: str | None = None
         self._last_plan: ApplicationPlan | None = None
         self._built_with: dict[str, Any] | None = None
+        #: PMF-2-Q4: pack id -> what the draft says about the settings its chosen model got.
+        self._draft_settings_notes: dict[str, str] = {}
+        #: The working values just after the operator picked the model (``None``: all of them count as set by hand).
+        self.values_at_choice: dict[str, Any] | None = None
         self._startup_issues: tuple[str, ...] = ()
         self._startup_model: str | None = None
         self._startup_vae: str | None = None
@@ -224,6 +229,7 @@ class GenerationProfileController:
             vae_options=self.service.vae_options(name, self._resources()),
         )
         self._apply_to_panel(plan.changes)
+        self.values_at_choice = self.working_values()
         self._last_plan = plan
         self._log(plan.message)
         self._changed()
@@ -236,6 +242,7 @@ class GenerationProfileController:
         """Record the current model without applying anything (startup restore, programmatic loads)."""
 
         self._last_model = str(model_name or "").strip() or None
+        self.values_at_choice = None
 
     def on_profile_selected(self, ref: ProfileRef | None) -> ApplicationPlan | None:
         if ref is None:
@@ -384,9 +391,10 @@ class GenerationProfileController:
 
     # ------------------------------------------------------------------ Preview / draft truth
 
-    def note_draft_built(self) -> None:
+    def note_draft_built(self, settings_notes: Mapping[str, str] | None = None) -> None:
         """Remember what the working settings were when packs were added to the job draft."""
 
+        self._draft_settings_notes.update(settings_notes or {})
         self._built_with = {
             "override": getattr(self._host, "override_pack_config_enabled", None),
             "profile": self.profile_label() + "|" + self.current_model(),
@@ -394,6 +402,7 @@ class GenerationProfileController:
 
     def clear_draft_record(self) -> None:
         self._built_with = None
+        self._draft_settings_notes = {}
 
     def draft_notices(self) -> tuple[str, ...]:
         draft = getattr(getattr(self._host, "app_state", None), "job_draft", None)
@@ -403,13 +412,26 @@ class GenerationProfileController:
         except Exception:  # noqa: BLE001 - unreadable stage state: say nothing rather than guess
             return ()
         override = getattr(self._host, "override_pack_config_enabled", None)
-        return draft_staleness_notices(
+        return self._settings_notices(entries) + draft_staleness_notices(
             entries,
             current_flags=flags,
             built_with=self._built_with,
             override_enabled=override if isinstance(override, bool) else None,
             current_profile=self.profile_label() + "|" + self.current_model(),
         )
+
+    def _settings_notices(self, entries: list[Any]) -> tuple[str, ...]:
+        """Per drafted pack, what its chosen model's settings are, with the values of its Preview jobs."""
+
+        if not any(self._draft_settings_notes.values()):
+            return ()
+        records = self._host.app_state.snapshot_accepted_preview()[1]
+        lines = []
+        for pack_id in dict.fromkeys(str(entry.pack_id) for entry in entries):
+            if note := self._draft_settings_notes.get(pack_id):
+                found = [r for r in records if getattr(r, "prompt_pack_id", None) == pack_id]
+                lines.append(f"{pack_id}: {with_values(note, found)}")
+        return tuple(lines)
 
     def effective_lines(self) -> tuple[str, ...]:
         override = getattr(self._host, "override_pack_config_enabled", None)

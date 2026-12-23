@@ -129,3 +129,17 @@ def decide_settings(facts: ModelFacts, *, use_recipes: bool, override: bool) -> 
     return ModelSettings(
         facts.model, source, values, facts.recipe_label if recipe else label, drop_variation=True
     )
+
+
+def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
+    """``config`` with the model's decided values, over the Pipeline tab's and the pack's."""
+
+    result = dict(config)
+    result["txt2img"] = {**(result.get("txt2img") or {}), **values}
+    mirrors = dict(values)
+    for key, mirror in (("sampler_name", "sampler"), ("vae", "vae_name")):
+        if key in values:
+            mirrors[mirror] = values[key]
+    for section in (result, result["txt2img"]):
+        section.update({key: value for key, value in mirrors.items() if key in section})
+    return result
