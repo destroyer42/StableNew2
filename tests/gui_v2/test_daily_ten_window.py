@@ -88,3 +88,21 @@ def test_an_item_rated_on_the_other_side_meanwhile_says_so(tk_root, rig: Rig) ->
     assert "already rated" in window.status_var.get()
     assert "1 rated" in window.status_var.get()
     window.destroy()
+
+
+def test_the_learning_tab_button_opens_one_window(tk_root, rig: Rig, monkeypatch) -> None:
+    from tkinter import ttk
+
+    from src.app import daily_ten_source
+    from src.gui.views.daily_ten_window import add_rating_buttons
+
+    monkeypatch.setattr(daily_ten_source, "daily_ten_of", lambda app, records=None: rig.daily)
+    tab = ttk.Frame(tk_root)
+    add_rating_buttons(tab, tab)
+    tab.daily_ten_button.invoke()
+    window = tab._daily_ten_window
+    _settle(window)
+    tab.daily_ten_button.invoke()
+    assert tab._daily_ten_window is window
+    _settle(window)
+    tab.destroy()
