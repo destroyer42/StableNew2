@@ -44,7 +44,12 @@ from src.video.sequence_job_build import build_sequence_njr
 from src.video.sequence_plan import MAX_SEED_WORKFLOW
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import VideoWorkflowBuild, VideoWorkflowNjrBuilder
-from src.video.whole_driver_plan import WholeDriverPlan, plan_whole_driver, segment_driver_requests
+from src.video.whole_driver_plan import (
+    SegmentClip,
+    WholeDriverPlan,
+    plan_whole_driver,
+    segment_driver_requests,
+)
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
     WAN_ANIMATE2_LONG_VERSION,
@@ -131,6 +136,24 @@ def driver_window_requests(
     return segment_driver_requests(plan, base_request, start=start, convert=convert)
 
 
+def _window_requests(
+    plan: WholeDriverPlan,
+    base_request: Mapping[str, Any],
+    *,
+    start: float,
+    convert: bool,
+    clips: Mapping[int, SegmentClip] | None,
+) -> dict[int, dict[str, Any]]:
+    """The window requests; with ``clips`` each segment's window is cut from its own clip, at its true speed."""
+
+    if clips is None:
+        return driver_window_requests(plan, base_request, start=start, convert=convert)
+    requests = driver_window_requests(plan, base_request, convert=True)
+    for index, request in requests.items():
+        request["start"] = clips[index].start
+    return requests
+
+
 def prepare_driver_windows(
     plan: WholeDriverPlan,
     *,
@@ -142,14 +165,15 @@ def prepare_driver_windows(
     convert: bool = False,
     prepare: Preparer = prepare_for_form,
     cancel: Any = None,
+    clips: Mapping[int, SegmentClip] | None = None,
 ) -> dict[int, Mapping[str, Any]]:
     """Prepare each segment's window with the existing driver preparation; one call per segment.
 
-    ``form_data`` names the driver (``pose_video_path``).  ``prepare`` is ``prepare_for_form``'s shape; a surface that
+    ``form_data`` names the driver (``pose_video_path``), or ``clips`` one for each segment.  ``prepare`` is ``prepare_for_form``'s shape; a surface that
     lines the driver up with the picture (the phone's fit) passes its aligned preparer.  Returns the preparation
     record of each segment."""
 
-    requests = driver_window_requests(plan, base_request, start=start, convert=convert)
+    requests = _window_requests(plan, base_request, start=start, convert=convert, clips=clips)
     records: dict[int, Mapping[str, Any]] = {}
     for segment in plan.segments:
         spec = registry.get(segment.workflow_id, segment.workflow_version)
@@ -159,6 +183,8 @@ def prepare_driver_windows(
             "workflow_version": segment.workflow_version,
             "frame_count": segment.frame_count,
         }
+        if clips is not None:
+            segment_form["pose_video_path"] = clips[segment.index].path
         outcome = prepare(spec, segment_form, requests[segment.index], output_root, cancel)
         prepared = getattr(outcome, "prepared", None)
         if prepared is None:
@@ -185,6 +211,7 @@ def prepare_driver_windows_lined_up(
     convert: bool = False,
     cancel: Any = None,
     on_fit: Callable[[DetectedFit], None] | None = None,
+    clips: Mapping[int, SegmentClip] | None = None,
 ) -> tuple[dict[int, Mapping[str, Any]], dict[str, Any]]:
     """ALIGN-DEFAULT: every segment's window, lined up with the picture where the engine allows it.
 
@@ -201,6 +228,7 @@ def prepare_driver_windows_lined_up(
         "start": start,
         "convert": convert,
         "cancel": cancel,
+        "clips": clips,
     }
 
     def plain(_spec: Any, form: Any, request: Any, _root: Any, token: Any) -> Any:
@@ -225,8 +253,8 @@ def prepare_driver_windows_lined_up(
                 if is_aligned_record(record):
                     intent = applied_intent(record)  # type: ignore[arg-type]
                 else:
-                    window = driver_window_requests(
-                        plan, base_request, start=start, convert=convert
+                    window = _window_requests(
+                        plan, base_request, start=start, convert=convert, clips=clips
                     )[first.index]
                     found = detect_fit(video, first_form, window, cancel)
                     intent = found.intent
@@ -279,8 +307,11 @@ def whole_driver_sequence_intent(
     seeds: Mapping[int, Any] | None = None,
     clip_name: str = "whole_driver",
     assemble: bool = True,
+    clips: Mapping[int, SegmentClip] | None = None,
 ) -> dict[str, Any]:
     """The sequence intent of ``plan``: one segment each, every one with its own driver block and the job's controls.
+
+    ``clips`` (MOTION-SCENE) gives each segment its own driver clip and words; blank words are the job's ``prompt``.
 
     ``join_blend_frames`` from the plan is set on each later segment (the VUX-9c seam blend)."""
 
@@ -295,14 +326,15 @@ def whole_driver_sequence_intent(
         )
     segments: list[dict[str, Any]] = []
     for segment in plan.segments:
+        clip = None if clips is None else clips[segment.index]
         item: dict[str, Any] = {
             "workflow_id": segment.workflow_id,
             "workflow_version": segment.workflow_version,
             "frame_count": segment.frame_count,
             "overlap_frames": segment.overlap_frames,
-            "prompt": prompt,
+            "prompt": prompt if clip is None else clip.words.strip() or prompt,
             "driver": {
-                "pose_video_path": driver_path,
+                "pose_video_path": driver_path if clip is None else clip.path,
                 "prepared_motion_source": None
                 if prepared.get(segment.index) is None
                 else dict(prepared[segment.index] or {}),
@@ -359,13 +391,16 @@ def build_whole_driver_njr(
     assemble: bool = True,
     lineage: Mapping[str, Any] | None = None,
     check_frozen: Callable[[Any], None] | None = None,
+    clips: Mapping[int, SegmentClip] | None = None,
+    origin: Mapping[str, Any] | None = None,
 ) -> VideoWorkflowBuild:
     """The ONE NJR of the whole-driver clip ``plan``; nothing is queued.
 
     ``form_data`` is the Make Video form with the job's prompt, negative prompt, opt-in, seed and the operator controls
     (``reference_image_strength``, ``pose_strength``, ``pose_start_percent``, ``pose_end_percent``, the motion prompt),
     which every segment takes as they are.  Its driving-video keys are taken from it into each segment's block, so the
-    form that reaches the sequence builder carries none."""
+    form that reaches the sequence builder carries none.  ``clips`` gives each segment its own driver clip and words, and
+    ``origin`` is then what the frozen plan says about where it came from."""
 
     form = dict(form_data)
     form.setdefault("interpolation", {"enabled": True})  # SMOOTH-DEFAULT, as for a two-shot clip
@@ -390,6 +425,7 @@ def build_whole_driver_njr(
         seeds=segment_seeds(form.get("seed"), len(plan.segments)),
         clip_name=clip_name,
         assemble=assemble,
+        clips=clips,
     )
     return build_sequence_njr(
         njr_builder=njr_builder,
@@ -397,7 +433,7 @@ def build_whole_driver_njr(
         source_image_path=source_image_path,
         form_data=form,
         sequence_intent=intent,
-        plan_origin=plan_origin_record(plan),
+        plan_origin=plan_origin_record(plan) if origin is None else origin,
         lineage=lineage,
         check_frozen=check_frozen,
     )

@@ -37,6 +37,7 @@ from src.gui.view_contracts.storyboard_tree_contract import (
     preview_text,
 )
 from src.gui.views.clip_row_recipes_v2 import storyboard_row_bar
+from src.gui.views.motion_scene_window_v2 import motion_scene_button, open_motion_scene
 from src.gui.views.storyboard_compare_window_v2 import (
     StoryboardCompareWindowV2,
     column_clips,
@@ -166,10 +167,10 @@ class StoryboardTabFrameV2(ttk.Frame):
             on_compare=self._compare_hook,
             on_resume=self.resume_take,
             on_replay=self.replay_take,
+            on_scene=lambda take_id: open_motion_scene(self, take_id),
         )
         self.columns.set_thumbnails_visible(self.media.thumbnails)
-        body = ttk.Frame(self.pane, style="Panel.TFrame")
-        self._body = body
+        body = self._body = ttk.Frame(self.pane, style="Panel.TFrame")
         self.pane.add(self.columns, stretch="always", minsize=COLUMNS_MIN_HEIGHT)
         self.pane.add(body, stretch="always", minsize=BODY_MIN_HEIGHT)
         body.rowconfigure(1, weight=1)
@@ -246,6 +247,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         )
         self.remake_button = remake_button(bar, self)
         for widget in (
+            motion_scene_button(bar, self),
             self.remake_button,
             self.refresh_button,
             self.save_as_button,
@@ -283,8 +285,7 @@ class StoryboardTabFrameV2(ttk.Frame):
     def _load_state(self, storyboard_id: str, *, reconcile: bool = True) -> _State:
         service = self._service()
         tree = service.reconcile(storyboard_id) if reconcile else service.store.load(storyboard_id)
-        views = service.project(tree)
-        return _State(tree, views, self._root_thumbnail_path(service, tree))
+        return _State(tree, service.project(tree), self._root_thumbnail_path(service, tree))
 
     @staticmethod
     def _root_thumbnail_path(service: Any, tree: StoryboardTree) -> str | None:
@@ -309,10 +310,9 @@ class StoryboardTabFrameV2(ttk.Frame):
 
     def start_from_job(self, job_id: str, *, status_message: str | None = None) -> None:
         self._say(status_message or "Preparing the storyboard from the clip…")
-        title = f"Storyboard {job_id[:8]}"
 
         def work() -> _State:
-            tree = self._service().create_from_clip(job_id, title)
+            tree = self._service().create_from_clip(job_id, f"Storyboard {job_id[:8]}")
             return self._load_state(tree.storyboard_id, reconcile=False)
 
         self._work("create", work, self._apply_state)
