@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -25,6 +24,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from src.utils.atomic_io import atomic_write_json
 
 Point = tuple[float, float]
 
@@ -269,7 +270,7 @@ def write_clip(clip: DragClip, out_dir: Path, *, fps: int = 16) -> dict[str, Pat
         "height": height,
         "background": clip.background,
     }
-    paths["record"].write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    atomic_write_json(paths["record"], record, indent=1)
     return paths
 
 
