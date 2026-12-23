@@ -34,6 +34,8 @@ from src.review.review_evidence import (
     DISPOSITION_SOURCE,
     REVIEW_GATEWAY_RECEIPT,
     REVIEW_LANE,
+    REVIEW_PAIR,
+    REVIEW_REASON_NOTE,
     REVIEW_REASONS,
     REVIEW_TAGS,
     disposition_favorite,
@@ -43,6 +45,7 @@ from src.review.review_lists import (
     AGAIN_LANE,
     CLIP,
     CONTINUE_LANE,
+    DELETED_LANE,
     DESK_ACTION,
     DONE_LANE,
     ENTRY_ID,
@@ -51,6 +54,7 @@ from src.review.review_lists import (
     RATE_LANE,
     REWORK_LANE,
     TAG_REASONS,
+    clean_note,
 )
 from src.review.review_lists import CLIP_LANE as MAKE_CLIP_LANE
 
@@ -76,7 +80,9 @@ _RESULT_MEDIA = {
 }
 _TAIL = 4096
 #: Raised when the index records something more from the same rows, so an existing index is replayed once.
-_REPLAY = "2"
+_REPLAY = "3"
+#: DELETE-OWN-LANE: the newest deleted items the "Deleted" lane shows.
+DELETED_LANE_ITEMS = 60
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS review_lane (
@@ -87,6 +93,12 @@ CREATE TABLE IF NOT EXISTS review_lane (
 CREATE TABLE IF NOT EXISTS review_lane_decided (digest TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS review_lane_held (digest TEXT PRIMARY KEY, evidence_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS review_lane_favorite (digest TEXT PRIMARY KEY, evidence_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_lane_deleted (
+    digest TEXT PRIMARY KEY, library_id TEXT NOT NULL, media TEXT NOT NULL, since TEXT NOT NULL,
+    evidence_id TEXT NOT NULL, source TEXT NOT NULL, record_id TEXT NOT NULL, reasons TEXT NOT NULL,
+    note TEXT NOT NULL, image_path TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_lane_deleted_newest ON review_lane_deleted (since, digest);
 CREATE TABLE IF NOT EXISTS review_lane_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS review_lane_job (
     digest TEXT NOT NULL, job_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (digest, job_id)
@@ -142,6 +154,8 @@ class LaneEntry:
     held: bool = False
     #: LANE-FREE: the Keep that put it here was a Favourite, so a move must not lose that.
     favorite: bool = False
+    #: DELETE-OWN-LANE: the owner's words on a deleted item (private: never logged).
+    note: str = ""
 
 
 class LaneFacts(Protocol):
@@ -268,6 +282,7 @@ class LaneIndex:
                     db.execute("DELETE FROM review_lane_decided")
                     db.execute("DELETE FROM review_lane_held")
                     db.execute("DELETE FROM review_lane_favorite")
+                    db.execute("DELETE FROM review_lane_deleted")
                     offset = 0
                 tail = ""
                 if stream is not None:
@@ -328,6 +343,31 @@ class LaneIndex:
             )
         ]
 
+    def deleted(self, limit: int = DELETED_LANE_ITEMS) -> list[LaneEntry]:
+        """DELETE-OWN-LANE: the newest deleted items, newest first. Whether their files are still in the archive is
+        not asked here (``deleted_lane.in_archive``)."""
+
+        return [
+            LaneEntry(
+                row["digest"],
+                row["library_id"],
+                row["media"],
+                DELETED_LANE,
+                "",
+                None,
+                row["since"],
+                row["evidence_id"],
+                row["source"],
+                row["record_id"],
+                tuple(json.loads(row["reasons"])),
+                row["image_path"],
+                note=row["note"],
+            )
+            for row in self._read(
+                "SELECT * FROM review_lane_deleted ORDER BY since DESC, digest LIMIT ?", (limit,)
+            )
+        ]
+
     def fingerprint(self) -> str:
         """A digest of everything ``entries`` and ``lane_state`` are read from here (cheap: a few thousand short rows).
 
@@ -351,6 +391,7 @@ class LaneIndex:
                     f" (SELECT {joined} AS line FROM {table} ORDER BY {', '.join(columns)})"
                 ).fetchone()[0]
                 digest.update(f"{table}\x1d{text or ''}\x1d".encode())
+            digest.update(repr(self.deleted(2 * DELETED_LANE_ITEMS)).encode())
             self._digested = (token, digest.hexdigest())
         return self._digested[1]
 
@@ -432,6 +473,7 @@ def _apply_line(db: sqlite3.Connection, line: bytes) -> None:
     db.execute("DELETE FROM review_lane_held WHERE digest = ?", (digest,))
     db.execute("DELETE FROM review_lane_favorite WHERE digest = ?", (digest,))
     path = str(metadata.get("image_path") or "")
+    _note_deleted(db, digest, disposition, decided, path, row, metadata)
     lane: Any = None
     if disposition in ("retain", DISPOSITION_HOLD):
         lane = metadata.get(REVIEW_LANE)
@@ -478,6 +520,48 @@ def _apply_line(db: sqlite3.Connection, line: bytes) -> None:
         )
 
 
+def _note_deleted(
+    db: sqlite3.Connection,
+    digest: str,
+    disposition: str,
+    decided: str,
+    path: str,
+    row: Mapping[str, Any],
+    metadata: Mapping[str, Any],
+) -> None:
+    """DELETE-OWN-LANE: the item is in the "Deleted" lane while its current decision is a Delete. A stage version set
+    aside for another one is not: that was a pick, not a dislike. A later Delete of the same item (its reasons or note
+    were changed) leaves it where it was in the lane."""
+
+    pair = metadata.get(REVIEW_PAIR)
+    set_aside = isinstance(pair, dict) and pair.get("role") == "superseded"
+    before = db.execute(
+        "SELECT since, library_id FROM review_lane_deleted WHERE digest = ?", (digest,)
+    ).fetchone()
+    if disposition != "discard" or set_aside:
+        if before is not None:
+            db.execute("DELETE FROM review_lane_deleted WHERE digest = ?", (digest,))
+        return
+    receipt = metadata.get(REVIEW_GATEWAY_RECEIPT)
+    receipt = receipt if isinstance(receipt, dict) else {}
+    library_id = str(receipt.get("library_id") or (before["library_id"] if before else ""))
+    db.execute(
+        "INSERT OR REPLACE INTO review_lane_deleted VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            digest,
+            library_id,
+            media_of(path),
+            min(str(before["since"]), decided) if before else decided,
+            str(row.get("run_id") or "")[:128],
+            "phone" if receipt else "desktop",
+            str(receipt.get("record_id") or ""),
+            json.dumps(_reasons(metadata)),
+            clean_note(str(metadata.get(REVIEW_REASON_NOTE) or "")),
+            path,
+        ),
+    )
+
+
 def note_decision(
     records_path: Path, *, index: LaneIndex | None = None, index_path: Path | None = None
 ) -> bool:
@@ -508,6 +592,8 @@ def lane_state(entry: LaneEntry, index: LaneIndex, facts: LaneFacts) -> tuple[st
 
     if entry.lane == DONE_LANE:
         return DONE, entry.since
+    if entry.lane == DELETED_LANE:
+        return WAITING, ""
     jobs = index.jobs_since(entry.digest, entry.since)
     sittings = index.sittings_since(entry.digest, entry.since)
     if entry.held:  # LANE-FREE: it waits for a Keep or a Delete, whatever was made from it
@@ -601,6 +687,10 @@ def lane_documents(
             item["action"] = entry.action
         if entry.reasons:
             item["reasons"] = list(entry.reasons[:8])
+        if (
+            entry.note
+        ):  # only a deleted item has one, and only a gateway that takes it gets that lane
+            item["note"] = entry.note
         if name := str((entry.album or {}).get("name") or "")[:80]:
             item["album"] = name
         if entry.lane == "rework" and entry.media == "image":
@@ -651,6 +741,7 @@ def lane_documents(
 
 
 __all__ = [
+    "DELETED_LANE_ITEMS",
     "DONE",
     "FINISHED_FOR",
     "PAGE_ITEMS",

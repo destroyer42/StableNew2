@@ -67,6 +67,8 @@ PAGE_LIMIT = 500
 #: only would refuse the whole manifest.
 #: ``lane_hold`` (LANE-FREE): a decision may be ``hold`` (a lane without a Keep or a Delete), the ``review_lists``
 #: section may say the PC takes it, and a lane item may be ``held``.
+#: ``lane_item_note`` (DELETE-OWN-LANE): the PC may list the lane ``deleted``, whose items may carry their ``note`` and may
+#: have a copy here again after they were purged.
 #: ``clip_helpers`` (PHONE-HELPERS): the ``engines`` section may say which engines take helper LoRAs and publish their
 #: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 #: ``recipe_editor`` (RECIPES-2): the ``recipe_order`` control, ``recipe_save``'s ``revision`` and ``copy_of``, the

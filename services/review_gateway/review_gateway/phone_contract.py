@@ -196,6 +196,7 @@ FEATURES = (
     "device_grant_queue",
     "face_match",
     "start_picture",
+    "lane_item_note",
     "pack_fit",
     "pack_settings",
     "pack_words",

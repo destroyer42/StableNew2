@@ -334,6 +334,8 @@ class Decision:
     pair: PairRef | None = None
     #: CLIP-REVIEW: how a finished clip was rated.
     clip_review: ClipReview | None = None
+    #: DELETE-OWN-LANE: the decision says something about the note (an empty one clears the saved note).
+    note_sent: bool = False
 
 
 @dataclass(frozen=True)
@@ -528,6 +530,7 @@ def _decision(value: Any) -> Decision:
         _text(body["lists_revision"], SHA256) if "lists_revision" in body else "",
         pair,
         clip_review,
+        "note" in body,
     )
 
 

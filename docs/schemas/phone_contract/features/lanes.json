@@ -3,7 +3,8 @@
   "gateway_features": [
     "review_lanes",
     "lane_item_unavailable",
-    "lane_hold"
+    "lane_hold",
+    "lane_item_note"
   ],
   "controls": {
     "lane_op": {

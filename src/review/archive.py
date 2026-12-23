@@ -490,6 +490,15 @@ def archived_location(
     return None
 
 
+def archived_file(original: str | os.PathLike[str], digest: str, output_root: Path) -> Path | None:
+    """Where a deleted file with these bytes is in ``output_root``'s archive, by name only (nothing is hashed, so this
+    is cheap enough for a list; check the bytes before relying on them). ``None`` when it is not there."""
+
+    target = mirror_target(_abs(original), _abs(output_root))
+    own = _suffixed(target, digest)
+    return own if _is_file(own) else target if _is_file(target) else None
+
+
 def archived_variants(
     original: str | os.PathLike[str], *, output_root: str | os.PathLike[str] | None = None
 ) -> list[Path]:

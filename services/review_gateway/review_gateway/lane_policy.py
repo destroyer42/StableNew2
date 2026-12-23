@@ -19,12 +19,27 @@ ALBUM_ACTION = "album"
 DONE_LANE = "done"
 GALLERY_LANE = "gallery"
 ON_LEAVE = "on_leave"
+#: DELETE-OWN-LANE: the PC's lane of deleted items (the feature is ``lane_item_note``), and the most of them held here.
+DELETED_LANE = "deleted"
+DELETED_LIMIT = 60
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS lane_pin (
     library_id TEXT NOT NULL, sha256 TEXT NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY (library_id, sha256)
 );
+CREATE TABLE IF NOT EXISTS deleted_item (
+    library_id TEXT NOT NULL, sha256 TEXT NOT NULL, listed INTEGER NOT NULL, revived INTEGER NOT NULL,
+    PRIMARY KEY (library_id, sha256)
+);
 """
+
+#: A condition on ``item`` for every list of things to look at. A deleted item is in its lane only: when its copy was
+#: made again for the lane, or when no phone decided it (it was deleted on the PC, so here it would read as undecided).
+#: One deleted on a phone stays in its run, as the Delete it is, until its undo window ends.
+NOT_DELETED = """NOT EXISTS (
+        SELECT 1 FROM deleted_item WHERE deleted_item.library_id = item.library_id
+        AND deleted_item.sha256 = item.sha256
+        AND (deleted_item.revived OR (deleted_item.listed AND item.latest_record_id IS NULL)))"""
 
 
 def initialize(db: sqlite3.Connection) -> None:
@@ -106,6 +121,95 @@ def album(db: sqlite3.Connection, key: tuple[str, str], record_id: str) -> str:
     return str(wanted.get("name", "")).strip()
 
 
+def _listed(db: sqlite3.Connection, overview: dict[str, Any], lane_id: str) -> list[dict[str, Any]]:
+    """A lane's items: the overview's and those of its pages 2 up to ``pages`` (a higher one held here is stale)."""
+
+    items: list[dict[str, Any]] = []
+    for lane in overview["lanes"]:
+        if lane["id"] != lane_id:
+            continue
+        items.extend(lane["items"])
+        for page in range(2, lane["pages"] + 1):
+            body = _body(db, f"lanes/{lane_id}/{page}")
+            if body is not None and body.get("lane") == lane_id:
+                items.extend(body["items"])
+    return items
+
+
+def note_deleted(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Bring ``deleted_item`` up to the "Deleted" lane the PC lists now. Returns the items that joined or left it."""
+
+    overview = _body(db, "lanes") or {"lanes": []}
+    listed: set[tuple[str, str]] = set()
+    if "lanes" in overview:
+        found = _listed(db, overview, DELETED_LANE)[:DELETED_LIMIT]
+        listed = {(item["library_id"], item["sha256"]) for item in found}
+    before = {
+        (row["library_id"], row["sha256"])
+        for row in db.execute("SELECT library_id, sha256 FROM deleted_item WHERE listed")
+    }
+    db.executemany(
+        "UPDATE deleted_item SET listed = 0 WHERE library_id = ? AND sha256 = ?", before - listed
+    )
+    db.executemany(
+        "INSERT INTO deleted_item VALUES (?, ?, 1, 0)"
+        " ON CONFLICT (library_id, sha256) DO UPDATE SET listed = 1",
+        listed - before,
+    )
+    db.execute("DELETE FROM deleted_item WHERE NOT listed AND NOT revived")
+    return sorted(before ^ listed)
+
+
+def revive(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    """Whether a purged item may have a copy here again: only while the "Deleted" lane lists it."""
+
+    return bool(
+        db.execute(
+            "UPDATE deleted_item SET revived = 1 WHERE library_id = ? AND sha256 = ? AND listed",
+            key,
+        ).rowcount
+    )
+
+
+def is_deleted(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    """Whether the "Deleted" lane lists the item now."""
+
+    return _marked(db, key, "listed")
+
+
+def is_noted(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    """Whether the lane lists the item, or its media here was sent again for the lane."""
+
+    return _marked(db, key, "(listed OR revived)")
+
+
+def _marked(db: sqlite3.Connection, key: tuple[str, str], column: str) -> bool:
+    found = db.execute(
+        f"SELECT 1 FROM deleted_item WHERE library_id = ? AND sha256 = ? AND {column}",  # noqa: S608
+        key,
+    ).fetchone()
+    return found is not None
+
+
+def left_deleted(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Copies made for the "Deleted" lane that it does not list any more, with nothing waiting for the PC."""
+
+    return [
+        (row["library_id"], row["sha256"])
+        for row in db.execute(
+            "SELECT library_id, sha256 FROM deleted_item WHERE revived AND NOT listed"
+            " AND NOT EXISTS (SELECT 1 FROM outbox WHERE outbox.library_id = deleted_item.library_id"
+            " AND outbox.sha256 = deleted_item.sha256 AND outbox.status = 'pending')"
+        ).fetchall()
+    ]
+
+
+def not_deleted(db: sqlite3.Connection, keys: list[tuple[str, str]]) -> None:
+    """These items are ordinary ones again (restored, or their copy is gone)."""
+
+    db.executemany("DELETE FROM deleted_item WHERE library_id = ? AND sha256 = ?", keys)
+
+
 def pinned(db: sqlite3.Connection) -> set[tuple[str, str]]:
     """Items the current ``lanes`` section lists in a lane that is not done.
 
@@ -119,11 +223,7 @@ def pinned(db: sqlite3.Connection) -> set[tuple[str, str]]:
     for lane in overview["lanes"]:
         if lane["id"] == DONE_LANE:
             continue
-        items = list(lane["items"])
-        for page in range(2, lane["pages"] + 1):
-            body = _body(db, f"lanes/{lane['id']}/{page}")
-            if body is not None and body.get("lane") == lane["id"]:
-                items.extend(body["items"])
+        items = _listed(db, {"lanes": [lane]}, lane["id"])
         pins.update((i["library_id"], i["sha256"]) for i in items if i["state"] != "done")
     return pins
 

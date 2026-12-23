@@ -1173,6 +1173,9 @@ class ReviewGatewaySync:
         if busy:
             self._last_busy_publish = now
         self._publish_batch(client, busy, 1 if busy else IDLE_PUBLISH_BATCH)
+        send_copy = getattr(self._lane_sections, "send_deleted_copy", None)
+        if send_copy is not None and not busy:
+            send_copy(client, self._publisher, self._stop)
 
     def _publish_batch(self, client: GatewayClient, busy: bool, limit: int, **newer: int) -> None:
         assert self._publisher is not None

@@ -3764,6 +3764,12 @@
           "description": "LANE-FREE: kept as a Favourite, which a move keeps. Only to a gateway listing 'lane_hold'.",
           "const": true
         },
+        "note": {
+          "description": "DELETE-OWN-LANE: the owner's words on a deleted item, without PC paths. Private: never logged or put in a notification. Only to a gateway listing 'lane_item_note'.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "action": {
           "$ref": "#/$defs/review_id"
         },

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .errors import GatewayError
+from .lane_policy import NOT_DELETED
 
 #: The most entries one page holds.
 PAGE_MAX = 500
@@ -68,6 +69,7 @@ scoped AS (
     LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
     LEFT JOIN reworked ON reworked.library_id = item.library_id AND reworked.sha256 = item.sha256
     WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND {scope}
+        AND {NOT_DELETED}
 )"""
 
 
