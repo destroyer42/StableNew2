@@ -3,7 +3,7 @@
 ``make_sittings`` takes the ``ran_pass`` cells of a run folder that no sitting covers yet.  Cells with the same feature and
 medium are compared as A and B, a cell without a partner is judged alone.  Which cells meet, the side each gets and the
 order of the items come from the plan digest and a seed.  The set that is registered holds only neutral ids, neutral file
-names and the request text; which cell is which is in ``sitting_keys/<id>.json`` of the run folder, which no registered file
+names, the request text and the source picture a cell started from; which cell is which is in ``sitting_keys/<id>.json`` of the run folder, which no registered file
 names.  Registration is the product's own ``register_rating_task``.
 
 ``read_verdicts`` appends one line per judged cell to ``verdicts.jsonl``, only for a completely answered sitting.
@@ -23,6 +23,7 @@ from typing import Any
 
 from tools.matrix import jsonl
 from tools.matrix.checks import RAN_PASS
+from tools.matrix.intent import edit_pictures, pattern_png
 from tools.matrix.rating_adapter import (
     MAX_ITEMS,
     SCHEMA,
@@ -96,6 +97,24 @@ def _request(cell: Mapping[str, Any]) -> str:
     return "" if any(n and str(n).lower() in text.lower() for n in names) else text
 
 
+def _source_pictures() -> dict[str, bytes]:
+    """By hash, the pictures a cell can start from: the matrix generates each of them, so they can be made again."""
+
+    pictures = (pattern_png(), edit_pictures()["source"])
+    return {hashlib.sha256(data).hexdigest(): data for data in pictures}
+
+
+def _source_sha(cell: Mapping[str, Any]) -> str:
+    """The hash of the picture an edit, image-to-image or image-to-video cell started from, else empty."""
+
+    intent = cell.get("intent") or {}
+    for block in (intent.get("edit"), intent.get("img2img"), intent):
+        sha = str((block or {}).get("source_sha256") or "")
+        if sha:
+            return sha if sha in _source_pictures() else ""
+    return ""
+
+
 def _candidates(
     run_dir: Path, covered: set[str]
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -119,6 +138,8 @@ def _candidates(
         if why:
             left_out.append({"cell": name, "why": why})
             continue
+        cell = planned.get((name, record["tier"]), {})
+        source_sha = _source_sha(cell)
         ready.append(
             {
                 "cell": name,
@@ -128,8 +149,10 @@ def _candidates(
                 "group": (
                     str(record.get("feature") or ""),
                     Path(path).suffix.lower() in _VIDEO,
+                    source_sha,  # cells meet only when they started alike: a source never tells the sides apart
                 ),
-                "request": _request(planned.get((name, record["tier"]), {})),
+                "source_sha": source_sha,
+                "request": _request(cell),
             }
         )
     return ready, left_out
@@ -169,6 +192,7 @@ def _build(
     items: list[dict[str, Any]] = []
     key: dict[str, dict[str, str]] = {}
     sides_of: dict[str, dict[str, dict[str, str]]] = {}
+    references: dict[str, str] = {}
     for number, group in enumerate(groups, start=1):
         item_id = f"i{number:02d}"
         clips = []
@@ -181,6 +205,9 @@ def _build(
         asked = {side["request"] for side in group}
         if len(asked) == 1 and "" not in asked:
             item["context"] = f"Asked for: {asked.pop()}"
+        if group[0]["source_sha"]:
+            item["reference"] = f"{item_id}-source.png"
+            references[item["reference"]] = group[0]["source_sha"]
         items.append(item)
         sides_of[item_id] = sides
         key[item_id] = {letter: side["cell"] for letter, side in sides.items()}
@@ -203,6 +230,7 @@ def _build(
         "registered": False,
         "key": key,
         "sides": sides_of,
+        "references": references,
     }
 
 
@@ -210,7 +238,7 @@ def _plan_sittings(
     run_dir: Path, digest: str, seed: int, size: int, cells: Sequence[dict[str, Any]]
 ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     rng = random.Random(f"{digest}|{seed}")
-    grouped: dict[tuple[str, bool], list[dict[str, Any]]] = {}
+    grouped: dict[tuple[str, bool, str], list[dict[str, Any]]] = {}
     for cell in cells:
         grouped.setdefault(cell["group"], []).append(cell)
     pairs: list[list[dict[str, Any]]] = []
@@ -264,6 +292,8 @@ def make_sittings(
                 for clip in item["clips"]:
                     source = key["sides"][item["item_id"]][clip["clip_id"]]["source"]
                     shutil.copyfile(source, root / clip["path"])
+            for name, sha in key["references"].items():
+                (root / name).write_bytes(_source_pictures()[sha])
             jsonl.write_json(root / "rating_set.json", spec)
             jsonl.write_json(_key_path(run_dir, key), key)
         for spec, key in [*todo, *new]:

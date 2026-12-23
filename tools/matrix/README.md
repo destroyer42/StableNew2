@@ -55,8 +55,9 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
   was cancelled there, the cells that got no job become `failed` with the inbox's own reason; `--retry-missing` writes them as
   a new batch. A batch the inbox holds (`needs_ok`, `stalled`) stays `written`, and `why` in the output says what it waits for.
 * **Blind sittings (M7).** `sitting` registers every `ran_pass` cell no sitting covers yet on the phone's To Rate list. Two cells
-  with the same feature and medium are compared as A and B, a cell without a partner is judged alone; the plan digest and
-  `--seed` fix who meets whom and in which order. The set (`sittings/<id>/`) has neutral names and the request text only. The
+  with the same feature, medium and starting picture are compared as A and B, a cell without a partner is judged alone; the plan digest and
+  `--seed` fix who meets whom and in which order. The set (`sittings/<id>/`) has neutral names, the request text and, for an edit,
+  image-to-image or image-to-video cell, the picture it started from. The
   key is `sitting_keys/<id>.json`: do not open it before the answers are in. Running it again registers nothing twice. To
   ask again, withdraw the sitting (`tools.review_gateway_rating withdraw`), delete its folder and its key, and use another seed.
 * **Verdicts (M7).** `verdicts` reads completely answered sittings through the key into `verdicts.jsonl` (PASS, KEEP or FAIL,

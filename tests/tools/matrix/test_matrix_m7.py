@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ import pytest
 from src.video.video_eval_rating_task import apply_answers, load_rating_specs, validate_spec
 from tools.matrix import sittings
 from tools.matrix.cli import main as cli_main
-from tools.matrix.intent import pattern_png
+from tools.matrix.intent import edit_pictures, pattern_png
 from tools.matrix.probe import CellResult
 from tools.matrix.writer import FEATURES_FILE
 from tools.qualification.system840.cli import main as ledger_cli
@@ -370,3 +371,52 @@ def test_read_back_takes_the_commit_the_app_recorded():
     row = {"job_id": "j", "status": "failed", "result": result}
     assert result_record(cell, {}, row, DIGEST)["app_commit"] == "0123456789"
     assert result_record(cell, {}, {**row, "result": None}, DIGEST)["app_commit"] is None
+
+
+def _with_sources(run: Path, intents: dict[str, dict[str, Any]]) -> None:
+    planned = json.loads((run / "cells.json").read_text("utf-8"))
+    for cell, extra in intents.items():
+        planned[cell]["intent"].update(extra)
+    (run / "cells.json").write_text(json.dumps(planned), "utf-8")
+
+
+def _source_of(sha: str) -> dict[str, dict[str, Any]]:
+    return {
+        "img2img": {"img2img": {"source_sha256": sha}},
+        "i2v": {"source_sha256": sha},
+        "edit": {"edit": {"source_sha256": sha}},
+    }
+
+
+@pytest.mark.parametrize("kind", ["img2img", "i2v", "edit"])
+def test_a_cell_made_from_a_picture_is_shown_with_it_under_a_neutral_name(tmp_path, kind):
+    data = edit_pictures()["source"] if kind == "edit" else pattern_png()
+    run = _folder(tmp_path, cells=("flux1.lora", "sdxl.lora"))
+    intent = _source_of(hashlib.sha256(data).hexdigest())[kind]
+    _with_sources(run, {"flux1.lora": intent, "sdxl.lora": intent})
+    (spec,) = sittings.make_sittings(run, tmp_path / "rating")["sittings"]
+    (item,) = spec["items"]
+    assert item["reference"] == "i01-source.png"
+    assert (Path(spec["root"]) / item["reference"]).read_bytes() == data
+    assert "test_pattern" not in json.dumps(spec)
+    ((_path, loaded, error),) = load_rating_specs(tmp_path / "rating")
+    assert loaded is not None, error
+
+
+def test_cells_with_different_sources_are_never_paired(tmp_path):
+    run = _folder(tmp_path, cells=("flux1.lora", "sdxl.lora", "flux1.txt2img"))
+    sha = hashlib.sha256(pattern_png()).hexdigest()
+    _with_sources(run, {"flux1.lora": {"source_sha256": sha}})
+    specs = sittings.make_sittings(run, tmp_path / "rating")["sittings"]
+    for spec in specs:
+        for item in spec["items"]:
+            # A source shown beside only one side would say which side it is.
+            assert not ("reference" in item and len(item["clips"]) == 2)
+    assert sum("reference" in i for s in specs for i in s["items"]) == 1
+
+
+def test_a_source_that_cannot_be_made_again_is_not_shown(tmp_path):
+    run = _folder(tmp_path, cells=("sdxl.lora",))
+    _with_sources(run, {"sdxl.lora": {"source_sha256": "0" * 64}})
+    (spec,) = sittings.make_sittings(run, tmp_path / "rating")["sittings"]
+    assert "reference" not in spec["items"][0]
