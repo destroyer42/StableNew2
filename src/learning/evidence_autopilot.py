@@ -252,7 +252,9 @@ def _fixed_proposals(
         problems.append("This model's file is not in the current model list, so a test cannot run.")
     raw = context.baseline.get("txt2img") or {}
     if raw.get("loras") or raw.get("lora_strengths"):
-        problems.append("The Learning baseline has a LoRA switched on; remove it to plan this test.")
+        problems.append(
+            "The Learning baseline has a LoRA switched on; remove it to plan this test."
+        )
     if raw.get("subseed_strength"):
         problems.append(SUBSEED_BLOCK_REASON)
     proposals = []
@@ -276,7 +278,9 @@ def _fixed_proposals(
             **fields,
         }
         # Not tied to the catalog or the model list: a finished seed must stay recognised when those change.
-        stable = {key: core[key] for key in ("model_identity", "baseline_digest", "generator_version")}
+        stable = {
+            key: core[key] for key in ("model_identity", "baseline_digest", "generator_version")
+        }
         sealed = dict(_seal(doc, core).document)
         sealed["proposal_id"] = (
             "evidence800-"
@@ -316,19 +320,23 @@ class EvidenceProposalPlanner:
         coverage = {c.field: c for c in catalog.coverage(target.identity, variant=context.variant)}
         gaps = evidence_gaps(catalog, target, variant=context.variant)
         proposals = _fixed_proposals(context, baseline, resources, identity, gaps, core)
-        for gap in () if proposals else sorted(
-            gaps,
-            key=lambda g: (
-                g.priority,
-                -g.consequence,
-                -g.weakness,
-                -g.usefulness,
-                g.cost,
-                [v[0] for v in VARIABLES].index(g.variable)
-                if g.variable in dict(VARIABLES)
-                else 99,
-                g.variable,
-            ),
+        for gap in (
+            ()
+            if proposals
+            else sorted(
+                gaps,
+                key=lambda g: (
+                    g.priority,
+                    -g.consequence,
+                    -g.weakness,
+                    -g.usefulness,
+                    g.cost,
+                    [v[0] for v in VARIABLES].index(g.variable)
+                    if g.variable in dict(VARIABLES)
+                    else 99,
+                    g.variable,
+                ),
+            )
         ):
             field = dict(VARIABLES).get(gap.variable)
             claims = coverage[field].claims if field else ()

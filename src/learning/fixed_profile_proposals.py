@@ -102,7 +102,11 @@ def project_baseline(baseline: dict[str, Any], target: ResolvedModel) -> dict[st
     if profile is None:
         return baseline
     policy, section = target.policy, baseline["txt2img"]
-    for name, key in (("sampler", "sampler_name"), ("scheduler", "scheduler"), ("cfg_scale", "cfg_scale")):
+    for name, key in (
+        ("sampler", "sampler_name"),
+        ("scheduler", "scheduler"),
+        ("cfg_scale", "cfg_scale"),
+    ):
         control = policy.control(name, "txt2img")
         if control.mode is ControlMode.FIXED:
             section[key] = copy.deepcopy(control.value)

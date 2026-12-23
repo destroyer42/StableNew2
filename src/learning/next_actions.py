@@ -260,9 +260,7 @@ def _plan_actions(
                 (
                     v
                     for v in (inputs.experiments if by_seed else applicable)
-                    if (
-                        v.proposal_id == doc["proposal_id"] if by_seed else _matches(v, doc, sha)
-                    )
+                    if (v.proposal_id == doc["proposal_id"] if by_seed else _matches(v, doc, sha))
                 ),
                 key=lambda v: (_STATE_RANK.get(v.state, 0), v.experiment_id),
             )
