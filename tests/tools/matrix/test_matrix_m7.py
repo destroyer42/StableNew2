@@ -352,3 +352,21 @@ def test_the_ledger_is_never_written_and_its_lines_are_accepted_by_its_own_comma
     assert ledger_cli(shlex.split(lines[0])[3:]) == 0
     assert calls[0].capability == ROW and calls[0].vram_gb == 8.79 and calls[0].ram_peak_gb == 19.53
     assert ROW in before.decode("utf-8")
+
+
+def test_a_commit_recorded_with_the_result_needs_no_option(tmp_path):
+    run = _judged(tmp_path, commit="", app_commit="0123456789abcdef")
+    assert _feature(run, tmp_path)["validated"] is True
+    assert sittings.load_verdicts(run)[0]["app_commit"] == "0123456789abcdef"
+    # The option is for results that have none: it never replaces a recorded commit.
+    assert sittings.read_verdicts(run, COMMIT)["added"] == []
+
+
+def test_read_back_takes_the_commit_the_app_recorded():
+    from tools.matrix.readback import result_record
+
+    cell = {"cell": "sdxl.txt2img", "tier": "settings", "checks": [], "intent": {}}
+    result = {"metadata": {"app_commit": "0123456789"}}
+    row = {"job_id": "j", "status": "failed", "result": result}
+    assert result_record(cell, {}, row, DIGEST)["app_commit"] == "0123456789"
+    assert result_record(cell, {}, {**row, "result": None}, DIGEST)["app_commit"] is None

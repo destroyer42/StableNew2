@@ -177,7 +177,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--app-commit",
         default="",
-        help="verdicts: the commit the app ran at when it made the cells",
+        help="verdicts: the app's commit, for results that did not record it",
     )
     parser.add_argument("--hold-timeout", type=float, default=600.0)
     return parser

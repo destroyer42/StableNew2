@@ -273,7 +273,7 @@ def make_sittings(
                 spec["task_id"],
                 key_file=_key_path(run_dir, key),
                 package="MATRIX",
-                score_command=f'python -m tools.matrix verdicts --run-dir "{run_dir}" --app-commit <sha>',
+                score_command=f'python -m tools.matrix verdicts --run-dir "{run_dir}"',
             )
             jsonl.write_json(_key_path(run_dir, key), {**key, "registered": True})
     return {"sittings": [spec for spec, _key in [*todo, *new]], "left_out": left_out}
@@ -314,6 +314,7 @@ def read_verdicts(run_dir: Path, app_commit: str = "") -> dict[str, Any]:
         raise SittingError("--app-commit is the commit the app ran at: 7 to 40 of 0-9 and a-f")
     run_dir = Path(run_dir).resolve()
     known = {(v["sitting_id"], v["job_id"]): v for v in load_verdicts(run_dir)}
+    records = _records_by_job(run_dir)
     lines: list[dict[str, Any]] = []
     waiting: dict[str, str] = {}
     for key in _keys(run_dir):
@@ -327,7 +328,8 @@ def read_verdicts(run_dir: Path, app_commit: str = "") -> dict[str, Any]:
             values = answers[item_id]
             for letter, side in sides.items():
                 old = known.get((sitting_id, side["job_id"]))
-                commit = app_commit or (old or {}).get("app_commit", "")
+                recorded = records.get(str(side["job_id"]), {}).get("app_commit")
+                commit = recorded or app_commit or (old or {}).get("app_commit", "")
                 if old and old.get("app_commit", "") == commit:
                     continue
                 line = {
