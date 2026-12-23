@@ -1432,10 +1432,18 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         """
 
         if get_thread_registry().is_shutdown_requested():
-            return {"policy": "release_owned_runtime_after_job", "released": False, "deferred": "app_shutdown"}
+            return {
+                "policy": "release_owned_runtime_after_job",
+                "released": False,
+                "deferred": "app_shutdown",
+            }
         manager = self._resolve_process_manager()
         if manager is None:
-            return {"policy": "release_owned_runtime_after_job", "ownership": "none", "released": False}
+            return {
+                "policy": "release_owned_runtime_after_job",
+                "ownership": "none",
+                "released": False,
+            }
         try:
             owned = bool(manager.owns_process)
             pid = manager.pid

@@ -116,7 +116,9 @@ def test_idle_release_and_end_of_the_warm_hold(monkeypatch, build, end, reason) 
         backend._hold_owned_runtime(fake, ("family", "model"))
     else:
         spec = SimpleNamespace()
-        monkeypatch.setattr("src.video.comfy_workflow_backend._keep_warm_seconds", lambda _spec: 60.0)
+        monkeypatch.setattr(
+            "src.video.comfy_workflow_backend._keep_warm_seconds", lambda _spec: 60.0
+        )
         backend._hold_owned_runtime(fake, spec, ("family", "model"))
     end(hold)
     assert manager.reasons == [reason]
