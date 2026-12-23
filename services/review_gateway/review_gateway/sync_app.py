@@ -132,6 +132,7 @@ PAGE_LIMIT = 500
 #: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.
 #: ``pc_runs`` (PHONE-NOTIFY): ``pc_status.runs``, when the PC's last run finished.
 #: ``picture_loras`` (PHONE-LORA-PICKER): the ``picture_loras`` section (the LoRAs that fit each checkpoint).
+#: ``rating_outlook`` (TO-RATE-FLOW): ``/sync/v1/rating-outlook``, why the phone has nothing to rate.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024

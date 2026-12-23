@@ -5,6 +5,7 @@
     python -m tools.review_gateway_rating ranking BLIND_FOLDER --task-id ID --title TEXT
     python -m tools.review_gateway_rating choice --task-id ID --title TEXT --question TEXT --option VALUE=LABEL ...
     python -m tools.review_gateway_rating register RATING_SET.json
+    python -m tools.review_gateway_rating register RATING_SET.json --prepared [--order N]
     python -m tools.review_gateway_rating list
     python -m tools.review_gateway_rating withdraw TASK_ID
     python -m tools.review_gateway_rating record-outcome TASK_ID [TASK_ID ...] [--dry-run] [--supports REF] [--records FILE]
@@ -15,6 +16,11 @@ with ``rating_key.json``, ``clips/`` and ``sources/``; ``ranking`` (RG-RANK) rea
 ``ranking_key.json`` beside it, which stays on this PC and is never read into the sitting. A registration is a file in this PC's rating folder; the running
 app's sync worker sends it to the gateway. Nothing is queued or generated, no eval file is written here, and prompts
 and arm ids are never printed.
+
+``--prepared`` (every registering command) holds the set back: the app opens the next one by itself while fewer than
+three registered sets are open, lowest ``--order`` first, by default after those already prepared. Its files are checked
+now and again when it opens; one whose files are gone or changed is skipped. Registering it again with ``--prepared``
+checks it anew, without it opens it at once.
 
 ``record-outcome`` runs after a sitting is fully rated and unblinded (LEARN-LOOP LOOP-4, Learning section 3.25): it appends
 one ``blind_sitting_outcome`` row to the Learning records file, once per sitting, and refuses an unrated, partly rated or
@@ -33,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from src.app.review_gateway_ratings import default_rating_folder
+from src.video.rating_prepared import SKIPPED, prepared_sets, unmark
 from src.video.video_eval_rating_task import (
     SCHEMA,
     OutcomeRefused,
@@ -382,6 +389,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("register").add_argument("file", type=Path)
     for name in ("pairs", "scores", "ranking", "choice", "register"):
         sub = commands.choices[name]
+        sub.add_argument("--prepared", action="store_true", help="open it when a place is free")
+        sub.add_argument("--order", type=int, help="with --prepared: its place, lowest first")
         sub.add_argument("--key-file", type=Path, help="the key, for tools/rating_inbox.py read")
         sub.add_argument("--arm", action="append", default=[], metavar="ARM=PLAIN NAME")
         sub.add_argument("--package", default="", help="the work package this set decides")
@@ -445,6 +454,18 @@ def _record_outcomes(args: argparse.Namespace) -> int:
 
 
 def sitting_status(folder: Path, task_id: str) -> str:
+    place, held = next(
+        (
+            (number, one)
+            for number, one in enumerate(prepared_sets(folder), start=1)
+            if one.task_id == task_id
+        ),
+        (0, None),
+    )
+    if held is not None:
+        if held.skipped:
+            return f"skipped: {SKIPPED[held.skipped]}"
+        return f"prepared, place {place} (order {held.order})"
     try:
         state = json.loads((folder / "state" / f"{task_id}.json").read_bytes())
     except (OSError, ValueError):
@@ -497,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", args.task_id) or not target.is_file():
                 raise RatingSpecError(f"no registered task {args.task_id}")
             target.unlink()
+            unmark(args.folder, args.task_id)
             print(f"withdrawn {args.task_id}; the app removes it from the phone on its next sync")
             return 0
         if args.command == "register":
@@ -517,12 +539,15 @@ def main(argv: list[str] | None = None) -> int:
                 }
         else:
             data = choice_set(args)
-        path = register_rating_task(data, args.folder)
+        if args.order is not None and not args.prepared:
+            raise RatingSpecError("--order goes with --prepared")
+        path = register_rating_task(data, args.folder, prepared=args.prepared, order=args.order)
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
         print(f"review_gateway_rating: {error}", file=sys.stderr)
         return 1
-    print(f"registered {data['task_id']} ({data['kind']}, {len(data['items'])} item(s)): {path}")
+    word = "prepared" if args.prepared else "registered"
+    print(f"{word} {data['task_id']} ({data['kind']}, {len(data['items'])} item(s)): {path}")
     return 0
 
 
