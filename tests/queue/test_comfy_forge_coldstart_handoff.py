@@ -244,7 +244,7 @@ class FakeComfyManager:
     def is_running(self) -> bool:
         return self.world.comfy_up
 
-    def stop(self) -> bool:
+    def stop(self, **_kwargs: Any) -> bool:
         self.stops += 1
         self.world.log.append("comfy_stop")
         self.world.comfy_up = False

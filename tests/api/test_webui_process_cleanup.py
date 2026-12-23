@@ -183,7 +183,7 @@ def test_emergency_cleanup_stops_owned_managers(monkeypatch) -> None:
     main_module._emergency_comfy_cleanup()
 
     owned_webui.stop_webui.assert_called_once_with(grace_seconds=1.0)
-    owned_comfy.stop.assert_called_once_with(grace_seconds=1.0)
+    owned_comfy.stop.assert_called_once_with(grace_seconds=1.0, reason="app exit handler")
 
 
 def test_webui_emergency_registration_is_isolated_and_idempotent(monkeypatch) -> None:

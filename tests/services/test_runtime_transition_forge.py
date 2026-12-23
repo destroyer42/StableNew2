@@ -51,7 +51,7 @@ class _ComfyManager:
     def is_running(self) -> bool:
         return self._running
 
-    def stop(self) -> bool:
+    def stop(self, **_kwargs: object) -> bool:
         self.stop_calls += 1
         self._running = False
         self.owns_process = False

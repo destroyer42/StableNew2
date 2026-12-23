@@ -774,7 +774,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            return self._release_owned_runtime()
+            return self._release_owned_runtime(self._warm_hold.releasing_reason)
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process
@@ -1420,7 +1420,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         except ValueError as exc:
             raise ComfyStartupError(f"Workflow '{spec.workflow_id}': {exc}") from exc
 
-    def _release_owned_runtime(self) -> dict[str, Any]:
+    def _release_owned_runtime(self, why: str = "video backend release") -> dict[str, Any]:
         """Stop the managed Comfy only when StableNew owns its process; report what happened.
 
         ``ComfyProcessManager.stop()`` is the only release authority.  A manager that does not own
@@ -1428,44 +1428,27 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         raises: a release problem is reported, not allowed to mask the job's own outcome.
         """
 
+        report: dict[str, Any] = {"policy": "release_owned_runtime_after_job"}
         if get_thread_registry().is_shutdown_requested():
-            return {"policy": "release_owned_runtime_after_job", "released": False, "deferred": "app_shutdown"}
+            return {**report, "released": False, "deferred": "app_shutdown"}
         manager = self._resolve_process_manager()
         if manager is None:
-            return {"policy": "release_owned_runtime_after_job", "ownership": "none", "released": False}
+            return {**report, "ownership": "none", "released": False}
         try:
             owned = bool(manager.owns_process)
             pid = manager.pid
         except Exception as exc:  # noqa: BLE001 - an unreadable owner is never stopped
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "unknown",
-                "released": False,
-                "error": f"{type(exc).__name__}: {exc}"[:300],
-            }
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            return {**report, "ownership": "unknown", "released": False, "error": error}
         if not owned:
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "not_owned",
-                "released": False,
-            }
+            return {**report, "ownership": "not_owned", "released": False}
+        report |= {"ownership": "owned", "pid": pid}
         try:
-            manager.stop()
+            manager.stop(reason=why)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "owned",
-                "pid": pid,
-                "released": False,
-                "error": f"{type(exc).__name__}: {exc}"[:300],
-            }
-        return {
-            "policy": "release_owned_runtime_after_job",
-            "ownership": "owned",
-            "pid": pid,
-            "released": released,
-        }
+            return {**report, "released": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return {**report, "released": released}
 
     def _ensure_runtime_ready(
         self,

@@ -20,7 +20,7 @@ class _Comfy:
     def is_running(self):
         return self.running
 
-    def stop(self):
+    def stop(self, **_kwargs):
         self.stops += 1
         self.running = False
 

@@ -381,12 +381,16 @@ def _healthy(monkeypatch):
     )
 
 
-def execute(tmp_path: Path, config: dict[str, Any], backend, *, tamper: bool = False):
+def execute(
+    tmp_path: Path, config: dict[str, Any], backend, *, tamper: bool = False, session: Any = None
+):
     """Run the ADetailer stage against ``backend(payload) -> companion response`` (or an exception to raise)."""
 
     client = Mock()
     client.get_current_model.return_value = "model"
     client.get_current_vae.return_value = "Automatic"
+    if session is not None:
+        client._session = session
     pipeline = Pipeline(client, Mock())
     source = tmp_path / "in.png"
     source_image().save(source)
@@ -475,6 +479,32 @@ def test_a_localized_stage_sends_one_companion_request_and_publishes_only_the_ve
     )  # the request, without pixels
     with Image.open(source) as untouched:
         assert pixel_sha256(untouched) == pixel_sha256(source_image())
+
+
+def test_a_stage_whose_add_on_never_appears_sends_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.api.forge_localized_route.WAIT_SECONDS", 0.0)
+    session = Mock()
+    session.get.return_value.status_code = 404
+
+    result, error, sent, saver, _ = execute(
+        tmp_path, LOCALIZED, companion(lambda label: REGIONS[label]), session=session
+    )
+
+    assert result is None and "add-on did not appear" in str(error)
+    assert sent == [] and saver.call_count == 0
+
+
+def test_a_whole_image_stage_never_asks_for_the_add_on(tmp_path):
+    session = Mock()
+
+    execute(
+        tmp_path,
+        {EXECUTION_MODE_KEY: LEGACY_WHOLE_IMAGE},
+        lambda _payload: {"images": [], "info": {}},
+        session=session,
+    )
+
+    session.get.assert_not_called()
 
 
 @pytest.mark.parametrize("face_limit", [1, 0], ids=["single", "multiple"])

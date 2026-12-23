@@ -42,7 +42,7 @@ class _FakeManager:
     def is_running(self) -> bool:
         return self._running
 
-    def _stop(self) -> None:
+    def _stop(self, **_kwargs: object) -> None:
         self.stop_calls += 1
         self._running = False
         self.owns_process = False
@@ -239,7 +239,7 @@ def test_a_failed_owned_release_blocks_dispatch_and_never_falls_through_to_gener
     _fake_svd_runner_module(monkeypatch, source_path)
 
     class _StubbornManager(_FakeManager):
-        def _stop(self) -> None:  # noqa: D401 - stop() runs but never actually releases
+        def _stop(self, **_kwargs: object) -> None:  # noqa: D401 - stop() runs but never actually releases
             self.stop_calls += 1
 
     stubborn_webui = _StubbornManager(running=True, owned=True, stop_name="stop_webui")
