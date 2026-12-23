@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -200,3 +202,26 @@ def test_the_checks_read_a_clips_own_metadata(monkeypatch):
     payload["helper_loras"][0]["helper"] = "another-helper"
     record = result_record(cell, {}, row, "d")
     assert [c["state"] for c in record["checks"]] == ["ran_fail", "ran_fail"]
+
+
+def test_the_ltx_cells_once_the_owner_says_what_to_test(spec, inventory, tmp_path):
+    """The decision is open (every LTX cell needs the owner); this closes it in a copy to show what would queue."""
+
+    probes = copy.deepcopy(spec.probes)
+    for decision in probes["owner_decisions"]:
+        decision["status"] = "closed"
+    opened = replace(spec, probes=probes)
+    results = [r for r in run_probe(opened, inventory, {}) if r.family == "ltx25"]
+    built = {i["intent"]["cell"]: i for i in build_intents(opened, results, inventory, source_dir=tmp_path)}
+
+    assert {c for c, i in built.items() if "job" in i and "refusal" not in i} >= {
+        "ltx25.i2v",
+        "ltx25.audio",
+        "ltx25.smooth",
+        "ltx25.seedvr2",
+    }
+    assert built["ltx25.audio"]["intent"]["workflow_id"] == "ltx25_distilled_i2v_audio_v1"
+    # What is still missing, each said before anything is queued.
+    reasons = {r.cell: r.reason for r in results}
+    assert "lora" in reasons["ltx25.lora"] and "driver" in reasons["ltx25.driver"]
+    assert "end picture" in built["ltx25.flf"]["needs_intent"]

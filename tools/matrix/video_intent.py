@@ -25,6 +25,8 @@ NO_INTENT = {
     "driver": "needs a driving video; the matrix has no test clip",
     "audio": "needs sound settings; the matrix has no audio intent yet",
 }
+#: Audio workflows that make the sound themselves from the request: nothing has to be asked for.
+OWN_SOUND = ("ltx25_distilled_i2v_audio_v1",)
 #: Job settings that name a place on this PC, so they stay out of the digest.
 _HOST_KEYS = ("path", "dir", "executable", "root")
 
@@ -77,7 +79,7 @@ def compile_video_cell(
         "kind": VIDEO_KIND,
         "workflow_id": cell.workflow_id,
     }
-    if cell.feature in NO_INTENT:
+    if cell.feature in NO_INTENT and not (cell.feature == "audio" and cell.workflow_id in OWN_SOUND):
         return {"intent": intent, "needs_intent": NO_INTENT[cell.feature]}
     try:
         (workflow,) = product.video_workflows([cell.workflow_id])
