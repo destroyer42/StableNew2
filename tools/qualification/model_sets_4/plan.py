@@ -158,7 +158,7 @@ def _pose_cases(webui_models: Path) -> list[dict[str, Any]]:
     index = folder / INDEX_NAME
     if not index.is_file():
         raise SourceRefused([f"the pose maps of cnet_pose are missing: {index}"])
-    maps = [m for m in json.loads(index.read_text(encoding="utf-8"))["entries"] if m["qual"]]
+    maps = [m for m in json.loads(index.read_text(encoding="utf-8"))["maps"] if m["qual"]]
     if len(maps) != len(CONTROL_PROMPTS):
         raise SourceRefused([f"{len(maps)} pose maps are marked for use, not {len(CONTROL_PROMPTS)}"])
     cases = []
