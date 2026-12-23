@@ -564,7 +564,7 @@ def test_approved_1_3_0_is_the_offered_version_and_approved_1_2_0_still_resolves
         (spec.workflow_id, spec.workflow_version) for spec in build_builtin_workflow_specs()
     }
     registry = build_default_workflow_registry()
-    assert registry.list_versions(WAN_ID)[-7:] == [
+    assert registry.list_versions(WAN_ID)[-8:] == [
         "1.2.0",
         WAN22_FRAMES_VERSION,
         "1.4.0",
@@ -572,6 +572,7 @@ def test_approved_1_3_0_is_the_offered_version_and_approved_1_2_0_still_resolves
         "1.6.0",
         "1.7.0",  # VIDEO-01: v0.48.2 copy, approved and offered since COMFY-0482-PICKER
         "1.8.0",  # VIDEO-LIMITS-WARN
+        "1.9.0",  # VIDEO-ADAPT-130: direct-video graph experiment
     ]
 
     offered = _offered(registry)[WAN_ID]

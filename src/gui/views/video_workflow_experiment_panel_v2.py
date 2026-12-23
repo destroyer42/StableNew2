@@ -263,6 +263,12 @@ class WorkflowExperimentPanel(ttk.Frame):
             lines.append("")
             lines.extend(f"{label}:  {value}" for label, value in view.arms)
             lines.append("")
+            if view.differences:
+                lines.append("What changes:")
+                lines.extend(f"  {text}" for text in view.differences)
+                lines.append("Warnings (Queue accepts them for these jobs):")
+                lines.extend(f"  {text}" for text in view.warnings)
+                lines.append("")
             lines.append("Fixed across every job:")
             lines.extend(f"  {label}: {value}" for label, value in view.fixed)
         self.preview_text.configure(state="normal")
@@ -314,6 +320,19 @@ class WorkflowExperimentPanel(ttk.Frame):
                     "<KeyRelease>",
                     lambda _e, i=index, w=widget: self._on_candidate(i, w.get("1.0", "end")),
                     add="+",
+                )
+            elif control["kind"] == "choice":
+                widget = ttk.Combobox(
+                    self.candidates_frame,
+                    values=list(control["choices"]),
+                    state="readonly",
+                    style="Dark.TCombobox",
+                    width=14,
+                )
+                widget.set(text)
+                widget.bind(
+                    "<<ComboboxSelected>>",
+                    lambda _e, i=index, w=widget: self._on_candidate(i, w.get()),
                 )
             else:
                 variable = tk.StringVar(value=text)

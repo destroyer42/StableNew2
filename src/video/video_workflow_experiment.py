@@ -37,6 +37,7 @@ from src.pipeline.job_models_v2 import (
 )
 from src.pipeline.njr_core_v26 import thaw_json
 from src.video import experiment_helper_variants as helper_variants
+from src.video import workflow_graph_experiments as graphs
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import FrozenVideoInputs, VideoWorkflowNjrBuilder
@@ -78,6 +79,8 @@ class ExperimentPlan:
     frozen: FrozenVideoInputs
     snapshot_json: str
     snapshot_digest: str
+    differences: tuple[str, ...] = ()  # VIDEO-ADAPT-130: what another graph changes
+    warnings: tuple[str, ...] = ()
 
     @property
     def statement(self) -> str:
@@ -190,7 +193,12 @@ def assert_one_variable(
         payload["provenance"].pop("learning_context", None)
         hits: list[Any] = []
         helpers = variable_name in helper_variants.HELPER_VARIABLES
-        if helpers:
+        if variable_name == graphs.GRAPH_VARIABLE:
+            matches: list[bool] = []
+            version = str(arm.value).split(" ", 1)[0]
+            payload = graphs.mask_graph(payload, version, matches)
+            hits = [arm.value if match else None for match in matches]
+        elif helpers:
             payload = helper_variants.mask(payload, variable_name, arm.value, hits)
         else:
             payload = _mask_variable(payload, variable_name, hits)
@@ -263,6 +271,8 @@ class VideoWorkflowExperimentService:
         if variable_name in helper_variants.HELPER_VARIABLES:
             return helper_variants.rows_words(helper_variants.form_rows(form_data))
         spec = self._builder.spec_for(form_data)
+        if variable_name == graphs.GRAPH_VARIABLE:
+            return graphs.graph_value(spec)
         if variable_name not in {c["name"] for c in operator_controls(spec)}:
             raise ExperimentRefused(
                 f"'{getattr(spec, 'display_name', spec.workflow_id)}' does not declare a "
@@ -290,7 +300,22 @@ class VideoWorkflowExperimentService:
     ) -> ExperimentPlan:
         spec = self._builder.spec_for(form_data)
         kept: list[dict[str, Any]] = []
-        if variable_name in helper_variants.HELPER_VARIABLES:
+        described = graphs.GraphExperimentDescription((), ())
+        if variable_name == graphs.GRAPH_VARIABLE:
+            label = graphs.GRAPH_VARIABLE_LABEL
+            try:
+                arm_forms, described = graphs.graph_arms(
+                    spec,
+                    form_data,
+                    candidates,
+                    most=MAX_CANDIDATES,
+                    opt_in_field=EXPERIMENTAL_OPT_IN_FIELD,
+                    spec_for=self._builder.spec_for,
+                )
+            except graphs.GraphExperimentRefused as exc:
+                raise ExperimentRefused(str(exc)) from exc
+            default_name = f"Video experiment: {label}"
+        elif variable_name in helper_variants.HELPER_VARIABLES:
             label = helper_variants.variable_words(variable_name)
             arm_forms, kept = self._helper_arms(spec, form_data, variable_name, candidates)
             values = ", ".join(value for value, _form in arm_forms)
@@ -334,6 +359,10 @@ class VideoWorkflowExperimentService:
         payload = _snapshot_payload(arms, variable_name, frozen)
         for slot in kept:
             payload["fixed_controls"]["Other helper"] = helper_variants.slot_words(slot)
+        if variable_name == graphs.GRAPH_VARIABLE:
+            payload["graph_differences"] = list(described.differences)
+            payload["graph_warnings"] = list(described.warnings)
+            payload["experimental_opt_in"] = True
         snapshot = freeze_snapshot(payload)
         return ExperimentPlan(
             experiment_id=experiment_id,
@@ -342,10 +371,13 @@ class VideoWorkflowExperimentService:
             variable_label=label,
             arms=tuple(arms),
             common_seed=frozen.seed,
-            requires_opt_in=bool(getattr(spec, "is_experimental", False)),
+            requires_opt_in=bool(getattr(spec, "is_experimental", False))
+            or variable_name == graphs.GRAPH_VARIABLE,
             frozen=frozen,
             snapshot_json=snapshot,
             snapshot_digest=snapshot_digest(snapshot),
+            differences=described.differences,
+            warnings=described.warnings,
         )
 
     def _control_arms(
@@ -442,10 +474,12 @@ class VideoWorkflowExperimentService:
             experiment_id=plan.experiment_id,
             experiment_name=plan.experiment_name,
         )
+        # A graph comparison's baseline is an approved version, so it records no opt-in.
+        opted = plan.arms[1:] if plan.variable_name == graphs.GRAPH_VARIABLE else plan.arms
         if plan.requires_opt_in and not all(
             arm.njr.config["video_workflow"][VIDEO_EXECUTION_KEY].get(EXPERIMENTAL_OPT_IN_FIELD)
             is True
-            for arm in plan.arms
+            for arm in opted
         ):
             raise ExperimentRefused("This experimental workflow needs its explicit per-job opt-in.")
         admission = self._admission.compile_all(list(plan.arms), lambda arm: arm.njr)

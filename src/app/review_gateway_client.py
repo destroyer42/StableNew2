@@ -55,6 +55,7 @@ ROUTES = {
     "rating_tasks": "/sync/v1/rating-tasks",
     "rating_media": "/sync/v1/rating-media/{sha256}",
     "rating_submissions": "/sync/v1/rating-submissions",
+    "rating_outlook": "/sync/v1/rating-outlook",
     "rating_acknowledgements": "/sync/v1/rating-acknowledgements",
     "withdrawals": "/sync/v1/withdrawals",
     "item_sources": "/sync/v1/item-sources",
@@ -698,6 +699,16 @@ class GatewayClient:
         if response.status == 422:
             raise GatewayRejected("gateway_rejected_media")
         self._require(response, 200, 201)
+
+    def post_rating_outlook(self, outlook: Mapping[str, Any]) -> None:
+        """Why the phone has nothing to rate. A gateway that refuses it keeps its own plain wording."""
+
+        response = self._post(
+            "rating_outlook",
+            {"schema_version": SCHEMA_VERSION, "type": "rating_outlook", **outlook},
+        )
+        if response.status not in (404, 405, 422):
+            self._require(response, 200)
 
     def rating_submissions(self) -> tuple[list[Any], int | None]:
         """Submitted ratings waiting for this PC (each is checked again by the caller), and how many wait in all.

@@ -75,6 +75,8 @@ PAGE_LIMIT = 500
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
 #: ``recipe_extras`` (MODEL-RECIPE-EXTRAS-PHONE): the ``recipe_extras`` control and section, and ``run_pack``'s
 #: ``recipe_extras`` switch and its result's ``why``.
+#: ``character_coach`` (CTW-1): the ``characters`` section's ``coach`` and ``walk``, and the ``character_plan``
+#: control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
@@ -89,6 +91,10 @@ PAGE_LIMIT = 500
 #: changes for many clips).
 #: ``replay_job`` (PHONE-RERUN): the ``replay_job`` item action (run a finished picture's job again, or as a variation),
 #: its ``result.replay_job``, the ``not_registered`` detail and the ``replay`` section.
+#: ``use_picture`` (PHONE-PICTURE-TOOLS): the ``use_picture`` item action (a new picture guided by this one's pose,
+#: outlines, depth or face), its ``result.use_picture`` and the ``use_picture`` section.
+#: ``paint_part`` (PHONE-PICTURE-TOOLS slice 2): the ``paint_part`` section and ``params.drawing`` (what was painted over
+#: a picture, as strokes) on ``use_picture``.
 #: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
 #: ``item_settings`` (MORE-INFO-2): the ``item_settings`` control (More info's full prompt and settings, prepare
 #: only), its ``result.item_settings``, and the ``review_lists`` section may say the PC takes it.
@@ -132,6 +138,7 @@ PAGE_LIMIT = 500
 #: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.
 #: ``pc_runs`` (PHONE-NOTIFY): ``pc_status.runs``, when the PC's last run finished.
 #: ``picture_loras`` (PHONE-LORA-PICKER): the ``picture_loras`` section (the LoRAs that fit each checkpoint).
+#: ``rating_outlook`` (TO-RATE-FLOW): ``/sync/v1/rating-outlook``, why the phone has nothing to rate.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024

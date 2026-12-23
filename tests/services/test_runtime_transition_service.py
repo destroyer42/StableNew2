@@ -32,7 +32,7 @@ class _FakeManager:
     def is_running(self) -> bool:
         return self._running
 
-    def _stop(self) -> bool:
+    def _stop(self, **_kwargs: object) -> bool:
         self.stop_calls += 1
         self._running = False
         self.owns_process = False
@@ -40,14 +40,14 @@ class _FakeManager:
 
 
 class _FailingStopManager(_FakeManager):
-    def _stop(self):  # noqa: D401 - stop does not actually release the process
+    def _stop(self, **_kwargs):  # noqa: D401 - stop does not actually release the process
         self.stop_calls += 1
         # simulate a stop() that fails to actually release (still running afterward)
         return False
 
 
 class _RaisingManager(_FakeManager):
-    def _stop(self):
+    def _stop(self, **_kwargs):
         self.stop_calls += 1
         raise OSError("process handle lost")
 

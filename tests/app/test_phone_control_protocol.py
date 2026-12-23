@@ -100,6 +100,17 @@ EXAMPLES = {
             "use_basic": ["negative"],
         },
     ),
+    # CTW-1: what is trained for one character; no target.
+    "character_plan": (
+        {},
+        {
+            "step": "queue",
+            "character": "char-a",
+            "revision": 2,
+            "focus": ["face", "hands"],
+            "use": "stills",
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},
@@ -172,9 +183,11 @@ def test_the_lists_of_the_pc_and_the_schema_are_the_same():
     # PB-3a: and the fixes, which answer how many queued jobs they run before; PB-3b: and a batched Tweak prompt, which
     # answers what an edit could not do to the picture's prompt. PHONE-STORYBOARD: and the two actions that save a
     # Storyboard, which answer which one. PHONE-RERUN: and Run this again, which answers why a job is not registered.
+    # PHONE-PICTURE-TOOLS: and Use this picture, which answers in one sentence why a tool cannot run.
     assert set(receipt["result"]["properties"]) == set(CONTROLS) | {
         "follow_motion",
         "replay_job",
+        "use_picture",
         "storyboard_from_image",
         "storyboard_from_clip",
         *protocol.BATCH_ACTIONS,

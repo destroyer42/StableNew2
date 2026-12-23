@@ -32,6 +32,7 @@ def test_docs_only_diff_is_docs_only_and_schedules_no_census() -> None:
             "STATUS.md",
             "docs/StableNew Roadmap v2.6.md",
             ".github/pull_request_template.md",
+            "docs/doc_budget.json",  # the documents' sizes, which the docs-only checks read
         ]
     )
     assert (
@@ -54,6 +55,7 @@ def test_docs_only_diff_is_docs_only_and_schedules_no_census() -> None:
         "constraints/windows-py314-cu130.txt",
         "scripts/bootstrap_windows.ps1",
         "config/managed_forge_runtime.json",
+        "docs/schemas/stablenew.review-gateway-sync.v1.json",
         "src/prompting/notes.md",  # a .md under src/ is data consumed by code, never documentation
         "tools/ci/notes.txt",
     ],
@@ -124,8 +126,8 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "windows_lane": "true",
         "partial": "true",
         "all_tests": "false",
-        "test_shards": "2",
-        "shard_matrix": "[0, 1]",
+        "test_shards": "3",
+        "shard_matrix": "[0, 1, 2]",
     }
 
 

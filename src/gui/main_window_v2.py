@@ -1761,7 +1761,7 @@ class MainWindowV2:
 
                 comfy_manager = get_global_comfy_process_manager()
                 if comfy_manager is not None and comfy_manager.owns_process:
-                    comfy_manager.stop()
+                    comfy_manager.stop(reason="app window closing")
             except Exception:
                 pass
 
@@ -1857,7 +1857,7 @@ class MainWindowV2:
             on_cancel=lambda: dialog.destroy(),
             mac_pilot_desk=getattr(self.app_controller, "mac_pilot_desk", None),
         )
-        panel.pack(fill=tk.BOTH, expand=True)
+        panel.pack_fitted(self.root)
         if focus_video_runtime:
             panel.focus_video_runtime(comfy_repair_reason)
         if on_closed is not None:

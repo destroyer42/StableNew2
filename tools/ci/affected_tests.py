@@ -7,7 +7,8 @@
 Selected, from the committed, staged, unstaged and untracked changes:
 
 - changed test files, and every test file under a changed folder ``conftest.py``;
-- test files that import a changed module, directly or through a ``tests`` helper module;
+- test files that import a changed module, directly or through a ``tests`` helper module or another test file;
+- test files that import a name of a changed module from its package (``from src.video import Backend``);
 - test files that import the facade of a changed module (``workflow_catalog`` for ``workflow_catalog_wan_animate2``);
 - test files that name a changed file (a tool loaded by path, a schema, a pinned workflow or manifest);
 - source-wide tests (``SOURCE_WIDE``, plus ``harness_policy.SOURCE_SCANS``): tests that read every file of a folder, so a
@@ -261,6 +262,43 @@ def facades(changed: str, *, root: Path = ROOT, strict: bool = False) -> set[str
     return names
 
 
+def package_exports(changed: str, *, root: Path = ROOT, strict: bool = False) -> set[str]:
+    """The names the packages above ``changed`` re-export from it: ``src.video.Backend`` for ``src/video/backend.py``.
+
+    Exact names, not the package: ``from src.video import Other`` is no reason to run a test.
+    """
+
+    known = set(module_names(changed))
+    found: set[str] = set()
+    for folder in (root / changed).parents:
+        if folder == root:
+            break
+        init = folder / "__init__.py"
+        relative = init.relative_to(root).as_posix()
+        if relative == changed or not init.is_file():
+            continue
+        try:
+            tree = ast.parse(init.read_text(encoding="utf-8-sig"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            if strict:
+                raise
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            # ``x.__init__`` so that a relative import counts from the package itself.
+            package = module_names(relative)[0]
+            single = ast.Module(body=[node], type_ignores=[])
+            source = min(names_in(single, f"{package}.__init__"), key=len)
+            for alias in node.names:
+                if source in known or f"{source}.{alias.name}" in known:
+                    found.update(
+                        f"{p}.{alias.asname or alias.name}" for p in module_names(relative)
+                    )
+        known |= found
+    return found
+
+
 def select(
     changed: Iterable[str],
     *,
@@ -286,6 +324,7 @@ def select(
             if not path.endswith("conftest.py"):
                 targets.update(module_names(path))
                 targets.update(facades(path, root=root, strict=strict))
+                targets.update(package_exports(path, root=root, strict=strict))
 
     helpers = [p.relative_to(root).as_posix() for p in (root / "tests").rglob("*.py")]
     imports = {
@@ -302,8 +341,8 @@ def select(
                 continue
             if relative in tests:
                 selected.add(relative)
-            elif not Path(relative).name.startswith("test_"):  # a helper: follow its importers
-                reached.update(set(module_names(relative)) - seen)
+            # Follow whoever imports it: a helper, or a test file that lends its fakes to another one (#1309).
+            reached.update(set(module_names(relative)) - seen)
         seen |= reached
         frontier = reached
 
@@ -468,7 +507,11 @@ def run(selected: Sequence[str], *, root: Path = ROOT, workers: int = MAX_WORKER
     with tempfile.TemporaryDirectory(
         prefix="stablenew-parity-", ignore_cleanup_errors=True
     ) as temp:
-        environment = {**os.environ, CI_PARITY_ENV: "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        environment = {
+            **census_shards.pytest_environment(root),
+            CI_PARITY_ENV: "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
 
         def command(name: str, files: Sequence[str]) -> list[str]:
             argsfile = Path(temp) / f"{name}.args"

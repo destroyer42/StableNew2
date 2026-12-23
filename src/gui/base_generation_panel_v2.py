@@ -24,6 +24,7 @@ from src.gui.layout_v2 import configure_grid_columns
 from src.gui.model_policy_panel_projection import ModelPolicyPanelProjection
 from src.gui.model_readiness_presenter import ModelReadinessPresenter
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
+from src.gui.steps_choice import StepsChoice
 from src.gui.theme_v2 import BODY_LABEL_STYLE, MUTED_LABEL_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import (
     COMPACT_HINT_WRAPLENGTH,
@@ -324,6 +325,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             self._steps_spin,
         )
         self._setting_widgets["steps"] = (steps_label, self._steps_spin)
+        self._steps_choice = StepsChoice(self._steps_spin, self.steps_var)
 
         cfg_label = ttk.Label(parent, text="CFG", style=BODY_LABEL_STYLE)
         cfg_label.grid(row=row_idx + 1, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -468,6 +470,10 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             self._fixed_label.grid()
         else:
             self._fixed_label.grid_remove()
+
+    def show_step_choices(self, choices: tuple[tuple[int, str], ...]) -> None:
+        """Two plain step choices in the Steps box's place; none restores the box."""
+        self._steps_choice.show(choices)
 
     def set_compact_layout(self, compact: bool) -> None:
         """Wrap the unwrapped hint labels while the Pipeline is narrow (PR-GUI-100); reversible, no widget moves."""

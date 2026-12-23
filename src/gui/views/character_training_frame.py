@@ -1,7 +1,8 @@
-"""The Character Training tab: the characters, and the six steps of the open one (CHAR-TRAIN-2A).
+"""The Character Training tab: the characters, and the walkthrough of the open one (CHAR-TRAIN-2A, CTW-1).
 
 The tab reads and writes characters through ``CharacterShelf`` and shows the state ``StepRunStore`` works out from job
-history. It starts no jobs: a step the app cannot do yet says so, with the reason, and has no button.
+history. The steps, the coach's words, the checks and the next action are ``src.characters.coaching``'s, which the
+phone reads too. It starts no jobs: a step the app cannot do yet says so, with the reason, and has no button.
 """
 
 from __future__ import annotations
@@ -11,18 +12,18 @@ from collections.abc import Mapping, Sequence
 from tkinter import ttk
 from typing import Any
 
-from src.characters.step_runs import (
-    CANCELLED,
-    DONE,
-    FAILED,
-    NOT_STARTED,
-    RUNNING,
-    SET_UP,
-    WAITING,
-    JobLookup,
-    StepRunStore,
-    StepView,
+from src.characters.coaching import (
+    EDIT,
+    FOCUS,
+    RATE,
+    TYPES,
+    USES,
+    Walk,
+    WalkStep,
+    plan_line,
+    walkthrough,
 )
+from src.characters.step_runs import DONE, JobLookup, StepRunStore
 from src.generation_profiles.characters import (
     HIDDEN_NAME,
     Character,
@@ -32,38 +33,21 @@ from src.generation_profiles.characters import (
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.character_dialog import CharacterDialog
-from src.gui.theme_v2 import PRIMARY_BUTTON_STYLE
+from src.gui.theme_v2 import MUTED_LABEL_STYLE, PRIMARY_BUTTON_STYLE, SUBHEADING_LABEL_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 
-STATE_WORDS = {
-    NOT_STARTED: "not started",
-    RUNNING: "running",
-    WAITING: "waiting for you",
-    DONE: "done",
-    FAILED: "failed",
-    CANCELLED: "cancelled",
-}
 NONE_YET = "No characters yet. Choose New character to make the first one."
 CHOOSE_ONE = "Choose a character to see its steps."
 ERRORS = (ProfileError, ProfileStoreError, OSError)
 
 
-def step_text(view: StepView) -> str:
-    """The state of one step in words."""
+def bar_text(step: WalkStep, shown: bool) -> str:
+    """A step on the bar: its number and word, a tick when it is done, brackets when it is the one shown."""
 
-    if view.state == NOT_STARTED and view.step.unavailable:
-        return f"not available yet: {view.step.unavailable}"
-    word = STATE_WORDS[view.state]
-    return f"{word}: {view.detail}" if view.detail else word
-
-
-def progress_text(views: Sequence[StepView]) -> str:
-    """Where a character is, for the list: its first step that is not done."""
-
-    for number, view in enumerate(views, start=1):
-        if view.state != DONE:
-            return f"step {number} of {len(views)}"
-    return "all steps done"
+    text = f"{step.number} {step.step.short}"
+    if step.state == DONE:
+        text = f"✓ {text}"
+    return f"[{text}]" if shown else text
 
 
 class CharacterTrainingFrame(ttk.Frame):
@@ -84,6 +68,11 @@ class CharacterTrainingFrame(ttk.Frame):
         #: What each list row stands for: the newest revision, and its archive entry when it is archived.
         self._rows: dict[str, tuple[Character | None, str]] = {}
         self._selected = ""
+        #: The step picked on the bar; ``None`` follows the character's current step.
+        self._picked: int | None = None
+        #: What is drawn now, so a refresh that changes nothing keeps ticks that are not saved yet.
+        self._drawn: Any = None
+        self.walk: Walk | None = None
         self.dialog: CharacterDialog | None = None
 
         self.show_archived_var = tk.BooleanVar(self, False)
@@ -145,15 +134,20 @@ class CharacterTrainingFrame(ttk.Frame):
         bind_wraplength(summary)
         self.steps_frame = ttk.Frame(right, style="Panel.TFrame")
         self.steps_frame.grid(row=2, column=0, sticky="ew")
-        self.steps_frame.columnconfigure(1, weight=1)
         actions = ttk.Frame(right, style="Panel.TFrame")
         actions.grid(row=3, column=0, sticky="w", pady=(12, 0))
+        self.edit_button = ttk.Button(actions, text="Edit character", command=self._on_edit)
         self.archive_button = ttk.Button(actions, text="Archive", command=self._on_archive)
         self.restore_button = ttk.Button(actions, text="Restore", command=self._on_restore)
         status = ttk.Label(right, textvariable=self.status_var, justify="left")
         status.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         bind_wraplength(status)
-        self.edit_button: ttk.Button | None = None
+        self.next_button: ttk.Button | None = None
+        self.save_choice_button: ttk.Button | None = None
+        self.step_buttons: list[ttk.Button] = []
+        self.focus_vars: dict[str, tk.BooleanVar] = {}
+        self.type_var = tk.StringVar(self, "character")
+        self.use_var = tk.StringVar(self, "stills")
 
     # ------------------------------------------------------------------ reading
 
@@ -185,7 +179,8 @@ class CharacterTrainingFrame(ttk.Frame):
         try:
             for character in self._shelf.list_latest():
                 rows[character.character_id] = (character, "")
-                progress = progress_text(self._runs.overview(character, lookup))
+                views = self._runs.overview(character, lookup)
+                progress = walkthrough(self._shelf, character, views).place
                 shown.append((character.character_id, self._shown_name(character), progress))
             if self.show_archived_var.get():
                 for entry in self._shelf.archived():
@@ -212,63 +207,167 @@ class CharacterTrainingFrame(ttk.Frame):
         if selection and selection[0] != self._selected:
             self.status_var.set("")
             self._selected = selection[0]
+            self._picked = None
             self._show_selected()
 
     def open_character(self, row_id: str) -> None:
-        """Show one character of the list and its steps."""
+        """Show one character of the list at the step it is on."""
 
+        self._picked = None
         self._selected = row_id
         self.refresh()
 
     def _show_selected(self) -> None:
-        for child in self.steps_frame.winfo_children():
-            child.destroy()
-        self.edit_button = None
-        self.archive_button.pack_forget()
-        self.restore_button.pack_forget()
+        for button in (self.edit_button, self.archive_button, self.restore_button):
+            button.pack_forget()
         character, entry_id = self._rows.get(self._selected, (None, ""))
         if entry_id:
             self.restore_button.pack(side="left")
         if character is None:
+            self._clear_steps()
             self.title_var.set("Characters" if not entry_id else "Unreadable character")
             unreadable = "None of its revisions can be read. Nothing was deleted."
             self.summary_var.set(unreadable if entry_id else CHOOSE_ONE if self._rows else NONE_YET)
             return
         self.title_var.set(self._shown_name(character))
         if self._hidden(character):
+            self._clear_steps()
             self.summary_var.set("Turn SFW mode off to open this character.")
             return
         parts = [
             f"Trigger word: {character.trigger or 'none yet'}",
-            f"{len(character.references)} reference picture(s)",
+            plan_line(character),
             f"revision {character.revision}",
         ]
         if entry_id:
             parts.append("archived: restore it to change it")
         else:
+            self.edit_button.pack(side="left", padx=(0, 8))
             self.archive_button.pack(side="left")
         self.summary_var.set("   |   ".join(parts))
         views = self._runs.overview(character, self._job_lookup())
-        for row, view in enumerate(views):
-            self._add_step(row, view, editable=not entry_id)
+        walk = walkthrough(self._shelf, character, views)
+        drawn = (character, walk, self._picked, entry_id)
+        if drawn != self._drawn:
+            self._clear_steps()
+            self._drawn, self.walk = drawn, walk
+            self._draw_walk(character, walk, editable=not entry_id)
 
-    def _add_step(self, row: int, view: StepView, *, editable: bool) -> None:
-        ttk.Label(self.steps_frame, text=f"{row + 1}  {view.step.title}").grid(
-            row=row, column=0, sticky="nw", padx=(0, 16), pady=5
+    def _clear_steps(self) -> None:
+        for child in self.steps_frame.winfo_children():
+            child.destroy()
+        self._drawn = self.walk = self.next_button = self.save_choice_button = None
+        self.step_buttons = []
+
+    @staticmethod
+    def _line(parent: tk.Misc, text: str, style: str = "TLabel") -> None:
+        label = ttk.Label(parent, text=text, justify="left", style=style)
+        label.pack(fill="x", anchor="w", pady=1)
+        bind_wraplength(label)
+
+    def _group(self, title: str) -> ttk.LabelFrame:
+        frame = ttk.LabelFrame(self.steps_frame, text=title, padding=8)
+        frame.pack(fill="x", pady=(4, 8))
+        return frame
+
+    def _draw_walk(self, character: Character, walk: Walk, *, editable: bool) -> None:
+        """The step bar, then the shown step: the coach's card, the checklist and the next action."""
+
+        shown = walk.steps[(self._picked or walk.current) - 1]
+        bar = ttk.Frame(self.steps_frame, style="Panel.TFrame")
+        bar.pack(fill="x", pady=(0, 8))
+        for column, step in enumerate(walk.steps):
+            bar.columnconfigure(column, weight=1)
+            button = ttk.Button(
+                bar,
+                text=bar_text(step, step is shown),
+                width=11,
+                command=lambda number=step.number: self.show_step(number),  # type: ignore[misc]
+            )
+            button.grid(row=0, column=column, sticky="ew", padx=1)
+            self.step_buttons.append(button)
+        heading = f"Step {shown.number} of {len(walk.steps)}: {shown.step.title}"
+        self._line(self.steps_frame, heading, SUBHEADING_LABEL_STYLE)
+        state = f"{shown.label}. {shown.note}" if shown.note else shown.label
+        self._line(self.steps_frame, state, MUTED_LABEL_STYLE)
+        card = self._group("Coach")
+        for text in shown.step.coach:
+            self._line(card, text)
+        if shown.step.advice:
+            self._line(card, f"AI advice: {shown.step.advice}")
+        if shown.step.step_id == "type":
+            self._draw_choices(character, editable=editable)
+        if shown.gate:
+            checks = self._group("Checklist")
+            for line in shown.gate:
+                needed = " (needed to go on)" if line.blocks and not line.ok else ""
+                self._line(checks, f"{'✓' if line.ok else '○'} {line.text}{needed}")
+        if editable:
+            self._draw_next(walk)
+
+    def _draw_next(self, walk: Walk) -> None:
+        action = walk.next
+        if not action.button:
+            text = f"{action.label}. {action.text}" if action.text else action.label
+            self._line(self.steps_frame, text)
+            return
+        self.next_button = ttk.Button(
+            self.steps_frame, text=action.label, command=self._on_next, style=PRIMARY_BUTTON_STYLE
         )
-        state = ttk.Label(self.steps_frame, text=step_text(view), justify="left")
-        state.grid(row=row, column=1, sticky="ew", pady=5)
-        bind_wraplength(state)
-        if view.step.step_id == SET_UP and editable:
-            self.edit_button = ttk.Button(self.steps_frame, text="Edit", command=self._on_edit)
-            self.edit_button.grid(row=row, column=2, sticky="ne", padx=(8, 0))
+        self.next_button.pack(anchor="w")
+        self._line(self.steps_frame, action.text, MUTED_LABEL_STYLE)
 
-    def step_texts(self) -> list[str]:
-        """The shown steps, one line each."""
+    def _draw_choices(self, character: Character, *, editable: bool) -> None:
+        """Step 1: the type, the focus and the use. The types that come later are shown and cannot be chosen."""
 
-        labels = [w for w in self.steps_frame.winfo_children() if isinstance(w, ttk.Label)]
-        texts = [str(label.cget("text")) for label in labels]
-        return [f"{title}: {state}" for title, state in zip(texts[::2], texts[1::2], strict=True)]
+        def show(widget: ttk.Checkbutton | ttk.Radiobutton, usable: bool) -> None:
+            widget.pack(anchor="w")
+            widget.state(["!disabled" if usable and editable else "disabled"])
+
+        self.type_var.set(character.lora_type)
+        self.use_var.set(character.use)
+        box = self._group("Type")
+        for item in TYPES:
+            text = f"{item.label}: {item.about}" + (" Later." if item.later else "")
+            radio = ttk.Radiobutton(box, text=text, value=item.choice_id, variable=self.type_var)
+            show(radio, not item.later)
+        box = self._group("Focus")
+        self.focus_vars = {}
+        for item in FOCUS:
+            var = tk.BooleanVar(self, item.choice_id in character.focus)
+            self.focus_vars[item.choice_id] = var
+            tick = ttk.Checkbutton(box, text=f"{item.label}: {item.about}", variable=var)
+            show(tick, not item.fixed)
+        box = self._group("Use")
+        for item in USES:
+            text = f"{item.label}: {item.about}"
+            radio = ttk.Radiobutton(box, text=text, value=item.choice_id, variable=self.use_var)
+            show(radio, True)
+        if editable:
+            self.save_choice_button = ttk.Button(
+                self.steps_frame, text="Save these choices", command=self._on_save_choices
+            )
+            self.save_choice_button.pack(anchor="w", pady=(0, 8))
+
+    def show_step(self, number: int) -> None:
+        """Show one step of the bar; the character stays where it is."""
+
+        self._picked = number
+        self._show_selected()
+
+    def shown_texts(self) -> list[str]:
+        """Every line of the shown step."""
+
+        found: list[str] = []
+
+        def read(parent: tk.Misc) -> None:
+            for child in parent.winfo_children():
+                if isinstance(child, ttk.Label):
+                    found.append(str(child.cget("text")))
+                read(child)
+
+        read(self.steps_frame)
+        return found
 
     # ------------------------------------------------------------------ actions
 
@@ -278,6 +377,37 @@ class CharacterTrainingFrame(ttk.Frame):
             self._saved(created, "Character created.")
 
         self.dialog = CharacterDialog(self, None, on_save=save)
+
+    def _on_next(self) -> None:
+        action = self.walk.next.action_id if self.walk is not None else ""
+        if action == EDIT:
+            self._on_edit()
+        elif action == RATE:
+            window = getattr(self.app_controller, "main_window", None)
+            if window is None or not window.select_tab("review"):
+                self.status_var.set("Open Review, or To Rate on the phone, to rate the results.")
+
+    def _on_save_choices(self) -> None:
+        character, entry_id = self._rows.get(self._selected, (None, ""))
+        if character is None or entry_id:
+            return
+        values: dict[str, Any] = {
+            "lora_type": self.type_var.get(),
+            "focus": tuple(part for part, var in self.focus_vars.items() if var.get()),
+            "use": self.use_var.get(),
+        }
+        if all(getattr(character, name) == value for name, value in values.items()):
+            self.status_var.set("Nothing to save: these are the saved choices.")
+            return
+        try:
+            saved = self._shelf.save(
+                character.character_id, expected_revision=character.revision, **values
+            )
+        except ERRORS as exc:
+            self.status_var.set(f"Not saved: {exc}")
+            return
+        self.status_var.set(f"Saved as revision {saved.revision}.")
+        self.refresh()
 
     def _on_edit(self) -> None:
         character, entry_id = self._rows.get(self._selected, (None, ""))
@@ -329,4 +459,4 @@ class CharacterTrainingFrame(ttk.Frame):
         self.refresh()
 
 
-__all__ = ["CharacterTrainingFrame", "progress_text", "step_text"]
+__all__ = ["CharacterTrainingFrame", "bar_text"]

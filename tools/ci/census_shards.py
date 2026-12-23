@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -270,7 +271,12 @@ def run_shard(
             groups, index, out_dir, root=root, workers=workers, extra_pytest_args=extra_pytest_args
         )
     elif files:
+        xml_path.unlink(
+            missing_ok=True
+        )  # an earlier attempt's result must not stand in for this one
         returncode = _run_pytest(argsfile, xml_path, root, extra_pytest_args)
+        if returncode in (0, NO_TESTS_COLLECTED) and not xml_path.is_file():
+            returncode = 1
     else:
         # More shards than active files: an empty shard must run nothing. An empty @argsfile would make pytest fall
         # back to ``testpaths`` and execute the entire suite in this shard.
@@ -294,6 +300,16 @@ def run_shard(
     return returncode
 
 
+def pytest_environment(root: Path, *first: str) -> dict[str, str]:
+    """The environment with the repository root on ``PYTHONPATH`` (after ``first``), as ``run_collection_gate`` sets it.
+
+    ``python -m pytest`` finds the root by itself; a Python process that a test starts in another folder does not.
+    """
+
+    paths = [*first, str(root), os.environ.get("PYTHONPATH", "")]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))}
+
+
 def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]) -> int:
     command = [
         sys.executable,
@@ -302,9 +318,23 @@ def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]
         *pytest_args(),
         f"--junitxml={xml_path}",
         *extra,
+        *_display_args(extra),
         f"@{argsfile}",
     ]
-    return subprocess.run(command, cwd=root, check=False).returncode
+    return subprocess.run(command, cwd=root, env=pytest_environment(root), check=False).returncode
+
+
+def _display_args(extra: Sequence[str]) -> list[str]:
+    """Keep a one-process run on the display it was given.
+
+    pytest-xvfb starts a second X server even under ``xvfb-run`` and stops it in a Python atexit hook, before Tk
+    closes its connection: the process then dies with "XIO: fatal IO error" and exit 1 after every test passed.
+    Without ``DISPLAY`` the plugin stays on (it is the only server), and ``-n`` workers keep one screen each.
+    """
+
+    if "-n" in extra or not os.environ.get("DISPLAY"):
+        return []
+    return ["-p", "no:xvfb"]
 
 
 #: The two groups of a shard with workers, in the order they run.
@@ -608,7 +638,10 @@ def verify_results(
         no_record = sorted(set(active_files) - junit_files(merged))
         if skip_baseline is not None:
             groups = skip_ceiling.load(skip_baseline)
-            problems += skip_ceiling.ceiling_problems(summary["skipped_reasons"], groups)
+            for key, reasons in skip_ceiling.reasons_by_kind(merged, root).items():
+                problems += skip_ceiling.ceiling_problems(
+                    reasons, skip_ceiling.load(skip_baseline, key), key
+                )
             if ffmpeg_lane is not None:
                 problems += skip_ceiling.lane_problems(merged, ffmpeg_lane, groups)
         evidence.update(

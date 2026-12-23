@@ -185,6 +185,7 @@ class SingleNodeJobRunner:
         # IDLE-GPU-100 IG-3: optional peak VRAM/RAM observation, written to the result metadata. None: no sampling.
         self._resource_observer: Any | None = None
         self._resource_peaks: tuple[str, dict[str, Any]] | None = None
+        self._app_commit = ""
         self._held_poll_interval = max(0.01, float(held_poll_interval))
         # Worker lifecycle handoff state. All transitions happen under
         # ``_lifecycle_lock`` so a thread's decision to retire and a concurrent
@@ -207,6 +208,10 @@ class SingleNodeJobRunner:
     def set_resource_observer(self, observer: Any | None) -> None:
         """Bind a peak VRAM/RAM observer (``ResourcePeakObserver``); its readings are recorded, never acted on."""
         self._resource_observer = observer
+
+    def set_app_commit(self, commit: str) -> None:
+        """The commit this process runs from, recorded on every job result; empty (no Git) records nothing."""
+        self._app_commit = commit
 
     def check_webui_hold(self) -> None:
         """BUG-FORGE-WAIT: ask for the release proof now, worker or not (an idle queue has no worker to ask)."""
@@ -392,7 +397,11 @@ class SingleNodeJobRunner:
                 self._resource_peaks = (job.job_id, peaks.to_dict())
 
     def _record_resource_peaks(self, job: Job, canonical_result: dict[str, Any]) -> None:
-        """Observation only: the peaks of this job's run, if they were sampled, go into its result metadata."""
+        """Observation only: the app's commit and this run's sampled peaks go into its result metadata."""
+        if self._app_commit:
+            metadata = canonical_result.get("metadata") or {}
+            metadata["app_commit"] = self._app_commit
+            canonical_result["metadata"] = metadata
         observed = self._resource_peaks
         if observed is None or observed[0] != job.job_id:
             return

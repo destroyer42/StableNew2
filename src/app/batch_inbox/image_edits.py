@@ -12,7 +12,7 @@ A bad mask, a canvas the editor refuses, or a ControlNet model of another family
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -115,18 +115,12 @@ def freeze_unit(
 
     The map is frozen in the app's own state folder unless ``snapshot_root`` names another."""
 
-    from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
+    from src.conditioning.controlnet import UNIT_CONTRACT
     from src.conditioning.openpose import new_declaration
-    from src.image_backends.image_backend_types import normalize_image_backend_options
-    from src.pipeline.compile_evidence import CompileEvidence
-    from src.pipeline.controlnet_compile import compile_units
     from src.pipeline.image_edit_inputs import read_source
-    from src.pipeline.openpose_compile import OpenPoseCompiler
 
     picture = read_source(unit.map)
     asset = f"batch_inbox/{picture.sha256[:16]}.{picture.image_format.lower()}"
-    build = OpenPoseCompiler(snapshot_root=snapshot_root).begin()
-    build.supply_image(asset, picture)
     declared = {
         **new_declaration(asset, model=unit.model),
         "contract": UNIT_CONTRACT,
@@ -135,15 +129,36 @@ def freeze_unit(
         "guidance_start": unit.guidance_start,
         "guidance_end": unit.guidance_end,
     }
+    return freeze_declared(
+        [declared], {asset: picture}, model, label="image_recipe", snapshot_root=snapshot_root
+    )
+
+
+def freeze_declared(
+    units: Sequence[Mapping[str, Any]],
+    pictures: Mapping[str, Any],
+    model: str,
+    *,
+    label: str,
+    snapshot_root: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``freeze_unit`` for declared units over ``pictures`` (asset name to ``ValidatedImage``) from no library."""
+
+    from src.conditioning.controlnet import CONTRACT
+    from src.pipeline.compile_evidence import CompileEvidence
+    from src.pipeline.controlnet_compile import compile_units
+    from src.pipeline.openpose_compile import OpenPoseCompiler
+
+    build = OpenPoseCompiler(snapshot_root=snapshot_root).begin()
+    for asset, picture in pictures.items():
+        build.supply_image(asset, picture)
     compiled = compile_units(
         build,
-        {"contract": CONTRACT, "units": [declared]},
+        {"contract": CONTRACT, "units": [dict(unit) for unit in units]},
         stage_names=("txt2img",),
-        label="image_recipe",
+        label=label,
         model_name=model,
-        backend_id=str(
-            normalize_image_backend_options(None, model_name=model)["image"]["backend_id"]
-        ),
+        backend_id=backend_of(model),
         policy_for=CompileEvidence().policy_for,
     )
     if compiled is None:
@@ -152,6 +167,14 @@ def freeze_unit(
         **compiled.frozen.evidence(),
         "target": dict(compiled.target),
     }
+
+
+def backend_of(model: str) -> str:
+    """The image backend ``model`` runs on by default."""
+
+    from src.image_backends.image_backend_types import normalize_image_backend_options
+
+    return str(normalize_image_backend_options(None, model_name=model)["image"]["backend_id"])
 
 
 def with_conditioning(

@@ -15,6 +15,6 @@ def test_emergency_cleanup_resolves_the_current_owner(monkeypatch, owns_process)
     main._emergency_comfy_cleanup()
 
     if owns_process:
-        manager.stop.assert_called_once_with(grace_seconds=1.0)
+        manager.stop.assert_called_once_with(grace_seconds=1.0, reason="app exit handler")
     else:
         manager.stop.assert_not_called()

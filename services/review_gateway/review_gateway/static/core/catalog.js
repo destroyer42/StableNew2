@@ -17,7 +17,7 @@ export const ACTIONS = [
   ["fix_both", "Fix both"],
   ["more_like_this", "More like this"],
   ["another_model", "Another model"],
-  ["aspect_ratio", "Aspect ratio"],
+  ["aspect_ratio", "Make it larger"],
   ["prompt_tweak", "Add words"],
   ["make_video", "Make clip"],
   ["storyboard_from_image", "Storyboard from this"],
@@ -96,6 +96,7 @@ const OTHER_LABELS = {
   item_settings: "Full settings", // MORE-INFO-2
   follow_motion: "Follow a movement",
   replay_job: "Run again", // PHONE-RERUN
+  use_picture: t("usepicture.title"),
   file_upload: t("upload.title"),
 };
 

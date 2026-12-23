@@ -44,6 +44,32 @@ KNOWN_MISSES = (
     "test_delete_note_js",
 )
 
+#: The change set of #1309: green as a pull request, red on main, because this test file was not selected.
+CHANGED_1309 = (
+    "src/api/forge_localized_route.py",
+    "src/controller/app_controller_services/shutdown_coordinator.py",
+    "src/gui/main_window_v2.py",
+    "src/image_backends/comfy_image_backend.py",
+    "src/main.py",
+    "src/pipeline/stages/adetailer.py",
+    "src/services/runtime_transition_service.py",
+    "src/services/runtime_warm_hold.py",
+    "src/video/comfy_workflow_backend.py",
+    "tests/api/test_forge_localized_route.py",
+    "tests/api/test_webui_process_cleanup.py",
+    "tests/app/test_bootstrap_comfy_autostart.py",
+    "tests/helpers/comfy_image_fakes.py",
+    "tests/integration/test_pr_runtime_100_transition_queue.py",
+    "tests/pipeline/test_adetailer_localized_240b.py",
+    "tests/queue/test_comfy_forge_coldstart_handoff.py",
+    "tests/services/test_runtime_transition_forge.py",
+    "tests/services/test_runtime_transition_service.py",
+    "tests/services/test_runtime_transition_wait_comfy.py",
+    "tests/video/test_comfy_stop_reason.py",
+    "tools/ci/controller_surface_baseline.json",
+)
+MISSED_1309 = "tests/video/test_pr_vid_seq_330_backend.py"
+
 
 def choose(*changed: str) -> ps.Selection:
     return ps.choose(changed, root=ROOT, active=ACTIVE)
@@ -119,6 +145,14 @@ def test_a_source_change_runs_the_list_and_what_it_reaches() -> None:
     assert selection.always_count == len(always)
     assert selection.affected_count == len(selection.files) - len(always)
     assert ps.MIN_SHARDS <= selection.shards < ps.FULL_SHARDS
+
+
+def test_the_change_set_that_turned_main_red_selects_the_test_that_failed() -> None:
+    selection = choose(*CHANGED_1309)
+    assert selection.scope == ps.AFFECTED, selection.reason
+    assert MISSED_1309 in selection.files
+    # The list does not name it: the import graph has to find it.
+    assert MISSED_1309 not in ps.always_run_files(ROOT, ACTIVE)
 
 
 def test_only_ratchet_numbers_are_exempt_from_the_tools_ci_rule() -> None:

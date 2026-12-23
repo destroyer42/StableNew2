@@ -133,6 +133,23 @@ def test_a_raised_ceiling_or_a_moved_skip_passes(repo: Path) -> None:
     assert _check(repo) == 0
 
 
+def test_a_skip_in_a_tool_test_needs_its_own_ceiling_raised(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    marked = _skipping("needs opencv").replace(
+        "import pytest\n", "import pytest\n\npytestmark = pytest.mark.tool_nightly\n", 1
+    )
+    _write(repo, "pyproject.toml", "[tool.pytest.ini_options]\nmarkers = ['tool_nightly: x']\n")
+    _write(repo, "tests/test_a.py", marked)
+    _write(repo, "tools/ci/skip_baseline.json", _baseline(optional=2))
+    assert _check(repo) == 1
+    assert 'set "tool_ceiling": 1 on line 3 of' in capsys.readouterr().out
+
+    raised = _baseline().replace('"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1')
+    _write(repo, "tools/ci/skip_baseline.json", raised)
+    assert _check(repo) == 0
+
+
 def test_on_this_pc_an_ffmpeg_skip_warns_and_does_not_fail(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -333,6 +333,13 @@ body:has(.triage) #undo {
 .setting select, .setting textarea { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
 .setting textarea { padding: var(--s2); font: inherit; }
 .sheet-body .setting input[type="checkbox"], .setting input[type="checkbox"] { width: 1.5rem; height: 1.5rem; display: block; }
+/* HELP-WIKI: a control with its info button beside it, and the help over the form it was opened from. */
+.help-row { display: flex; align-items: flex-start; gap: var(--s2); }
+.help-row > .setting { flex: 1; min-width: 0; }
+.help-row > .help-info { flex: none; min-width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; }
+#help-info { z-index: 40; }
+#help-info h3 { margin: var(--s3) 0 var(--s1); font-size: var(--text-m); }
+#help-info ul { margin: var(--s1) 0; padding-left: var(--s4); }
 .setting-from { color: var(--accent-text); }
 .form-tools { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
 .more-settings summary { font-weight: 400; }

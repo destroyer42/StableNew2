@@ -52,8 +52,13 @@ function choices(item) {
   const again = clip
     ? { action: "rerun_clip", summary: t("create.item.again_clip"), offered: section("engines")?.body?.engines?.length }
     : { action: "replay_job", summary: t("create.item.again_picture"), offered: section("replay")?.body?.actions?.includes("replay_job") };
+  // Left out only while this PC or gateway does not know it: then the list is as it was.
+  const use = section("use_picture")?.body
+    ? [{ action: "use_picture", summary: t("create.item.use_picture"), reason: clip ? t("create.item.pictures_use") : "" }]
+    : [];
   const move = clip ? "continue_clip" : "make_video";
   return [
+    ...use,
     ...fixes,
     { action: "prompt_edit", summary: t("create.item.prompt_edit"), reason: clip ? t("create.item.pictures_prompt") : "" },
     { action: move, summary: t(`create.item.${move}`), reason: "" },
@@ -103,7 +108,7 @@ export async function showFromItem(view) {
   say(t("create.item.looking"));
   await loadScopes();
   if (!canQueue()) return say(t("create.needs_queue"));
-  const offers = ["engines", "replay", "lanes"].map((name) => refreshSection(name)); // what can run, and why not
+  const offers = ["engines", "replay", "lanes", "use_picture", "paint_part"].map((name) => refreshSection(name)); // what can run, and why not
   let page;
   try {
     [page] = await Promise.all([firstStartPage(KINDS), ...offers]);

@@ -30,7 +30,7 @@ from src.video.video_workflow_experiment import (
 )
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD, form_visibility
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
-from src.video.workflow_controls import operator_controls_projection
+from src.video.workflow_controls import operator_controls_projection, vary_controls_projection
 from src.video.workflow_frame_count import frame_count_projection
 from src.video.workflow_motion_guidance import motion_readiness_projection
 from src.video.workflow_picker import recommended_workflow_id
@@ -93,6 +93,7 @@ class VideoWorkflowController(VideoWorkflowMixins):
             "form_visibility": form_visibility(spec),
             "frame_count": frame_count_projection(spec),
             "operator_controls": operator_controls_projection(spec),
+            "vary_controls": vary_controls_projection(spec),
             "motion_readiness": motion_readiness_projection(spec),
             "operator_projection": dict(
                 (getattr(spec, "backend_defaults", None) or {}).get("operator_projection") or {}

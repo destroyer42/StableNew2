@@ -275,6 +275,11 @@ class SdxlGraphSlots:
     filename_prefix: str
     #: ``(subseed, strength, seed_resize_from_h, seed_resize_from_w)``; ``None`` is the plain ``KSampler``.
     variation: tuple[int, float, int, int] | None = None
+    #: img2img only: the name ComfyUI stored the input picture under, and the first step of the schedule that runs.
+    input_image: str = ""
+    start_step: int = 0
+    #: Masked img2img only (the face pass): the name of the latent-sized mask; white is redrawn, black kept.
+    mask_image: str = ""
 
 
 def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
@@ -352,6 +357,51 @@ def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
         "class_type": "SaveImage",
         "inputs": {"images": ["8", 0], "filename_prefix": slots.filename_prefix},
     }
+    return nodes
+
+
+def _sdxl_i2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
+    """SDXL img2img: the txt2img nodes with ``40`` LoadImage -> ``6`` VAEEncode, run from ``start_step`` to the end.
+
+    ``KSampler`` with ``denoise`` runs every step on a stretched schedule, so ``KSamplerAdvanced`` starts late instead.
+    The variation node has no start step; the ``denoise`` below makes ComfyUI cut the same tail from the same schedule
+    (it computes ``int(steps / denoise)`` steps and keeps the last ``steps``).
+    """
+
+    nodes = _sdxl_t2i(slots)
+    vae = nodes["8"]["inputs"]["vae"]
+    nodes["40"] = {"class_type": "LoadImage", "inputs": {"image": slots.input_image}}
+    nodes["6"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["40", 0], "vae": vae}}
+    inputs = nodes["7"]["inputs"]
+    if slots.variation is not None:
+        run = slots.steps - slots.start_step
+        inputs.update(steps=run, denoise=run / (slots.steps + 0.5) if slots.start_step else 1.0)
+        return nodes
+    del inputs["denoise"]
+    inputs["noise_seed"] = inputs.pop("seed")
+    inputs.update(
+        add_noise="enable",
+        start_at_step=slots.start_step,
+        end_at_step=10000,
+        return_with_leftover_noise="disable",
+    )
+    nodes["7"]["class_type"] = "KSamplerAdvanced"
+    return nodes
+
+
+def _sdxl_i2i_masked(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
+    """The redraw of one face or hand: img2img with ``41`` LoadImageMask -> ``42`` SetLatentNoiseMask on the latent."""
+
+    nodes = _sdxl_i2i(slots)
+    nodes["41"] = {
+        "class_type": "LoadImageMask",
+        "inputs": {"image": slots.mask_image, "channel": "red"},
+    }
+    nodes["42"] = {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {"samples": ["6", 0], "mask": ["41", 0]},
+    }
+    nodes["7"]["inputs"]["latent_image"] = ["42", 0]
     return nodes
 
 
@@ -460,7 +510,7 @@ def _valid_prefix(prefix: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class ComfySdxlGraph:
-    """The frozen SDXL txt2img graph version (profile-free: the checkpoint is an operator choice, not a pinned asset)."""
+    """A frozen SDXL graph version (profile-free: the checkpoint is an operator choice, not a pinned asset)."""
 
     graph_id: str
     version: str
@@ -469,6 +519,10 @@ class ComfySdxlGraph:
     release_owned_runtime_after_job: bool = True
     #: Whether this graph draws its noise with the variation node.
     varies: bool = False
+    #: Whether this graph starts from an input picture.
+    takes_image: bool = False
+    #: Whether this graph redraws only the white part of a mask.
+    masked: bool = False
 
     def build(self, slots: SdxlGraphSlots) -> dict[str, Any]:
         if not isinstance(slots.positive, str) or not slots.positive.strip():
@@ -481,6 +535,14 @@ class ComfySdxlGraph:
             raise ComfyImageGraphError("the output filename prefix must be a relative name")
         if (slots.variation is not None) != self.varies:
             raise ComfyImageGraphError("the variation values do not belong to this graph")
+        if bool(slots.input_image) != self.takes_image:
+            raise ComfyImageGraphError("this graph and the input picture do not belong together")
+        if bool(slots.mask_image) != self.masked:
+            raise ComfyImageGraphError("this graph and the mask do not belong together")
+        if type(slots.start_step) is not int or not 0 <= slots.start_step < slots.steps:
+            raise ComfyImageGraphError("the start step must lie inside the schedule")
+        if slots.start_step and not self.takes_image:
+            raise ComfyImageGraphError("only img2img starts part-way through the schedule")
         return self.builder(slots)
 
     @property
@@ -497,6 +559,8 @@ class ComfySdxlGraph:
             SdxlGraphSlots(
                 "<checkpoint>", "<positive>", "<negative>", 0, 20, 7.0, "euler", "normal", 1024, 1024, 1,
                 (("<lora>", 1.0),), "<vae>", "<prefix>", (0, 0.5, 0, 0) if self.varies else None,
+                "<image>" if self.takes_image else "", 10 if self.takes_image else 0,
+                "<mask>" if self.masked else "",
             )
         )  # fmt: skip
 
@@ -510,6 +574,14 @@ class ComfySdxlGraph:
 
 SDXL_T2I = ComfySdxlGraph("sdxl_t2i", "1.0.0", _sdxl_t2i)
 SDXL_T2I_VARIATION = ComfySdxlGraph("sdxl_t2i_variation", "1.0.0", _sdxl_t2i, varies=True)
+SDXL_I2I = ComfySdxlGraph("sdxl_i2i", "1.0.0", _sdxl_i2i, takes_image=True)
+SDXL_I2I_VARIATION = ComfySdxlGraph(
+    "sdxl_i2i_variation", "1.0.0", _sdxl_i2i, varies=True, takes_image=True
+)
+#: There is no masked graph with variation noise: the variation node ignores a latent's mask.
+SDXL_I2I_MASKED = ComfySdxlGraph(
+    "sdxl_i2i_masked", "1.0.0", _sdxl_i2i_masked, takes_image=True, masked=True
+)
 
 QWEN_IMAGE_21_T2I = ComfyImageGraph(
     "qwen_image_21_t2i", "1.0.0", QWEN_IMAGE_21_PROFILE_V1, _qwen_image_21_t2i
@@ -593,6 +665,9 @@ __all__ = [
     "QWEN_IMAGE_21_TURBO_T2I_V11",
     "QWEN_IMAGE_21_TURBO_T2I_V12",
     "SAVE_NODE_ID",
+    "SDXL_I2I",
+    "SDXL_I2I_MASKED",
+    "SDXL_I2I_VARIATION",
     "SDXL_T2I",
     "SDXL_T2I_VARIATION",
     "SDXL_VARIATION_FILE",

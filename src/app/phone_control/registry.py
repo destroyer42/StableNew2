@@ -9,6 +9,7 @@ from types import MappingProxyType
 
 from src.app.phone_control import (
     assist,
+    characters,
     clip_batch,
     clips,
     file_upload,
@@ -28,6 +29,7 @@ from src.app.phone_control import (
     replay_job,
     run_pack,
     storyboards,
+    use_picture,
 )
 from src.app.phone_control.plan import ControlHandler
 
@@ -51,6 +53,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "pose_set": pose_set.HANDLER,  # REFPACK-POSE-SET
         "pack_words_save": pack_words.HANDLER,  # PMF-5
         "file_upload": file_upload.HANDLER,  # PHONE-UPLOAD
+        "character_plan": characters.HANDLER,  # CTW-1
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and
@@ -65,6 +68,7 @@ ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
         "continue_clip": clips.HANDLER,
         "follow_motion": follow.HANDLER,
         "replay_job": replay_job.HANDLER,  # PHONE-RERUN
+        "use_picture": use_picture.HANDLER,  # PHONE-PICTURE-TOOLS
         "storyboard_from_image": storyboards.HANDLER,  # PHONE-STORYBOARD
         "storyboard_from_clip": storyboards.HANDLER,
         "branch_take": storyboards.HANDLER,

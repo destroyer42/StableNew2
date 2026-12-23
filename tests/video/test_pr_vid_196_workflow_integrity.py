@@ -152,6 +152,7 @@ def test_workflow_projection_gains_one_key_and_keeps_every_existing_one(tmp_path
             "motion_readiness",
             "make_video_default",
             "policy_warnings",
+            "vary_controls",  # VIDEO-ADAPT-130: what Try variants offers
         }
         assert (
             set(record["motion_readiness"])

@@ -1,0 +1,212 @@
+{
+  "schema": "stablenew.chain3-character-lora.v1",
+  "people": 8,
+  "workflow": [
+    "wan22_i2v_a14b_4step_full_picture_v1",
+    "1.3.0"
+  ],
+  "launch": "ck",
+  "sizes": [
+    [
+      480,
+      832
+    ],
+    [
+      512,
+      768
+    ],
+    [
+      544,
+      720
+    ],
+    [
+      624,
+      624
+    ],
+    [
+      720,
+      544
+    ],
+    [
+      768,
+      512
+    ],
+    [
+      832,
+      480
+    ]
+  ],
+  "sitting_fps": 48,
+  "handoff_rule": "sharpest of the last 8 frames (src.video.handoff_frame), the same for both arms; the first hop starts from the start picture",
+  "arms": {
+    "today": {
+      "frames": 81,
+      "fps": 16,
+      "drop_first": 1,
+      "about": "today's Continue"
+    },
+    "lora": {
+      "frames": 81,
+      "fps": 16,
+      "drop_first": 1,
+      "about": "today's Continue plus the person's own Wan character LoRA after the speed LoRA of each expert"
+    }
+  },
+  "hops": [
+    "{person} starts where the picture shows them, then walks into a quiet pine forest clearing with shafts of sunlight, stops beside a fallen log and turns to the camera, ending there standing still, facing the camera, seen from the waist up with the face clear, well lit and unobstructed. The camera follows and stays close.",
+    "{person} starts in a quiet pine forest clearing, then walks out onto a sunny cobbled market street with striped stalls, picks up a red apple from a stall and holds it low at the waist, ending there standing still, facing the camera, seen from the waist up with the face clear, well lit and unobstructed. The camera follows and stays close.",
+    "{person} starts on a cobbled market street with striped stalls, then steps inside a stone hall with a fireplace and a long wooden table, sits down at the table and rests both hands on it, ending there sitting still, facing the camera, seen from the waist up with the face clear, well lit and unobstructed. The camera follows and stays close."
+  ],
+  "seeds": [
+    [
+      7011,
+      7012,
+      7013
+    ],
+    [
+      7021,
+      7022,
+      7023
+    ],
+    [
+      7031,
+      7032,
+      7033
+    ],
+    [
+      7041,
+      7042,
+      7043
+    ],
+    [
+      7051,
+      7052,
+      7053
+    ],
+    [
+      7061,
+      7062,
+      7063
+    ],
+    [
+      7071,
+      7072,
+      7073
+    ],
+    [
+      7081,
+      7082,
+      7083
+    ]
+  ],
+  "warm_up_seed": 7999,
+  "models": {
+    "a14b_high": {
+      "role": "diffusion_models",
+      "filename": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+      "size": 14294742832,
+      "sha256": "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42"
+    },
+    "a14b_low": {
+      "role": "diffusion_models",
+      "filename": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+      "size": 14294742832,
+      "sha256": "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e"
+    },
+    "a14b_lora_high": {
+      "role": "loras",
+      "filename": "wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+      "size": 634645944,
+      "sha256": "887c3bdeb74e83859c920438e16ca31f39ab18ce189abc5f0e36f8348c5bbb19"
+    },
+    "a14b_lora_low": {
+      "role": "loras",
+      "filename": "wan2.2_i2v_A14b_low_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+      "size": 739472104,
+      "sha256": "8833bd4fd7c8eabebf0bc8ee5cfaf47f4f310ce116928a02c1adf8941dd4b0f1"
+    },
+    "a14b_vae": {
+      "role": "vae",
+      "filename": "wan_2.1_vae.safetensors",
+      "size": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    "a14b_text_encoder": {
+      "role": "text_encoders",
+      "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "size": 6735906897,
+      "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+    }
+  },
+  "canary": {
+    "min_percent": 0.25,
+    "why": "The same graph run twice gave identical clips; earlier clips with and without the LoRA differed by 1 to 2.5% of the pixel range."
+  },
+  "times": {
+    "same_arm_seconds": 91,
+    "arm_change_seconds": 115,
+    "warm_up_seconds": 205,
+    "start_seconds": 120,
+    "source": "CONT-6: 24 clips of this graph, median 91 s in one arm. A December run that changed a LoRA for every clip: 110 to 115 s, its warm-up 205 s. The start is an allowance."
+  },
+  "sitting": {
+    "seed": 7703,
+    "part_a": {
+      "task_id": "chain3-longer-clips",
+      "title": "Longer clips: is it still the same person?",
+      "instructions": "Each item has one picture, the original, and one or two clips. Each clip goes on through three scenes. Watch each clip to the end and answer under it.",
+      "questions": {
+        "identity": {
+          "label": "How much is this still the person in the picture, at the last moment you can clearly see the face?",
+          "options": {
+            "95_or_more": "95% or more",
+            "85_to_94": "85 to 94%",
+            "70_to_84": "70 to 84%",
+            "under_70": "under 70%"
+          }
+        },
+        "joins": {
+          "label": "Are the joins smooth? Judge by the worst one.",
+          "options": {
+            "yes": "Yes",
+            "partly": "Partly",
+            "no": "No"
+          }
+        },
+        "movement": {
+          "label": "Does the movement look natural?",
+          "options": {
+            "yes": "Yes",
+            "partly": "Partly",
+            "no": "No"
+          }
+        }
+      }
+    }
+  },
+  "verdict": {
+    "identity_top": "95_or_more",
+    "identity_forbidden": [
+      "70_to_84",
+      "under_70"
+    ],
+    "identity_top_min": 6,
+    "join_yes_min": 6,
+    "better_min_higher": 6,
+    "min_people": 6,
+    "rules": [
+      "Scaling: CONT-6 asked for 3 of 4 pictures, which is 75%; 75% of eight people is 6 of 8. Its limits of none (nothing under 85%, movement No on none, lower on none) stay none, which is stricter over eight people than over four.",
+      "An arm passes with 95% or more on at least 6 of 8 people, nothing under 85%, joins Yes on at least 6 of 8, and movement No on none.",
+      "The LoRA arm is better than today's Continue if its identity answer is higher on at least 6 of 8 people and lower on none. The top answer on both sides is a tie, not a win.",
+      "The count is always out of eight: a clip that was never made, or a person without a LoRA, is not a pass. An arm rated on fewer than 6 people is not tested, whatever its answers.",
+      "If today passes, nothing needs building for identity. A LoRA arm that passes without being better than today is not shown to be better.",
+      "Nothing becomes QUALIFIED: one seed for each hop."
+    ]
+  },
+  "run": {
+    "clip_limit_minutes": 30,
+    "port": 8191,
+    "queue_wait_hours": 24,
+    "min_free_gb": 20
+  }
+}

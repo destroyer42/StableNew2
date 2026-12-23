@@ -42,7 +42,7 @@ export function remember(action, read) {
 function hintLine(spec, resolved) {
   const found = resolved && resolved[spec.key];
   const picture = found && found.source === "recorded" ? `This picture ${found.value}` : "";
-  const was = spec.kind === "seed" ? "Default: keep" : known(spec.default) ? `Default ${spec.default}` : "";
+  const was = spec.kind === "seed" ? `Default: ${spec.default === "random" ? "random" : "keep"}` : known(spec.default) ? `Default ${spec.default}` : "";
   const shown = spec.kind === "toggle" || spec.kind === "attest" || spec.kind === "fixed" ? "" : was;
   return [picture, shown, spec.help].filter(Boolean).join(". ");
 }

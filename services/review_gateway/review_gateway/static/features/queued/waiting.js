@@ -25,6 +25,7 @@ const NEEDS_FORGE = new Set([
   "prompt_tweak",
   "prompt_edit",
   "run_pack",
+  "use_picture",
 ]);
 
 function describe(entry, backendReady) {

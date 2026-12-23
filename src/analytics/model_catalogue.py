@@ -170,7 +170,8 @@ def how_to_create_message(path: Path) -> str:
     return (
         "No model catalogue yet. Create it with:\n"
         "python -m tools.model_catalogue.export --source <your private catalogue folder> --out "
-        f"{path}"
+        f"{path}\n"
+        'Or set "analytics_catalogue_source" in settings.json to that folder and the app keeps it up to date.'
     )
 
 

@@ -138,6 +138,7 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
         "1.6.0",  # LIMITS-VIDEO: the longer-length revision
         "1.7.0",  # VIDEO-01: v0.48.2
         "1.8.0",  # VIDEO-LIMITS-WARN
+        "1.9.0",  # VIDEO-ADAPT-130: direct-video graph experiment
     ]
     assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
         *ANIMATE_OLD_VERSIONS,

@@ -18,6 +18,8 @@ from typing import Any
 from src.gui.view_contracts.background_work import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_control_copy import control_name, plain_message, to_shown
 from src.video import experiment_helper_variants as helper_variants
+from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
+from src.video.workflow_graph_experiments import GRAPH_VARIABLE
 
 MAX_CANDIDATES = 3  # mirrors the service limit; the service remains the authority
 
@@ -32,6 +34,8 @@ class ExperimentPreviewView:
     common_seed: str
     arms: tuple[tuple[str, str], ...]  # (arm label, "<control label> = <effective value>")
     fixed: tuple[tuple[str, str], ...]
+    differences: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,8 @@ def _preview_view(
             else (label, value)
             for label, value in plan.fixed_inputs()
         ),
+        differences=tuple(getattr(plan, "differences", ())),
+        warnings=tuple(getattr(plan, "warnings", ())),
     )
 
 
@@ -256,10 +262,15 @@ class VideoExperimentSession:
         if not (self.enabled and self.available):
             self._set_message("Choose what to vary first.")
             return None
+        frozen_form = copy.deepcopy(dict(form_data))
+        if self.variable_name == GRAPH_VARIABLE:
+            # Queue is offered only beside this preview's warnings, so that press is the opt-in, for these
+            # jobs only. The form's own opt-in stays as it is.
+            frozen_form[EXPERIMENTAL_OPT_IN_FIELD] = True
         work = PreviewWork(
             token=self._token,
             source_image_path=source_image_path,
-            form_data=copy.deepcopy(dict(form_data)),
+            form_data=frozen_form,
             variable_name=self.variable_name,
             candidates=tuple(self.candidates),
             fingerprint=self._inputs_fingerprint(source_image_path, form_data),

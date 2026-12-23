@@ -124,13 +124,14 @@ def test_the_published_versions_keep_a_video_file_output() -> None:
 def test_the_frames_out_version_is_registered_approved_and_offered() -> None:
     registry = build_default_workflow_registry()
     # 1.4.0 (VID-CLIP-370) and 1.5.0 (LIM-LONG) are experimental candidates; 1.6.0 (LIMITS-VIDEO) is 1.3.0 made longer.
-    assert registry.list_versions(WAN_ID)[-6:] == [
+    assert registry.list_versions(WAN_ID)[-7:] == [
         WAN22_FRAMES_VERSION,
         "1.4.0",
         "1.5.0",
         "1.6.0",
         "1.7.0",  # VIDEO-01: experimental, v0.48.2
         "1.8.0",  # VIDEO-LIMITS-WARN
+        "1.9.0",  # VIDEO-ADAPT-130: direct-video graph experiment
     ]
     spec = registry.get(WAN_ID, WAN22_FRAMES_VERSION)  # runnable with no opt-in
     assert spec.governance_state == "approved" and not spec.is_experimental

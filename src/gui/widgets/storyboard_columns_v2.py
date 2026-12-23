@@ -39,6 +39,7 @@ class StoryboardColumnsV2(ttk.Frame):
         on_compare: Callable[[str], None] | None = None,
         on_resume: Callable[[str], None] | None = None,
         on_replay: Callable[[str], None] | None = None,
+        on_scene: Callable[[str], object] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
@@ -47,6 +48,7 @@ class StoryboardColumnsV2(ttk.Frame):
         self._on_compare = on_compare
         self._on_resume = on_resume
         self._on_replay = on_replay
+        self._on_scene = on_scene
         self.action_buttons: dict[tuple[str, str], ttk.Button] = {}
         self._columns: tuple[Column, ...] = ()
         self._photos: dict[str, Any] = {}
@@ -240,6 +242,9 @@ class StoryboardColumnsV2(ttk.Frame):
             self._action(frame, card.take_id, "Resume", self._on_resume, 3, text_column)
         if card.can_replay and self._on_replay is not None:
             self._action(frame, card.take_id, "Replay", self._on_replay, 4, text_column)
+        if card.can_scene and self._on_scene is not None:
+            for row, text in enumerate(("Put the person back in", "Save as motion scene"), start=5):
+                self._action(frame, card.take_id, text, self._on_scene, row, text_column)
         for widget in (frame, *frame.winfo_children()):
             if not isinstance(widget, ttk.Button):
                 widget.bind("<Button-1>", partial(self._clicked, card.take_id))
@@ -251,7 +256,7 @@ class StoryboardColumnsV2(ttk.Frame):
         frame: ttk.Frame,
         take_id: str,
         text: str,
-        handler: Callable[[str], None],
+        handler: Callable[[str], object],
         row: int,
         column: int = 1,
     ) -> None:

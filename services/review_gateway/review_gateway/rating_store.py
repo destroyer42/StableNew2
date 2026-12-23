@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import movement_setup
+from . import deferred, movement_setup
 from .contract import SCHEMA_VERSION
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -473,10 +473,17 @@ class RatingStore:
                 (MAXIMUM_TASKS,),
             ).fetchall()
             tasks = [self._summary(db, row) for row in rows]
+            outlook = deferred.rating_outlook(db, self.store.clock())
         for task in tasks:
             task.pop("reveal", None)  # shown inside the task only
         waiting = sum(task["state"] in ("open", "partly", "refused") for task in tasks)
-        return {"tasks": tasks, "waiting": waiting}
+        found = {"tasks": tasks, "waiting": waiting}
+        return {**found, "outlook": outlook} if outlook else found
+
+    def set_outlook(self, body: dict[str, Any]) -> None:
+        kept = {k: v for k, v in body.items() if k not in ("schema_version", "type")}
+        with self.store.write() as db:
+            deferred.set_rating_outlook(db, kept, stamp(self.store.clock()))
 
     def task(self, task_id: str) -> dict[str, Any]:
         with self.store.connection() as db:

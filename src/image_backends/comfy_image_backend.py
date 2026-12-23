@@ -40,15 +40,19 @@ from pathlib import Path
 from typing import Any
 
 from src.image_backends import comfy_warm_reuse
+from src.image_backends.comfy_face_pass_leg import FacePassLegMixin, sdxl_warm_key
 from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
 from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
     SAVE_NODE_ID,
+    SDXL_I2I,
+    SDXL_I2I_VARIATION,
     SDXL_T2I,
     SDXL_T2I_VARIATION,
     SDXL_VARIATION_FILE,
     SDXL_VARIATION_NODE,
     ComfyImageGraph,
+    ComfySdxlGraph,
     SdxlGraphSlots,
     canonical_sha256,
     graph_for_profile,
@@ -79,6 +83,15 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_img2img import (
+    ADETAILER,
+    IMG2IMG,
+    InputPicture,
+    img2img_negative,
+    inspect_input_picture,
+    stage_settings,
+    upload_input_picture,
+)
 from src.image_backends.comfy_sdxl_mapping import ComfySdxlMappingError
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
@@ -115,6 +128,8 @@ logger = logging.getLogger(__name__)
 REQUIRED_LAUNCH_FLAGS: tuple[str, ...] = ("--disable-pinned-memory",)
 HISTORY_POLL_SECONDS = 0.1  # the poll gap is added to every picture; a /history read is cheap
 LIVENESS_REPORT_SECONDS = 5.0
+#: How long ComfyUI waits for the next stage of the same job (saving, and detection on the processor, come between).
+STAGE_HOLD_SECONDS = 120.0
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
 
@@ -161,7 +176,13 @@ def _safe_component(value: Any, fallback: str) -> str:
     return text[:64] or fallback
 
 
-class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
+def _sdxl_graph(plan: SdxlComfyPlan) -> ComfySdxlGraph:
+    if plan.denoise is not None:
+        return SDXL_I2I if plan.variation is None else SDXL_I2I_VARIATION
+    return SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
+
+
+class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -206,6 +227,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         self._rng = rng
         self._temp_root = temp_root
         self._poll_seconds = max(0.0, poll_seconds)
+        #: The hold armed for a later stage of the running job, not by the keep-warm setting.
+        self._job_hold = False
 
     # -- admission ---------------------------------------------------------------------------------------------
 
@@ -339,7 +362,14 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if is_klein_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_klein_comfy(pipeline, request)
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
-            return self._execute_sdxl(pipeline, request)
+            leg = self._execute_face_pass if request.stage_name == ADETAILER else self._execute_sdxl
+            try:
+                return leg(pipeline, request)
+            except BaseException:
+                # A failed face pass never leaves the ComfyUI of the stage before it running.
+                self._job_hold = self._job_hold or request.stage_name == ADETAILER
+                self.end_job()
+                raise
         profile, graph, plan = self._validate_request(request)
         loras = self._qwen_loras(profile, request)
         if _cancelled(request.cancel_token):
@@ -470,24 +500,32 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         finally:
             shutil.rmtree(job_dir, ignore_errors=True)
 
-    # -- SDXL txt2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------------------
+    # -- SDXL txt2img and img2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------
 
     def _sdxl_plan(self, request: ImageExecutionRequest, pipeline: Any = None) -> SdxlComfyPlan:
         from src.image_backends.comfy_sdxl_profile import SdxlComfyError
 
-        if request.stage_name != "txt2img":
-            raise SdxlComfyError("SDXL on the ComfyUI image backend supports only txt2img")
-        if request.input_image_path is not None:
-            raise SdxlComfyError("SDXL on the ComfyUI image backend takes no input image")
+        is_img2img = request.stage_name == IMG2IMG
+        if request.stage_name != "txt2img" and not is_img2img:
+            raise SdxlComfyError(
+                "SDXL on the ComfyUI image backend supports only txt2img and img2img"
+            )
+        if (request.input_image_path is not None) != is_img2img:
+            raise SdxlComfyError(
+                "SDXL on the ComfyUI image backend takes an input image for img2img only, and needs one there"
+            )
+        # As on Forge, an img2img stage's own size and negative prompt win over the job's.
+        own = stage_settings(request.stage_config) if is_img2img else {}
         provenance = (request.context_metadata or {}).get("provenance")
         names = provenance if isinstance(provenance, Mapping) else {}
         try:
             prompts = resolve_sdxl_prompts(
                 str(request.prompt or ""),
-                str(request.negative_prompt or ""),
+                img2img_negative(own, request.negative_prompt),
                 config=request.execution_config or {},
                 metadata=names,
                 global_terms=getattr(pipeline, "_global_prompt_terms", None),
+                stage=request.stage_name,
             )
         except ComfySdxlMappingError as exc:
             raise SdxlComfyError(
@@ -503,8 +541,10 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             scheduler=request.scheduler,
             steps=request.steps,
             cfg_scale=request.cfg_scale,
-            width=request.width,
-            height=request.height,
+            width=own.get("width") or request.width,
+            height=own.get("height") or request.height,
+            stage=request.stage_name,
+            stage_chain=request.stage_chain or (),
             seed=request.seed,
             images=request.image_count,
             vae=request.selected_vae,
@@ -523,13 +563,18 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         label = SDXL_RUN_PROFILE.display_name
         plan = self._sdxl_plan(request, pipeline)
+        picture = (
+            inspect_input_picture(request.input_image_path, (plan.width, plan.height))
+            if plan.denoise is not None
+            else None
+        )
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {label} started")
         resolver = self._sdxl_assets or SdxlAssetResolver()
         checkpoint, loras, vae = resolver.resolve_all(
             plan.checkpoint, [item.name for item in plan.loras], plan.vae
         )
-        warm_key = (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
+        warm_key = sdxl_warm_key(self.backend_id)
         claim, transition = self._claim_and_prepare(warm_key)
         evidence: dict[str, Any] = {
             "assets": {
@@ -549,13 +594,14 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 plan,
                 (checkpoint, loras, vae),
                 evidence,
+                picture=picture,
                 warm_runtime=claim.warm,
             )
         except BaseException as exc:
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
-        return self._hold_after_success(result, claim, warm_key)
+        return self._hold_after_success(result, claim, warm_key, request)
 
     # -- warm hold (PR-IMG-COMFY-382; the SDXL and Klein paths) -----------------------------------------------------
 
@@ -580,17 +626,33 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         return claim, transition
 
     def _hold_after_success(
-        self, result: ImageExecutionResult, claim: WarmHoldClaim, key: tuple[str, ...]
+        self,
+        result: ImageExecutionResult,
+        claim: WarmHoldClaim,
+        key: tuple[str, ...],
+        request: ImageExecutionRequest | None = None,
     ) -> ImageExecutionResult:
         """Keep the runtime warm for the next job with this key (or release it), and record what happened."""
 
-        release = self._hold_owned_runtime(key) or self._release_owned_runtime()
+        chain = tuple(request.stage_chain or ()) if request is not None else ()
+        # A later stage of this job uses the same ComfyUI, so it stays up even when keep-warm is off.
+        more = bool(chain) and request is not None and request.stage_name in chain[:-1]
+        release = self._hold_owned_runtime(key, STAGE_HOLD_SECONDS if more else 0.0)
+        self._job_hold = more and release is not None and self._keep_warm_grace() <= 0
+        release = release or self._release_owned_runtime()
         result.backend_metadata["runtime_release"] = dict(release)
         result.diagnostic_payload["runtime_release"] = dict(release)
         if claim.status != "none":
             result.backend_metadata["runtime_reuse"] = claim.to_dict()
             result.diagnostic_payload["runtime_reuse"] = claim.to_dict()
         return result
+
+    def end_job(self) -> None:
+        """The job is over (or a stage failed): release a ComfyUI that was held only for the job's next stage."""
+
+        if self._job_hold:
+            self._job_hold = False
+            self._warm_hold.end(reason="the job that kept ComfyUI up between its stages ended")
 
     def _keep_warm_grace(self) -> float:
         value = self._keep_warm_seconds
@@ -621,10 +683,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             logger.info("ComfyUI image warm-hold claim for %s: %s", key[1], claim.to_dict())
         return claim
 
-    def _hold_owned_runtime(self, key: tuple[str, ...]) -> dict[str, Any] | None:
+    def _hold_owned_runtime(
+        self, key: tuple[str, ...], at_least: float = 0.0
+    ) -> dict[str, Any] | None:
         """Arm the warm hold for the owned process that just served a job; ``None`` means release as usual."""
 
-        seconds = self._keep_warm_grace()
+        seconds = max(self._keep_warm_grace(), at_least)
         if seconds <= 0:
             return None
         pid = self._owned_running_pid()
@@ -639,7 +703,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            return self._release_owned_runtime()
+            return self._release_owned_runtime(self._warm_hold.releasing_reason)
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY,
@@ -668,6 +732,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         files: tuple[Any, tuple[Any, ...], Any],
         evidence: dict[str, Any],
         *,
+        picture: InputPicture | None = None,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.video.comfy_workflow_backend import _actual_runtime_identity
@@ -723,8 +788,10 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             vae=listed("VAELoader", "vae_name", vae) if vae is not None else "",
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             variation=plan.variation,
+            input_image=picture.upload_name if picture is not None else "",
+            start_step=plan.start_step,
         )
-        graph = SDXL_T2I if slots.variation is None else SDXL_T2I_VARIATION
+        graph = _sdxl_graph(plan)
         prompt_graph = graph.build(slots)
         problems.extend(probe_sdxl_graph(prompt_graph, graph.required_node_classes, info))
         if graph.varies and isinstance(info, Mapping):
@@ -757,6 +824,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "client_id": f"stablenew-{job_part}",
             "extra_data": {"backend_id": self.backend_id, **graph.reference()},
         }
+        if picture is not None and not _cancelled(request.cancel_token):
+            with timings.part("upload"):
+                prompt_graph["40"]["inputs"]["image"] = upload_input_picture(
+                    client, picture, self._temp_root
+                )
+            evidence["input_picture"] = picture.evidence()
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
@@ -802,7 +875,14 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             request, source, (plan.width, plan.height)
         )
         profile = SDXL_RUN_PROFILE
-        graph = SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
+        graph = _sdxl_graph(plan)
+        sampled: dict[str, Any] = {}
+        input_paths: dict[str, Any] = {}
+        if plan.denoise is not None:
+            sampled = {"start_step": plan.start_step, "steps_run": plan.steps_run}
+            input_paths = {
+                key: str(request.input_image_path) for key in ("source_image_path", "input_image")
+            }
         seeds = {
             "subseed": plan.subseed,
             "subseed_strength": plan.subseed_strength,
@@ -821,10 +901,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "seed": plan.seed,
             **seeds,
             "vae": plan.vae,
+            **({"denoising_strength": plan.denoise} if plan.denoise is not None else {}),
         }
         metadata: dict[str, Any] = {
             "name": target.stem,
-            "stage": "txt2img",
+            "stage": request.stage_name,
+            **input_paths,
             "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
             "job_id": request.job_id,
             "image_backend_id": self.backend_id,
@@ -849,6 +931,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 "graph": graph.reference(),
                 "comfy_sampler": plan.sampling.sampler,
                 "comfy_scheduler": plan.sampling.scheduler,
+                **sampled,
                 "approximations": list(plan.sampling.approximations),
                 "embeddings": list(plan.embeddings),
                 **dict(evidence),
@@ -940,7 +1023,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             )
         return base_url
 
-    def _release_owned_runtime(self) -> dict[str, Any]:
+    def _release_owned_runtime(
+        self, reason: str = "released by the image backend"
+    ) -> dict[str, Any]:
         """Stop the managed ComfyUI only when StableNew owns its process; report what happened. Never raises."""
 
         comfy_warm_reuse.forget()
@@ -960,7 +1045,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if not owned:
             return {**report, "ownership": "not_owned", "released": False}
         try:
-            manager.stop()
+            manager.stop(reason=reason)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
             return {**report, "ownership": "owned", "pid": pid, "released": False,

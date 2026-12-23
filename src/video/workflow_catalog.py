@@ -38,6 +38,7 @@ from src.video.workflow_contracts import (
     WorkflowOutputBinding,
     WorkflowSpec,
 )
+from src.video.workflow_graph_experiments import build_graph_experiment_specs
 
 
 def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
@@ -71,7 +72,9 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
     copied = (*copied, *build_animate2_frames_specs(copied))
     warned = (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
     # VIDEO-LORA-LTX25: the LoRA versions copy the newest LTX-2.5 versions, so they come last.
-    return mark_validated_on_comfy_048((*warned, *build_ltx25_lora_specs(warned)))
+    marked = mark_validated_on_comfy_048((*warned, *build_ltx25_lora_specs(warned)))
+    # VIDEO-ADAPT-130: reviewed graphs beside their approved baseline, so they follow its approval.
+    return (*marked, *build_graph_experiment_specs(marked))
 
 
 __all__ = [

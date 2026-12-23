@@ -570,7 +570,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.hires_steps_spin = ttk.Spinbox(
             self._hires_options_frame,
             from_=0,
-            to=200,
+            to=ranges.MAX_STEPS,
             increment=1,
             textvariable=self.hires_steps_var,
             width=8,

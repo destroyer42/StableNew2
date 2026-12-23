@@ -27,6 +27,7 @@ ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "use_picture",
     }
 )
 #: RG-140 slice 1.
@@ -60,6 +61,7 @@ EXTENSION_ACTIONS = frozenset(
         "prompt_edit",
         "follow_motion",
         "replay_job",
+        "use_picture",
     }
 )
 #: PHONE-STORYBOARD: make a Storyboard, or another take of a shot. Never offline either.
@@ -227,6 +229,14 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "character_plan": frozenset(
+        {
+            "character",
+            "revision",
+            "focus",
+            "use",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "row",
@@ -335,6 +345,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "character_plan": frozenset(
+        {
+            "",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "pack",
@@ -434,7 +449,10 @@ SECTION_NAME = re.compile(
     r"|pack_settings"
     r"|pack_sections"
     r"|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?"
+    r"|paint_part"
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
+    r"|step_choices"
+    r"|use_picture"
 )

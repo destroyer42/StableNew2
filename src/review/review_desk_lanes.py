@@ -63,7 +63,7 @@ ACTION_LABELS: Mapping[str, str] = {
     "fix_hands": "Fix hands",
     "fix_both": "Fix both",
     "another_model": "Another model",
-    "aspect_ratio": "Aspect ratio",
+    "aspect_ratio": "Make it larger",
     "desk": "On the desk",
     "make_video": "Make Video",
     "rate_sitting": "Rate",

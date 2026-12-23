@@ -164,7 +164,7 @@ _FINISH_FOLD: Final = (
     _C("loop", "Loop", FINISH, "finish.loop"),
     _C("trim_start", "Trim start (s)", FINISH, "finish.trim_start_s"),
     _C("trim_end", "Trim end (s)", FINISH, "finish.trim_end_s"),
-    _C("upscale", "Upscale ×2 (experimental, about 10 min more)", FINISH, "finish.upscale"),
+    _C("upscale", "Upscale ×2 (experimental)", FINISH, "finish.upscale"),
 )
 _ENGINE: Final = _C("engine", "Engine", ADVANCED, "workflow_id")
 _SEED: Final = _C("seed", "Seed", ADVANCED, "seed", requires="seed")

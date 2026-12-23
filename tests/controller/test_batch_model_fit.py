@@ -30,12 +30,18 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.pipeline_runner import PipelineRunner
 from tests.assets.flux_fixtures_130 import flux1_table, write_gguf
 from tests.controller.test_pack_model_batch_n5 import MODELS, Harness
+from tests.helpers.klein_comfy_files import install_klein_files
 
 SDXL = MODELS[1]
 DEV = "flux1-dev-Q4_K_S.gguf"
 SCHNELL = "flux1-schnell-Q5_K_S.gguf"
 FLUX3 = "a_renamed_model.safetensors"
 FTYPE_Q5_K_S = 16
+
+
+@pytest.fixture(autouse=True)
+def _klein_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_klein_files(monkeypatch, tmp_path / "comfy")
 
 
 def _harness(tmp_path: Path, size: tuple[int, int] = (1024, 1024)) -> Harness:

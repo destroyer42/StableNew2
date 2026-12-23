@@ -22,9 +22,9 @@ from src.review.review_evidence import file_sha256
 from src.utils.image_metadata import (
     BASELINE_AS_SENT,
     extract_embedded_metadata,
-    resolve_model_vae_fields,
     resolve_rework_baseline,
 )
+from src.utils.reused_model import reused_model_and_vae
 
 IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 
@@ -142,7 +142,7 @@ def load_image_context(
         )
     baseline = resolve_rework_baseline(result.payload)
     prompt, negative_prompt = baseline.prompt, baseline.negative_prompt
-    model, vae = resolve_model_vae_fields(result.payload)
+    model, vae = reused_model_and_vae(result.payload)
     return ImageContext(
         path=path,
         metadata_status="ok",

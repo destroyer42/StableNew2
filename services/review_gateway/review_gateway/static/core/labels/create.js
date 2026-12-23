@@ -73,6 +73,7 @@ export const create =
       "clip": "Clip",
       "with_picture": "Start from this picture",
       "with_clip": "Start from this clip",
+      "use_picture": "Copy its pose, outlines, depth or face, change a part, or make it larger.",
       "fix_face": "Draw the face again, in more detail.",
       "fix_hands": "Draw the hands again.",
       "fix_both": "Do both in one go.",
@@ -82,6 +83,7 @@ export const create =
       "again": "Run again with changes",
       "again_picture": "The same recipe, with other steps, CFG or seed.",
       "again_clip": "The same clip, with other words or options.",
+      "pictures_use": "Only a picture can be used this way.",
       "pictures_fix": "Only a picture can be fixed.",
       "pictures_prompt": "Only a picture's prompt can be edited.",
       "no_again": "The PC has not offered this yet."

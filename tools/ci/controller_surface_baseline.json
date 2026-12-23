@@ -14,7 +14,7 @@
   "source_ceilings": {
     "src/api/client.py": 2590,
     "src/api/webui_process_manager.py": 1927,
-    "src/app/review_gateway_protocol.py": 1541,
+    "src/app/review_gateway_protocol.py": 1525,
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
     "src/gui/main_window_v2.py": 2095,
@@ -23,19 +23,19 @@
     "src/gui/sidebar_panel_v2.py": 1681,
     "src/gui/views/experiment_design_panel.py": 2755,
     "src/gui/views/learning_tab_frame_v2.py": 2696,
-    "src/gui/views/model_evidence_window.py": 2034,
+    "src/gui/views/model_evidence_window.py": 1921,
     "src/gui/views/prompt_tab_frame_v2.py": 2561,
     "src/gui/views/recipes_tab_v2.py": 1627,
-    "src/gui/views/review_tab_frame_v2.py": 3999,
+    "src/gui/views/review_tab_frame_v2.py": 3983,
     "src/gui/views/storyboard_tab_frame_v2.py": 1505,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
-    "src/gui/views/video_workflow_tab_frame_v2.py": 4030,
+    "src/gui/views/video_workflow_tab_frame_v2.py": 4029,
     "src/image_backends/forge_webui_backend.py": 1539,
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,
     "src/queue/job_queue.py": 1601,
     "src/queue/job_repository.py": 1727,
-    "src/video/comfy_workflow_backend.py": 2110
+    "src/video/comfy_workflow_backend.py": 2093
   },
   "recorded_large_files": [
     "src/ai_assist/contracts.py",

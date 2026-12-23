@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from tkinter import ttk
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.video.clip_finishing import LOOP_OFF, LOOP_PING_PONG
 from src.video.finishing_controls import (
     DEFAULT_SMOOTH_FACTOR,
@@ -98,7 +99,7 @@ class FinishOptionsPanel(ttk.Frame):
         upscale_row.grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.upscale_check = ttk.Checkbutton(
             upscale_row,
-            text="Upscale ×2 (experimental, about 10 min more)",
+            text="Upscale ×2 (experimental)",
             variable=self.upscale_var,
             style="Dark.TCheckbutton",
         )
@@ -172,6 +173,21 @@ class FinishOptionsPanel(ttk.Frame):
         ttk.Label(self, text=_NOTE, style="Muted.TLabel", wraplength=520, justify="left").grid(
             row=4, column=0, sticky="w", pady=(2, 0)
         )
+        for widget, help_id in (
+            (self.loop_combo, "video.finishing.loop"),
+            (self.trim_start_entry, "video.finishing.trim_start"),
+            (self.trim_end_entry, "video.finishing.trim_end"),
+            (self.upscale_check, "video.clip_upscale"),
+            (self.upscale_method_combo, "video.clip_upscale.method"),
+            (self.knob_entries["upscale_detail"], "video.clip_upscale.detail"),
+            (self.deflicker_check, "video.deflicker"),
+            (self.knob_entries["deflicker_strength"], "video.deflicker.strength"),
+            (self.knob_entries["deflicker_threshold"], "video.deflicker.threshold"),
+            (self.direction_combo, "video.deflicker.direction"),
+            (self.smooth_method_combo, "video.smoothing.method"),
+            (self.smooth_factor_combo, "video.smoothing.factor"),
+        ):
+            attach_help(widget, help_id)
         for variable in (
             self.loop_var,
             self.trim_start_var,

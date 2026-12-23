@@ -186,8 +186,8 @@ def test_njr_admission_is_a_noop_off_comfy_and_refuses_extra_stages_on_comfy() -
         _njr(backend_options={"image": {"backend_id": "forge_webui"}}), family_lookup=SD15_LOOKUP
     )
     validate_sdxl_comfy_njr(_njr(), family_lookup=SDXL_LOOKUP)
-    chain = [SimpleNamespace(stage_type=name, enabled=True) for name in ("txt2img", "adetailer")]
-    with pytest.raises(SdxlComfyError, match="supports only txt2img"):
+    chain = [SimpleNamespace(stage_type=name, enabled=True) for name in ("txt2img", "upscale")]
+    with pytest.raises(SdxlComfyError, match="supports only txt2img, img2img and adetailer"):
         validate_sdxl_comfy_njr(_njr(stage_chain=chain), family_lookup=SDXL_LOOKUP)
     with pytest.raises(SdxlComfyError, match="enable_hr"):
         validate_sdxl_comfy_njr(

@@ -17,6 +17,13 @@ if TYPE_CHECKING:
 
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.workflow_contracts import CompiledWorkflowRequest, WorkflowSpec
+from src.video.workflow_graph_experiments import (
+    graph_input_hashes,
+    is_graph_experiment,
+    validate_graph_output,
+    validate_graph_queue_prompt,
+    validate_graph_translation,
+)
 
 
 def uses_5b_contract(request: VideoExecutionRequest) -> bool:
@@ -94,6 +101,7 @@ def validate_5b_translation(
     compiled: CompiledWorkflowRequest,
 ) -> None:
     """Validate the actual compiler result before runtime preparation or POST."""
+    validate_graph_translation(spec, request, compiled)  # VIDEO-ADAPT-130
     if not uses_5b_contract(request):
         return
     from src.video.video_admission_contract import require_video_request_contract
@@ -142,13 +150,14 @@ def validate_5b_dispatch(
     """Recheck bytes and payload immediately before normal upload; return frozen hashes."""
     validate_5b_translation(spec, request, compiled)
     if not uses_5b_contract(request):
-        return {}
+        return dict(graph_input_hashes(request))
     source = request.stage_config["video_execution"]["admission_contract"]["source"]
     return {source["prepared_path"]: source["prepared_sha256"]}
 
 
 def validate_5b_frames(request: VideoExecutionRequest, outputs: Mapping[str, Any]) -> None:
     """A direct movie cannot satisfy this translator's independent PNG frames contract."""
+    validate_graph_output(request, outputs)
     if uses_5b_contract(request) and (
         outputs.get("video_paths")
         or outputs.get("gif_paths")
@@ -183,7 +192,7 @@ def validate_registered_request(
             f"requested controls {missing}"
         )
 
-    if uses_5b_contract(request):
+    if uses_5b_contract(request) or is_graph_experiment(request):
         compiler().compile(spec, request)
 
 
@@ -191,6 +200,7 @@ def validate_5b_queue_prompt(
     request: VideoExecutionRequest, compiled: CompiledWorkflowRequest, prompt: Mapping[str, Any]
 ) -> None:
     """Normal upload may replace only LoadImage.image; schema coercion cannot alter semantics."""
+    validate_graph_queue_prompt(request, compiled, prompt)
     if not uses_5b_contract(request):
         return
     expected = deepcopy(compiled.backend_payload["prompt"])

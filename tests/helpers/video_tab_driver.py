@@ -90,6 +90,7 @@ class VideoTabDriver:
     runtime_chip_clicked = _Call("_on_runtime_chip")
     batch_queued = _Call("_on_batch_queued")
     select_frame_count = _Call("_select_frame_count")
+    refresh_composed = _Call("_refresh_composed")
 
     def set_text(self, widget: Any, value: str) -> None:
         self.tab._set_text_value(widget, value)

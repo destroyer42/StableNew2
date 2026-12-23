@@ -7,7 +7,7 @@ block as early as it can be known: ``JobService.submit_njrs`` refuses such a job
 check for work admitted before this rule existed.
 
 No endpoint or GPU is touched, and the only files read are the selected Forge model's header and folder listing
-(``forge_model_files``). ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
+(``forge_model_files``), and the names and sizes of Klein's files in ComfyUI's model folders. ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typing import Any
 from src.image_backends import (
     ImageBackendRegistry,
     build_default_image_backend_registry,
+    model_policy,
     resolve_image_backend_id,
 )
 from src.image_backends.comfy_ideogram46_edit import (
@@ -29,6 +30,14 @@ from src.image_backends.comfy_ideogram46_edit import (
     verify_edit_source,
 )
 from src.image_backends.comfy_klein_edit import runs_klein_edit
+from src.image_backends.comfy_sdxl_img2img import (
+    ADETAILER,
+    IMG2IMG,
+    inspect_input_picture,
+    runs_sdxl_img2img,
+    stage_settings,
+)
+from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
 
@@ -57,14 +66,21 @@ def require_image_plan(
         return ""
     options = thaw_json(getattr(njr, "backend_options", {}))
     backend_id = resolve_image_backend_id(options)
-    if not runs_comfy_edit(options, image_stages):
+    if not (
+        runs_comfy_edit(options, image_stages)
+        or runs_sdxl_img2img(options, getattr(njr, "base_model", None), image_stages)
+    ):
         registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
     names = list(stage_names)
     dispatched = names[names.index(start_stage) :] if start_stage in names else names
     if "adetailer" in dispatched:
         model = select_model("adetailer", stage_config(njr, "adetailer"), njr=njr)
-        policy = resolve_model_policy(model)
+        # ComfyUI runs only a checkpoint the registry knows as SDXL; without a lookup every checkpoint is "unclassified".
+        comfy = backend_id == COMFY_IMAGE_BACKEND_ID
+        policy = resolve_model_policy(
+            model, family_lookup=model_policy.RegistryFamilyLookup() if comfy else None
+        )
         if "adetailer" not in policy.stages or backend_id not in policy.allowed_backends:
             raise ValueError(
                 f"ADetailer cannot run with {policy.display_name} on {backend_id}. "
@@ -101,6 +117,7 @@ def require_image_admission(record: Any) -> None:
     ):
         return
     _require_fixed_recipe(record, stage_names, PipelineRunner._stage_config_for_njr)
+    _require_sdxl_img2img(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_backend_intent(record, registry.get(backend_id), stage_names)
 
 
@@ -118,6 +135,7 @@ def _require_fixed_recipe(
         resolve_ideogram46_plan,
         validate_ideogram46_config,
     )
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
     from src.image_backends.comfy_klein_profile import (
         KleinComfyProfile,
         resolve_klein_comfy_plan,
@@ -128,6 +146,9 @@ def _require_fixed_recipe(
 
     if runs_klein_edit(thaw_json(getattr(record, "backend_options", None) or {}), stage_names):
         validate_klein_comfy_njr(record, list(stage_names))
+        klein = resolve_model_profile(thaw_json(getattr(record, "backend_options", None) or {}))
+        assert isinstance(klein, KleinComfyProfile)
+        require_klein_comfy_files(klein)
         return
     options = thaw_json(getattr(record, "backend_options", None) or {})
     if runs_ideogram46_edit(options, stage_names):
@@ -152,9 +173,35 @@ def _require_fixed_recipe(
     if isinstance(profile, KleinComfyProfile):
         validate_klein_comfy_config(profile, config, negative=negative)
         resolve_klein_comfy_plan(profile, **request)
+        require_klein_comfy_files(profile)
     else:
         validate_ideogram46_config(profile, config, negative=negative)
         resolve_ideogram46_plan(profile, **request)
+
+
+def _require_sdxl_img2img(
+    record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
+) -> None:
+    """Queue twin of the ComfyUI SDXL img2img and face pass checks: settings, detector files, an existing input picture."""
+
+    from src.image_backends.comfy_face_pass import require_detector_files
+    from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_njr
+
+    options = thaw_json(getattr(record, "backend_options", None) or {})
+    if not runs_sdxl_img2img(options, getattr(record, "base_model", None), stage_names):
+        return
+    validate_sdxl_comfy_njr(record, list(stage_names))
+    if ADETAILER in stage_names:
+        require_detector_files(stage_settings(stage_config(record, ADETAILER)))
+    # The face pass works at the picture's own size, so only img2img asks for one.
+    settings = stage_settings(stage_config(record, IMG2IMG)) if IMG2IMG in stage_names else None
+    for path in getattr(record, "input_image_paths", None) or ():
+        size = None
+        if settings is not None:
+            size = tuple(
+                settings.get(key) or getattr(record, key, None) for key in ("width", "height")
+            )
+        inspect_input_picture(path, size)
 
 
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:

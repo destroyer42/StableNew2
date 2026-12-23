@@ -16,13 +16,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.assets import AssetKind
+from src.assets import AssetKind, AssetRegistry
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends import ImageBackendRegistry, ImageExecutionRequest, model_policy
 from src.image_backends import image_backend_types as backend_types
 from src.image_backends.comfy_image_backend import ComfyImageBackend, ComfyImageUnavailable
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_sdxl_profile import SdxlComfyError
+from src.image_backends.forge_klein_lora import RegistryLoraResolver
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.pipeline_runner import PipelineRunner
 from tests.helpers.comfy_image_fakes import (
@@ -104,6 +105,17 @@ class Models:
         )
 
 
+def small_lora_resolver(tmp_path: Path) -> RegistryLoraResolver:
+    """The LoRA fit check on one tiny file; without it the check hashes every LoRA of the PC the test runs on."""
+
+    lora = tmp_path / "webui" / "models" / "Lora" / LORA
+    lora.parent.mkdir(parents=True, exist_ok=True)
+    lora.write_bytes(b"lora-bytes")
+    return RegistryLoraResolver(
+        AssetRegistry(tmp_path / "webui", cache_path=tmp_path / "loras.json")
+    )
+
+
 def make_backend(
     tmp_path: Path, models: Models | None = None, client: FakeComfyClient | None = None, **kw: Any
 ):
@@ -127,6 +139,7 @@ def make_backend(
         poll_seconds=0,
         family_lookup=SDXL_LOOKUP,
         sdxl_assets=models.resolver(),
+        lora_resolver=small_lora_resolver(tmp_path),
         **kw,
     )
     return backend, client, manager, transition

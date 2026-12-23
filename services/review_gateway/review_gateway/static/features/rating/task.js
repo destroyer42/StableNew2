@@ -33,11 +33,11 @@ export function closeTask() {
 const editable = () => ["open", "partly", "refused"].includes(current.state);
 const isScores = () => current.kind === "scores";
 
-function answerFor(itemId, clipId) {
-  let found = current.answers.find((a) => a.item_id === itemId && a.clip_id === clipId);
+function answerFor(task, itemId, clipId) {
+  let found = task.answers.find((a) => a.item_id === itemId && a.clip_id === clipId);
   if (!found) {
     found = { item_id: itemId, clip_id: clipId, values: {}, notes: "" };
-    current.answers.push(found);
+    task.answers.push(found);
   }
   return found;
 }
@@ -47,32 +47,33 @@ const required = () => current.criteria.filter((c) => c.required).map((c) => c.c
 
 function complete(item) {
   if (item.rated) return true; // LEARNING-DAILY-TEN: rated on the PC
-  if (isGrid(current)) return gridComplete(item, answerFor); // RG-RANK: reject, anatomy and adherence as well as the order
+  const answerOf = (itemId, clipId) => answerFor(current, itemId, clipId);
+  if (isGrid(current)) return gridComplete(item, answerOf); // RG-RANK: reject, anatomy and adherence as well as the order
   return clipsOf(item).every((clipId) => {
-    const { values } = answerFor(item.item_id, clipId);
+    const { values } = answerOf(item.item_id, clipId);
     return required().every((criterion) => criterion in values);
   });
 }
 
-function save(answer) {
+// RATING-ANSWERS-KEPT: ``task`` is the sitting whose screen was tapped. That screen can still be up after ``current``
+// has moved on (the list or another sitting is loading, a note is written late).
+function save(task, answer) {
   const body = {
     item_id: answer.item_id,
     clip_id: answer.clip_id,
     values: { ...answer.values },
     notes: answer.notes,
   };
-  keep({ ...unsent(), [unitKey(current.task_id, answer.item_id, answer.clip_id)]: body });
+  keep({ ...unsent(), [unitKey(task.task_id, answer.item_id, answer.clip_id)]: body });
   updateFooter();
   flush();
 }
 
 // MOVE-B2: a setup the gateway has taken.
-function keepSetup(itemId, answer) {
-  answerFor(itemId, "").values = { setup: answer };
+function keepSetup(task, itemId, answer) {
+  answerFor(task, itemId, "").values = { setup: answer };
   updateFooter();
 }
-
-const controls = (item, clipId) => answerControls(current, item, answerFor(item.item_id, clipId), save);
 
 const ratingMedia = (media) => `/rating-media/${encodeURIComponent(current.task_id)}/${media.sha256}`;
 
@@ -129,11 +130,15 @@ function arrange(stage, button) {
 }
 
 function itemNodes(item) {
+  const task = current;
+  const answerOf = (itemId, clipId) => answerFor(task, itemId, clipId);
+  const saveHere = (answer) => save(task, answer);
+  const controls = (clipId) => answerControls(task, item, answerOf(item.item_id, clipId), saveHere);
   const clips = item.clips || [];
   const nodes = [];
   if (item.title) nodes.push(el("h2", { class: "section-title", text: item.title }));
   if (isSetup(current)) {
-    const keep = (answer) => keepSetup(item.item_id, answer);
+    const keep = (answer) => keepSetup(task, item.item_id, answer);
     return [...nodes, ...setupNodes(current, item, { source: ratingMedia(item.reference), keep })];
   }
   if (item.context) {
@@ -149,8 +154,8 @@ function itemNodes(item) {
     );
   }
   if (isGrid(current)) {
-    const notes = notesBox(answerFor(item.item_id, ""), current.task_id, save);
-    nodes.push(...gridNodes(current, item, { answerFor, save, source: ratingMedia, notes }));
+    const notes = notesBox(answerOf(item.item_id, ""), task.task_id, saveHere);
+    nodes.push(...gridNodes(task, item, { answerFor: answerOf, save: saveHere, source: ratingMedia, notes }));
     return nodes.filter(Boolean);
   }
   const many = current.kind === "choice" && clips.length > 6; // only a probe review holds this many: two columns
@@ -169,20 +174,20 @@ function itemNodes(item) {
     stage.append(...clips.map(figure));
     nodes.push(stage, el("p", { text: t("rating.rated_on_pc"), hook: "rating.rated_on_pc" }));
   } else if (isScores()) {
-    stage.append(...clips.map((clip) => el("div", { class: "rt-scored" }, [figure(clip), controls(item, clip.clip_id)])));
+    stage.append(...clips.map((clip) => el("div", { class: "rt-scored" }, [figure(clip), controls(clip.clip_id)])));
     nodes.push(stage);
   } else {
     stage.append(...clips.map(figure));
     if (layout) arrange(stage, layout);
     if (clips.length) nodes.push(stage);
-    nodes.push(controls(item, ""));
+    nodes.push(controls(""));
   }
   return nodes;
 }
 
 function updateFooter() {
   const button = document.getElementById("rt-submit");
-  if (!button) return;
+  if (!button || !current) return; // no sitting: the list is loading over this one
   if (isSetup(current)) return setupFooter(button, current);
   const done = current.items.filter(complete).length;
   if (current.partial) {
@@ -200,23 +205,26 @@ function go(next) {
 }
 
 async function submit(button) {
-  const ask = isSetup(current)
-    ? setupAsk(current)
-    : { title: t("rating.submit_title"), text: t(current.partial && !current.items.every(complete) ? "rating.submit_partial" : "rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
+  const task = current;
+  const ask = isSetup(task)
+    ? setupAsk(task)
+    : { title: t("rating.submit_title"), text: t(task.partial && !task.items.every(complete) ? "rating.submit_partial" : "rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
   if (!ask || !(await confirmSheet(ask))) return;
   button.disabled = true;
   try {
-    if (isSetup(current)) await skipRest(current, keepSetup);
+    if (isSetup(task)) await skipRest(task, (itemId, answer) => keepSetup(task, itemId, answer));
     document.querySelectorAll(".rt-notes").forEach((box) => box.dispatchEvent(new Event("change")));
     await flush();
-    if (waitingFor(current.task_id).length) {
+    if (waitingFor(task.task_id).length) {
       toast("Not everything is saved yet. Check the connection and try again.");
       return;
     }
     submitKey = submitKey || idempotencyKey();
-    await api(`/api/rating/tasks/${encodeURIComponent(current.task_id)}/submit`, { idempotency_key: submitKey });
+    await api(`/api/rating/tasks/${encodeURIComponent(task.task_id)}/submit`, { idempotency_key: submitKey });
     submitKey = null;
-    location.hash = "#/rate";
+    // Only from this sitting's own screen: one opened while the answers were being sent stays.
+    const [, page, shown] = location.hash.split("/");
+    if (page === "rate" && shown && decodeURIComponent(shown) === task.task_id) location.hash = "#/rate";
     toast("Submitted. The PC records it when it next syncs.");
   } catch (error) {
     toast(error.reason || (error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again."));
@@ -287,8 +295,11 @@ function renderTask() {
 }
 
 export async function showTask(taskId, wanted, view) {
-  await flush();
-  if (!current || current.task_id !== taskId || !editable()) {
+  // RATING-ANSWERS-KEPT: a sitting already held is drawn at once. Waiting for the sends first left the old pair on
+  // screen, where the next taps changed its answers.
+  if (current?.task_id === taskId && editable()) flush();
+  else {
+    await flush();
     const task = await api(`/api/rating/tasks/${encodeURIComponent(taskId)}`);
     if (!view.alive()) return;
     current = task;
@@ -296,7 +307,7 @@ export async function showTask(taskId, wanted, view) {
     // Answers still waiting on this phone are newer than the gateway's.
     for (const name of waitingFor(taskId)) {
       const body = unsent()[name];
-      Object.assign(answerFor(body.item_id, body.clip_id), body, { values: { ...body.values } });
+      Object.assign(answerFor(current, body.item_id, body.clip_id), body, { values: { ...body.values } });
     }
     const first = current.items.findIndex((item) => !complete(item));
     index = first < 0 ? 0 : first;

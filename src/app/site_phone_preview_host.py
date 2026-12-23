@@ -29,6 +29,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     capture_run_context,
     decide_run_settings,
 )
+from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.review_batch_service import (
     AdetailerPasses,
@@ -36,6 +37,8 @@ from src.controller.review_batch_service import (
     review_output_dir,
 )
 from src.pipeline import adetailer_character_lora
+from src.pipeline.drawn_strokes import draw_mask
+from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
@@ -364,6 +367,17 @@ class PhonePreviewHost:
 
         return self._capture(read)
 
+    def current_checkpoint(self) -> str:
+        """The checkpoint the PC's stage cards name now ("" when they name none)."""
+
+        app = self._app
+
+        def read() -> str:
+            cards = app._capture_pack_draft_config().stage_overrides
+            return str(getattr(getattr(cards, "txt2img", None), "model", None) or "")
+
+        return self._capture(read)
+
     def gateway_resources(self) -> dict[str, list[Any]]:
         """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
         settings read them (``site_create_settings.option_names``), copied on the Tk thread."""
@@ -549,3 +563,47 @@ class PhonePreviewHost:
         if preview.job.source.parent_artifact_id != f"sha256:{digest}":
             raise SiteOutputError("source_changed")
         return PhonePreviewInput(path.name, (preview.job,), preview.require_queueable)
+
+    def compile_gateway_masked_edit(
+        self,
+        path: Path,
+        digest: str,
+        *,
+        drawing: Mapping[str, Any],
+        settings: MaskEditSettings,
+        model: str | None = None,
+    ) -> PhonePreviewInput:
+        """PHONE-PICTURE-TOOLS: Review's masked edit of what ``drawing`` covers, drawn at the picture's own size.
+
+        ``model`` is another checkpoint than the picture's own; its recorded settings are then left out, as for another
+        model. A photo stored turned is edited as an upright copy, because that is what was painted on.
+        """
+
+        app = self._app
+        fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["img2img"])))
+        baseline = self.image_baseline(path)
+        if model is not None:
+            baseline = {**baseline, "model": model, "config": {}, "generation": {}, "vae": None}
+        try:
+            upright = upright_source(path, digest)
+            source = read_source(upright["path"] if upright else path)
+            preview = prepare_mask_edit(
+                source_path=upright["path"] if upright else str(path),
+                source_sha256=source.sha256,
+                mask_data=draw_mask(drawing, (source.width, source.height)),
+                settings=settings,
+                fallback_config=fallback,
+                baseline=baseline,
+                output_dir=review_output_dir(app),
+                lineage_sha256=digest,
+            )
+        except ValueError as exc:  # nothing painted, the target cannot, or the picture is too large
+            raise SiteOutputError("operation_unsupported") from exc
+
+        def require_current() -> None:
+            if read_source(path).sha256 != digest:
+                raise SiteOutputError("source_changed")
+            preview.require_queueable()
+
+        require_current()
+        return PhonePreviewInput(path.name, (preview.job,), require_current)

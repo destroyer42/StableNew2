@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from tests.phone_e2e.sizes import PICTURE
 from tests.review_gateway_service.conftest import SCHEMA_PATH, SCHEMA_VERSION, SECRET
 from tests.review_gateway_service.labels_file import label
 
@@ -239,7 +240,7 @@ class TestGateway:
             "thumb_320": png(32, 48, tint),
             "preview_1080": png(120, 180, tint),
             # Bytes after IEND keep it decodable and give each item its own digest.
-            "original": png(240, 360, tint) + name.encode(),
+            "original": png(*PICTURE, tint) + name.encode(),
         }
         manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,

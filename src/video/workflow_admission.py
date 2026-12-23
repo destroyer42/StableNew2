@@ -9,6 +9,7 @@ from src.video.seedvr2_upscale import require_frozen_upscale
 from src.video.video_admission_contract import require_video_admission_contract
 from src.video.video_execution_resolver import effective_workflow_identity
 from src.video.workflow_frame_count import interpolation_requested, interpolation_source_fps
+from src.video.workflow_graph_experiments import require_graph_pin
 from src.video.workflow_input_integrity import requires_exact_motion, verify_exact_dispatch_inputs
 from src.video.workflow_registry import build_default_workflow_registry
 
@@ -47,6 +48,7 @@ def require_workflow_admission(record: Any, *, serial: bool = False) -> None:
             f"'{spec.display_name}' is experimental and this job has no recorded experimental opt-in. Queue it from a summary "
             "that shows its warning to record the opt-in. Nothing was queued."
         )
+    require_graph_pin(stage, workflow_id, workflow_version)  # VIDEO-ADAPT-130
     _require_interpolation_rate(record, spec, stage)
     upscale = (stage.get(FINISHING_KEY) or {}).get("upscale")
     if upscale is not None and upscale.get("pass_id") != RELAYVSR_PASS.pass_id:

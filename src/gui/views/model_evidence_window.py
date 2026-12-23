@@ -17,7 +17,6 @@ import queue
 import threading
 import tkinter as tk
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
@@ -58,11 +57,18 @@ from src.gui.views.model_evidence_proposals_dialog import (
     ModelEvidenceProposalsDialog,
     choose_prompt_context,
 )
+from src.gui.views.model_evidence_rows import (
+    CHECKPOINT_ROOT_LABEL,
+    RowAssessment,
+    assess_row,
+    compare_with_history,
+    disagreeing_families,
+    display_name,
+)
 from src.gui.views.next_test_ai_host import wire_ai_pick
 from src.gui.views.next_test_dialog import NextTestDialog
 from src.gui.views.probe_verdict_dialog import ProbeVerdictDialog
 from src.gui_v2.next_test_view import build_view, route_for
-from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import RegistryFamilyLookup
 from src.learning.evidence_autopilot import (
     EvidenceProposalPlanner,
@@ -98,206 +104,20 @@ from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
 
-CHECKPOINT_ROOT_LABEL = "models/Stable-diffusion"
 #: Scan & Verify Library hashes the whole library in one explicit, cancellable pass. Every finished file is
 #: persisted as it completes, so cancelling keeps the work done; these limits only stop a runaway pass.
 VERIFY_BUDGET = CensusBudget(max_assets=4096, max_hash_bytes=16 * 1024**4, max_seconds=24 * 3600.0)
 SCOPE_SELECTION, SCOPE_LIBRARY = "selection", "library"
-#: Fields compared between catalog claims and what past runs actually used.
-_COMPARED_FIELDS = (
-    ("steps", "steps"),
-    ("cfg_scale", "cfg_scale"),
-    ("sampler_name", "sampler_name"),
-)
 HOW_TO = (
     "1  Scan & Verify Library (once; hashes are saved and reused next session)   "
     "2  Select a checkpoint to see its identity, past runs and catalog evidence   "
     "3  Proposed Experiments for ready models; Compatibility Probe for unknown or Not Working ones. "
     "Nothing generates without your confirmation."
 )
-
-
-@dataclass(frozen=True)
-class RowAssessment:
-    """Display-only summary of one checkpoint. Actions always replan from fresh inputs."""
-
-    identity: str
-    family: str
-    ready: int | None
-    next_step: str
-    lines: tuple[str, ...] = ()
-    catalog_claims: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    #: "What you can test on this model" (LEARN-NAV-871): the study eligibility projection, as plain lines.
-    can_test: tuple[str, ...] = ()
-
-
-def display_name(row: Mapping[str, Any]) -> str:
-    relative = str(row.get("relative", ""))
-    prefix = CHECKPOINT_ROOT_LABEL + "/"
-    return relative[len(prefix) :] if relative.startswith(prefix) else relative
-
-
-def _identity_label(row: Mapping[str, Any], target: Any | None) -> str:
-    if target is not None and target.identity.sha256:
-        return "Verified"
-    if row.get("identity_status") == "verified" and row.get("sha256"):
-        # This file is hashed, but its name is shared with a different file, so the name is not one identity.
-        return "Ambiguous name"
-    return "Not verified"
-
-
-def _short(text: str, limit: int = 90) -> str:
-    text = " ".join(str(text).split())
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-def assess_row(
-    row: Mapping[str, Any],
-    *,
-    resolver: Any,
-    catalog: EvidenceCatalog,
-    planning: tuple[Mapping[str, Any], Mapping[str, Any]] | None,
-) -> RowAssessment:
-    """Identity, family, catalog claims and the planner's verdict for one checkpoint (pure; no I/O beyond the resolver)."""
-    name = Path(str(row.get("relative", ""))).name
-    target = resolver.resolve(name)
-    identity = _identity_label(row, target)
-    family = target.identity.family
-    if not target.policy.qualified and family not in ("unknown", "sdxl"):
-        family = f"{family} (not qualified)"
-    variant = str((row.get("header") or {}).get("checkpoint_variant") or "")
-    claims: dict[str, list[str]] = {}
-    # The header names the subtype ("turbo"); the catalog keys its publisher recipe by lineage ("sdxl_turbo").
-    claim_variant = (
-        "sdxl_turbo" if variant == "turbo" and target.identity.family == "sdxl" else variant
-    )
-    for coverage in catalog.coverage(target.identity, variant=claim_variant):
-        for claim in coverage.claims:
-            claims.setdefault(coverage.field, []).append(
-                f"{claim.value} ({claim.classification}, {claim.confidence})"
-            )
-    lines = [
-        f"Identity: {identity}"
-        + (f" — SHA-256 {target.identity.sha256[:12]}…" if target.identity.sha256 else ""),
-        f"Family: {target.identity.family}; policy {target.policy.policy_id}"
-        + (" (qualified)" if target.policy.qualified else ""),
-    ]
-    if target.unverified_reason:
-        lines.append(f"  {target.unverified_reason}")
-    if variant:
-        lines.append(f"Variant from file header: {variant}")
-    ready: int | None = None
-    if identity == "Ambiguous name":
-        next_step = (
-            "Two different files share this name; rename one so its identity is unambiguous."
-        )
-    elif identity == "Not verified":
-        next_step = "Verify Selected (or Scan & Verify Library) to identify this file."
-    else:
-        next_step = ""
-    if planning is not None and identity == "Verified":
-        baseline, resources = planning
-        safe = copy.deepcopy(dict(baseline))
-        safe["backend_options"] = normalize_image_backend_options(
-            safe.get("backend_options"), model_name=target.identity.display_name
-        )
-        try:
-            plan = EvidenceProposalPlanner().plan(
-                ProposalPlanningContext(target, catalog, safe, resources, variant=variant)
-            )
-        except (ValueError, KeyError, TypeError) as exc:
-            next_step = f"Cannot plan with the current Learning baseline: {_short(str(exc))}"
-        else:
-            proposals = plan.proposals
-            ready = sum(p.runnable for p in proposals)
-            lines.append("Catalog-derived experiments:")
-            for proposal in proposals:
-                document = proposal.document
-                state = "READY" if proposal.runnable else str(document["status"]).upper()
-                lines.append(
-                    f"  [{state}] {document['variable']}: {_short(document['objective'], 120)}"
-                )
-                if not proposal.runnable:
-                    lines.extend(
-                        f"      why not: {_short(reason, 140)}"
-                        for reason in document.get("blocked_reasons", [])[:2]
-                    )
-            if ready:
-                next_step = (
-                    f"{ready} experiment{'s' if ready != 1 else ''} ready: Proposed Experiments."
-                )
-            else:
-                metadata = [p for p in proposals if p.document["status"] == "metadata_only"]
-                blocked = [p for p in proposals if p.document["status"] == "blocked"]
-                if target.identity.family == "unknown":
-                    next_step = (
-                        "Family unknown: run a Compatibility Probe to see what kind of model it is and "
-                        "whether it works here."
-                    )
-                elif metadata and not blocked and not target.policy.qualified:
-                    next_step = (
-                        f"{target.identity.family} is not qualified in StableNew: run a Compatibility Probe "
-                        "to check it works and which settings suit it."
-                    )
-                elif metadata and not blocked:
-                    next_step = _short(
-                        "Nothing to vary yet: " + metadata[0].document["blocked_reasons"][0], 110
-                    )
-                elif blocked:
-                    next_step = _short(
-                        "Blocked: " + blocked[0].document["blocked_reasons"][-1], 110
-                    )
-                else:
-                    next_step = "No experiment derived for this checkpoint."
-    elif planning is None and identity == "Verified":
-        gaps = evidence_gaps(catalog, target, variant=variant)
-        next_step = _short(gaps[0].reason, 110) if gaps else "Open Proposed Experiments."
-    return RowAssessment(
-        identity,
-        family,
-        ready,
-        next_step,
-        tuple(lines),
-        {key: tuple(value) for key, value in claims.items()},
-        _can_test_lines(target, planning),
-    )
-
-
-def _can_test_lines(
-    target: Any, planning: tuple[Mapping[str, Any], Mapping[str, Any]] | None
-) -> tuple[str, ...]:
-    """The same projection the Design step's objective chooser shows, for this checkpoint's own policy."""
-    from src.learning.study_eligibility import describe, eligible_studies
-
-    baseline, resources = planning if planning is not None else ({}, {})
-    try:
-        return describe(
-            eligible_studies(target.policy, baseline, resources, model=target.identity.display_name)
-        )
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
-        return (f"Not available yet ({type(exc).__name__}).",)
-
-
-def compare_with_history(
-    claims: Mapping[str, tuple[str, ...]], history: ModelRunSummary | None
-) -> list[str]:
-    """Side-by-side note of catalog claims and the values past runs used; descriptive only."""
-    if history is None or not history.completed:
-        return []
-    used = dict(history.settings)
-    lines = []
-    for field_name, label in _COMPARED_FIELDS:
-        values = used.get(field_name) or ()
-        source = claims.get(label) or ()
-        if values and source:
-            lines.append(
-                f"  {label}: catalog says {', '.join(source[:2])}; your completed runs mostly used {values[0][0]}"
-            )
-    if lines:
-        lines.insert(
-            0, "Catalog vs. your runs (a mismatch can explain artifacts; not a recommendation):"
-        )
-    return lines
+SHARED_BLOCK_TEXT = (
+    "Every experiment is blocked by one Learning setting: the variation seed strength is not 0, so the seed "
+    "cohort is not fixed. The rows below show only their own reasons."
+)
 
 
 class ModelEvidenceWindow(tk.Toplevel):
@@ -395,7 +215,17 @@ class ModelEvidenceWindow(tk.Toplevel):
         self.summary = tk.StringVar(value="Assessing checkpoints…")
         ttk.Label(self, textvariable=self.summary, wraplength=1180, padding=(6, 2)).pack(fill="x")
         ttk.Label(self, textvariable=self.status, wraplength=1180, padding=(6, 2)).pack(fill="x")
-        search = ttk.Frame(self, padding=(6, 0))
+        self.shared_block = ttk.Frame(self, padding=(6, 2))
+        self.clear_block_button = ttk.Button(
+            self.shared_block,
+            text="Set it to 0 in the Learning baseline",
+            command=self._clear_shared_block,
+        )
+        self.clear_block_button.pack(side="right")
+        ttk.Label(self.shared_block, text=SHARED_BLOCK_TEXT, wraplength=900).pack(
+            side="left", fill="x"
+        )
+        self._search = search = ttk.Frame(self, padding=(6, 0))
         search.pack(fill="x")
         ttk.Label(search, text="Search").pack(side="left")
         self.filter = tk.StringVar()
@@ -637,6 +467,40 @@ class ModelEvidenceWindow(tk.Toplevel):
             logger.debug("Library assessment has no Learning baseline", exc_info=True)
             return None
 
+    def _show_shared_block(
+        self, planning: tuple[Mapping[str, Any], Mapping[str, Any]] | None
+    ) -> None:
+        txt2img = (planning[0].get("txt2img") or {}) if planning else {}
+        if txt2img.get("subseed_strength", 0):
+            self.shared_block.pack(fill="x", before=self._search)
+        else:
+            self.shared_block.pack_forget()
+
+    def _clear_shared_block(self) -> None:
+        """The click: turn the variation seed off in the Learning baseline; the Pipeline is never touched."""
+        controller = getattr(self.owner, "learning_controller", None)
+        if controller is None:
+            return
+        try:
+            if not controller.authoring_baseline():
+                # Nothing authored yet: copy the Pipeline's settings first, so only this one value differs.
+                controller.ensure_baseline()
+            if not controller.authoring_baseline():
+                self.status.set(
+                    "The Learning baseline could not be prepared. Open Learning and copy the Pipeline settings."
+                )
+                return
+            controller.update_baseline_field("txt2img", "subseed_strength", 0)
+        except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            self.status.set(f"The setting could not be changed: {exc}")
+            return
+        notify = getattr(controller, "_notify_resume_state_changed", None)
+        if callable(notify):
+            notify()
+        self.status.set("Variation seed strength is 0 in the Learning baseline. Reassessing…")
+        self._start_assessment()
+        self._selected_model_changed()
+
     def _history_repository(self) -> Any | None:
         controller = getattr(self.owner, "learning_controller", None)
         service = getattr(getattr(controller, "app_controller", None), "job_service", None)
@@ -647,6 +511,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         """Assess every listed checkpoint (and optionally summarize job history) without blocking actions."""
         rows = [copy.deepcopy(row) for row in self._checkpoint_rows()]
         planning = self._planning_inputs_for_library()
+        self._show_shared_block(planning)
         repository = self._history_repository() if read_history else None
         if read_history and repository is None:
             self._history_note = "Past runs: job history is not available in this window."
@@ -728,11 +593,8 @@ class ModelEvidenceWindow(tk.Toplevel):
 
     def _update_summary_status(self) -> None:
         rows = self._checkpoint_rows()
-        verified = sum(
-            self._assessments.get(row["relative"], RowAssessment("", "", None, "")).identity
-            == "Verified"
-            for row in rows
-        )
+        assessed = (self._assessments.get(row["relative"]) for row in rows)
+        verified = sum(bool(a and (a.hashed or a.identity == "Verified")) for a in assessed)
         ready = sum(
             1
             for row in rows
@@ -781,18 +643,32 @@ class ModelEvidenceWindow(tk.Toplevel):
         ready = "" if assessment.ready is None else str(assessment.ready)
         verdict = self._verdicts.get(str(row.get("sha256") or ""))
         next_step = assessment.next_step
+        family = assessment.family
         if verdict is not None:
             next_step = f"Your verdict: {verdict.describe()[0]}. " + (
                 "" if assessment.ready else next_step
             )
+            clash = self._clash(row, assessment, verdict)
+            if clash:
+                family = f"{clash[0]}, verdict {clash[1]} (disagree)"
+                next_step = f"Header and verdict disagree: {clash[0]} or {clash[1]}. " + next_step
         return (
             assessment.identity,
-            assessment.family,
+            family,
             runs,
             last,
             ready,
             warning + next_step,
         )
+
+    @staticmethod
+    def _clash(
+        row: Mapping[str, Any], assessment: RowAssessment | None, verdict: ProbeVerdict | None
+    ) -> tuple[str, str] | None:
+        header = str(row.get("family") or "unknown")
+        if header == "unknown" and assessment is not None:
+            header = assessment.family
+        return disagreeing_families(header, verdict)
 
     def _render_assets(self) -> None:
         selected_row = self._selected()
@@ -908,6 +784,11 @@ class ModelEvidenceWindow(tk.Toplevel):
             lines.append("")
             lines.append("YOUR PROBE VERDICT (advisory; changes nothing until you classify)")
             lines.extend("  " + line for line in verdict.describe())
+            clash = self._clash(row, assessment, verdict)
+            if clash:
+                lines.append(
+                    f"  They disagree: the file header says {clash[0]}, your verdict says {clash[1]}."
+                )
         if assessment is not None and assessment.catalog_claims:
             lines.append("")
             lines.append("CATALOG CLAIMS (advisory; source class and confidence in brackets)")
@@ -1620,6 +1501,12 @@ class ModelEvidenceWindow(tk.Toplevel):
 
         def ready(result: Any) -> None:
             target, hint = result
+            # Said before any hash is asked for: verifying would never make a fixed profile probeable.
+            if target.policy.profile_ref is not None:
+                self.status.set(
+                    "This checkpoint has a fixed executable profile that owns its settings; no probe is needed."
+                )
+                return
             if not target.identity.sha256:
                 self.status.set(
                     "Verify Selected first: a probe needs the checkpoint's verified SHA-256."

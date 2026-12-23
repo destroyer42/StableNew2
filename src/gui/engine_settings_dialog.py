@@ -16,7 +16,9 @@ from src.api.webui_runtime_identity import (
     resolve_effective_webui_base_url,
 )
 from src.config.prompting_defaults import DEFAULT_PROMPT_OPTIMIZER_SETTINGS
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.tooltip import attach_tooltip
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.prompt_optimizer_view import (
     LORA_POSITION_HELP,
     LORA_POSITION_LABEL,
@@ -67,7 +69,8 @@ _IMAGE_BACKEND_LABEL = {
     IMAGE_BACKEND_DEFAULT_AUTOMATIC: "Automatic",
 }
 IMAGE_BACKEND_HELP = (
-    "ComfyUI supports txt2img for SDXL and Qwen-Image; hires fix, ADetailer, img2img and upscale need Forge. "
+    "ComfyUI supports txt2img for SDXL and Qwen-Image and img2img for SDXL; hires fix, ADetailer and upscale "
+    "need Forge. "
     "Automatic uses ComfyUI for a job only when everything in it is proven there, and Forge for the rest. "
     "Applies to new jobs at once; no restart is needed."
 )
@@ -176,10 +179,17 @@ class EngineSettingsDialog(ttk.Frame):
             "video_frame_cleanup_enabled": self._frame_cleanup_var,
         }
 
+        # The sections scroll; the buttons below them stay in view at any window height.
         self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        self._scroll = ScrollableFrame(self)
+        self._scroll.grid(row=0, column=0, sticky="nsew")
+        self._body = self._scroll.inner
+        self._body.configure(style="TFrame")  # the dialog's own page surface
+        self._body.columnconfigure(0, weight=1)
         if status_text:
             ttk.Label(
-                self,
+                self._body,
                 text=f"WebUI status: {status_text}",
                 style="Page.Muted.TLabel",
             ).grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 4))
@@ -189,13 +199,13 @@ class EngineSettingsDialog(ttk.Frame):
         self._build_actions()
 
     def _build_sections(self) -> None:
-        image_backend_frame = ttk.LabelFrame(self, text="Image backend", padding=8)
-        webui_frame = ttk.LabelFrame(self, text="WebUI", padding=8)
-        paths_frame = ttk.LabelFrame(self, text="Paths", padding=8)
-        visibility_frame = ttk.LabelFrame(self, text="Content Visibility", padding=8)
-        health_frame = ttk.LabelFrame(self, text="Health Checks", padding=8)
-        optimizer_frame = ttk.LabelFrame(self, text="Prompt Optimizer", padding=8)
-        comfy_frame = ttk.LabelFrame(self, text="Video runtime (ComfyUI)", padding=8)
+        image_backend_frame = ttk.LabelFrame(self._body, text="Image backend", padding=8)
+        webui_frame = ttk.LabelFrame(self._body, text="WebUI", padding=8)
+        paths_frame = ttk.LabelFrame(self._body, text="Paths", padding=8)
+        visibility_frame = ttk.LabelFrame(self._body, text="Content Visibility", padding=8)
+        health_frame = ttk.LabelFrame(self._body, text="Health Checks", padding=8)
+        optimizer_frame = ttk.LabelFrame(self._body, text="Prompt Optimizer", padding=8)
+        comfy_frame = ttk.LabelFrame(self._body, text="Video runtime (ComfyUI)", padding=8)
 
         image_backend_frame.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
         webui_frame.grid(row=2, column=0, sticky="ew", padx=8, pady=4)
@@ -204,6 +214,7 @@ class EngineSettingsDialog(ttk.Frame):
         health_frame.grid(row=5, column=0, sticky="ew", padx=8, pady=4)
         optimizer_frame.grid(row=6, column=0, sticky="ew", padx=8, pady=4)
         comfy_frame.grid(row=7, column=0, sticky="ew", padx=8, pady=4)
+        self._comfy_section = comfy_frame
         self._build_image_backend_section(image_backend_frame)
         comfy_frame.columnconfigure(1, weight=1)
         self._build_comfy_section(comfy_frame)
@@ -394,6 +405,7 @@ class EngineSettingsDialog(ttk.Frame):
 
         self._comfy_repair_reason = reason.strip()
         self._refresh_comfy_labels()
+        self.after_idle(self._reveal_video_runtime)
         for button in (self.add_comfy_flags_button, self.use_managed_comfy_button):
             try:
                 if button.instate(["!disabled"]):
@@ -401,6 +413,33 @@ class EngineSettingsDialog(ttk.Frame):
                     return
             except tk.TclError:
                 return
+
+    def _reveal_video_runtime(self, attempts: int = 20) -> None:
+        try:
+            # A window still being opened has no size to scroll within yet.
+            if attempts and self._scroll.winfo_height() <= 1:
+                self.after(50, self._reveal_video_runtime, attempts - 1)
+                return
+            self._scroll.reveal(self._comfy_section)
+        except tk.TclError:
+            return
+
+    def natural_size(self) -> tuple[int, int]:
+        """Width and height that show every section and button without scrolling."""
+
+        self.update_idletasks()
+        scrollbar_width = self._scroll.scrollbar_width()
+        width = max(self._body.winfo_reqwidth() + scrollbar_width, self._actions.winfo_reqwidth())
+        padding = 16  # the action bar's pady
+        return width, self._body.winfo_reqheight() + self._actions.winfo_reqheight() + padding
+
+    def pack_fitted(self, parent: tk.Misc) -> None:
+        """Fill the window holding this panel and size that window to the screen ``parent`` is on."""
+
+        self.pack(fill=tk.BOTH, expand=True)
+        width, height = self.natural_size()
+        window = self.winfo_toplevel()
+        fit_window_to_screen(window, content_width=width, content_height=height, parent=parent)
 
     def _safe_launch_facts(self) -> ComfyLaunchFacts:
         try:
@@ -556,8 +595,8 @@ class EngineSettingsDialog(ttk.Frame):
         values["comfy_base_url"] = self._comfy_base_url_var.get().strip()
 
     def _build_actions(self) -> None:
-        btn_frame = ttk.Frame(self)
-        btn_frame.grid(row=7, column=0, sticky="ew", padx=8, pady=(8, 8))
+        btn_frame = self._actions = ttk.Frame(self)
+        btn_frame.grid(row=1, column=0, sticky="ew", padx=8, pady=(8, 8))
         btn_frame.columnconfigure((0, 1, 2), weight=1)
 
         restore_btn = ttk.Button(btn_frame, text="Restore Defaults", command=self.restore_defaults)
@@ -571,13 +610,15 @@ class EngineSettingsDialog(ttk.Frame):
             btn_frame, textvariable=self._save_error_var, style="Page.Muted.TLabel", wraplength=480
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
         # REVIEW-LANES 5.3: the review reasons, lanes and albums (saved on their own, not with these settings).
+        extras = ttk.Frame(self._body)
+        extras.grid(row=8, column=0, sticky="ew", padx=8, pady=4)
         self.review_lists_button = ttk.Button(
-            btn_frame, text="Review reasons and lanes…", command=self._open_review_lists
+            extras, text="Review reasons and lanes…", command=self._open_review_lists
         )
-        self.review_lists_button.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.review_lists_button.grid(row=0, column=0, sticky="w")
         if self._mac_pilot_desk is not None:
-            ttk.Button(btn_frame, text="Mac pilot…", command=self._open_mac_pilot).grid(
-                row=3, column=0, columnspan=3, sticky="w", pady=(6, 0)
+            ttk.Button(extras, text="Mac pilot…", command=self._open_mac_pilot).grid(
+                row=1, column=0, sticky="w", pady=(6, 0)
             )
 
     def _open_mac_pilot(self) -> None:

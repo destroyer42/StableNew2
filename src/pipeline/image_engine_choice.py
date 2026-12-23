@@ -21,7 +21,9 @@ from typing import Any, NamedTuple
 
 from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
-from src.image_backends.comfy_klein_profile import klein_comfy_twin
+from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name, klein_comfy_twin
+from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
+from src.image_backends.forge_klein_profile import model_profile_for_model as klein_reference
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
@@ -29,6 +31,7 @@ from src.image_backends.image_backend_types import (
     FORGE_IMAGE_BACKEND_ID,
     IMAGE_BACKEND_DEFAULT_AUTOMATIC,
     IMAGE_BACKEND_DEFAULT_SETTING,
+    configured_image_backend_id,
     configured_webui_image_backend_id,
     normalize_image_backend_default,
     resolve_image_backend_id,
@@ -48,12 +51,14 @@ from src.image_backends.operation_compatibility import (
 )
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, WorkloadKind, thaw_json
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
+from src.utils import reused_model
+from src.utils.image_metadata import resolve_rework_baseline
 
 logger = logging.getLogger(__name__)
 
 #: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``. A job whose
 #: model has another name on ComfyUI also saves ``"model": {"chosen": <Forge name>, "runs": <ComfyUI name>}``.
-ENGINE_CHOICE_KEY = "image_engine_choice"
+ENGINE_CHOICE_KEY = reused_model.ENGINE_CHOICE_KEY
 
 #: The feature every enabled stage uses: the plain stage itself.
 BASE = "base"
@@ -260,8 +265,13 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     """Why ComfyUI itself would refuse this listed job (its own offline admission check), or ``None``."""
 
     from src.image_backends.comfy_image_backend import ComfyImageBackend
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
+    from src.image_backends.comfy_klein_profile import frozen_klein_comfy_profile
 
     try:
+        klein = frozen_klein_comfy_profile(record.workload.backend_options)
+        if klein is not None:
+            require_klein_comfy_files(klein)
         ComfyImageBackend().validate_njr_intent(
             record, [stage.stage_type for stage in record.stages if stage.enabled]
         )
@@ -323,6 +333,67 @@ def choose_image_engine(
     return comfy
 
 
+def _recorded_stages(payload: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    history = payload.get("stage_history")
+    entries = [*(history if isinstance(history, list) else []), payload.get("stage_manifest")]
+    return [entry for entry in entries if isinstance(entry, Mapping)]
+
+
+def _comfy_klein_problem(payload: Mapping[str, Any]) -> str | None:
+    """Why ComfyUI's Klein entry would not take this picture's own settings, as the end of a sentence."""
+
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
+    from src.image_backends.comfy_klein_profile import (
+        LATEST_KLEIN_COMFY_PROFILE as profile,
+    )
+    from src.image_backends.comfy_klein_profile import validate_klein_comfy_config
+
+    stages = _recorded_stages(payload)
+    made = [entry for entry in stages if entry.get("stage") in ("txt2img", "img2img")]
+    if made and all(entry.get("stage") == "img2img" for entry in made):
+        return "its Klein cannot edit a picture from these settings"
+    config = made[-1].get("config") if made else None
+    config = config if isinstance(config, Mapping) else {}
+    prompts = [entry.get("final_prompt") for entry in stages]
+    prompts += [config.get("prompt"), resolve_rework_baseline(dict(payload)).prompt]
+    if not profile.max_loras and any("lora" in set(_text_features(text)) for text in prompts):
+        return "its Klein takes no LoRA"
+    keys = ("steps", "cfg_scale", "sampler_name", "scheduler", "width", "height", "negative_prompt")
+    try:
+        validate_klein_comfy_config(profile, {key: config[key] for key in keys if key in config})
+        require_klein_comfy_files(profile)
+    except (ValueError, TypeError, RuntimeError, LookupError, OSError) as exc:
+        # the first sentence only: the whole note has to stay one sentence
+        return str(exc).split(". ")[0].rstrip(".") or type(exc).__name__
+    return None
+
+
+def reuse_for_new_picture(model: str, payload: Mapping[str, Any]) -> tuple[str, str]:
+    """The model for making a new picture from a picture's settings, and "" or why it could not be translated.
+
+    Only with the picture engine fixed to ComfyUI is a Forge Klein name replaced, by the ComfyUI entry of the same files,
+    and only when that entry takes the picture's own settings. Work on an existing picture keeps its name:
+    ``followup_engine`` moves it to Forge, which ComfyUI's Klein entry could not do.
+    """
+
+    if "klein" not in model.lower() or is_klein_comfy_model_name(model):
+        return model, ""
+    if configured_image_backend_id() != COMFY_IMAGE_BACKEND_ID:
+        return model, ""
+    twin = klein_comfy_twin(model, klein_reference(model))
+    if twin is None:
+        problem = "StableNew has no ComfyUI version of this Klein model"
+    else:
+        found = _comfy_klein_problem(payload)
+        if found is None:
+            return twin.model_name, ""
+        problem = found
+    return model, (
+        f"ComfyUI is the chosen picture engine and {problem}, so change that setting or set the picture engine to "
+        "Forge or Automatic."
+    )
+
+
 def _missing_stages(engine: str, stages: Collection[str]) -> list[str]:
     """The stages ``engine`` cannot run; none for an engine StableNew does not know (its own runner judges it)."""
 
@@ -347,6 +418,13 @@ def followup_engine(
     engine = resolve_image_backend_id(backend_options)
     missing = _missing_stages(engine, stages)
     if not missing or runs_comfy_edit(backend_options, stages):
+        return None
+    if (
+        named
+        and tuple(stages) == (ADETAILER,)
+        and runs_sdxl_img2img(backend_options, model, stages)
+    ):
+        # Only when the operator chose ComfyUI for this job; the job's own admission checks its settings.
         return None
     words = {
         **_ENGINE_WORDS,
@@ -408,4 +486,5 @@ __all__ = [
     "image_engine_is_automatic",
     "names_image_engine",
     "recorded_engine_choice",
+    "reuse_for_new_picture",
 ]

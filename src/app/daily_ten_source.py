@@ -19,6 +19,8 @@ from src.review.archive import configured_output_root
 #: Rows read from the Output index per pick; the pick itself opens far fewer files.
 _RECENT_LIMIT = 400
 _ATTRIBUTE = "daily_ten"
+#: ``SyncStatus.state`` values in which the phone site and this PC do not talk.
+_OUT_OF_TOUCH = frozenset({"offline", "refused_secret", "certificate_mismatch", "invalid_response"})
 
 
 def recent_pictures(root: Path, since: datetime) -> list[Path]:
@@ -67,4 +69,18 @@ def prepare_for(daily: DailyTen) -> Callable[[bool, Event], None]:
     return prepare
 
 
-__all__ = ["daily_ten_of", "prepare_for", "recent_pictures"]
+def phone_sets_text(app: Any, folder: Path) -> str:
+    """TO-RATE-FLOW: why the phone has nothing to rate, for the PC's window. Reads small files: not on the Tk thread."""
+
+    from src.app.rating_waiting import outlook, outlook_text
+
+    away = ""
+    sync = getattr(app, "review_gateway_sync", None)
+    if sync is not None:
+        status = sync.status()
+        if status.state in _OUT_OF_TOUCH:
+            away = status.ratings_reached_at
+    return outlook_text(outlook(folder), away)
+
+
+__all__ = ["daily_ten_of", "phone_sets_text", "prepare_for", "recent_pictures"]

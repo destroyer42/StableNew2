@@ -120,6 +120,14 @@ def operator_controls_projection(spec: Any) -> list[dict[str, Any]] | None:
     return controls or None
 
 
+def vary_controls_projection(spec: Any) -> list[dict[str, Any]] | None:
+    """What Try variants offers: the declared controls and the reviewed graphs beside this version."""
+
+    from src.video.workflow_graph_experiments import graph_controls
+
+    return [*operator_controls(spec), *graph_controls(spec)] or None
+
+
 def _format_number(value: float) -> str:
     return f"{value:g}"
 

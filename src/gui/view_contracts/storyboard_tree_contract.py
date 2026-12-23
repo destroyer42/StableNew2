@@ -68,6 +68,8 @@ class Card:
     selected: bool
     can_resume: bool = False
     can_replay: bool = False
+    #: The end of a finished row made from a picture: it can become a motion scene (MOTION-SCENE-1).
+    can_scene: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +190,15 @@ class StoryboardTreeContract:
             text += f" · motion-driven · follows {clip}"
         return text
 
+    def _ends_a_row(self, take: Take, view: TakeView | None) -> bool:
+        return (
+            take.take_id == self.selected_id
+            and self.tree.root.kind == "image"
+            and take.parent_id != ROOT_PARENT
+            and view is not None
+            and view.state == "completed"
+        )
+
     def _card(self, take: Take, path: set[str]) -> Card:
         view = self.views.get(take.take_id)
         return Card(
@@ -200,6 +211,7 @@ class StoryboardTreeContract:
             take.take_id == self.selected_id,
             can_resume=view is not None and view.can_resume,
             can_replay=view is not None and view.can_resume and view.can_replay,
+            can_scene=self._ends_a_row(take, view),
         )
 
     # ------------------------------------------------------------------ the slider

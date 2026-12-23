@@ -58,6 +58,7 @@ from src.gui.views.review_last_decision_v2 import (
     LastDecisionStrip,
     build_viewer_rating,
 )
+from src.gui.views.review_picture_actions_v2 import add_picture_actions
 from src.gui.views.review_provenance_v2 import ProvenanceArea
 from src.gui.views.review_reasons_v2 import save_discard_reasons
 from src.gui.views.review_set_picker import ReviewSetPicker
@@ -544,24 +545,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             "Learning: record the highlighted images as evidence candidates (nothing is queued). Photo Optimize: "
             "offer them to the Managed Photo Set (nothing is copied until you confirm there).",
         )
-        # Inpaint / outpaint the image shown without first marking it for Re-work (the Re-work region keeps its own
-        # buttons for the one marked image).
-        self.edit_image_button = ttk.Menubutton(preview_actions, text="Edit image...")
-        self.edit_image_menu = tk.Menu(self.edit_image_button, tearoff=False)
-        self.edit_image_menu.add_command(
-            label="Inpaint (Edit Mask)...", command=lambda: self._open_mask_editor(shown=True)
-        )
-        self.edit_image_menu.add_command(
-            label="Outpaint (Extend Canvas)...",
-            command=lambda: self._open_outpaint_editor(shown=True),
-        )
-        self.edit_image_button.configure(menu=self.edit_image_menu)
-        preview_actions.add(self.edit_image_button)
-        attach_tooltip(
-            self.edit_image_button,
-            "Inpaint part of the image shown (paint a mask) or extend its canvas (outpaint). Each opens an editor "
-            "with its own frozen preview; nothing is queued until you add the prepared job there.",
-        )
+        add_picture_actions(self, preview_actions)
 
         self._build_decision_bar(right, row=1)
 
@@ -2442,11 +2426,11 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             draft_current=lambda: self._single_target_path() == path,
         )
 
-    def _open_outpaint_editor(self, *, shown: bool = False) -> None:
+    def _open_outpaint_editor(self, *, shown: bool = False, source: Path | None = None) -> None:
         from src.controller.masked_edit_service import history_lineage_for
         from src.gui.outpaint_dialog import OutpaintDialog
 
-        path = (
+        path = source or (
             self._shown_tool_path("Extend Canvas")
             if shown
             else self._single_tool_path("Extend Canvas")

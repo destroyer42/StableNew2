@@ -252,6 +252,25 @@ def test_external_change_rename_removal_and_sidecar_revision(tmp_path):
     assert [record["name"] for record in added["items"]] == ["added.png"]
 
 
+@pytest.mark.parametrize("subfolder", ["", "run"])
+def test_a_file_that_leaves_before_it_settles_does_not_hold_the_scan_open(
+    tmp_path, monkeypatch, subfolder
+):
+    # A scan can see a file that is renamed away before the next look (a writer's replacement file).
+    folder = tmp_path / subfolder
+    folder.mkdir(exist_ok=True)
+    catalog = SiteOutputCatalog(tmp_path, preview_idle=lambda: False)
+    complete(catalog)
+    monkeypatch.setattr(site_library_reconcile, "_SETTLE_NS", 10**18)  # nothing new ever settles
+    moving = folder / "moving.png"
+    Image.new("RGB", (8, 8), "blue").save(moving)
+    wait_for(lambda: browse(catalog), lambda page: page["state"] == "reconciling")
+    moving.unlink()
+    if subfolder:
+        folder.rmdir()
+    assert complete(catalog)["total"] == 0
+
+
 def test_partial_or_cancelled_scan_does_not_prune_existing_records(tmp_path, monkeypatch):
     output = tmp_path / "output"
     output.mkdir()
