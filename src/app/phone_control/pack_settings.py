@@ -78,7 +78,7 @@ def step_choices(resources: Mapping[str, Any], context: Any) -> dict[str, Any]:
     whether the PC's current one does."""
 
     from src.app.phone_control.run_pack import _named
-    from src.image_backends.comfy_qwen_image_profile import step_choices_for_model
+    from src.image_backends.qwen_step_choices import step_choices_for_model
 
     options: tuple[tuple[int, str], ...] = ()
     checkpoints: list[str] = []

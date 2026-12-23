@@ -7,10 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from src.app.phone_control import pack_settings, run_pack
-from src.image_backends.comfy_qwen_image_profile import (
-    install_qwen_structure_lookup,
-    step_choices_for_model,
-)
+from src.image_backends.comfy_qwen_image_profile import install_qwen_structure_lookup
+from src.image_backends.qwen_step_choices import step_choices_for_model
 from tests.helpers.review_gateway_fakes import validate_def
 
 QWEN = "qwen_image_fp8_e4m3fn.safetensors"

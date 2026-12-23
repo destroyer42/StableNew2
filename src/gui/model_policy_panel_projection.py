@@ -19,7 +19,7 @@ import logging
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
-from src.image_backends.comfy_qwen_image_profile import step_choices_for_profile
+from src.image_backends.qwen_step_choices import step_choices_for_profile
 from src.gui_v2.model_policy_projection import (
     ModelControlProjection,
     project_model_controls,

@@ -8,10 +8,8 @@ import pytest
 
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
-from src.image_backends.comfy_qwen_image_profile import (
-    QWEN_IMAGE_20B_STEP_CHOICES,
-    install_qwen_structure_lookup,
-)
+from src.image_backends.comfy_qwen_image_profile import install_qwen_structure_lookup
+from src.image_backends.qwen_step_choices import QWEN_IMAGE_20B_STEP_CHOICES
 
 SDXL = "sdxl_a.safetensors"
 QWEN = "qwen_image_fp8_e4m3fn.safetensors"
