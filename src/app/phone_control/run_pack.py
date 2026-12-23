@@ -62,6 +62,8 @@ log = logging.getLogger(__name__)
 CONTROL = "run_pack"
 #: PMF-2: the gateway feature for the ``pack_settings`` section (an older gateway would refuse its name).
 SETTINGS_FEATURE = "pack_settings"
+#: QWEN20-STEPS-CHOICE: the gateway feature and section of the two step choices.
+STEPS_FEATURE = "step_choices"
 SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).
@@ -363,12 +365,17 @@ class RunPackHandler(ControlHandler):
             SectionSource(
                 lambda: (self._settings_section(context),), 60.0, feature=SETTINGS_FEATURE
             ),
+            SectionSource(lambda: (self._steps_section(context),), 60.0, feature=STEPS_FEATURE),
         )
 
     def _settings_section(self, context: ControlContext) -> Section:
         resources = pack_settings.resources_of(context)
         form = descriptor_set(resources, _policy(context))
         return Section("pack_settings", pack_settings.settings_body(form, resources, context))
+
+    def _steps_section(self, context: ControlContext) -> Section:
+        body = pack_settings.step_choices(pack_settings.resources_of(context), context)
+        return Section(STEPS_FEATURE, body)
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any

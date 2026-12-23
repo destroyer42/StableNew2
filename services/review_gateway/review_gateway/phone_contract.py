@@ -111,6 +111,7 @@ SECTION_NAME = re.compile(
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
+    r"|step_choices"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -217,4 +218,5 @@ FEATURES = (
     "rating_partial",
     "rating_thumbs",
     "recipe_extras",
+    "step_choices",
 )
