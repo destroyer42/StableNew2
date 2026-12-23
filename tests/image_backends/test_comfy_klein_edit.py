@@ -181,8 +181,7 @@ def test_an_edit_that_does_not_ask_stays_on_forge_unchanged(
     )
     assert json.dumps(config) == json.dumps(klein_edit_config(width=768, height=1024))
     assert frozen.metadata[KLEIN_EDIT_METADATA_KEY] == {
-        "model_profile": {"id": "flux2_klein_4b_fp8", "version": 1}
-        | config["backend_options"]["image"]["model_profile"],
+        "model_profile": config["backend_options"]["image"]["model_profile"],
         "mode": "single_reference_edit",
         "source_image_name": "a.png",
         "source_image_sha256": sha(source),

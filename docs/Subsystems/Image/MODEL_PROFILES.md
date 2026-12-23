@@ -49,6 +49,7 @@ Enforced where:
 - Backend, once per NJR before any stage: `ForgeWebUIImageBackend.validate_njr_intent` (called by `PipelineRunner._resolve_image_backend_id`). Per stage, before any side effect: `_validate_request`. Both use `validate_profile_intent` -> `validate_klein_intent`, `detect_unsupported_features`, `_vae_conflict`, `_global_term_conflicts` and the LoRA checks. `validate_klein_intent` raises one `KleinProfileError` with every conflict [V].
 - Backend, before the first POST (`_before_dispatch`): host RAM (`check_klein_host_memory`), asset bytes (`verify_klein_assets`), served listing (`_assert_assets_listed`), served LoRA binding when a LoRA is present, and for the edit the source file SHA-256 (`_verify_frozen_source`).
 - ComfyUI (`flux2_klein_4b_fp8_comfy`): v2 adds [NAG negatives](../../work_packages/KLEIN-COMFY-2_nag_negative_prompt.md).
+- ComfyUI v4 (explicit reference only) edits one picture, with an optional second reference picture (`comfy_klein_edit.py`). An edit item asks with `{"engine": "comfyui", "second_reference": path}`; any other edit stays on Forge. Both files are bound by SHA-256; no LoRA, mask or negative.
 - Projection: `_finalize_config` overwrites model, sampling, modules (`additional_modules` = text encoder + VAE) and, for edits, `denoising_strength` and drops mask keys. Edit denoise is forced here, not validated [V].
 
 ### 2.2 Z-Image-Turbo (`z_image_turbo_fp8_scaled` v1 to v8; `z_image_turbo_bf16` v1 to v7; limited support)
