@@ -52,7 +52,16 @@ OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
 Warn = Callable[[str, str], object]
 
 # What an off-PC part can raise: unreachable or damaged files, a damaged listing, the queue or the import behind it.
-_OFF_PC_ERRORS = (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, ImportError, sqlite3.Error)
+_OFF_PC_ERRORS = (
+    OSError,
+    ValueError,
+    RuntimeError,
+    LookupError,
+    TypeError,
+    AttributeError,
+    ImportError,
+    sqlite3.Error,
+)
 
 
 def schedule_job_database_care(
