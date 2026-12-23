@@ -44,6 +44,7 @@ ZONES = {
     "strip-progress",
     "strip-status",
     "tray",
+    "whyline",  # the Delete reasons beside the lanes (DELETE-OWN-LANE)
     "last",
     "quiet",
 }

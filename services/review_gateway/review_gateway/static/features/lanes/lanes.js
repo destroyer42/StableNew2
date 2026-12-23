@@ -174,7 +174,7 @@ function laneTools(model, lane) {
   return el("div", { class: "tools" }, [
     el("span", { class: "grow" }),
     isDeleted(lane) ? null : stepButton(onScreen(lane).filter((item) => !item.mark), "lane"), // PB-4: its first 50, in screen order
-    lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => begin(scope(lane), undefined, redraw) }) : null,
+    lane.items.length ? el("button", { type: "button", text: "Select", hook: "lanes.select", onclick: () => begin(scope(lane), undefined, redraw) }) : null,
   ]);
 }
 

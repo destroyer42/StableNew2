@@ -153,7 +153,7 @@ def test_restore_is_an_ordinary_keep(phone, gateway) -> None:
 
 def test_many_get_a_reason_or_are_restored_at_once(phone, gateway) -> None:
     start(phone, gateway)
-    phone.get_by_role("button", name="Select", exact=True).click()
+    hook(phone, "lanes.select").click()
     group(phone, 0).nth(0).click()
     group(phone, 0).nth(1).click()
     hook(phone, "lanes.select-reasons").click()
@@ -174,7 +174,7 @@ def test_a_delete_in_another_lane_moves_it_here_and_no_move_leads_here(phone, ga
     hook(phone, "lanes.move").click()
     expect(phone.locator("#sheet")).to_contain_text("Gallery")
     expect(phone.locator("#sheet")).not_to_contain_text("Deleted")
-    phone.locator("#sheet").get_by_role("button", name="Close").click()
+    phone.keyboard.press("Escape")
     hook(phone, "lanes.delete").click()
     hook(phone, "decide.apply").click()
     release_held(phone)
