@@ -80,7 +80,9 @@ def test_sound_lands_after_a_silent_clip_and_a_still(tmp_path: Path) -> None:
 
     samples = _samples(outcome.output_path)
     assert _peak(samples, 0.0, 1.9) < 300  # the silent clip and the still
-    assert _peak(samples, 2.1, 2.9) == pytest.approx(16_384, rel=0.1)  # the third item's tone, at its own time
+    assert _peak(samples, 2.1, 2.9) == pytest.approx(
+        16_384, rel=0.1
+    )  # the third item's tone, at its own time
     assert outcome.timeline.total_frames == plan_timeline(_spec(paths)).total_frames == 24
     found = probe_clip(outcome.output_path)
     assert found is not None and found.video_seconds == pytest.approx(3.0, abs=0.05)

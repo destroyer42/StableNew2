@@ -78,9 +78,7 @@ def build_movie_assembly_intent(
         clip_name=str(settings.get("clip_name") or DEFAULT_CLIP_NAME),
         clip_audio=bool(settings.get("clip_audio", False)),
         music_volume_percent=round(
-            _number(
-                settings, "music_volume_percent", DEFAULT_MUSIC_VOLUME_PERCENT, "Music volume"
-            )
+            _number(settings, "music_volume_percent", DEFAULT_MUSIC_VOLUME_PERCENT, "Music volume")
         ),
     )
 
