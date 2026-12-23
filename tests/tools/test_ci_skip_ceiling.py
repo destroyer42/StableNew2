@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -74,6 +75,44 @@ def test_the_census_verdict_fails_over_a_ceiling(tmp_path: Path) -> None:
         1, out, root=tmp_path, timings=None, skip_baseline=skip_ceiling.BASELINE
     )
     assert any("skip ceiling" in p and "a broken display" in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    ("app", "tool", "problem"),
+    [
+        (2, 0, ""),  # main: no tool tests
+        (2, 1, ""),  # a pull request that also runs the tool tests
+        (3, 0, "3 skipped in group 'ffmpeg', ceiling 2"),  # hidden under one shared limit of 3
+        (1, 2, "2 skipped in group 'ffmpeg', tool_ceiling 1"),
+    ],
+)
+def test_tool_tests_have_their_own_ceiling_so_a_new_skip_cannot_hide(
+    tmp_path: Path, app: int, tool: int, problem: str
+) -> None:
+    baseline = tmp_path / "skip_baseline.json"
+    group = {"name": "ffmpeg", "ceiling": 2, "tool_ceiling": 1, "pattern": "ffmpeg"}
+    baseline.write_text(json.dumps({"groups": [group]}), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pytest.ini_options]\nmarkers = ['tool_nightly: x']\n", encoding="utf-8"
+    )
+    (tmp_path / "tests").mkdir()
+    mark = "pytestmark = pytest.mark.tool_nightly\n"
+    for name, head, count in (("app", "", app), ("tool", mark, tool)):
+        body = "".join(
+            f"\n@pytest.mark.skip(reason='{NO_TOOL}')\ndef test_{i}():\n    pass\n"
+            for i in range(count)
+        )
+        if count:
+            text = f"import pytest\n\n{head}{body}"
+            (tmp_path / "tests" / f"test_{name}.py").write_text(text, encoding="utf-8")
+    out = tmp_path / "results"
+    out.mkdir()
+    assert cs.run_shard(1, 0, out, root=tmp_path) == 0
+
+    problems, _ = cs.verify_results(1, out, root=tmp_path, timings=None, skip_baseline=baseline)
+
+    assert len(problems) == bool(problem), problems
+    assert all(problem in found for found in problems)
 
 
 def test_the_lane_selects_guarded_files_and_ci_passes_both_checks() -> None:
