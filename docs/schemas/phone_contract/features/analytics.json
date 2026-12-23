@@ -1,0 +1,73 @@
+{
+  "about": "ANALYTICS-2: the PC's Analytics page on the phone.",
+  "gateway_features": [
+    "analytics"
+  ],
+  "sections": {
+    "analytics": {
+      "names": [
+        "analytics",
+        "analytics/[0-9]{1,3}"
+      ]
+    }
+  },
+  "definitions": {
+    "section_body_analytics": {
+      "description": "ANALYTICS-2: the PC's Analytics page, read only, as rows its own view code made. 'analytics' is the head: copy (which export this is), pages (how many analytics/<n> hold it; 0 when the PC has no readable catalogue) and message (why not, without a path). A page has the same copy and named lists of rows; a list longer than a page goes on in the next. The phone reads the pages only when its Analytics screen is opened, and uses a copy only when every page of it arrived.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "copy"
+      ],
+      "properties": {
+        "copy": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{16})?$"
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lists": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "rows"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,24}(/[a-z_]{1,16})?$"
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "maxLength": 8000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
