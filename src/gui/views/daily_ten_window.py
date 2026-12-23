@@ -35,7 +35,8 @@ Shown = tuple[DayView, str, "Image.Image | None"]
 
 
 class DailyTenWindow(tk.Toplevel):
-    """``busy`` says whether a job runs; a new set is not made meanwhile. ``sfw`` hides the pictures."""
+    """``busy`` says whether a job runs; a new set is not made meanwhile. ``sfw`` hides the pictures.
+    ``phone_sets`` says, on the worker, why no other set is there to rate (TO-RATE-FLOW)."""
 
     def __init__(
         self,
@@ -44,12 +45,14 @@ class DailyTenWindow(tk.Toplevel):
         *,
         busy: Callable[[], bool] = lambda: False,
         sfw: Callable[[], bool] = lambda: False,
+        phone_sets: Callable[[], str] = lambda: "",
     ) -> None:
         super().__init__(master)
         self.title("Today's ten")
         self.geometry(f"700x{min(860, self.winfo_screenheight() - 96)}")
         apply_toplevel_theme(self)
         self._daily, self._busy, self._sfw = daily, busy, sfw
+        self._phone_sets, self._why = phone_sets, ""
         self._results: queue.Queue[tuple[Shown | None, str]] = queue.Queue()
         self._poll_id: str | None = None
         self._working = False
@@ -119,6 +122,8 @@ class DailyTenWindow(tk.Toplevel):
                 view = daily.view()
                 item = _choose(view, wanted)
                 image = None if hidden or item is None else _load(item.path)
+                if item is None:
+                    self._why = self._phone_sets()
                 result = ((view, item.item_id if item else "", image), message)
             except (OSError, ValueError):
                 log.warning("The daily ten could not be read or saved", exc_info=True)
@@ -161,7 +166,8 @@ class DailyTenWindow(tk.Toplevel):
         if item is None:
             self.picture.configure(image="", text="")
             text = "Nothing to rate now." if view.enabled else "The daily set is off."
-            self.status_var.set(" ".join(filter(None, (message, text))))
+            why = f"Other sets: {self._why}" if self._why else ""
+            self.status_var.set(" ".join(filter(None, (message, text, why))))
             self._buttons()
             return
         words = "Hidden in SFW mode." if self._sfw() else "The picture is gone."
@@ -272,7 +278,7 @@ def add_rating_buttons(bar: tk.Misc, owner: Any) -> None:
 def open_daily_ten(owner: Any) -> DailyTenWindow:
     """Open (or raise) the window for the Learning tab ``owner``."""
 
-    from src.app.daily_ten_source import daily_ten_of
+    from src.app.daily_ten_source import daily_ten_of, phone_sets_text
 
     existing: DailyTenWindow | None = getattr(owner, "_daily_ten_window", None)
     if existing is not None and existing.winfo_exists():
@@ -286,11 +292,13 @@ def open_daily_ten(owner: Any) -> DailyTenWindow:
         runner = getattr(getattr(app, "job_service", None), "runner", None)
         return bool(getattr(runner, "current_job_id", None))
 
+    daily = daily_ten_of(app, records=getattr(writer, "records_path", None))
     window = DailyTenWindow(
         owner,
-        daily_ten_of(app, records=getattr(writer, "records_path", None)),
+        daily,
         busy=busy,
         sfw=lambda: str(getattr(owner, "_content_visibility_mode", "nsfw")).lower() == "sfw",
+        phone_sets=lambda: phone_sets_text(app, daily.folder),
     )
     owner._daily_ten_window = window
     return window

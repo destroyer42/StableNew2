@@ -208,6 +208,7 @@ FEATURES = (
     "phone_upload",
     "picture_loras",
     "push_switch",
+    "rating_outlook",
     "rating_partial",
     "rating_thumbs",
     "recipe_extras",

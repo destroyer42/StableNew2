@@ -20,6 +20,9 @@ ANSWERED_SHOWN = timedelta(days=7)
 _SEEN_EVERY = timedelta(seconds=15)
 #: The PC asks at least every 25 seconds or so; the phone calls it away after about three minutes.
 _BACK_AFTER = timedelta(seconds=90)
+_AWAY_AFTER = timedelta(minutes=3)
+#: The PC repeats its rating outlook every ten minutes.
+_OUTLOOK_KEPT = timedelta(minutes=30)
 _LIST_LIMIT = 1200
 
 _TABLE = """
@@ -93,6 +96,26 @@ def presence(db: sqlite3.Connection) -> dict[str, Any]:
         "image_backend_ready": latest["image_backend_ready"] if latest else None,
         "catalog_at": received_at,
     }
+
+
+def set_rating_outlook(db: sqlite3.Connection, outlook: dict[str, Any], text: str) -> None:
+    db.execute(_UPSERT, ("rating_outlook", json.dumps(outlook), text))
+
+
+def rating_outlook(db: sqlite3.Connection, now: datetime) -> dict[str, Any] | None:
+    """TO-RATE-FLOW: why the PC has nothing to rate, and since when the PC is away (``away_since``).
+
+    ``None`` when the PC never said, or no longer does while it is there (an older one is back).
+    """
+
+    row, seen = _note(db, "rating_outlook"), _note(db, "seen")
+    if row is None or seen is None:
+        return None
+    last = _stamped(seen["received_at"])
+    if last - _stamped(row["received_at"]) >= _OUTLOOK_KEPT:
+        return None
+    away = seen["received_at"] if now - last >= _AWAY_AFTER else None
+    return {**json.loads(row["payload"]), "away_since": away}
 
 
 def waiting_count(db: sqlite3.Connection, device_id: str) -> int:

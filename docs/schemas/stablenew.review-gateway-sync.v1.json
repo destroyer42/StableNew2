@@ -10669,6 +10669,58 @@
         }
       }
     },
+    "rating_outlook": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/rating-outlook): what stands behind the To rate list. Counts and codes only; no title, id or path. Sent when it changes and every ten minutes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "reason",
+        "preparing",
+        "files_left"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_outlook"
+        },
+        "reason": {
+          "description": "Why nothing is there to rate, if nothing is.",
+          "enum": [
+            "preparing",
+            "opening",
+            "refused",
+            "skipped",
+            "none_prepared"
+          ]
+        },
+        "detail": {
+          "description": "With refused and skipped: why.",
+          "enum": [
+            "refused",
+            "not_published",
+            "failed",
+            "gateway_old",
+            "files_gone",
+            "files_changed",
+            "not_valid"
+          ]
+        },
+        "preparing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "files_left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
     "recipe_lora_name": {
       "type": "string",
       "minLength": 1,

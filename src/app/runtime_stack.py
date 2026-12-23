@@ -576,6 +576,10 @@ def build_review_gateway_sync(
             sync.notify_job_completed(recorded_output_paths(getattr(job, "result", None)))
 
         register(completed)
+    if app is not None:
+        app.review_gateway_sync = (
+            sync  # TO-RATE-FLOW: the PC's "nothing to rate" says when it is out of touch
+        )
     return sync
 
 

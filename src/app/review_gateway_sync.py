@@ -316,6 +316,8 @@ class SyncStatus:
     #: and when the last one was applied.
     ratings_waiting: int | None = None
     ratings_applied_at: str = ""
+    #: TO-RATE-FLOW: when the gateway last took a whole rating step; "" before the first one in this run.
+    ratings_reached_at: str = ""
     #: PHONE-PAIRING-TIGHTEN: when a phone this PC did not pair was last removed from the gateway; "" after a week.
     unknown_phone_removed_at: str = ""
 
@@ -1214,6 +1216,7 @@ class ReviewGatewaySync:
         ratings = self._ratings if self._settings is not None else None
         ratings_waiting = ratings.waiting if ratings is not None else None
         ratings_applied_at = ratings.last_applied_at if ratings is not None else ""
+        ratings_reached_at = str(getattr(ratings, "reached_at", ""))
         with self._lock:
             offer = self._offer
             if offer is not None and offer.expires_at <= datetime.now(UTC):
@@ -1234,5 +1237,6 @@ class ReviewGatewaySync:
                 gateway_lacks_grants=self._gateway_lacks_grants and grants_waiting > 0,
                 ratings_waiting=ratings_waiting,
                 ratings_applied_at=ratings_applied_at,
+                ratings_reached_at=ratings_reached_at,
                 unknown_phone_removed_at=unknown_phone,
             )
