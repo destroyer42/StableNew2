@@ -10,3 +10,5 @@ owner picks start pictures (it registers nothing) and `picks FOLDER` records the
 `load_hard_case_set(FOLDER).picked(case_id)`, which refuses a case that is not picked yet. Cases: `from-behind`,
 `profile-turn`, `face-hidden`, `small-face`, `leave-and-return`, `two-people`, `long-clip` (161 frames) and
 `deleted-face-eye`. Only generated, non-explicit pictures go in; no picture, private path or prompt goes into Git.
+
+Before closing a test, apply [the closing rule](EXPERIMENT_CLOSE_RULE.md).
