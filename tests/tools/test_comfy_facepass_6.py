@@ -494,3 +494,4 @@ def test_a_job_goes_through_the_queue_and_its_pass_record_is_read_back(
     assert row["preserved"] is True
     assert row["facepass"] == {"seen": engine}
     assert Path(row["output"]).name.endswith("-adetailer.png")
+    assert Path(row["output"]).is_relative_to(tmp_path / "output")
