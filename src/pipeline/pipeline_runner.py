@@ -1006,7 +1006,7 @@ class PipelineRunner:
                 survivor_telemetry.close(
                     outcome=terminal_outcome or ("runner_finished" if success else "failed")
                 )
-            # PR-PIPE-001: Clear job ID from executor after execution
+            self._image_backends.end_job(image_backend_id)
             self._pipeline._current_job_id = None
             self._pipeline._current_njr_sha256 = None
             self._pipeline._current_pack_block = None

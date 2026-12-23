@@ -40,6 +40,13 @@ class ImageBackendRegistry:
                 f"Image backend '{backend_id}' does not support stage chain: {', '.join(unsupported)}"
             )
 
+    def end_job(self, backend_id: str) -> None:
+        """Tell the backend that a job ended, for one that keeps something up between a job's stages."""
+
+        hook = getattr(self._backends.get(str(backend_id or "").strip()), "end_job", None)
+        if callable(hook):
+            hook()
+
     def list_backend_ids(self) -> list[str]:
         return sorted(self._backends)
 

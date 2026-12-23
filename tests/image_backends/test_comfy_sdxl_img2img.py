@@ -362,7 +362,7 @@ def test_the_img2img_chains_are_admitted(stages: tuple[str, ...]) -> None:
         ({"extra": {"sampler_name": "Restart"}}, "Restart"),
         ({"extra": {"denoising_strength": 3}}, "denoising_strength"),
         ({"extra": {"negative_prompt": "<lora:x:1>"}}, "LoRA tag"),
-        ({"stages": ("img2img", "upscale")}, "supports only txt2img and img2img"),
+        ({"stages": ("img2img", "upscale")}, "supports only txt2img, img2img and adetailer"),
         ({"stages": ("txt2img", "img2img"), "input_image_paths": ("a.png",)}, "no input images"),
         ({"config": {"enable_hr": True}}, "enable_hr"),
     ],
