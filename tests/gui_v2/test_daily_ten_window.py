@@ -106,3 +106,13 @@ def test_the_learning_tab_button_opens_one_window(tk_root, rig: Rig, monkeypatch
     assert tab._daily_ten_window is window
     _settle(window)
     tab.destroy()
+
+
+def test_a_set_that_cannot_be_read_is_said_and_the_window_stays_usable(tk_root, rig: Rig) -> None:
+    rig.daily.set_enabled(True)
+    (rig.folder / "daily_ten" / "state.json").write_text("{", encoding="utf-8")
+    window = DailyTenWindow(tk_root, rig.daily)
+    _settle(window)
+    assert window.status_var.get() == "This did not work. Try again."
+    assert _state(window.switch) == "normal"
+    window.destroy()

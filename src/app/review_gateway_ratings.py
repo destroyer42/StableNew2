@@ -315,7 +315,7 @@ class RatingTaskSync:
         if self._prepare is not None:
             try:
                 self._prepare(busy, cancel)
-            except Exception as error:  # noqa: BLE001 - the other sittings go on
+            except (OSError, ValueError) as error:  # the other sittings go on
                 log.warning("Today's rating set was not made (%s)", type(error).__name__)
         if not self.folder.is_dir():
             return

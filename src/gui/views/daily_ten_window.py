@@ -109,6 +109,8 @@ class DailyTenWindow(tk.Toplevel):
 
         def work() -> None:
             message = ""
+            # Put whatever happens, so the window never waits for a worker that ended.
+            result: tuple[Shown | None, str] = (None, "This did not work. Try again.")
             try:
                 try:
                     act()
@@ -117,10 +119,11 @@ class DailyTenWindow(tk.Toplevel):
                 view = daily.view()
                 item = _choose(view, wanted)
                 image = None if hidden or item is None else _load(item.path)
-                results.put(((view, item.item_id if item else "", image), message))
-            except Exception as error:  # noqa: BLE001 - shown in the window
+                result = ((view, item.item_id if item else "", image), message)
+            except (OSError, ValueError):
                 log.warning("The daily ten could not be read or saved", exc_info=True)
-                results.put((None, f"This did not work ({type(error).__name__}). Try again."))
+            finally:
+                results.put(result)
 
         get_thread_registry().spawn(target=work, name="daily-ten", purpose="daily ten ratings")
         self._poll_id = self.after(50, self._poll)

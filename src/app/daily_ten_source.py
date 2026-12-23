@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -23,13 +24,16 @@ _ATTRIBUTE = "daily_ten"
 def recent_pictures(root: Path, since: datetime) -> list[Path]:
     """The pictures the Output index knows from ``since`` on, newest first; no folder is scanned here."""
 
-    with index_for(root).connection() as db:
-        rows = db.execute(
-            "SELECT path FROM media WHERE kind = 'image' AND enriched = 1 AND timestamp >= ?"
-            " AND coalesce(json_extract(body, '$.role'), '') <> ? AND path NOT LIKE '|_archive/%' ESCAPE '|'"
-            " ORDER BY timestamp DESC, key LIMIT ?",
-            (int(since.timestamp() * 1_000_000), OUTPUT_ROLE_RETAINED_SOURCE, _RECENT_LIMIT),
-        ).fetchall()
+    try:
+        with index_for(root).connection() as db:
+            rows = db.execute(
+                "SELECT path FROM media WHERE kind = 'image' AND enriched = 1 AND timestamp >= ?"
+                " AND coalesce(json_extract(body, '$.role'), '') <> ? AND path NOT LIKE '|_archive/%' ESCAPE '|'"
+                " ORDER BY timestamp DESC, key LIMIT ?",
+                (int(since.timestamp() * 1_000_000), OUTPUT_ROLE_RETAINED_SOURCE, _RECENT_LIMIT),
+            ).fetchall()
+    except sqlite3.Error as error:
+        raise OSError("the Output index could not be read") from error
     return [root / str(row["path"]) for row in rows]
 
 
