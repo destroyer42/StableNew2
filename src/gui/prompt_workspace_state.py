@@ -25,6 +25,8 @@ class PromptWorkspaceState:
     """Lightweight state holder for the Prompt tab."""
 
     def __init__(self) -> None:
+        #: The "Words for a model" window is open on this pack; it works on a copy, so the phone may not save (PMF-5).
+        self.words_window_open = False
         self.current_pack: PromptPackModel | None = None
         self.dirty: bool = False
         self._current_slot_index: int = 0

@@ -12,6 +12,7 @@ from datetime import datetime
 from enum import Enum, IntEnum
 from typing import TYPE_CHECKING, Any
 
+from src.queue.interrupt_marks import InterruptMarks
 from src.queue.serial_attempt import SerialAttempt
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope, serialize_envelope
 
@@ -65,6 +66,7 @@ class JobExecutionMetadata:
     last_control_action: str | None = None
     return_to_queue_count: int = 0
     serial_attempt: SerialAttempt | None = None
+    interrupt: InterruptMarks | None = None
 
 
 def _utcnow() -> datetime:

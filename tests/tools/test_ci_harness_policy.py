@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.tools.ci_parse_cache import shared_parses  # noqa: F401
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
@@ -138,6 +140,7 @@ def test_only_pull_requests_skip(event: str, capsys: pytest.CaptureFixture[str])
     assert json.loads(capsys.readouterr().out)["harness_skip"] == []
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_the_real_tree_keeps_the_required_importers_running() -> None:
     active = census_shards.active_test_files(ROOT)
     skippable = set(harness_policy.skippable(active, root=ROOT))
@@ -152,6 +155,7 @@ def test_the_real_tree_keeps_the_required_importers_running() -> None:
     assert skippable, "the policy found no harness test at all"
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_a_source_only_change_runs_every_source_scanning_test() -> None:
     """PR 886: a change under ``src/`` alone once skipped a test that scans all of ``src/`` and broke main."""
 
@@ -215,6 +219,7 @@ def _scans_a_source_tree(path: Path) -> bool:
     return False
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_every_skippable_source_scanning_test_is_listed() -> None:
     skippable = harness_policy.skippable(census_shards.active_test_files(ROOT), root=ROOT)
     found = {test for test in skippable if _scans_a_source_tree(ROOT / test)}

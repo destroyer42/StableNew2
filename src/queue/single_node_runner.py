@@ -17,12 +17,14 @@ from src.api.webui_failure_evidence import FailureAssessment, completed_work
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.pipeline_runner import normalize_run_result
 from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispatch
+from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
 from src.queue.serial_attempt import targeted
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
+from src.utils.dispatch_marks import recording
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
 
 logger = logging.getLogger(__name__)
@@ -375,11 +377,17 @@ class SingleNodeJobRunner:
         self._invoked_job_id = job.job_id
         self._resource_peaks = None
         observer = self._resource_observer
-        if observer is None:
-            return self.run_callable(job)
+        with recording(JobDispatchRecorder(self.job_queue, job)):
+            if observer is None:
+                return self.run_callable(job)
+            return self._run_observed(observer, self.run_callable, job)
+
+    def _run_observed(
+        self, observer: Any, run: Callable[[Job], dict[str, Any] | None], job: Job
+    ) -> dict[str, Any] | None:
         with observer.watch() as peaks:
             try:
-                return self.run_callable(job)
+                return run(job)
             finally:
                 self._resource_peaks = (job.job_id, peaks.to_dict())
 
@@ -422,7 +430,7 @@ class SingleNodeJobRunner:
             return self.job_queue.repository.get_job_model(job.job_id) or job
         if self._shutting_down:
             closed = (
-                self.job_queue.requeue_for_app_close(job.job_id)
+                self.job_queue.requeue_for_app_close(job.job_id, worker_returned=True)
                 or self.job_queue.get_job(job.job_id)
                 or job
             )

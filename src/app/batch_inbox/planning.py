@@ -5,7 +5,7 @@ Each planner hands the intent to the builder its surface already uses, and every
 * ``video_workflow``: ``VideoWorkflowNjrBuilder`` (the Video Workflow tab and the phone), one clip per source;
 * ``eval_suite_run``: ``VideoEvalRunService.plan`` (the Video Eval panel), every case and arm the filter keeps;
 * ``image_recipe``: the operator's Custom profile through ``build_cli_njr`` (txt2img) or ``ReprocessJobBuilder``
-  (img2img from ``source``).
+  (img2img from ``source``); its ``mask``, ``outpaint`` and ``controlnet`` blocks are planned in ``image_edits``.
 
 Then each record is re-identified once by ``derive_njr``: a deterministic job id minted from the batch id, its digest
 and the intent's position, and the ``stablenew.batch.v1`` descriptor of ``BatchKind.INBOX`` carrying the frozen
@@ -22,6 +22,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
+from src.app.batch_inbox.image_edits import (
+    ControlNetFolder,
+    default_controlnet_folder,
+    freeze_unit,
+    plan_edit,
+    require_controlnet_model,
+    with_conditioning,
+)
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
 from src.app.batch_inbox.schema import (
     OWNER_PLAN,
@@ -30,6 +38,7 @@ from src.app.batch_inbox.schema import (
     ImageRecipeIntent,
     VideoWorkflowIntent,
 )
+from src.conditioning.controlnet import SLOT_FIELD
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
 from src.pipeline.policy_warnings import (
@@ -464,7 +473,9 @@ class ImageRecipePlanner:
         offered_models: Callable[[], Collection[str] | None],
         *,
         output_dir: Callable[[], str] | None = None,
+        controlnet_folder: ControlNetFolder = default_controlnet_folder,
     ) -> None:
+        self._controlnet_folder = controlnet_folder
         self._find_profile = find_profile
         self._offered_models = offered_models
         self._output_dir = output_dir
@@ -484,6 +495,9 @@ class ImageRecipePlanner:
         if intent.height is not None:
             settings["height"] = intent.height
         seed = intent.seed if intent.seed is not None else -1
+        if intent.mask is not None or intent.outpaint is not None:
+            out = self._output_dir() if self._output_dir is not None else "output"
+            return [plan_edit(intent, model, settings, seed, out)]
         if intent.source:
             return [self._img2img(intent, profile, model, settings, seed)]
         from src.pipeline.cli_njr_builder import build_cli_njr
@@ -494,6 +508,10 @@ class ImageRecipePlanner:
             "seed": seed,
             "negative_prompt": intent.negative_prompt,
         }
+        evidence: dict[str, Any] | None = None
+        if intent.controlnet is not None:
+            require_controlnet_model(intent.controlnet, self._controlnet_folder())
+            txt2img[SLOT_FIELD], evidence = freeze_unit(intent.controlnet, model)
         config: dict[str, object] = {
             "txt2img": txt2img,
             "pipeline": {
@@ -502,7 +520,8 @@ class ImageRecipePlanner:
                 "upscale_enabled": False,
             },
         }
-        return [build_cli_njr(prompt=intent.prompt, config=config, batch_size=1, run_name=None)]
+        record = build_cli_njr(prompt=intent.prompt, config=config, batch_size=1, run_name=None)
+        return [with_conditioning(record, evidence) if evidence is not None else record]
 
     def _img2img(
         self,

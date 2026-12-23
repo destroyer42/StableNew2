@@ -228,6 +228,21 @@ def test_unavailable_webui_projects_existing_connection_authority(tmp_path: Path
     assert record.source == "WebUIConnectionController"
 
 
+def test_forge_left_off_because_nothing_needs_it_is_no_action_required(tmp_path: Path) -> None:
+    service = _service(tmp_path, webui=_WebUIConnection("error", "connection refused"))
+    service._webui_outage_provider = lambda: {
+        "status": "unverified",
+        "start_not_needed": True,
+        "message": "Forge is off because the next job does not need it.",
+    }
+
+    record = service.collect().record_for("webui")
+
+    assert record.state is OperatorReadinessState.OPTIONAL
+    assert record.blocking_reasons == () and record.operator_actions == ()
+    assert "does not need it" in record.summary
+
+
 def test_missing_local_svd_cache_is_action_required_without_blurring_source_state(
     tmp_path: Path,
 ) -> None:

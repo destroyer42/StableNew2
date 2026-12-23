@@ -21,7 +21,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
-| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
+| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 40 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
 | `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of it. |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
@@ -38,8 +38,8 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 - `is_documentation(path)`: `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, `LICENSE`, `CODEOWNERS`; never under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/`; `.txt` only under `docs/`.
 - A PR whose changed files (`base...head`, deletions included) are all documentation is `docs_only`: `required` runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` under system `python3` (section 8). Anything else is executable. Partial harness manifests fail hosted verification.
-- Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftest files, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), any selector error, or a selection over four shards.
-- The list guards what imports do not show: queue, saved data, ratings, phone access, contracts. Its folders take new files; a missing named file fails a test.
+- Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftests, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), a selector error, or over four shards. Exceptions with named tests: `affected_tests.COVERED_BY`; deleted modules run importers.
+- The list guards queue, saved data, ratings, phone access, contracts; a missing file fails a test.
 - Lane routing (CI-SPEED-2/3, pull requests only): `phone_e2e`, `ffmpeg_lane`, `windows_lane` run only when `true`. Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg. A `tests/` module joins the lanes that import it (`lane_imports.py`). Windows: section 6. Other lanes also run for what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths.
 - `full-suite` and `windows` still report: a required lane must be `success`, a skipped one `skipped`, else they fail. A PR run that left out tests or a lane is `partial`: no tested-tree record, and evidence needs all five `full-suite-shard` jobs, so main runs its tests.
 - Main pushes classify against the newest commit with full-test evidence (`main_evidence.py`); a red or unfinished full run, missing evidence or a lookup error forces a full run; schedule/manual runs always run the census.
@@ -47,7 +47,7 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 ## 4. The `required` gate, step by step
 
-`python tools/ci/run_pr_gate.py` runs ten steps fail-fast; CI runs the same scripts separately (`GATE_STEPS`). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
+`python tools/ci/run_pr_gate.py` runs `GATE_STEPS` fail-fast; CI runs the same scripts separately, except the last two (below). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
 
 | # | Step | Script / command | Enforces |
 |---|---|---|---|
@@ -70,6 +70,8 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
 
+**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` check, plus the phone rules when the page, its tests or `comfy_nodes/` change. `changed_skips.py` fails when changed test files add more skips to a group than they raise its `skip_baseline.json` ceiling, also in `pr-tests (0)`; on this PC FFmpeg and Windows groups only warn.
+
 ## 5. The census and its sharding
 
 The census is every active test file: `tools/ci/census_shards.py` `active_test_files` mirrors pytest selection (`testpaths`, `test_*.py`, `norecursedirs`, `DEFAULT_COLLECTION_EXCLUDES`).
@@ -78,7 +80,7 @@ The census is every active test file: `tools/ci/census_shards.py` `active_test_f
 - `run-shard` runs pytest via an `@argsfile` with `-q -rfE --tb=short --timeout=300`, no `--maxfail`, writing `census-shard-<i>.{xml,manifest.json,result.json}`; CI wraps it in `GabrielBB/xvfb-action` (its first `run:` line must be the executable, not a comment).
 - `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, a non-zero shard exit, or a missing plan, and prints a merged summary. A selection passes only on a PR and with the whole always-run list.
 - `tool_nightly` (tool and CI tests): runs nightly, manually, and on a PR that reaches it (`nightly_policy.py`), not on main; left out is never passed.
-- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s per-test timeout can be swallowed inside a Tk callback; the 30-minute job deadline is the real backstop.
+- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s test timeout can be lost in a Tk callback; the 40-minute job limit is the backstop.
 
 Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (a detached `git worktree` per worker, with uncommitted changes, as shared-tree workers trip each other's writes; `--shared-tree` skips that). `python tools/ci/census_shards.py plan --shards 5 --index 0` inspects one shard.
 
@@ -143,11 +145,11 @@ The default gate does not run the census, the Windows lane or `ci_truth.py` dire
 
 ### 10a. How the gate picks source-wide tests
 
-A source-wide test reads every file of a folder (for example walks `src/`), so a change there can break it with no import to follow. `affected_tests.py` lists them in `SOURCE_WIDE` (test file to the path prefixes it reads; `GIT_PATH_SCANS` for git-pathspec scans; `harness_policy.SOURCE_SCANS` adds folder tops). `source_wide_triggers` keeps a test only if it is an active census file and a changed path starts with one of its prefixes; those tests join the `--parity` selection. Read the dict, not this file. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
+A source-wide test reads a whole folder, so a change there can break it with no import to follow. `affected_tests.SOURCE_WIDE` maps each to its path prefixes (`GIT_PATH_SCANS`, `harness_policy.SOURCE_SCANS` add more); a changed path under one selects it. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
 
 ### 10b. The slow-test warning (CI-GATE-WARN)
 
-`split_by_cost` sorts the triggered source-wide tests by recorded hosted time in `census_timings.json`: over `SLOW_SCAN_SECONDS` (10) is slow and is not run; at or under 10 s, or unrecorded, runs. When a change reaches slow tests, `affected_tests.py` prints a `WARNING: source-wide tests ... were NOT run` and the `python -m pytest <the slow files>` command. It does not fail the gate, and the hosted census still runs them; run the printed command before pushing, or risk a red `full-suite`.
+`split_by_cost` does not run a triggered source-wide test recorded over `SLOW_SCAN_SECONDS` (10) in `census_timings.json`; `affected_tests.py` prints a `WARNING` with the `python -m pytest` command. The gate passes, so run it before pushing or risk a red `full-suite`.
 
 ### 10c. Quiet local runs and hidden test windows (Windows)
 
@@ -250,7 +252,6 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 16. Known debt and traps
 
-- Stale comment [V]: `tools/ci/run_required_smoke.py` (line 45) still says feature behavior "belongs to the affected lanes".
 - The census does not use the pollution-detecting runner [V]; a census-only leak is caught by the write guard in its four folders, else by the post-job clean check, which ignores ignored files. Some tests still write the checkout's ignored `state/`, `data/learning/`, `reports/`, `logs/` [V].
 - A test that opens a modal dialog on Linux hangs until the job timeout: `--timeout` uses the signal method, which cannot interrupt Tk [V].
 - The smoke runs pytest with `-x`; the census does not, so a smoke failure hides later ones. Read the `-rfE` short summary and the JUnit summary first.

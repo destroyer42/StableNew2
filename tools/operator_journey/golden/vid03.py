@@ -14,7 +14,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from tools.operator_journey.golden.gui import select_history_row
+from tools.operator_journey.golden.gui import choose_source_image, select_history_row
 from tools.operator_journey.golden.img01 import read_njr
 from tools.operator_journey.golden.media import inspect_video
 from tools.operator_journey.golden.session import (
@@ -94,21 +94,15 @@ def _open_workflow_tab(run: GoldenRun, source_image: Path, form_prompt: str = ""
     d, w = run.driver, run.window
     tab = w.video_workflow_tab
     d.select_tab(w.center_notebook, "Video Workflow - Adv")
-    run.answer_file(str(source_image))
-    d.invoke(d.find_button(tab, "Browse..."), label="Source image Browse")
-    d.wait_until(
-        lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
-        timeout=10,
-        description="the chosen source image is shown",
-    )
+    choose_source_image(run, tab, source_image)
     # The Storyboard belongs to the "Multi-shot sequence" task: choosing it shows the panel in the open.
     if tab.current_task() != "sequence":
         d.invoke(tab.task_selector.buttons["sequence"], label="Make: Multi-shot sequence")
         d.pump(0.5)
     if not tab.advanced_section.is_expanded():
         # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-        # the Settings editor with "Change".
-        d.invoke(tab.suggested_line.change_button, label="Settings: Change")
+        # the Advanced section.
+        d.invoke(tab.advanced_section.toggle_button, label="Settings: Advanced")
         d.pump(0.5)
     labels = [str(v) for v in tab.workflow_combo.cget("values")]
     # Choose the visible label the tab maps to the expected workflow id: several engines share "TI2V-5B" in

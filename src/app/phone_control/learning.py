@@ -226,9 +226,9 @@ def _recipe_lines(recipe: phone.PictureRecipe, source: TestSource, varied: str) 
         seeds_kept += f", variation seed {section['subseed']} at {strength}"
     left_out = tuple(dict.fromkeys((*recipe.extra_stages, *source.later)))
     stage_line = _stage_line(source, left_out)
-    name = PureWindowsPath(recipe.model).name
+    name = [] if varied == "model" else [PureWindowsPath(recipe.model).name]
     return (
-        plain(f"Kept as the picture had them: {name}, {', '.join(kept)}, {seeds_kept}.", 200),
+        plain(f"Kept as the picture had them: {', '.join([*name, *kept, seeds_kept])}.", 200),
         *((stage_line,) if stage_line else ()),
     )
 
@@ -359,9 +359,13 @@ class LearningHandler(ControlHandler):
         planning = phone.planning_context(recipe.model, recipe.baseline, resources)
         prepared = phone.prepare_picture_test(tab.qualification_batch, planning, payload)
         label = phone.variable_label(variable)
+        named = [phone.file_name(v) if variable in phone.RESOURCE_VARIABLES else v for v in chosen]
         lines = [
-            f"Tests {label} on this picture's recipe: {', '.join(_value_text(v) for v in chosen)}.",
-            *_recipe_lines(recipe, source, phone.VARIABLES[variable]),
+            plain(
+                f"Tests {label} on this picture's recipe: {', '.join(map(_value_text, named))}.",
+                200,
+            ),
+            *_recipe_lines(recipe, source, phone.PICTURE_VARIABLES[variable]),
             *(plain(note, 200) for note in notes),
         ]
         compiled = _compiled(
@@ -520,6 +524,7 @@ def _experiment_entry(
     rated = max(images - unrated, 0)
     metadata = experiment.get("metadata") or {}
     arms = _lora_arms(experiment)
+    files = _model_arms(payload)
     return {
         "id": identity,
         "title": plain(experiment.get("name") or "", 120),
@@ -532,7 +537,7 @@ def _experiment_entry(
         "values": (
             [plain(text, 40) for text in arms.values()][:8]
             if arms
-            else [_value_text(value) for value in experiment.get("values") or ()][:8]
+            else [_value_text(files.get(str(v), v)) for v in experiment.get("values") or ()][:8]
         ),
         "state": _STATES.get(
             classify_experiment_lifecycle(payload, saved_rating_count=rated), "draft"
@@ -567,12 +572,16 @@ def _arm(label: str, item: Mapping[str, Any], arms: Mapping[str, str] | None = N
 
 
 def _model_arms(payload: Mapping[str, Any]) -> dict[str, str]:
-    """A Model Comparison's reveal names, ``value -> checkpoint file name`` (empty for any other study)."""
+    """``value -> file name`` for a test whose values are checkpoints or VAEs: a Model Comparison, or a Model or VAE
+    Controlled Variable test (empty for any other)."""
 
-    if phone.study_of(payload) != "model_comparison":
+    experiment = payload.get("current_experiment") or {}
+    compared = experiment.get("variable_under_test") in ("Model", "VAE")
+    if not compared and phone.study_of(payload) != "model_comparison":
         return {}
-    values = [item.get("param_value") for item in payload.get("plan") or []]
-    return {str(value): PureWindowsPath(str(value)).name for value in values}
+    values = [*(experiment.get("values") or ())]
+    values += [item.get("param_value") for item in payload.get("plan") or []]
+    return {str(value): phone.file_name(value) for value in values}
 
 
 def task_id_for(experiment_id: str, round_number: int = 0) -> str:

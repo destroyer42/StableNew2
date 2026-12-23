@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import Counter, OrderedDict
+from collections import OrderedDict
 
+from .share import Share
 from .wakeups import Wakeup
 
 #: What a phone can be told about. ``lists``: the review lists; ``run``: one of them; ``status``: the PC's presence
@@ -27,13 +28,13 @@ NAMES = 200
 
 class Events:
     def __init__(self) -> None:
-        self.changed = Wakeup(STREAMS)
+        self._places = Share(STREAMS_PER_DEVICE, STREAMS)
+        self.changed = Wakeup(self._places.bound)  # room for every stream that has a place
         self._lock = threading.Lock()
         self._last = int(time.time() * 1000)
         self._topics = dict.fromkeys(TOPICS, self._last)
         self._named: OrderedDict[str, int] = OrderedDict()
         self._forgotten = dict.fromkeys(TOPICS, 0)
-        self._open: Counter[str] = Counter()
 
     # --- writers (any thread, after the commit) -----------------------------------------------------------------
 
@@ -85,20 +86,13 @@ class Events:
     # --- the bound on streams -----------------------------------------------------------------------------------
 
     def enter(self, device_id: str) -> bool:
-        """Take a place for one stream; ``False`` when this phone or the gateway has enough."""
+        """Take a place for one stream; ``False`` when this phone has enough (``Share``)."""
 
-        with self._lock:
-            if self._open[device_id] >= STREAMS_PER_DEVICE or self._open.total() >= STREAMS:
-                return False
-            self._open[device_id] += 1
-            return True
+        return self._places.enter(device_id)
 
     def leave(self, device_id: str) -> None:
-        with self._lock:
-            self._open[device_id] -= 1
-            self._open += Counter()  # drops phones with none left
+        self._places.leave(device_id)
 
     @property
     def streams(self) -> int:
-        with self._lock:
-            return self._open.total()
+        return self._places.taken

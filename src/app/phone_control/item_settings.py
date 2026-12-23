@@ -29,13 +29,19 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import re
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from src.app.phone_control.item_files import HASH_LIMIT
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext, ControlHandler
 from src.app.review_gateway_protocol import ControlRequest
+from src.app.site_library_reconcile import key_for
+from src.app.site_media_files import SiteOutputError, checked_digest
+from src.review.clip_frames import FRAMES_FOLDER, STILLS_FOLDER
 
 log = logging.getLogger(__name__)
 
@@ -377,7 +383,60 @@ def image_settings(job: Mapping[str, Any]) -> dict[str, Any]:
 # -- the control ---------------------------------------------------------------------------------------------------
 
 
-def item_settings(repository: Any, path: Path) -> dict[str, Any]:
+def _published_picture(ledger: Any, root: Path, value: str) -> tuple[str, str] | None:
+    """``(library_id, sha256)`` of the published picture the file at ``value`` is, matched by its bytes; a file that is
+    gone, by where it was."""
+
+    source = Path(os.path.abspath(value))
+    try:
+        key = key_for(source.relative_to(os.path.abspath(root)).as_posix())
+    except ValueError:
+        key = ""
+    digest, known = "", None
+    try:
+        if source.is_file():
+            with source.open("rb") as stream:
+                digest = checked_digest(stream, size_limit=HASH_LIMIT)
+            known = ledger.sent_image(digest)
+        if known is None and key and (row := ledger.published(key)) is not None:
+            if not digest or ledger.file_digest(key, row["sha256"]) == digest:
+                known = key, str(row["sha256"])
+        row = ledger.published(known[0]) if known else None
+    except (OSError, SiteOutputError, sqlite3.Error):
+        log.debug("Item settings could not match a clip's start picture")
+        return None
+    if known is None or row is None or row["state"] != "published" or row["sha256"] != known[1]:
+        return None
+    return known if row["kind"] == "image" else None
+
+
+def start_picture(ledger: Any, root: Path | None, job: Mapping[str, Any]) -> dict[str, Any]:
+    """CLIP-OPEN-SOURCE: ``start_item`` (ids only, never a path) and ``start_kind`` for the picture this clip's job
+    started from; ``{}`` when the gateway was never sent it. A job that started from a prepared crop, which is not
+    published, is answered with the picture the crop was made from."""
+
+    if ledger is None or root is None:
+        return {}
+    stage = next(
+        (s for s in _enabled(job) if s.get("stage_type") in ("video_workflow", "svd_native")), {}
+    )
+    preparation = _mapping(_mapping(stage.get("extra")).get("source_preparation"))
+    inputs = _listed(job.get("input_image_paths"))
+    first = str(inputs[0]) if inputs else ""
+    original = str(preparation.get("original_source_path") or "")
+    for value in (first, original):
+        if value and (known := _published_picture(ledger, root, value)):
+            frame = {FRAMES_FOLDER, STILLS_FOLDER} & set(Path(original or first).parts)
+            return {
+                "start_item": {"library_id": known[0], "sha256": known[1]},
+                "start_kind": "frame" if frame else "picture",
+            }
+    return {}
+
+
+def item_settings(
+    repository: Any, path: Path, start_from: tuple[Any, Path | None] | None = None
+) -> dict[str, Any]:
     """The answer for the item at ``path``. Raises ``ActionRefused`` (``no_job``, ``no_settings``)."""
 
     clip = path.suffix.lower() in _VIDEO_SUFFIXES
@@ -389,6 +448,8 @@ def item_settings(repository: Any, path: Path) -> dict[str, Any]:
     if not found:
         raise refusal("no_settings")
     _put(found, "seed", _seed(repository, path, clip))
+    if clip and start_from:
+        found.update(start_picture(*start_from, job))
     return found
 
 
@@ -408,7 +469,12 @@ class ItemSettingsHandler(ControlHandler):
         suffix = path.suffix.lower()
         if suffix not in _IMAGE_SUFFIXES and suffix not in _VIDEO_SUFFIXES:
             raise ActionRefused("operation_unsupported")
-        found = item_settings(context.repository, path)
+        asked = request.params.get("start_picture") is True
+        found = item_settings(
+            context.repository,
+            path,
+            (context.ledger, context.output_root) if asked else None,
+        )
         what = "clip" if found["kind"] == "clip" else "picture"
         return CompiledAction(
             (),

@@ -1,9 +1,9 @@
 // Zoom and full resolution: the double tap, pinch zoom and pan, the decide screen's zoom in place and the full-size
 // viewer.
 
-import { el } from "../../core/dom.js";
-import { t } from "../../core/labels.js";
-import { mediaUrl } from "../../core/media.js";
+import { el } from "./dom.js";
+import { t } from "./labels.js";
+import { mediaUrl } from "./media.js";
 
 // --- zoom and full resolution (PHONE-FAST, PHONE-UX-11) -----------------------------------------------------------
 // The rendition stays the default; the original is loaded only when the owner zooms or asks for it. On the decide
@@ -38,16 +38,22 @@ export function closeViewer() {
   document.querySelector(".viewer")?.remove();
 }
 
-export function openViewer(item) {
+// ``caption`` says what the picture is and ``failed`` what to say when it cannot be read. A clip plays its own full file.
+export function openViewer(item, { caption = "", failed = "" } = {}) {
   closeViewer();
-  const image = el("img", { src: mediaUrl(item, "original"), alt: t("triage.full_resolution"), draggable: "false", hook: "triage.viewer-image" });
+  const clip = item.kind === "video";
+  const image = clip
+    ? el("video", { src: mediaUrl(item, "original"), controls: "", playsinline: "", preload: "metadata", hook: "triage.viewer-video" })
+    : el("img", { src: mediaUrl(item, "original"), alt: t("triage.full_resolution"), draggable: "false", hook: "triage.viewer-image" });
   const status = el("p", { class: "viewer-status", role: "status", text: t("triage.loading_full"), hook: "triage.viewer-status" });
   const close = el("button", { type: "button", class: "viewer-close", text: t("core.close"), onclick: closeViewer, hook: "triage.viewer-close" });
-  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true", hook: "triage.viewer" }, [image, status, close]);
-  image.addEventListener("load", () => (status.hidden = true), { once: true });
-  image.addEventListener("error", () => (status.textContent = t("triage.full_failed")), {
+  const about = caption ? el("p", { class: "viewer-caption", text: caption, hook: "triage.viewer-caption" }) : null;
+  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true", hook: "triage.viewer" }, [image, status, about, close]);
+  image.addEventListener(clip ? "loadedmetadata" : "load", () => (status.hidden = true), { once: true });
+  image.addEventListener("error", () => (status.textContent = failed || t("triage.full_failed")), {
     once: true,
   });
+  if (clip) return document.body.append(node); // the player's own controls; nothing to zoom
   const zoom = attachZoom(node, image, {
     starts: (event) => !event.target.closest(".viewer-close"),
     doubled: () => (zoom.zoomed() ? zoom.fit() : closeViewer()),

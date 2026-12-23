@@ -1,4 +1,4 @@
-"""Names the data set shares with the face score (``tools/qualification/ident_score``)."""
+"""Names the data set shares with the face score (``tools/ident_score``)."""
 
 from __future__ import annotations
 

@@ -20,7 +20,7 @@ Subcommands::
     prune-timings                                       drop manifest records whose test file no longer exists
 
 ``run-shard`` and ``verify`` take ``--skip-harness PLAN_JSON`` (TEST-OVERHAUL W1): the harness test files the
-validation plan validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
+validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
 
 ``run-shard --workers N`` (CI-CENSUS-XDIST) runs a shard in two groups: the files ``parallel_files`` calls free with
 pytest-xdist in N processes, then the others in one ordinary process. With the default, 1, nothing is split and pytest-xdist is not

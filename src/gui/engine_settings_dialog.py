@@ -142,6 +142,7 @@ class EngineSettingsDialog(ttk.Frame):
         self._webui_total_timeout_var = tk.DoubleVar()
         self._output_dir_var = tk.StringVar()
         self._model_dir_var = tk.StringVar()
+        self._off_pc_dir_var = tk.StringVar()
         self._frame_cleanup_var = tk.BooleanVar()
         self._content_visibility_mode_var = tk.StringVar(
             value=normalize_content_visibility_mode(content_visibility_mode).value
@@ -171,6 +172,7 @@ class EngineSettingsDialog(ttk.Frame):
             "webui_health_total_timeout_seconds": self._webui_total_timeout_var,
             "output_dir": self._output_dir_var,
             "model_dir": self._model_dir_var,
+            "user_data_off_pc_dir": self._off_pc_dir_var,
             "video_frame_cleanup_enabled": self._frame_cleanup_var,
         }
 
@@ -256,6 +258,18 @@ class EngineSettingsDialog(ttk.Frame):
             text="Move a video's PNG frames to the Recycle Bin 7 days after its clip is made (clips are kept)",
             variable=self._frame_cleanup_var,
         ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        self._add_label_entry(paths_frame, "Off-PC backup folder:", self._off_pc_dir_var, row=4)
+        ttk.Label(
+            paths_frame,
+            text=(
+                "A network share, external drive or synced folder that also gets the newest daily copy of your "
+                "own data. Anyone who can open that folder can read the copy. Empty: no off-PC copy."
+            ),
+            style="Muted.TLabel",
+            wraplength=420,
+            justify="left",
+        ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         ttk.Radiobutton(
             visibility_frame,

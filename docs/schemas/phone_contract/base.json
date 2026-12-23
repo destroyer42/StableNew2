@@ -2871,6 +2871,11 @@
           "items": {
             "$ref": "#/$defs/rating_submission"
           }
+        },
+        "pending_total": {
+          "description": "RATING-LOOP-2: how many submissions wait in all, this page included. Absent on an older gateway: not known.",
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

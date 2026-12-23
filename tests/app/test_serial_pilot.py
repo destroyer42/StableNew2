@@ -67,7 +67,7 @@ class Forward(FakeForward):
 
 def join(runner):
     for thread in runner.active_worker_threads():
-        thread.join(10)
+        thread.join(60)  # a job here takes about 8 s on a free machine, more beside other test processes
     assert runner.is_quiescent()
 
 
@@ -235,7 +235,7 @@ def test_worker_rereads_receipt_while_mac_renders(stack, tmp_path):
     s = stack
     s.runner.stop()
     s.repo.close()
-    pilot = replace(s.pilot, receipt_wait_seconds=10.0, receipt_poll_seconds=0.01)
+    pilot = replace(s.pilot, receipt_wait_seconds=60.0, receipt_poll_seconds=0.01)
     service = s.open(pilot)
     s.forward.reply = "pending"
     reads = []

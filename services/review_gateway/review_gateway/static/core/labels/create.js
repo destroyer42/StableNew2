@@ -5,6 +5,37 @@ export const create =
   {
     "none": "Nothing to run from here yet.",
     "row_ask": "Ask the AI for variations",
+    "own": {
+      "line": "Own words for {model}",
+      "positive": "Own prompt for {model}",
+      "negative": "Own negative prompt for {model}",
+      "about": "Use them for this run only, or save them in the pack for this model.",
+      "stays": "The pack file stays as it is.",
+      "save": "Save for {model}",
+      "saved": "Saved in the pack",
+      "saved_text": "Row {row} has these words for {model} now, on the PC too. Other rows and models stay as they were.",
+      "on_pc": "(own words, on the PC only)",
+      "fixed": "The PC keeps these words to itself: they are too long for the phone or hold a file location. Change them on the PC, or untick to use the basic words.",
+      "draft": "These are your words from before. They are not in the pack yet.",
+      "draft_old": "These are your words from before, not in the pack yet. The pack has changed on the PC since; check them first.",
+      "away": "The PC is away, so nothing was sent. Your words are kept on this phone; save them when the PC is back.",
+      "empty": "The prompt cannot be empty. Untick it to use the pack's basic words.",
+      "no_change": "Nothing to save: the pack has these words already.",
+      "no_model": "To save words for one model, choose the model in the list of packs.",
+      "not_here": "The pack's words for this model are not on this phone yet. Open the pack again in a minute.",
+      "is_basic": "The pack's basic words are written for {model}. Change those on the PC.",
+      "not_offered": "The PC keeps no own words for {model}.",
+      "refused": {
+        "source_changed": "Could not save: the pack changed on the PC. Your words are kept; check them against the pack as it is now, then save again.",
+        "pc_editing": "Could not save: this pack is being edited on the PC. Save it there and close the window for a model's words first. Your words are kept.",
+        "family_unavailable": "Could not save: the PC keeps no own words for this model in this pack.",
+        "choice_unavailable": "Could not save: the PC does not offer this pack or row now. Your words are kept.",
+        "no_change": "Nothing to save: the pack has these words already.",
+        "prompt_required": "Could not save: the prompt cannot be empty.",
+        "app_busy": "Could not save: the PC was busy. Your words are kept; try again.",
+        "compile_failed": "Could not save: the PC could not write the pack. Your words are kept."
+      }
+    },
     "recent": {
       "title": "Recent",
       "summary": "What you asked the PC to make, to run again with changes.",

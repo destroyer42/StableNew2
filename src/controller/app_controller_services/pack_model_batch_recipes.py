@@ -1,13 +1,9 @@
-"""N5 owner decision 3: in a packs x models batch, a model with a saved recipe uses its own settings.
+"""What the existing authorities know about each model of a packs x models batch: its saved recipe and its own settings.
 
 A *recipe* is the generation profile the model picker applies when that model is chosen
-(``GenerationProfileService.plan_for_model``: the model's favorite, else its first Research profile). For each model in
-the batch, the recipe's changes (sampler, scheduler, steps, CFG, size, VAE) are applied to the Pipeline tab's working
-settings exactly as choosing the model in the picker would apply them, and the cell then compiles as Add to Job does.
-So a PromptPack's own saved settings still win where they would for a single model.
-
-A model without a recipe uses the Pipeline tab's settings unchanged. The owner can turn recipes off for the whole batch
-(``BatchRequest.use_recipes``) to use the Pipeline tab's settings for every model.
+(``GenerationProfileService.plan_for_model``: the model's favorite, else its first Research profile). Which of the
+recipe, the model's own settings, the pack's or the Pipeline tab's a model gets is decided in
+``pack_model_batch_settings.decide_settings``; this module only gathers the facts.
 """
 
 from __future__ import annotations
@@ -17,6 +13,16 @@ from collections.abc import Collection, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from typing import Any
+
+from src.assets.picker_compatibility import picker_model_family
+from src.controller.app_controller_services.pack_model_batch_settings import ModelFacts
+from src.generation_profiles.identity import ModelIdentityResolver
+from src.image_backends.forge_flux1_profile import flux1_profile_for_variant, variant_for_model
+from src.image_backends.model_policy import (
+    ControlMode,
+    policy_for_profile,
+    resolve_model_profile_for_policy,
+)
 
 log = logging.getLogger(__name__)
 
@@ -30,21 +36,11 @@ _OVERRIDE_FIELD = {
     "height": "height",
     "vae": "vae",
 }
-#: Profile setting name -> the NJR field that shows whether it reached the job.
-_RECORD_FIELD = {
-    "sampler_name": "sampler_name",
+_FIXED_KEYS = {
+    "sampler": "sampler_name",
     "scheduler": "scheduler",
     "steps": "steps",
     "cfg_scale": "cfg_scale",
-}
-_LABELS = {
-    "sampler_name": "sampler",
-    "scheduler": "scheduler",
-    "steps": "steps",
-    "cfg_scale": "CFG",
-    "width": "width",
-    "height": "height",
-    "vae": "VAE",
 }
 _KIND_LABELS = {"research": "Research", "learning": "Learning", "custom": "Custom"}
 
@@ -60,20 +56,15 @@ class ModelRecipe:
     #: Profile setting name -> value written over the Pipeline tab's working settings for this model.
     changes: Mapping[str, Any] = field(default_factory=dict)
     note: str = ""
+    #: Every value the recipe holds for the model, also those equal to the Pipeline tab's. Empty for a family-wide
+    #: size default, which is not a recipe.
+    values: Mapping[str, Any] = field(default_factory=dict)
+    #: The model family a recipe written for this very file names ("" for a family-wide profile or none).
+    family: str = ""
 
     @property
     def applies(self) -> bool:
         return self.ref is not None
-
-    def describe(self) -> str:
-        if not self.applies:
-            return f"{self.model}: Pipeline tab settings" + (f" ({self.note})" if self.note else "")
-        if not self.changes:
-            return f"{self.model}: recipe {self.label} (same as the Pipeline tab settings)"
-        changed = ", ".join(
-            f"{_LABELS.get(key, key)} {value}" for key, value in self.changes.items()
-        )
-        return f"{self.model}: recipe {self.label} ({changed})"
 
     def provenance(self) -> dict[str, Any]:
         return {
@@ -109,7 +100,12 @@ def capture_recipe_context(app: Any) -> RecipeContext | None:
 def resolve_recipe(context: RecipeContext, model: str, previous_family: str | None) -> ModelRecipe:
     """What choosing ``model`` in the picker would apply to the Pipeline tab's working settings."""
 
-    from src.generation_profiles.application import STATUS_IDENTITY_CONFLICT
+    from src.generation_profiles.application import (
+        NOTE_APPLIED,
+        NOTE_UNCHANGED,
+        STATUS_IDENTITY_CONFLICT,
+    )
+    from src.generation_profiles.contract import IDENTITY_FAMILY, KIND_RESEARCH
 
     service = context.service
     working = {key: value for key, value in context.working.items() if key != "model"}
@@ -127,7 +123,63 @@ def resolve_recipe(context: RecipeContext, model: str, previous_family: str | No
         return ModelRecipe(model, note=plan.message)
     label = f"{_KIND_LABELS.get(profile.kind, profile.kind)}: {profile.name}"
     changes = {key: value for key, value in plan.changes.items() if key in _OVERRIDE_FIELD}
-    return ModelRecipe(model, profile.ref.to_dict(), label, changes)
+    values: dict[str, Any] = {}
+    family = "" if profile.model.kind == IDENTITY_FAMILY else str(profile.model.family or "")
+    if not (profile.kind == KIND_RESEARCH and profile.model.kind == IDENTITY_FAMILY):
+        values = {
+            note.key: note.new
+            for note in plan.notes
+            if note.status in (NOTE_APPLIED, NOTE_UNCHANGED) and note.key in _OVERRIDE_FIELD
+        }
+    return ModelRecipe(model, profile.ref.to_dict(), label, changes, values=values, family=family)
+
+
+def model_facts(context: RecipeContext | None, model: str, recipe: ModelRecipe) -> ModelFacts:
+    """What the existing identities say about ``model``; a model that cannot be read is of no known kind."""
+
+    try:
+        resolver = context.service if context is not None else ModelIdentityResolver()
+        policy = resolver.resolve(model).policy
+        layout = variant_for_model(model)
+        profile = resolve_model_profile_for_policy(policy)
+        if profile is None and (profile := flux1_profile_for_variant(layout)) is not None:
+            policy = policy_for_profile(profile)
+        entries = (context.resources.get("models") or ()) if context is not None else ()
+        family = picker_model_family(entries, model, policy) or policy.family
+        return ModelFacts(
+            model,
+            family or "unknown",
+            profile_settings=_profile_settings(policy, profile),
+            flux_variant=layout[0] if layout else "",
+            recipe_values=recipe.values,
+            recipe_label=recipe.label,
+        )
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        log.info("[batch] %s could not be identified: %s", model, exc)
+        return ModelFacts(model, "unknown", recipe_values=recipe.values, recipe_label=recipe.label)
+
+
+def _profile_settings(policy: Any, profile: Any) -> dict[str, Any]:
+    """The settings of the model's exact profile, with whatever its policy fixes over them."""
+
+    values: dict[str, Any] = {}
+    if profile is not None:
+        values = {
+            "sampler_name": profile.sampler,
+            "scheduler": profile.scheduler,
+            "steps": getattr(profile, "steps", None) or getattr(profile, "default_steps", None),
+            "cfg_scale": profile.cfg_scale,
+        }
+    for name, key in _FIXED_KEYS.items():
+        if (control := policy.control(name)).mode is ControlMode.FIXED:
+            values[key] = control.value
+    if values:
+        geometry = policy.control("geometry")
+        sizes = tuple(
+            geometry.allowed or geometry.offered or getattr(profile, "geometries", None) or ()
+        )
+        values["width"], values["height"] = sizes[0] if sizes else (1024, 1024)
+    return values
 
 
 def resolve_recipes(context: RecipeContext | None, models: Sequence[str]) -> dict[str, ModelRecipe]:
@@ -171,38 +223,11 @@ def with_recipe(draft_config: Any, recipe: ModelRecipe | None) -> Any:
     return replace(draft_config, base_config=base, stage_overrides=overrides)
 
 
-def replaced_by_pack(
-    recipe: ModelRecipe | None, records: Sequence[Any], *, ignore: Collection[str] = ()
-) -> tuple[str, ...]:
-    """Recipe settings the cell's jobs do not carry (the PromptPack's own saved settings won).
-
-    ``ignore`` names the settings the model itself fixes, which neither the recipe nor the pack decides.
-    """
-
-    if recipe is None or not recipe.applies:
-        return ()
-    replaced = []
-    for key, value in recipe.changes.items():
-        attr = _RECORD_FIELD.get(key)
-        if attr is None or key in ignore:
-            continue
-        if any(not _same(getattr(record, attr, value), value) for record in records):
-            replaced.append(_LABELS[key])
-    return tuple(replaced)
-
-
-def _same(left: Any, right: Any) -> bool:
-    try:
-        return float(left) == float(right)
-    except (TypeError, ValueError):
-        return str(left) == str(right)
-
-
 __all__ = [
     "ModelRecipe",
     "RecipeContext",
     "capture_recipe_context",
-    "replaced_by_pack",
+    "model_facts",
     "resolve_recipes",
     "with_recipe",
 ]

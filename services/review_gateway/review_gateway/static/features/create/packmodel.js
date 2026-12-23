@@ -1,5 +1,6 @@
 // PMF-2: a pack run's settings as the chosen model uses them, and the lines that say which it does not.
 
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -49,3 +50,19 @@ export function modelLines(all, fit, kept) {
       : null,
   ];
 }
+
+// MODEL-RECIPE-EXTRAS-PHONE: the run's own on/off for what the model's favorite recipe adds (it starts as the PC's).
+export function extrasSwitch(state) {
+  const known = section("recipe_extras")?.body;
+  if (!known) return null;
+  const box = el("input", { type: "checkbox", hook: "create.extras" });
+  box.checked = state.extrasShown = state.extras ?? known.on; // what is on screen is what is sent
+  box.addEventListener("change", () => (state.extras = state.extrasShown = box.checked));
+  return el("label", { class: "setting" }, [el("span", { class: "setting-name", text: "Add the model recipe's text and LoRAs" }), box]);
+}
+
+// The pack's slots as the PC published them on its first page; none from an older PC or gateway.
+export const metaOf = (pack) => {
+  const body = section(`pack/${pack.id}`)?.body;
+  return body?.digest === pack.digest && body.slots ? body : null;
+};

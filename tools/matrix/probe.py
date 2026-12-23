@@ -77,7 +77,9 @@ def _video_candidates(feature: str, workflows: list[Any]) -> list[Any]:
     elif feature == "audio":
         found = [w for w in workflows if "audio" in w.workflow_id]
     elif feature == "seedvr2":  # the upscale reads the saved frames
-        found = [w for w in workflows if plain(w) and w.saves_frames]
+        saving = [w for w in workflows if w.saves_frames]
+        # A driven workflow stands in only when the family has no plain one (Animate-2).
+        found = [w for w in saving if plain(w)] or [w for w in saving if "pose_video" in w.tags]
     else:  # i2v, lora, smooth
         found = [w for w in workflows if plain(w)]
         if feature == "lora":  # a pinned helper is the only video LoRA an inbox intent can name
@@ -181,6 +183,8 @@ def probe_image_cell(
                 REFUSED,
                 f"{prod.display_name}: {feature} is unsupported" + (f" ({note})" if note else ""),
             )
+    if feature in product.EDIT_FEATURES and "edit_refused" in refused_when and prod.edits[feature]:
+        return _result(probe, statuses, REFUSED, prod.edits[feature])
     if no_go and "ledger_no_go" in refused_when:
         return _result(probe, statuses, REFUSED, f"ledger NO-GO: {', '.join(no_go)}")
 

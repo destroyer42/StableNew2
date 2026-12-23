@@ -53,9 +53,14 @@ def test_active_surface_excludes_ignored_directories_and_non_test_files(tmp_path
 def test_active_surface_matches_what_pytest_actually_collects() -> None:
     """The planner must not define a second test universe: every collected module is an active file."""
 
+    # Only the ids are read, and no assert runs: rewriting every module's asserts would be most of the time.
+    command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"]
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
-        cwd=ROOT, capture_output=True, text=True, check=False,
+        [*command, "--assert=plain"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     collected = {line.split("::")[0].replace("\\", "/") for line in result.stdout.splitlines() if "::" in line}
     active = set(cs.active_test_files())

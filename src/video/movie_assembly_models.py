@@ -40,6 +40,8 @@ MIN_STILL_SECONDS = 0.1
 MAX_STILL_SECONDS = 300.0
 MAX_TRANSITION_SECONDS = 5.0
 MAX_FADE_OUT_SECONDS = 10.0
+DEFAULT_MUSIC_VOLUME_PERCENT = 100
+MAX_MUSIC_VOLUME_PERCENT = 200
 #: Each slideshow clip is one FFmpeg input; a frame sequence is one image2 input of numbered frames.
 MAX_SLIDESHOW_CLIPS = 200
 MAX_SEQUENCE_FRAMES = 10_000
@@ -82,9 +84,11 @@ class AssemblyClip:
     duration_seconds: float
     #: The frame rate a video reported (informational; the target rate is ``MovieAssemblySpec.fps``).
     source_fps: float | None = None
+    #: A video carries sound; only looked at (and recorded) when the movie keeps clip sound.
+    has_sound: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "path": self.path,
             "sha256": self.sha256,
             "kind": self.kind,
@@ -93,6 +97,10 @@ class AssemblyClip:
             "duration_seconds": self.duration_seconds,
             "source_fps": self.source_fps,
         }
+        # Defaults are left out, so a record of an older job and one with the default choice read the same.
+        if self.has_sound:
+            data["has_sound"] = True
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> AssemblyClip:
@@ -105,6 +113,7 @@ class AssemblyClip:
             height=int(_require(data, "height")),
             duration_seconds=float(_require(data, "duration_seconds")),
             source_fps=None if fps is None else float(fps),
+            has_sound=bool(data.get("has_sound", False)),
         )
 
 
@@ -116,14 +125,19 @@ class AssemblyAudio:
     fade_out_seconds: float
     #: The track's own duration as measured at admission (informational: the movie length decides).
     duration_seconds: float | None = None
+    #: The music's level in percent of the file's own level.
+    volume_percent: int = DEFAULT_MUSIC_VOLUME_PERCENT
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "path": self.path,
             "sha256": self.sha256,
             "fade_out_seconds": self.fade_out_seconds,
             "duration_seconds": self.duration_seconds,
         }
+        if self.volume_percent != DEFAULT_MUSIC_VOLUME_PERCENT:
+            data["volume_percent"] = self.volume_percent
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> AssemblyAudio:
@@ -133,6 +147,7 @@ class AssemblyAudio:
             sha256=str(_require(data, "sha256")),
             fade_out_seconds=float(data.get("fade_out_seconds") or 0.0),
             duration_seconds=None if duration is None else float(duration),
+            volume_percent=int(data.get("volume_percent", DEFAULT_MUSIC_VOLUME_PERCENT)),
         )
 
 
@@ -175,6 +190,8 @@ class MovieAssemblySpec:
     clip_name: str
     audio: AssemblyAudio | None = None
     schema: str = MOVIE_ASSEMBLY_SCHEMA
+    #: Keep each video clip's own sound (slideshow mode); stills and silent clips get silence.
+    clip_audio: bool = False
 
     def validate(self) -> list[str]:
         """Every reason this spec cannot be executed (empty when it can)."""
@@ -200,6 +217,8 @@ class MovieAssemblySpec:
             errors.append(f"transition must be 0-{MAX_TRANSITION_SECONDS:g} seconds")
         if self.mode == MODE_SEQUENCE and self.transition_seconds > 0:
             errors.append("a frame sequence has no transitions (use slideshow mode)")
+        if self.mode == MODE_SEQUENCE and self.clip_audio:
+            errors.append("a frame sequence has no clip sound (use slideshow mode)")
         if self.encode.codec not in SOFTWARE_VIDEO_CODECS:
             errors.append(
                 f"codec must be one of {', '.join(sorted(SOFTWARE_VIDEO_CODECS))}, got {self.encode.codec!r}"
@@ -228,10 +247,12 @@ class MovieAssemblySpec:
                 errors.append("the audio track has no recorded SHA-256")
             if not 0.0 <= self.audio.fade_out_seconds <= MAX_FADE_OUT_SECONDS:
                 errors.append(f"audio fade-out must be 0-{MAX_FADE_OUT_SECONDS:g} seconds")
+            if not 0 <= self.audio.volume_percent <= MAX_MUSIC_VOLUME_PERCENT:
+                errors.append(f"music volume must be 0-{MAX_MUSIC_VOLUME_PERCENT} percent")
         return errors
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "schema": self.schema,
             "mode": self.mode,
             "clips": [clip.to_dict() for clip in self.clips],
@@ -243,6 +264,9 @@ class MovieAssemblySpec:
             "clip_name": self.clip_name,
             "audio": self.audio.to_dict() if self.audio is not None else None,
         }
+        if self.clip_audio:
+            data["clip_audio"] = True
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> MovieAssemblySpec:
@@ -266,6 +290,7 @@ class MovieAssemblySpec:
                 encode=AssemblyEncode.from_dict(_mapping(_require(data, "encode"))),
                 clip_name=str(_require(data, "clip_name")),
                 audio=AssemblyAudio.from_dict(_mapping(audio_data)) if audio_data else None,
+                clip_audio=bool(data.get("clip_audio", False)),
             )
         except (TypeError, ValueError) as exc:
             if isinstance(exc, MovieAssemblySpecError):
@@ -344,9 +369,11 @@ __all__ = [
     "CODEC_ALIASES",
     "CLIP_KIND_IMAGE",
     "CLIP_KIND_VIDEO",
+    "DEFAULT_MUSIC_VOLUME_PERCENT",
     "MAX_DIMENSION",
     "MAX_FADE_OUT_SECONDS",
     "MAX_FPS",
+    "MAX_MUSIC_VOLUME_PERCENT",
     "MAX_SEQUENCE_FRAMES",
     "MAX_SLIDESHOW_CLIPS",
     "MAX_STILL_SECONDS",

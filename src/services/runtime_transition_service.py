@@ -220,6 +220,12 @@ def _default_webui_endpoint_presence() -> bool:
     return probe_webui_endpoint(base_url, timeout=0.5) != "free"
 
 
+def webui_endpoint_present() -> bool:
+    """Whether anything answers at the configured WebUI endpoint (read-only, short timeout)."""
+
+    return _default_webui_endpoint_presence()
+
+
 def _default_webui_endpoint_identity() -> str:
     """Read-only identity of the configured WebUI endpoint; called only when it is occupied."""
 

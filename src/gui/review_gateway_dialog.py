@@ -12,7 +12,8 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
-from src.app.review_gateway_store import pairing_link
+from src.app.review_gateway_protocol import parse_timestamp
+from src.app.review_gateway_store import PHONE_IDLE_LIMIT, Device, pairing_link
 from src.app.review_gateway_sync import ReviewGatewaySync, SyncStatus
 from src.utils.qr_code import qr_modules
 
@@ -69,6 +70,8 @@ class ReviewGatewayDialog:
         self._stage_versions: tk.StringVar | None = None
         self._pairing_scope = "review and queueing"
         self._devices: ttk.Treeview | None = None
+        self._notify: ttk.Frame | None = None
+        self._notify_on: tk.BooleanVar | None = None
         self._qr: tk.Canvas | None = None
         #: The link the canvas shows now. It holds the pairing code: never log or save it.
         self._qr_link = ""
@@ -93,10 +96,12 @@ class ReviewGatewayDialog:
                 "grants",
                 "status",
                 "counts",
+                "ratings",
                 "code",
                 "refusals",
                 "phone_address",
                 "qr_note",
+                "notified",
             )
         }
         self._vars["phone_address"].set(self._sync.phone_address())
@@ -125,6 +130,7 @@ class ReviewGatewayDialog:
         status.pack(fill="x", pady=(12, 0))
         ttk.Label(status, textvariable=self._vars["status"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["counts"], wraplength=460).pack(anchor="w")
+        ttk.Label(status, textvariable=self._vars["ratings"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["refusals"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["grants"], wraplength=460).pack(anchor="w")
 
@@ -204,6 +210,16 @@ class ReviewGatewayDialog:
         ttk.Button(actions, text="Revoke selected", command=self.revoke_selected).pack(
             side="left", padx=(6, 0)
         )
+        # PHONE-NOTIFY: shown once the gateway has said how many (``render``); an older one never does.
+        self._notify = ttk.Frame(pairing)
+        switch = self._notify_on = tk.BooleanVar(master=dialog, value=True)
+        ttk.Checkbutton(
+            self._notify,
+            text="Send notifications to phones",
+            variable=switch,
+            command=lambda: self._sync.set_notifications(bool(switch.get())),
+        ).pack(side="left")
+        ttk.Label(self._notify, textvariable=self._vars["notified"]).pack(side="left", padx=(12, 0))
         ttk.Button(panel, text="Close", command=self.close).pack(anchor="e", pady=(12, 0))
         self.refresh()
 
@@ -447,11 +463,19 @@ class ReviewGatewayDialog:
             f"refused {status.refused}. Last publish {status.last_publish_at or 'never'}; "
             f"last pull {status.last_pull_at or 'never'}."
         )
+        self._vars["ratings"].set(_ratings_text(status))
         refusals = ", ".join(
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
-        self._vars["grants"].set(_grants_text(status))
+        expired = {device.device_id for device in status.devices if _expired(device, status)}
+        notes = (
+            _EXPIRED_NOTE if expired else "",
+            _unknown_phone_text(status),
+            _grants_text(status),
+        )
+        self._vars["grants"].set(" ".join(note for note in notes if note))
+        self._render_notify(status)
         if status.pairing_code:
             self._vars["code"].set(
                 f"Code: {status.pairing_code}  (5 minutes, {self._pairing_scope})"
@@ -475,13 +499,74 @@ class ReviewGatewayDialog:
                     for scope in ("review", "queue", "admin")
                     if scope in device.scopes
                 ),
-                "revoked" if device.revoked else "active",
+                "revoked"
+                if device.revoked
+                else "Expired"
+                if device.device_id in expired
+                else "active",
                 device.last_seen_at or "not reported",
             )
             if devices.exists(device.device_id):
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+    def _render_notify(self, status: SyncStatus) -> None:
+        if self._notify is None or self._notify_on is None:
+            return
+        if status.notified_phones is None:
+            self._notify.pack_forget()
+            return
+        wanted = status.notify_wanted
+        self._notify_on.set(status.notify_allowed if wanted is None else wanted)
+        self._vars["notified"].set(_notified_text(status))
+        self._notify.pack(anchor="w", pady=(6, 0))
+
+
+def _notified_text(status: SyncStatus) -> str:
+    """PHONE-NOTIFY: how many phones asked for notifications, and whether the gateway sends them."""
+
+    phones = status.notified_phones
+    text = {0: "No phone has", 1: "1 phone has"}.get(phones or 0, f"{phones} phones have")
+    text += " notifications turned on."
+    if status.notify_wanted is not None:
+        return f"{text} The change is sent to the gateway on the next sync."
+    return text if status.notify_allowed else f"{text} None are sent while this is off."
+
+
+def _ratings_text(status: SyncStatus) -> str:
+    """RATING-LOOP-2: the phone's rated sets that this PC has not taken in yet. Empty when the gateway does not say."""
+
+    waiting = status.ratings_waiting
+    if waiting is None:
+        return ""
+    return (
+        f"Rated sets from phones: {waiting or 'none'} waiting at the gateway; "
+        f"last one applied {status.ratings_applied_at or 'never'}."
+    )
+
+
+_EXPIRED_NOTE = f"A phone marked Expired was not used for {PHONE_IDLE_LIMIT.days} days. Create a pairing code to pair it again."
+
+
+def _expired(device: Device, status: SyncStatus) -> bool:
+    """PHONE-IDLE-EXPIRY, judged as of the last pull: a PC that has not synced for long calls no phone expired."""
+
+    if device.revoked or not status.last_pull_at:
+        return False
+    seen = parse_timestamp(device.last_seen_at or device.enrolled_at)
+    return parse_timestamp(status.last_pull_at) - seen > PHONE_IDLE_LIMIT
+
+
+def _unknown_phone_text(status: SyncStatus) -> str:
+    """PHONE-PAIRING-TIGHTEN: the gateway listed a phone that was not paired from this PC."""
+
+    if not status.unknown_phone_removed_at:
+        return ""
+    return (
+        f"A phone that was not paired from this PC was removed from the gateway at {status.unknown_phone_removed_at}. "
+        "If it was yours, pair it again here."
+    )
 
 
 def _grants_text(status: SyncStatus) -> str:

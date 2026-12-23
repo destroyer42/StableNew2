@@ -45,6 +45,10 @@ _COMMITTED_READ_ONLY = frozenset(
         "config/declared_host.json",
     }
 )
+# Optional owner overrides that production code looks for by opening them (exact repo-relative paths). Looking for one that
+# does not exist reads no operator data; one that exists is operator data, and reading it is a violation. Every other absent
+# protected file still counts: the attempt itself shows that a path was not redirected.
+_OPTIONAL_OVERRIDES = frozenset({"config/output_model_names.local.json"})
 _ENV_KEYS = (
     "STABLENEW_AI_DIR",
     "STABLENEW_WEBUI_ROOT",
@@ -267,10 +271,16 @@ class OperatorWorkspace:
         saved_defaults = ConfigManager.__init__.__defaults__
         saved_env = {key: os.environ.get(key) for key in _ENV_KEYS}
         saved_cwd = os.getcwd()
+        import src.pipeline.output_naming as output_naming
         import src.video.motion_library.config as motion_config
         import src.video.storyboard_store as storyboard_store
 
         saved_user_stores = (storyboard_store.default_root, motion_config._user_data_dir)
+        # The operator's untracked display-name override sits in the checkout's config directory; the journey looks
+        # for its own (absent) copy in the workspace instead.
+        saved_local_names = output_naming.LOCAL_NAMES_FILE
+        output_naming.LOCAL_NAMES_FILE = str(self.root / output_naming.LOCAL_NAMES_FILE)
+        output_naming.model_names.cache_clear()
         # Storyboards, the Motion Library setting and the Blender setting live under the operator's
         # %LOCALAPPDATA%\StableNew with no override; redirect their resolvers (LOCALAPPDATA itself stays: FFmpeg
         # discovery reads it).
@@ -305,6 +315,8 @@ class OperatorWorkspace:
             yield self
         finally:
             os.chdir(saved_cwd)
+            output_naming.LOCAL_NAMES_FILE = saved_local_names
+            output_naming.model_names.cache_clear()
             storyboard_store.default_root, motion_config._user_data_dir = saved_user_stores
             workspace_paths._root = saved_root
             ConfigManager.__init__.__defaults__ = saved_defaults
@@ -402,6 +414,17 @@ class AccessSpy:
             return False
         return relative.as_posix() in _COMMITTED_READ_ONLY
 
+    def _is_absent_override(self, path: Path) -> bool:
+        """An optional owner override that is not there: only its absence was seen."""
+
+        if os.path.lexists(path):
+            return False
+        try:
+            relative = path.resolve().relative_to(self.repo_root)
+        except (ValueError, OSError):
+            return False
+        return relative.as_posix() in _OPTIONAL_OVERRIDES
+
     def _is_output(self, path: Path) -> bool:
         return path.resolve().relative_to(self.repo_root).parts[0] == "output"
 
@@ -448,6 +471,8 @@ class AccessSpy:
                             spy.written.append(str(target))
                         elif spy._is_committed_read_only(target):
                             pass  # an immutable, checked-in manifest opened for reading
+                        elif spy._is_absent_override(target):
+                            pass  # looked for, not there: no operator data was read
                         elif spy._is_output(target):
                             spy.read_outputs.append(str(target))
                         else:

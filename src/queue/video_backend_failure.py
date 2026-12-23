@@ -6,7 +6,8 @@
 The pipeline records the exception's class name in its failure evidence, so no message is parsed. A GPU that dropped
 off the bus shows up exactly this way: the running prompt loses its server, and every later launch exits at start-up.
 The GPU-loss check and the ComfyUI hold both read it (``comfy_backend_fault``).
-A plain ``ComfyStartupError`` (launch flags, auto-start off, an unusable workflow) refuses one job and is not listed.
+A plain ``ComfyStartupError`` (launch flags, an unusable workflow) refuses one job and is not listed. Automatic start
+being off is no fault of the backend, so the GPU-loss check must not see it: it has its own question (``comfy_autostart_off``).
 """
 
 from __future__ import annotations
@@ -40,6 +41,22 @@ def runs_on_comfy(job: Any) -> bool:
     return classify_job(job).reason in COMFY_REASONS
 
 
+def _failure_name(result: Mapping[str, Any] | None, exc: BaseException | None) -> str:
+    if exc is not None:
+        return type(exc).__name__
+    metadata = (result or {}).get("metadata")
+    evidence = metadata.get(METADATA_KEY) if isinstance(metadata, Mapping) else None
+    return str(evidence.get("exception_type")) if isinstance(evidence, Mapping) else ""
+
+
+def comfy_autostart_off(
+    job: Any, *, result: Mapping[str, Any] | None = None, exc: BaseException | None = None
+) -> bool:
+    """Whether a ComfyUI job was refused because StableNew may not start ComfyUI by itself."""
+
+    return runs_on_comfy(job) and _failure_name(result, exc) == "ComfyAutostartOff"
+
+
 def comfy_backend_fault(
     job: Any, *, result: Mapping[str, Any] | None = None, exc: BaseException | None = None
 ) -> VideoBackendFault | None:
@@ -47,13 +64,7 @@ def comfy_backend_fault(
 
     if not runs_on_comfy(job):
         return None
-    if exc is not None:
-        name = type(exc).__name__
-    else:
-        metadata = (result or {}).get("metadata")
-        evidence = metadata.get(METADATA_KEY) if isinstance(metadata, Mapping) else None
-        name = str(evidence.get("exception_type")) if isinstance(evidence, Mapping) else ""
-    return _FAULTS.get(name)
+    return _FAULTS.get(_failure_name(result, exc))
 
 
-__all__ = ["VideoBackendFault", "comfy_backend_fault", "runs_on_comfy"]
+__all__ = ["VideoBackendFault", "comfy_autostart_off", "comfy_backend_fault", "runs_on_comfy"]

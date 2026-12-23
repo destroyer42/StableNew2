@@ -151,7 +151,6 @@ def _denied(tool: str, command: str) -> bool:
         "git commit --amend --no-edit",
         "git filter-branch --all",
         "gh pr merge 12 --admin",
-        "gh pr merge 12 --squash --auto",
     ],
 )
 def test_deny_rules_cover(tool, command) -> None:
@@ -171,6 +170,7 @@ def test_deny_rules_cover(tool, command) -> None:
         "git commit -m fix",
         "gh pr create --draft",
         "gh pr merge 12",
+        "gh pr merge 12 --squash --auto",
     ],
 )
 def test_deny_rules_leave_normal_work(tool, command) -> None:

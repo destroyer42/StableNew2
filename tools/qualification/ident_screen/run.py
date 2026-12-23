@@ -13,6 +13,7 @@ An arm whose model files the runtime cannot see is skipped with the reason recor
 from __future__ import annotations
 
 import shutil
+import subprocess
 import threading
 import time
 import uuid
@@ -121,10 +122,14 @@ def prepare_workspace(
 
 
 def _default_gpu_vram() -> int | None:
-    from tools.qualification.img115.probes import query_gpu
-
+    # Only the one field recorded here: a full telemetry query is lost when any other field cannot be read.
     try:
-        return query_gpu().vram_used_mib
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=10,
+        )
+        return int(out.strip().splitlines()[0])
     except Exception:  # noqa: BLE001 - observation only
         return None
 
@@ -135,11 +140,11 @@ def _default_ram_available_gb() -> float:
     return psutil.virtual_memory().available / 1e9
 
 
-def _default_tree_mib(pid: int | None) -> float:
-    """Private memory of the process and its children in MiB (the ComfyUI process tree); 0 when it cannot be read."""
+def _default_tree_mib(pid: int | None) -> float | None:
+    """Private memory of the process and its children in MiB (the ComfyUI process tree); None when it cannot be read."""
 
     if not pid:
-        return 0.0
+        return None
     import psutil
 
     try:
@@ -150,7 +155,7 @@ def _default_tree_mib(pid: int | None) -> float:
             total += getattr(info, "private", info.rss)
         return round(total / (1024 * 1024), 1)
     except psutil.Error:
-        return 0.0
+        return None
 
 
 class Sampler:
@@ -162,26 +167,28 @@ class Sampler:
         *,
         vram: Callable[[], int | None] = _default_gpu_vram,
         ram: Callable[[], float] = _default_ram_available_gb,
-        tree: Callable[[int | None], float] = _default_tree_mib,
+        tree: Callable[[int | None], float | None] = _default_tree_mib,
         interval: float = 0.5,
     ) -> None:
         self._pid, self._vram, self._ram, self._tree = pid, vram, ram, tree
         self._interval = interval
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self.vram_used_mib: int = 0
+        self.vram_used_mib: int | None = None
         self.ram_available_min_gb: float | None = None
-        self.tree_private_mib: float = 0.0
+        self.tree_private_mib: float | None = None
         self.samples = 0
 
     def sample(self) -> None:
         vram = self._vram()
         if vram is not None:
-            self.vram_used_mib = max(self.vram_used_mib, int(vram))
+            self.vram_used_mib = max(self.vram_used_mib or 0, int(vram))
         ram = float(self._ram())
         if self.ram_available_min_gb is None or ram < self.ram_available_min_gb:
             self.ram_available_min_gb = round(ram, 2)
-        self.tree_private_mib = max(self.tree_private_mib, float(self._tree(self._pid())))
+        tree = self._tree(self._pid())
+        if tree is not None:
+            self.tree_private_mib = max(self.tree_private_mib or 0.0, float(tree))
         self.samples += 1
 
     def _loop(self) -> None:
@@ -560,9 +567,14 @@ def _arm_peaks(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     peaks = [r.get("peaks") or {} for r in rows]
     rams = [p["ram_available_min_gb"] for p in peaks if p.get("ram_available_min_gb") is not None]
     return {
-        "vram_used_mib": max((p.get("vram_used_mib", 0) for p in peaks), default=0),
+        "vram_used_mib": max(
+            (p["vram_used_mib"] for p in peaks if p.get("vram_used_mib") is not None), default=None
+        ),
         "ram_available_min_gb": min(rams) if rams else None,
-        "tree_private_mib": max((p.get("tree_private_mib", 0.0) for p in peaks), default=0.0),
+        "tree_private_mib": max(
+            (p["tree_private_mib"] for p in peaks if p.get("tree_private_mib") is not None),
+            default=None,
+        ),
     }
 
 

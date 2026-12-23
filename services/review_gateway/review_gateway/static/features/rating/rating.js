@@ -4,7 +4,8 @@
 import { api } from "../../core/api.js";
 import { el, show } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { flush } from "./answers.js";
+import { route as openRoute } from "../../core/router.js";
+import { flush, setsOnPhone, waitingFor } from "./answers.js";
 import { REFUSALS, closeTask, showTask } from "./task.js";
 
 const KINDS = { pairs: "A or B", scores: "Scores", ranking: "Ranking", choice: "Question" };
@@ -12,7 +13,7 @@ const STATES = {
   open: "to rate",
   partly: "partly done",
   refused: "not accepted",
-  submitted: "sent",
+  submitted: t("rating.on_way"),
   done: "done",
 };
 
@@ -55,9 +56,20 @@ export const toRate = () =>
 
 const groups = [
   ["To rate", ["refused", "partly", "open"]],
-  ["Sent", ["submitted"]],
+  [t("rating.on_way_heading"), ["submitted"]],
   ["Done", ["done"]],
 ];
+
+// Where the set is (RATING-LOOP-2). "The PC has it" needs the gateway's own word for it: a set that is only ``done``
+// (rated on the PC, or from a gateway that does not say) keeps the plain wording.
+function stateText(task) {
+  if (task.received === true) return t("rating.received");
+  // Every answer given but not sent yet is the one thing left to do.
+  if (task.state === "partly" && task.answered === task.total) return "ready to submit";
+  return STATES[task.state] || task.state;
+}
+
+const counted = (name, n) => t(`rating.${name}_${n === 1 ? "one" : "many"}`, { n });
 
 function card(task) {
   const progress =
@@ -67,15 +79,17 @@ function card(task) {
         ? `${task.answered} of ${task.total}`
         : `${task.total} item${task.total === 1 ? "" : "s"}`;
   const open = () => (location.hash = `#/rate/${encodeURIComponent(task.task_id)}`);
-  return el("section", { class: "run", tabindex: "0", onclick: open }, [
+  const onPhone = !["submitted", "done"].includes(task.state) && waitingFor(task.task_id).length > 0;
+  return el("section", { class: "run", tabindex: "0", onclick: open, hook: "rating.set", "data-task": task.task_id }, [
     el("h2", { text: task.title }),
     el("div", { class: "counts" }, [
       el("span", { class: "chip", text: KINDS[task.kind] || task.kind }),
       el("span", {
         class: `chip ${task.state === "refused" ? "refused" : task.state === "open" ? "todo" : ""}`,
-        // Every answer given but not sent yet is the one thing left to do.
-        text: task.state === "partly" && task.answered === task.total ? "ready to submit" : STATES[task.state] || task.state,
+        hook: "rating.state",
+        text: stateText(task),
       }),
+      onPhone ? el("span", { class: "chip", hook: "rating.phone-only", text: t("rating.phone_only") }) : null,
       el("span", { class: "chip", text: progress }),
     ]),
     task.state === "refused" ? el("p", { class: "error", text: REFUSALS[task.reason_code] || "not accepted" }) : null,
@@ -85,9 +99,27 @@ function card(task) {
 
 async function showList(view) {
   await flush();
-  const { tasks } = await api("/api/rating/tasks");
+  let tasks;
+  try {
+    ({ tasks } = await api("/api/rating/tasks"));
+  } catch (error) {
+    // No connection: the list cannot be read, but what this phone still holds can be said.
+    const held = setsOnPhone();
+    if (!error.offline || !held) throw error;
+    if (!view.alive()) return;
+    show(
+      "To rate",
+      true,
+      el("p", { class: "error", text: t("core.offline"), hook: "core.unreachable" }),
+      el("p", { text: counted("offline", held), hook: "rating.offline-held" }),
+      el("button", { type: "button", text: t("core.try_again"), onclick: openRoute, hook: "core.try-again" }),
+    );
+    return;
+  }
   if (!view.alive()) return;
   const nodes = [];
+  const onWay = tasks.filter((task) => task.state === "submitted").length;
+  if (onWay) nodes.push(el("p", { class: "muted", text: counted("on_way", onWay), hook: "rating.on-way" }));
   for (const [heading, states] of groups) {
     const found = tasks.filter((task) => states.includes(task.state));
     if (!found.length) continue;

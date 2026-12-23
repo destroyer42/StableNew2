@@ -4,11 +4,8 @@
 // and settings, read from the job that made it; each prompt gets Copy, and the settings can be saved as a recipe.
 // An older PC or gateway, or a phone that may not queue, shows the panel as before.
 
-import { api, idempotencyKey } from "../../core/api.js";
-import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
 import { el } from "../../core/dom.js";
-import { reviewLists } from "../../core/lists.js";
-import { mediaUrl } from "../../core/media.js";
+import { askSettings, itemLinks, settingsClaimed } from "../../core/itemsettings.js";
 import { canQueue } from "../../core/session.js";
 
 function lines(item) {
@@ -40,11 +37,7 @@ function lines(item) {
 
 // -- MORE-INFO-2: the full prompt and the settings used ---------------------------------------------------------------------
 
-const MAX_KEPT = 40;
-const kept = new Map(); // the PC's answers this session, by the item's digest: the job behind a file never changes
 const COPIED_MS = 1500;
-
-export const settingsClaimed = () => reviewLists()?.body?.item_settings === true;
 
 // Copy: the clipboard where the page may write it (the gateway is served over TLS), else the text is selected and the
 // browser's own copy is asked for.
@@ -133,35 +126,6 @@ function settingsNodes(item, found, slots) {
 
 const said = (text) => [el("p", { class: "muted", text })];
 
-// What the PC answers for one item: {found} or {text}; nothing is queued, and an ask is never left waiting for the PC.
-async function ask(item, alive) {
-  if (kept.has(item.sha256)) return kept.get(item.sha256);
-  if (await pcAway()) return { text: "The full prompt and the settings used appear here when the PC is back." };
-  try {
-    const { record_id: recordId } = await sendRequest({
-      control: "item_settings",
-      target: { item: { library_id: item.library_id, sha256: item.sha256 } },
-      params: { step: "prepare" },
-      idempotency_key: idempotencyKey(),
-    });
-    const answer = await waitFor(recordId, alive);
-    if (!answer) {
-      await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null);
-      return null;
-    }
-    if (answer.state === "pending") return { text: "The PC has not answered. Open More info again later." };
-    const result = answer.receipt?.result?.item_settings;
-    const known = answer.state === "applied" && result?.kind ? { found: result } : null;
-    const told = known || { text: result?.code ? "The PC has no record of how this was made." : "The PC could not read how this was made." };
-    if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value);
-    kept.set(item.sha256, told);
-    return told;
-  } catch (error) {
-    if (error.status === 429) return { text: "Too many requests from this phone for now." };
-    return { text: "The full prompt and the settings used appear here when the PC is back." };
-  }
-}
-
 // One side's block: filled the first time the panel is shown.
 function settingsBlock(item, slots) {
   if (!item?.library_id || !item.sha256 || !settingsClaimed() || !canQueue()) return null;
@@ -171,7 +135,7 @@ function settingsBlock(item, slots) {
     if (asked) return;
     asked = true;
     block.replaceChildren(...said("Reading the full prompt and the settings used from the PC…"));
-    const told = await ask(item, () => block.isConnected);
+    const told = await askSettings(item, () => block.isConnected);
     if (!told) {
       asked = false; // the panel was closed before the PC answered: ask again next time
       return block.replaceChildren();
@@ -194,7 +158,7 @@ export function infoPanel(item, other, slots = null) {
       ...lines(side).map(([name, value]) => el("p", { text: `${name}: ${value}` })),
       prompt ? el("p", { text: `Prompt text: ${prompt}` }) : null,
       block,
-      el("a", { href: mediaUrl(side, "original"), target: "_blank", rel: "noopener", text: side.kind === "video" ? "Open original" : "Open full size", hook: "info.original" }),
+      ...itemLinks(side),
     ];
   };
   const panel = el("div", { class: "info moreinfo", hidden: "", hook: "info.panel" }, [

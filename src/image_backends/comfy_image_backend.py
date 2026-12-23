@@ -908,7 +908,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
     def _ensure_owned_runtime(self, label: str = "Qwen-Image", *, warm: bool = False) -> str:
         """``warm``: the warm hold handed this job the process that served the last one."""
 
-        from src.video.comfy_process_manager import ComfyStartupError
+        from src.video.comfy_process_manager import ComfyAutostartOff, ComfyStartupError
 
         manager = self._resolve_process_manager(label)
         config = getattr(manager, "config", None)
@@ -923,7 +923,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             and not getattr(config, "autostart_enabled", False)
             and not manager.is_running()
         ):
-            raise ComfyStartupError(
+            raise ComfyAutostartOff(
                 f"{label} requires a StableNew-owned ComfyUI, but automatic ComfyUI start is off"
             )
         # A required flag makes ensure_running refuse to adopt an external ComfyUI on the configured endpoint.
@@ -1252,7 +1252,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         self._save_png(source, target, run_dir, metadata, request)
         metadata["artifact"] = artifact_manifest_payload(
-            stage="txt2img",
+            stage=request.stage_name,
             image_or_output_path=target,
             manifest_path=manifest_path,
             output_paths=[str(target)],
@@ -1268,7 +1268,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         }
         return ImageExecutionResult.from_stage_result(
             backend_id=self.backend_id,
-            stage_name="txt2img",
+            stage_name=request.stage_name,
             result=result,
             backend_metadata=backend_metadata,
         )
@@ -1293,7 +1293,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             payload = build_payload_from_manifest(
                 image_path=target,
                 run_dir=run_dir,
-                stage="txt2img",
+                stage=request.stage_name,
                 manifest=metadata,
                 image_size=image.size,
             )
@@ -1302,7 +1302,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 payload,
                 job_id=str(request.job_id or ""),
                 run_id=run_dir.name,
-                stage="txt2img",
+                stage=request.stage_name,
                 created_utc=datetime.now(UTC).isoformat(),
             )
             info = PngImagePlugin.PngInfo()

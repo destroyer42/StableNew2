@@ -35,6 +35,8 @@ from src.generation_profiles.contract import (
     IDENTITY_FAMILY,
     KIND_CUSTOM,
     KIND_LEARNING,
+    SCHEMA_VERSION,
+    SCHEMA_VERSION_EXTRAS,
     SOURCE_OPERATOR,
     EvidenceNote,
     GenerationProfile,
@@ -43,6 +45,7 @@ from src.generation_profiles.contract import (
     ProfileRef,
     validate_settings,
 )
+from src.generation_profiles.extras import RecipeExtras
 from src.utils.atomic_io import atomic_publish_json, atomic_write_json
 
 logger = logging.getLogger(__name__)
@@ -414,6 +417,7 @@ class GenerationProfileStore:
         provenance: Mapping[str, Any] | None = None,
         expected_revision: int | None = None,
         must_exist: bool = False,
+        extras: RecipeExtras | None = None,
     ) -> GenerationProfile:
         """Save ``settings`` as a new Custom profile, or as the next revision of ``profile_id``.
 
@@ -422,6 +426,7 @@ class GenerationProfileStore:
         it came from (``provenance``, beside the operator ownership every Custom profile records).
         RC-0: with ``must_exist`` (an update) ``profile_id`` must still exist (``RecipeGone``), and ``expected_revision`` is checked under the
         directory's lock (``RecipeChanged``), so a save can neither bring back a deleted profile nor supersede an edit.
+        ``extras`` ``None`` keeps what the previous revision adds, so a save that knows only settings never drops it.
         """
 
         if model.kind == IDENTITY_FAMILY:
@@ -451,11 +456,15 @@ class GenerationProfileStore:
                             "A Custom profile cannot be moved to another model; save a new one."
                         )
                     name = name or history[-1].name
+                    if extras is None:
+                        extras = history[-1].extras
                 revision = self._next_revision(KIND_CUSTOM, profile_id)
             profile = GenerationProfile(
                 profile_id=new_id,
                 revision=revision,
                 kind=KIND_CUSTOM,
+                extras=extras or RecipeExtras(),
+                schema_version=SCHEMA_VERSION_EXTRAS if extras else SCHEMA_VERSION,
                 name=name,
                 model=model,
                 settings=clean,

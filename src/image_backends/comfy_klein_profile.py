@@ -6,12 +6,18 @@ stays the default and the fallback: Comfy is opt-in through its own model identi
 model list offers beside the Forge checkpoint when the Comfy files are in place. The identity is not a file: the loader
 reads the Forge profile's real file (``diffusion_model.filename``) from the Comfy model folders.
 
-Text-to-image only, no face pass, no LoRA, no editing. This module does no I/O, GPU, model or runtime work; the frozen
+No face pass; no LoRA before version 3 and no editing before version 4. This module does no I/O, GPU, model or runtime work; the frozen
 graphs live in ``comfy_klein_graphs``.
 
 Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
 identity and is reached only by an explicit ``{"id", "version": 2}`` profile reference in the image options: a model
 selection still freezes version 1, which refuses a negative prompt, until the blind sitting passes.
+
+Version 3 (COMFY-KLEIN-EDIT) is version 1 plus one LoRA made for Klein 4B (``comfy_klein_lora``), reached in the same way:
+only by an explicit ``version: 3`` reference, until its pictures have been compared with Forge's.
+
+Version 4 (COMFY-KLEIN-EDIT part 2) is version 3 plus the edit of one picture, with an optional second reference picture
+(``comfy_klein_edit``). Again only by an explicit reference: an edit that does not ask for ComfyUI stays on Forge.
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -34,8 +40,10 @@ from src.image_backends.comfy_qwen_image_profile import (
     _UNSUPPORTED_SECTIONS,
 )
 from src.image_backends.forge_klein_profile import (
+    EDIT_STAGE_CHAIN,
     KLEIN_PROFILE_V1,
     KLEIN_PROFILE_V2,
+    MODE_SINGLE_REFERENCE_EDIT,
     KleinProfileError,
     _model_key,
     is_klein_transformer_name,
@@ -108,9 +116,10 @@ class KleinComfyProfile:
     vae: ComfyModelAsset = _VAE
     geometries: tuple[tuple[int, int], ...] = _GEOMETRIES
     max_images: int = 1
-    #: Editing (the Forge profile's single-reference edit) is not on Comfy yet.
     modes: tuple[str, ...] = ("txt2img",)
     max_loras: int = 0
+    #: Reference pictures of an edit, the edited picture included; 0 is a version without editing.
+    max_references: int = 0
     qualification_status: str = QUALIFICATION_STATUS
     #: Warnings only (see ``evaluate_floors``): the 2026-12-20 trial peaked at 11.6 GB of the whole GPU for the 4B.
     resources: QwenImageResources = QwenImageResources(
@@ -161,11 +170,32 @@ KLEIN_COMFY_PROFILE_V2 = replace(
     qualification_status="nag_sitting_not_yet_run",
     nag=NagSettings(),
 )
+#: COMFY-KLEIN-EDIT: V1 plus one LoRA, the Forge profile's own limit. Without a LoRA it runs exactly V1's graph.
+KLEIN_COMFY_PROFILE_V3 = replace(
+    KLEIN_COMFY_PROFILE_V1,
+    version=3,
+    graph_version="1.2.0",
+    qualification_status="lora_comparison_not_yet_run",
+    max_loras=KLEIN_PROFILE_V2.max_loras,
+)
+#: COMFY-KLEIN-EDIT part 2: V3 plus the edit of one picture with one or two references. An edit takes no LoRA.
+KLEIN_COMFY_PROFILE_V4 = replace(
+    KLEIN_COMFY_PROFILE_V3,
+    version=4,
+    graph_version="1.3.0",
+    qualification_status="edit_comparison_not_yet_run",
+    modes=("txt2img", MODE_SINGLE_REFERENCE_EDIT, "two_reference_edit"),
+    max_references=2,
+)
+KLEIN_COMFY_EDIT_PROFILE = KLEIN_COMFY_PROFILE_V4
+KLEIN_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
 KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V1,
     KLEIN_COMFY_PROFILE_V2,
+    KLEIN_COMFY_PROFILE_V3,
+    KLEIN_COMFY_PROFILE_V4,
 )
-#: What selecting the model freezes. Not the newest: V2 needs an explicit reference until its sitting passes.
+#: What selecting the model freezes. Not the newest: V2, V3 and V4 need an explicit reference until their checks pass.
 LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V1
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
@@ -345,19 +375,43 @@ def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> 
             if getattr(s, "enabled", False)
         ]
     )
+    if profile.max_references and tuple(stages) == KLEIN_EDIT_STAGES:
+        _validate_klein_comfy_edit_njr(profile, njr)
+        return
     if stages != ["txt2img"]:
         raise KleinComfyProfileError(f"{profile.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
         raise KleinComfyProfileError(
-            f"{profile.display_name} takes no input images, LoRAs or embeddings"
+            f"{profile.display_name} takes no input images"
+            + (" or embeddings" if profile.max_loras else ", LoRAs or embeddings")
         )
     check_klein_comfy_negative(
         profile, getattr(njr, "negative_prompt", ""), getattr(njr, "positive_prompt", "")
+    )
+
+
+def _validate_klein_comfy_edit_njr(profile: KleinComfyProfile, njr: Any) -> None:
+    from src.image_backends.comfy_klein_edit import klein_edit_references
+
+    if getattr(njr, "positive_embeddings", None) or getattr(njr, "negative_embeddings", None):
+        raise KleinComfyProfileError(f"{profile.display_name} takes no embeddings")
+    stage = next(
+        s
+        for s in getattr(njr, "stage_chain", None) or ()
+        if s.stage_type in KLEIN_EDIT_STAGES and getattr(s, "enabled", False)
+    )
+    klein_edit_references(
+        profile,
+        stage.to_dict(),
+        input_paths=list(getattr(njr, "input_image_paths", None) or ()),
+        prompt=str(getattr(njr, "positive_prompt", "") or ""),
+        negative=str(getattr(njr, "negative_prompt", "") or ""),
+        declared_loras=getattr(njr, "lora_tags", None),
     )
 
 
@@ -397,12 +451,16 @@ def resolve_klein_comfy_plan(
 
 
 __all__ = [
+    "KLEIN_COMFY_EDIT_PROFILE",
     "KLEIN_COMFY_DISPLAY_NAME",
     "KLEIN_COMFY_MODEL_NAME",
     "KLEIN_COMFY_PROFILES",
     "KLEIN_COMFY_PROFILE_ID",
     "KLEIN_COMFY_PROFILE_V1",
     "KLEIN_COMFY_PROFILE_V2",
+    "KLEIN_COMFY_PROFILE_V3",
+    "KLEIN_COMFY_PROFILE_V4",
+    "KLEIN_EDIT_STAGES",
     "LATEST_KLEIN_COMFY_PROFILE",
     "NAG_MAX_TEXT_CHARS",
     "QUALIFICATION_STATUS",

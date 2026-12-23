@@ -10,6 +10,7 @@ import { row } from "./kit/row.js";
 import { t } from "./labels.js";
 import { isLive } from "./live.js";
 import { mediaStats } from "./media-cache.js";
+import { notifyBlock } from "./notify-view.js";
 import { deviceBlock, prefsBlock, storageBlock } from "./prefs-view.js";
 import { screenBlock } from "./screen.js";
 import { describe, repair } from "./sw-client.js";
@@ -58,6 +59,7 @@ export async function showSettings(view) {
     t("core.settings"),
     true,
     prefsBlock(),
+    notifyBlock(),
     storageBlock(pictures),
     downloadsSettings(),
     deviceBlock(),

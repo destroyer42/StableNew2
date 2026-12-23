@@ -30,6 +30,8 @@ export function keep(map) {
 
 export const unitKey = (taskId, itemId, clipId) => `${taskId}|${itemId}|${clipId}`;
 export const waitingFor = (taskId) => Object.keys(unsent()).filter((k) => k.startsWith(`${taskId}|`));
+// How many sets have answers that are on this phone and nowhere else (RATING-LOOP-2).
+export const setsOnPhone = () => new Set(Object.keys(unsent()).map((name) => name.split("|")[0])).size;
 
 // A flush asked for while one is under way runs another pass after it: the running pass read its list when it began,
 // so an answer kept since (the last tap before Submit) would otherwise be reported as sent when it was not.

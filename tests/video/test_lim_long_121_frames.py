@@ -145,6 +145,8 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
         "1.5.0",  # ANIM-LONG: the 1.4.0 graph with WanAnimate2Cache
         "1.6.0",  # VIDEO-01: v0.48.2
         "1.7.0",  # VIDEO-01-HELPERS: v0.48.2 pose cache
+        "1.8.0",  # ANIMATE2-FRAMES-OUT
+        "1.9.0",  # ANIMATE2-FRAMES-OUT, pose cache
     ]
     # LIM-LONG gave prompt mode no new revision; LIMITS-VIDEO added 1.3.0 for it.
     assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID) == [

@@ -263,6 +263,17 @@ def test_tab_restore_state_round_trip(tk_root: tk.Tk):
         tab.destroy()
 
 
+def test_tab_keeps_and_sends_the_sound_choice(tab: MovieClipsTabFrameV2) -> None:
+    assert tab._collect_settings()["clip_audio"] is False
+    assert tab._collect_settings()["music_volume_percent"] == 100
+
+    assert tab.restore_movie_clips_state({"clip_audio": True, "music_volume_percent": 35}) is True
+
+    assert tab._collect_settings()["clip_audio"] is True
+    assert tab._collect_settings()["music_volume_percent"] == 35
+    assert tab.get_movie_clips_state()["music_volume_percent"] == 35
+
+
 def test_tab_restore_state_ignores_invalid_payload(tab: MovieClipsTabFrameV2):
     assert tab.restore_movie_clips_state(None) is False
     assert tab.restore_movie_clips_state("bad") is False

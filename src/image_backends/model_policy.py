@@ -37,6 +37,7 @@ from src.assets.flux_variant import (
 )
 from src.image_backends.comfy_ideogram46_profile import (
     Ideogram46Profile,
+    ideogram46_policy_note,
     ideogram46_profile_for_model,
 )
 from src.image_backends.comfy_klein_profile import (
@@ -161,6 +162,7 @@ LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
 LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
 LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
 LORA_POLICY_IDEOGRAM4_NAMED = "ideogram4_explicit_metadata"
+LORA_POLICY_IDEOGRAM46_NAMED = "ideogram46_explicit_metadata"
 _NAMED_POLICIES = frozenset(
     {
         LORA_POLICY_ZIMAGE_NAMED,
@@ -168,6 +170,7 @@ _NAMED_POLICIES = frozenset(
         LORA_POLICY_QWEN_20B_NAMED,
         LORA_POLICY_QWEN_21_NAMED,
         LORA_POLICY_IDEOGRAM4_NAMED,
+        LORA_POLICY_IDEOGRAM46_NAMED,
     }
 )
 #: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
@@ -590,20 +593,24 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=(
-            "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
-            f"{profile.steps} steps, tested sizes {_size_list(profile.geometries)}, one image per job. "
-            "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
-            "ComfyUI request); a JSON caption you write yourself skips it. No negative prompt, LoRA, embeddings or "
-            "extra stages. " + profile.licence + ". Not yet qualified through StableNew on the GPU."
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_IDEOGRAM46_NAMED,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
         ),
+        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        note=ideogram46_policy_note(profile, _size_list(profile.geometries)),
     )
 
 
 def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
-    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img only."""
+    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img and (v4) edits."""
 
     fixed = ControlMode.FIXED
     return ModelPolicy(
@@ -614,7 +621,7 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         allowed_backends=(profile.backend_id,),
         required_backend=profile.backend_id,
         profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
+        stages=(STAGE_TXT2IMG, *((STAGE_IMG2IMG,) if profile.max_references else ())),
         modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler),
@@ -627,6 +634,14 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         features=_features(
             _UNSUPPORTED,
             negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_KLEIN_4B_EXPLICIT,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
@@ -636,9 +651,16 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             + (
                 "A negative prompt is applied with NAG (not yet compared). No LoRA, "
                 if profile.supports_negative_prompt
+                else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
+                if profile.max_loras
                 else "No negative prompt (it has no effect at CFG 1), LoRA, "
             )
-            + "embeddings, editing or extra stages yet. Forge stays the default."
+            + (
+                "embeddings or extra stages. An explicit edit takes one or two reference pictures and no LoRA (not yet "
+                "compared). Forge stays the default."
+                if profile.max_references
+                else "embeddings, editing or extra stages yet. Forge stays the default."
+            )
         ),
     )
 

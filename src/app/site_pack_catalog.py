@@ -45,6 +45,9 @@ class PreparePack:
     #: REFPACK-PHONE, for this run only: ``(slot, units)``, ``controlnet-unit.v1`` dicts laid before the row's own units
     #: (a face reference first). The pack file is never written.
     row_units: tuple[tuple[int, tuple[Mapping[str, Any], ...]], ...] = ()
+    #: PMF-5: the run's model family. A row changed for this run starts from its own words for that family (the compiler
+    #: takes a changed row as it is given); empty starts from the basic wording.
+    section_family: str = ""
 
 
 class SitePackCatalog:

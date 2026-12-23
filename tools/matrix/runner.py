@@ -25,7 +25,13 @@ from typing import Any
 from tools.acceptance import inbox_batch
 from tools.matrix import jsonl
 from tools.matrix import state as st
-from tools.matrix.intent import SEED, write_source_picture
+from tools.matrix.intent import (
+    EDIT_FEATURES,
+    SEED,
+    edit_blocks,
+    write_edit_pictures,
+    write_source_picture,
+)
 from tools.matrix.video_intent import VIDEO_KIND, video_check_intent, video_inbox_intent
 
 CREATED_BY = "tools.matrix"
@@ -37,9 +43,11 @@ IMAGE_FEATURES = (
     "hires",
     "adetailer",
     "upscale",
+    *EDIT_FEATURES,
 )
-#: What an ``image_recipe`` intent can carry: prompt, negative prompt, seed, size, source picture.  A LoRA is a tag in the prompt.
-INBOX_FEATURES = ("txt2img", "img2img", "negative_prompt", "lora")
+#: What an ``image_recipe`` intent can carry: prompt, negative prompt, seed, size, source picture, and one mask, outpaint or
+#: ControlNet block.  A LoRA is a tag in the prompt.
+INBOX_FEATURES = ("txt2img", "img2img", "negative_prompt", "lora", *EDIT_FEATURES)
 #: What a ``video_workflow`` intent can carry from the matrix's one test picture, and what still has no intent.
 VIDEO_FEATURES = ("i2v", "lora", "smooth", "seedvr2")
 VIDEO_NO_INTENT = ("flf", "driver", "audio")
@@ -123,9 +131,13 @@ def inbox_gap(
 
 
 def inbox_intent(
-    compiled: Mapping[str, Any], recipe: Recipe | None, source: Path | None
+    compiled: Mapping[str, Any],
+    recipe: Recipe | None,
+    source: Path | None,
+    pictures: Mapping[str, Path] | None = None,
 ) -> dict[str, Any]:
-    """The inbox intent of a cell for which ``inbox_gap`` found no reason against it."""
+    """The inbox intent of a cell for which ``inbox_gap`` found no reason against it.  ``pictures`` are the generated
+    pictures of the mask, outpaint and ControlNet cells."""
 
     if is_video(compiled) and source is not None:
         return video_inbox_intent(compiled, source)
@@ -143,8 +155,12 @@ def inbox_intent(
     }
     if intent.get("negative_prompt"):
         out["negative_prompt"] = intent["negative_prompt"]
-    if intent["mode"] == "img2img" and source is not None:
+    if intent.get("img2img") and source is not None:
         out["source"] = str(source)
+    if intent.get("edit") or intent.get("controlnet"):
+        out.update(edit_blocks(intent, pictures or {}))
+    if intent.get("edit"):  # the size comes from the source and the sides that grow
+        del out["width"], out["height"]
     return out
 
 
@@ -239,13 +255,16 @@ def run_plan(
     known = _known_cells(run_dir, digest)
     source: Path | None = None
     scratch: tempfile.TemporaryDirectory[str] | None = None
-    if any(r["feature"] == "img2img" or is_video(r["compiled"]) for r in rows):
+    pictures: dict[str, Path] = {}
+    edits = any(r["feature"] in EDIT_FEATURES for r in rows)
+    if edits or any(r["feature"] == "img2img" or is_video(r["compiled"]) for r in rows):
         if (
             dry_run
         ):  # the inbox's own check reads the picture, so a dry run makes one that goes away again
             scratch = tempfile.TemporaryDirectory(prefix="matrix_dry_")
             source_dir = Path(scratch.name)
         source = write_source_picture(source_dir)[0]
+        pictures = write_edit_pictures(source_dir) if edits else {}
     if not dry_run:
         jsonl.write_json(
             run_dir / "plan.json",
@@ -326,7 +345,9 @@ def run_plan(
             label=f"matrix {family} {tier}"[:120],
             reason=STANDING_REASON,
             created_by=CREATED_BY,
-            intents=[inbox_intent(m["compiled"], recipes.get(family), source) for m in members],
+            intents=[
+                inbox_intent(m["compiled"], recipes.get(family), source, pictures) for m in members
+            ],
             review={"kind": "rating", "sitting": "scores"} if capability else {"kind": "outputs"},
             plan_digest="sha256:" + digest,
             capability=capability,

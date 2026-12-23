@@ -16,6 +16,10 @@ import pytest
 
 from src.controller.app_controller_services import pack_model_batch_service as batches
 from src.controller.app_controller_services.pack_model_batch_recipes import ModelRecipe
+from src.controller.app_controller_services.pack_model_batch_settings import (
+    SOURCE_RECIPE,
+    ModelSettings,
+)
 from src.generation_profiles.contract import KIND_LEARNING, ProfileRef
 from src.generation_profiles.service import GenerationProfileService
 from src.generation_profiles.store import GenerationProfileStore
@@ -435,7 +439,8 @@ def test_the_journal_reads_what_a_batch_job_recorded(tmp_path: Path) -> None:
     )
     ref = {"kind": KIND_LEARNING, "profile_id": "learning-abc", "revision": 2}
     request = batches.BatchRequest("night", ("pack",), (MODEL,))
-    cell = batches.BatchCell("pack", "Pack", MODEL, records=(record,))
+    used = ModelSettings(MODEL, SOURCE_RECIPE)
+    cell = batches.BatchCell("pack", "Pack", MODEL, records=(record,), settings=used)
     plan = batches.build_plan(request, [cell], recipes={MODEL: ModelRecipe(MODEL, ref, "L")})
 
     [stamped] = batches.stamp_batch(plan, "batch-1")

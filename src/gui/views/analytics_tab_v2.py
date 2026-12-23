@@ -55,9 +55,7 @@ class BarChartCanvas(tk.Canvas):
         self._max = 1.0
         self._empty = "Nothing to draw."
 
-    def set_chart(
-        self, chart: cv.BarChart, empty: str = "No timing figures for this selection."
-    ) -> None:
+    def set_chart(self, chart: cv.BarChart, empty: str = cv.NO_BARS) -> None:
         self._bars = chart.bars
         self._max = chart.max_seconds or 1.0
         self._empty = empty
@@ -133,9 +131,7 @@ class MatrixCanvas(tk.Canvas):
         self._view = view
         self.delete("all")
         if not view.models:
-            self.create_text(
-                12, 14, anchor="nw", text="No feature cells for this selection.", fill="#444444"
-            )
+            self.create_text(12, 14, anchor="nw", text=cv.NO_CELLS, fill="#444444")
             self.configure(scrollregion=(0, 0, 10, 40))
             return
         for col, feature in enumerate(view.features):
@@ -371,8 +367,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
             self._show_message(result.message)
             return
         self.doc = result.doc
-        generated = str(result.doc.get("generated_at") or "unknown time")
-        self.status_var.set(f"Model catalogue exported {generated}. Read-only.")
+        self.status_var.set(cv.status_text(result.doc))
         self._message_label.pack_forget()
         self.sections.pack(fill="both", expand=True)
         self._render()
@@ -387,9 +382,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
     def _build(self) -> None:
         head = ttk.Frame(self)
         head.pack(fill="x", padx=8, pady=(8, 2))
-        ttk.Label(head, text="Analytics: model catalogue", font=("TkDefaultFont", 12, "bold")).pack(
-            side="left"
-        )
+        ttk.Label(head, text=cv.TITLE, font=("TkDefaultFont", 12, "bold")).pack(side="left")
         self.reload_button = ttk.Button(head, text="Reload", command=self.reload)
         self.reload_button.pack(side="right")
         ttk.Label(self, textvariable=self.status_var, wraplength=900, justify="left").pack(
@@ -412,7 +405,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self._build_gaps(self._frames["Gaps"])
 
     def _detail_label(self, parent: tk.Misc) -> tk.StringVar:
-        var = tk.StringVar(value="Click a row for its details.")
+        var = tk.StringVar(value=cv.ROW_HINT)
         ttk.Label(
             parent, textvariable=var, wraplength=900, justify="left", relief="groove", padding=6
         ).pack(fill="x", pady=4)
@@ -439,12 +432,12 @@ class AnalyticsTabFrameV2(ttk.Frame):
         ttk.Entry(bar, textvariable=text, width=20).pack(side="left", padx=4)
         ttk.Label(
             frame,
-            text="Bars show seconds (blue warm, orange cold); a line shows the fastest and slowest run. Click a bar.",
+            text=cv.BARS_NOTE,
             wraplength=900,
         ).pack(fill="x", padx=8)
         holder = ttk.Frame(frame)
         holder.pack(fill="x", padx=8)
-        detail_var = tk.StringVar(value="Click a bar for its settings, date, host and source.")
+        detail_var = tk.StringVar(value=cv.BAR_HINT)
         chart = BarChartCanvas(holder, lambda row: detail_var.set("\n".join(row.details)))
         scroll = ttk.Scrollbar(holder, orient="vertical", command=chart.yview)
         chart.configure(yscrollcommand=scroll.set)
@@ -504,11 +497,8 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self.matrix_text = tk.StringVar()
         ttk.Entry(bar, textvariable=self.matrix_text, width=22).pack(side="left", padx=4)
         self.matrix_text.trace_add("write", lambda *_: self._redraw_matrix())
-        legend = "   ".join(f"{cv.STATE_LETTER[s]} {s}" for s in mc.FEATURE_STATES)
-        ttk.Label(
-            frame, text=f"Key: {legend}. Click a cell for its evidence.", wraplength=900
-        ).pack(fill="x", padx=8, pady=2)
-        self.matrix_detail = tk.StringVar(value="Click a cell for its evidence.")
+        ttk.Label(frame, text=cv.matrix_key(), wraplength=900).pack(fill="x", padx=8, pady=2)
+        self.matrix_detail = tk.StringVar(value=cv.CELL_HINT)
         holder = ttk.Frame(frame)
         holder.pack(fill="both", expand=True, padx=8)
         self.matrix_canvas = MatrixCanvas(
@@ -532,7 +522,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
     def _build_tests(self, frame: ttk.Frame) -> None:
         ttk.Label(
             frame,
-            text="Cells outside sources call possible or likely, cheapest first. Click a heading to sort.",
+            text=cv.TESTS_NOTE,
             wraplength=900,
         ).pack(fill="x", padx=8, pady=6)
         self.tests_pane = TablePane(frame, filter_keys=("outside", "test_cost"), height=14)
@@ -545,9 +535,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self.gaps_pane.pack(fill="both", expand=True, padx=8, pady=6)
         self.gaps_detail = self._detail_label(frame)
         self.gaps_pane.set_detail_callback(self.gaps_detail.set)
-        ttk.Label(frame, text="Names kept but not matched between the two sources:").pack(
-            anchor="w", padx=8
-        )
+        ttk.Label(frame, text=cv.UNMATCHED_NOTE).pack(anchor="w", padx=8)
         self.unmatched_pane = TablePane(frame, filter_keys=("kind",), height=6)
         self.unmatched_pane.pack(fill="both", expand=True, padx=8, pady=6)
 
@@ -557,30 +545,9 @@ class AnalyticsTabFrameV2(ttk.Frame):
         doc = self.doc
         if doc is None:
             return
-        info = cv.overview(doc)
-        lines = [
-            info.headline,
-            "",
-            "Models per area: "
-            + ", ".join(f"{cv.AREA_LABEL[a]} {n}" for a, n in info.models_per_area.items()),
-            "",
-            "Feature cells by state:",
-        ]
-        lines += [
-            f"  {cv.STATE_LETTER[s]}  {s}: {n}  ({cv.STATE_WORD[s]})"
-            for s, n in info.feature_states.items()
-        ]
-        lines += ["", "Fastest recorded warm run (one host RAM class each, never averaged):"]
-        for area in mc.AREAS:
-            lines.append(f"  {cv.AREA_LABEL[area]}: {info.fastest_warm.get(area, mc.NOT_MEASURED)}")
-        lines += [
-            "",
-            "Every row names its source. Where our own newer record and the attached page disagree, ours is "
-            "shown and the other stays under 'also recorded'.",
-        ]
         self.overview_text.configure(state="normal")
         self.overview_text.delete("1.0", "end")
-        self.overview_text.insert("1.0", "\n".join(lines))
+        self.overview_text.insert("1.0", "\n".join(cv.overview_lines(doc)))
         self.overview_text.configure(state="disabled")
         for area, state in self._area.items():
             hosts = cv.host_options(doc, area)
@@ -603,11 +570,11 @@ class AnalyticsTabFrameV2(ttk.Frame):
         wc = state["wc"].get() if state["wc"].current() > 0 else ""
         chart = cv.bar_chart(self.doc, area, host=host, warm_cold=wc, text=state["text"].get())
         state["chart"].set_chart(chart)
-        state["detail"].set("Click a bar for its settings, date, host and source.")
+        state["detail"].set(cv.BAR_HINT)
         state["missing"].set(
             "Not measured here: "
-            + ", ".join(chart.not_measured[:12])
-            + (" ..." if len(chart.not_measured) > 12 else "")
+            + ", ".join(chart.not_measured[: cv.NOT_MEASURED_SHOWN])
+            + (" ..." if len(chart.not_measured) > cv.NOT_MEASURED_SHOWN else "")
             if chart.not_measured
             else ""
         )
@@ -618,7 +585,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self.matrix_canvas.set_matrix(
             cv.matrix(self.doc, self.matrix_area.get(), text=self.matrix_text.get())
         )
-        self.matrix_detail.set("Click a cell for its evidence.")
+        self.matrix_detail.set(cv.CELL_HINT)
 
     # -- the host window's hooks --------------------------------------------------------------------------------
 

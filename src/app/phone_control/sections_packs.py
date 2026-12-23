@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import product
@@ -67,10 +67,43 @@ _PATH = re.compile(r"(?<!\w)[A-Za-z]:[\\/][^\s,;\"'()]*|\\\\[^\s,;\"'()\\]+\\[^\
 _LABEL_CUT = re.compile(r"[\\/\x00-\x1f\x7f]")
 
 
+#: How many times a phone request wrote a pack, or was refused because its copy of one was out of date (PMF-5).
+_WRITES = [0]
+
+
+def pack_written() -> None:
+    """Every section that shows packs is built again at once."""
+
+    _WRITES[0] += 1
+
+
+class Changed:
+    """``SectionSource.due`` of one source that shows packs: true once after each ``pack_written``."""
+
+    def __init__(self) -> None:
+        self._seen = _WRITES[0]
+
+    def __call__(self) -> bool:
+        return self._seen != _WRITES[0]
+
+    def watch(self, build: Callable[[], list[Section]]) -> Callable[[], list[Section]]:
+        def built() -> list[Section]:
+            self._seen = _WRITES[0]
+            return build()
+
+        return built
+
+
 def pack_id(name: str) -> str:
     """A pack's opaque id: never its name or path (as RG-140 model ids)."""
 
     return hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
+
+
+def has_path(text: str) -> bool:
+    """Whether prompt text holds a drive or share path (never sent to the phone)."""
+
+    return _PATH.search(text) is not None
 
 
 def plain(text: str) -> str:
@@ -403,16 +436,26 @@ def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
     """Read once a minute: the pack files are small and only sent again when they change. One source for a gateway
     that takes variations and one for an older one, whose schema holds no slots."""
 
+    older, newer, fit = Changed(), Changed(), Changed()
     return (
         SectionSource(
-            lambda: build_sections(context), build_every=60.0, without=VARIATIONS_FEATURE
+            older.watch(lambda: build_sections(context)),
+            build_every=60.0,
+            due=older,
+            without=VARIATIONS_FEATURE,
         ),
         SectionSource(
-            lambda: build_sections(context, slots=True),
+            newer.watch(lambda: build_sections(context, slots=True)),
             build_every=60.0,
+            due=newer,
             feature=VARIATIONS_FEATURE,
         ),
-        SectionSource(lambda: [fit_section(context)], build_every=60.0, feature=FIT_FEATURE),
+        SectionSource(
+            fit.watch(lambda: [fit_section(context)]),
+            build_every=60.0,
+            due=fit,
+            feature=FIT_FEATURE,
+        ),
     )
 
 
@@ -421,12 +464,15 @@ __all__ = [
     "LIMITS",
     "MAX_PACKS",
     "MAX_ROWS",
+    "Changed",
     "VARIATIONS_FEATURE",
     "Pack",
     "build_sections",
     "find_pack",
+    "has_path",
     "pack_id",
     "pack_pages",
+    "pack_written",
     "packs_section",
     "page_name",
     "plain",

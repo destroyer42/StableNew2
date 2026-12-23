@@ -41,6 +41,32 @@ def seconds_text(value: float | None) -> str:
     return f"{value:.1f} s" if value < 100 else f"{value:.0f} s"
 
 
+# --- Words both pages show ---
+
+TITLE = "Analytics: model catalogue"
+BARS_NOTE = "Bars show seconds (blue warm, orange cold); a line shows the fastest and slowest run. Click a bar."
+BAR_HINT = "Click a bar for its settings, date, host and source."
+CELL_HINT = "Click a cell for its evidence."
+ROW_HINT = "Click a row for its details."
+TESTS_NOTE = (
+    "Cells outside sources call possible or likely, cheapest first. Click a heading to sort."
+)
+UNMATCHED_NOTE = "Names kept but not matched between the two sources:"
+NO_BARS = "No timing figures for this selection."
+NO_CELLS = "No feature cells for this selection."
+#: At most this many unmeasured models are named under the bars.
+NOT_MEASURED_SHOWN = 12
+
+
+def status_text(doc: dict[str, Any]) -> str:
+    return f"Model catalogue exported {doc.get('generated_at') or 'unknown time'}. Read-only."
+
+
+def matrix_key() -> str:
+    legend = "   ".join(f"{STATE_LETTER[s]} {s}" for s in mc.FEATURE_STATES)
+    return f"Key: {legend}. {CELL_HINT}"
+
+
 # --- Overview -------------------------------------------------------------------------------------------------
 
 
@@ -90,6 +116,32 @@ def overview(doc: dict[str, Any]) -> Overview:
     )
 
 
+def overview_lines(doc: dict[str, Any]) -> list[str]:
+    """The Overview section, line by line."""
+
+    info = overview(doc)
+    lines = [
+        info.headline,
+        "",
+        "Models per area: "
+        + ", ".join(f"{AREA_LABEL[a]} {n}" for a, n in info.models_per_area.items()),
+        "",
+        "Feature cells by state:",
+    ]
+    lines += [
+        f"  {STATE_LETTER[s]}  {s}: {n}  ({STATE_WORD[s]})" for s, n in info.feature_states.items()
+    ]
+    lines += ["", "Fastest recorded warm run (one host RAM class each, never averaged):"]
+    for area in mc.AREAS:
+        lines.append(f"  {AREA_LABEL[area]}: {info.fastest_warm.get(area, mc.NOT_MEASURED)}")
+    lines += [
+        "",
+        "Every row names its source. Where our own newer record and the attached page disagree, ours is "
+        "shown and the other stays under 'also recorded'.",
+    ]
+    return lines
+
+
 # --- Bars -----------------------------------------------------------------------------------------------------
 
 
@@ -103,6 +155,8 @@ class BarRow:
     warm_cold: str
     host: str
     details: tuple[str, ...]
+    model_id: str = ""
+    find: str = ""  # what the Find box looks in, in lower case
 
 
 @dataclass(frozen=True)
@@ -144,7 +198,8 @@ def bar_chart(
             or (warm_cold and t["warm_cold"] != warm_cold)
         ):
             continue
-        if needle and needle not in f"{t['model_name']} {t['stage']} {t['source']}".lower():
+        find = f"{t['model_name']} {t['stage']} {t['source']}".lower()
+        if needle and needle not in find:
             continue
         if t["seconds"] is None:
             continue
@@ -161,6 +216,8 @@ def bar_chart(
                 t["warm_cold"],
                 t["host"],
                 bar_details(t),
+                str(t.get("model_id")),
+                find,
             )
         )
     bars.sort(key=lambda b: (b.seconds, b.label))
@@ -343,6 +400,7 @@ class MatrixCell:
     letter: str
     word: str
     detail: str
+    find: str = ""  # what the Find box looks in, in lower case
 
 
 @dataclass(frozen=True)
@@ -364,7 +422,8 @@ def matrix(doc: dict[str, Any], area: str, *, text: str = "") -> MatrixView:
         if row["area"] != area:
             continue
         model, feature = names.get(row.get("model_id"), row["model_name"]), row["feature"]
-        if needle and needle not in f"{model} {row['model_name']} {feature}".lower():
+        find = f"{model} {row['model_name']} {feature}".lower()
+        if needle and needle not in find:
             continue
         if (model, feature) in cells:
             model = row["model_name"]  # two records of one model: keep both rather than hide one
@@ -382,6 +441,6 @@ def matrix(doc: dict[str, Any], area: str, *, text: str = "") -> MatrixView:
                 f"Also recorded ({other.get('origin', '')}): {other.get('state', '')} - {other.get('evidence', '')}"
             )
         cells[(model, feature)] = MatrixCell(
-            row["state"], STATE_LETTER[row["state"]], row["state"], "\n".join(detail)
+            row["state"], STATE_LETTER[row["state"]], row["state"], "\n".join(detail), find
         )
     return MatrixView(tuple(features), tuple(models), cells)

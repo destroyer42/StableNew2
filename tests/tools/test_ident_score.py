@@ -13,9 +13,9 @@ import pytest
 from PIL import Image
 
 from src.assets.controlnet_identity import PinnedFile
-from tools.qualification.ident_score import __main__ as cli
-from tools.qualification.ident_score import models
-from tools.qualification.ident_score import score as core
+from tools.ident_score import __main__ as cli
+from tools.ident_score import models
+from tools.ident_score import score as core
 
 pytestmark = pytest.mark.tool_nightly
 

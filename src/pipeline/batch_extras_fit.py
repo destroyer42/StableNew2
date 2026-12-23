@@ -1,0 +1,307 @@
+"""Which of a PromptPack prompt's LoRAs and embeddings one model of a Packs x Models batch can use (BATCH-EXTRAS-FIT).
+
+The compiler calls this on the structured intent, for a batch that holds a model outside the SDXL family. No rule about a
+model lives here: a model with its own LoRA policy is judged by ``assess_lora_selection``; any other known family by the
+shared ``LoraFitRule`` over the registry's family evidence; an embedding by the shape in its own header.
+
+* SDXL (Pony and Illustrious included): only what is known to belong to another family is left out.
+* A family known not to be SDXL: only what is known to fit stays.
+* A model of unknown family: nothing is left out.
+
+What is left out is collected in ``ExtrasFit.left_out`` for the plan and the batch's saved metadata.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from src.assets.adapter_evidence import classify_embedding
+from src.assets.checkpoint_structure import read_tensor_table
+from src.assets.compatibility import ModelFamily, embedded_metadata_evidence
+from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
+from src.image_backends.forge_klein_lora import (
+    FLUX1_RULE,
+    ZIMAGE_TURBO_RULE,
+    KleinLoraStatus,
+    LoraFitRule,
+    is_klein_4b_value,
+)
+from src.image_backends.model_policy import ModelPolicy
+from src.image_backends.model_policy_lora import LoraEvidenceContext, assess_lora_selection
+from src.image_backends.sdxl_lora_fit import SDXL_RULE
+from src.pipeline.prompt_pack_parser import LORA_TAG_RE
+from src.pipeline.resolution_layer import PackPromptIntent
+from src.prompting.pack_lora_selection import applies as has_explicit_selection
+from src.utils.embedding_prompt_utils import (
+    EMBEDDING_PLAIN_RE,
+    EMBEDDING_WEIGHTED_RE,
+    extract_embedding_entries,
+)
+
+FAMILY_SDXL = ModelFamily.SDXL.value
+_NOT_JUDGED = frozenset({"", "unknown"})
+
+_ZIMAGE_LABEL = re.compile(r"^(?:[\w-]+/)?z[\W_]*image", re.IGNORECASE)
+
+LORA = "LoRA"
+EMBEDDING = "embedding"
+
+OTHER_FAMILY = "made for another model family"
+NOT_KNOWN = "not known to fit this model"
+TAKES_NONE = "this model takes none"
+OVER_LIMIT = "more than this model takes"
+
+#: Embedding name -> the family its own header proves (``""``: nothing known).
+EmbeddingFamily = Callable[[str], str]
+
+
+def needs_extras_fit(families: Iterable[str]) -> bool:
+    """True when a batch holds a model known not to be SDXL; any other batch compiles exactly as it always did."""
+
+    return any(family not in _NOT_JUDGED and family != FAMILY_SDXL for family in families)
+
+
+class EmbeddingFamilies:
+    """The family each installed embedding's header proves, read at most once per name (header only, no hashing)."""
+
+    def __init__(self, registry: Any | None = None) -> None:
+        self._registry = registry
+        self._known: dict[str, str] = {}
+
+    def __call__(self, name: str) -> str:
+        key = name.strip().casefold()
+        if key not in self._known:
+            self._known[key] = self._read(name)
+        return self._known[key]
+
+    def _read(self, name: str) -> str:
+        from src.assets import AssetKind, AssetRegistry
+
+        try:
+            if self._registry is None:
+                self._registry = AssetRegistry()
+            if self._registry.webui_root is None:
+                return ""
+            wanted = name.strip().casefold()
+            paths = {
+                Path(location.path)
+                for record in self._registry.cached_snapshot().records_for(AssetKind.EMBEDDING)
+                for location in record.locations
+                if str(location.display_name).strip().casefold() == wanted
+            }
+            if len(paths) != 1 or (path := paths.pop()).suffix.lower() != ".safetensors":
+                return ""
+            shapes, dtypes, _metadata = read_tensor_table(path)
+        except (OSError, TypeError, ValueError):  # unreadable evidence is absent evidence
+            return ""
+        found = classify_embedding(shapes, dtypes).suitability
+        return "" if found == "unknown" else found
+
+
+def _named_family(raw: Any) -> str:
+    """The registry's own reading of one base-model label."""
+
+    evidence = embedded_metadata_evidence({"ss_base_model_version": str(raw)})
+    return evidence[0].family.value if evidence else ""
+
+
+def _family_rule(family: str, flux_variant: str) -> LoraFitRule | None:
+    """The fit question for a model without a LoRA policy of its own; ``None`` when nothing can prove a fit."""
+
+    if family == FAMILY_SDXL:
+        return SDXL_RULE
+    if family == ModelFamily.FLUX.value:
+        # The registry's one FLUX family covers models that share no LoRA, so its name alone proves nothing.
+        if flux_variant.startswith("flux1"):
+            return FLUX1_RULE
+        if flux_variant != VARIANT_FLUX2_KLEIN_9B:
+            return None
+        return LoraFitRule(
+            label="FLUX.2 Klein 9B",
+            values=frozenset({"9b"}),
+            normalize=lambda raw: "9b" if re.search(r"klein[\W_]*9b", str(raw), re.I) else "",
+            names_other=lambda raw: is_klein_4b_value(raw) or FLUX1_RULE.establishes(raw),
+            registry_family=ModelFamily.FLUX,
+        )
+    if family == ModelFamily.Z_IMAGE.value:
+        # Only the family is known, not whether the file is a base or a Turbo model; both have the same layers.
+        return replace(
+            ZIMAGE_TURBO_RULE,
+            label="Z-Image",
+            values=frozenset({family}),
+            normalize=lambda raw: family if _ZIMAGE_LABEL.match(str(raw)) else "",
+        )
+    try:
+        registry_family = ModelFamily(family)
+    except ValueError:
+        return None
+    return LoraFitRule(
+        label=f"the {family} family",
+        values=frozenset({family}),
+        normalize=_named_family,
+        names_other=lambda raw: _named_family(raw) not in ("", family),
+        registry_family=registry_family,
+    )
+
+
+@dataclass
+class ExtrasFit:
+    """One batch cell's filter, and what it left out."""
+
+    family: str
+    flux_variant: str = ""
+    embedding_family: EmbeddingFamily = field(default_factory=EmbeddingFamilies)
+    #: ``(kind, name) -> reason``, in the order first met.
+    left_out: dict[tuple[str, str], str] = field(default_factory=dict)
+
+    def apply(
+        self, intent: PackPromptIntent, policy: ModelPolicy, evidence: LoraEvidenceContext
+    ) -> PackPromptIntent:
+        """``intent`` without what the model cannot use (the same object when everything stays)."""
+
+        if self.family in _NOT_JUDGED:
+            return intent
+
+        def lora_stays(name: str, weight: float = 1.0) -> bool:
+            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
+
+        def embedding_stays(name: str) -> bool:
+            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+
+        def prose(text: str) -> str:
+            return _without_tags(text, lora_stays, embedding_stays)
+
+        loras = intent.loras
+        # Klein's explicit selection reads fresh evidence and keeps only a proven LoRA; ``note_adapted`` reports it.
+        if not has_explicit_selection(policy):
+            loras = tuple(lora for lora in loras if lora_stays(lora.name, lora.weight))
+        kept = {lora.name.lower() for lora in loras}
+        changed = replace(
+            intent,
+            quality=prose(intent.quality),
+            subject=prose(intent.subject),
+            positive_embeddings=tuple(
+                e for e in intent.positive_embeddings if embedding_stays(e[0])
+            ),
+            negative_embeddings=tuple(
+                e for e in intent.negative_embeddings if embedding_stays(e[0])
+            ),
+            loras=loras,
+            triggers=tuple(
+                trigger
+                for trigger in intent.triggers
+                if not trigger.owners or any(owner.lower() in kept for owner in trigger.owners)
+            ),
+            pack_negative=prose(intent.pack_negative),
+            negative_phrases=tuple(
+                text for phrase in intent.negative_phrases if (text := prose(phrase)) or not phrase
+            ),
+        )
+        return intent if changed == intent else changed
+
+    def note_adapted(
+        self, before: PackPromptIntent, after: PackPromptIntent, operations: Iterable[Any]
+    ) -> None:
+        """Record what the model's own compile rules left out after ``apply`` (never what a recipe added)."""
+
+        codes = {
+            op.details["index"]: op.code
+            for op in operations
+            if "index" in op.details and "lora" in op.code and "trigger" not in op.code
+        }
+        kept = {lora.name for lora in after.loras}
+        for index, lora in enumerate(before.loras):
+            if lora.name in kept or lora.kind == "recipe":
+                continue
+            code = codes.get(index, "")
+            reason = (
+                TAKES_NONE
+                if "unsupported" in code
+                else OVER_LIMIT
+                if "over_limit" in code
+                else OTHER_FAMILY
+                if "incompatible" in code
+                else NOT_KNOWN
+            )
+            self._stays(LORA, lora.name, reason)
+        remaining = {name for name, _ in (*after.positive_embeddings, *after.negative_embeddings)}
+        for name, _weight in (*before.positive_embeddings, *before.negative_embeddings):
+            if name not in remaining:
+                self._stays(EMBEDDING, name, TAKES_NONE)
+
+    def _stays(self, kind: str, name: str, reason: str) -> bool:
+        if reason:
+            self.left_out.setdefault((kind, name), reason)
+        return not reason
+
+    def _lora_reason(
+        self, name: str, weight: float, policy: ModelPolicy, evidence: LoraEvidenceContext
+    ) -> str:
+        lora = policy.feature("lora")
+        if policy.qualified and not lora.supported:
+            return TAKES_NONE
+        if policy.qualified and lora.compatibility_policy:
+            status = assess_lora_selection(policy, [(name, weight)], evidence).statuses.get(name)
+        else:
+            rule = _family_rule(self.family, self.flux_variant)
+            status = evidence.for_rule(rule)(name).status.value if rule is not None else None
+        if status == KleinLoraStatus.INCOMPATIBLE.value:
+            return OTHER_FAMILY
+        if status == KleinLoraStatus.COMPATIBLE.value or self.family == FAMILY_SDXL:
+            return ""
+        return NOT_KNOWN
+
+    def _embedding_reason(self, name: str) -> str:
+        if self.family not in ("sd1", "sd2", FAMILY_SDXL):
+            return (
+                TAKES_NONE  # no other family has the CLIP encoders a textual inversion is made for
+            )
+        found = self.embedding_family(name)
+        if found and found != self.family:
+            return OTHER_FAMILY
+        return "" if found or self.family == FAMILY_SDXL else NOT_KNOWN
+
+
+def _without_tags(
+    text: str, lora_stays: Callable[[str], bool], embedding_stays: Callable[[str], bool]
+) -> str:
+    """``text`` without the tags that do not stay, and without the commas they leave; else exactly as written."""
+
+    def lora(match: re.Match[str]) -> str:
+        return match.group(0) if lora_stays(match.group(1)) else ""
+
+    def embedding(match: re.Match[str]) -> str:
+        entries = extract_embedding_entries(match.group(0))
+        return match.group(0) if all(embedding_stays(name) for name, _ in entries) else ""
+
+    result = LORA_TAG_RE.sub(lora, text)
+    result = EMBEDDING_WEIGHTED_RE.sub(embedding, result)
+    result = EMBEDDING_PLAIN_RE.sub(embedding, result)
+    if result == text:
+        return text
+    result = re.sub(r"\s*,(?:\s*,)+", ",", re.sub(r"[ \t]{2,}", " ", result))
+    return re.sub(r"\s+,", ",", result).strip(" ,")
+
+
+def describe_left_out(left_out: Mapping[tuple[str, str], str]) -> str:
+    """One short line, grouped by reason: ``LoRAs a, b (made for another model family); embedding c (...)``."""
+
+    groups: dict[tuple[str, str], list[str]] = {}
+    for (kind, name), reason in left_out.items():
+        groups.setdefault((kind, reason), []).append(name)
+    return "; ".join(
+        f"{kind}{'s' if len(names) > 1 else ''} {', '.join(names)} ({reason})"
+        for (kind, reason), names in groups.items()
+    )
+
+
+__all__ = [
+    "EmbeddingFamilies",
+    "ExtrasFit",
+    "describe_left_out",
+    "needs_extras_fit",
+]

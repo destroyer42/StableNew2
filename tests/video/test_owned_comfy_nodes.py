@@ -54,7 +54,17 @@ def test_the_contract_the_folder_and_the_verifier_agree() -> None:
     assert verifier.load_manifest()["custom_nodes"]["owned_files"] == owned
 
 
-@pytest.mark.parametrize("path", sorted(OWNED_NODES.glob("*.py")), ids=lambda p: p.stem)
+# Adds no node, and needs ComfyUI's web server instead of torch (tests/video/test_comfy_request_guard.py).
+_REQUEST_GUARD = OWNED_NODES / "stablenew_request_guard.py"
+
+
+def test_the_request_guard_imports_only_the_web_server() -> None:
+    assert imported_packages(_REQUEST_GUARD) == {"__future__", "re", "aiohttp", "server"}
+
+
+@pytest.mark.parametrize(
+    "path", sorted({*OWNED_NODES.glob("*.py")} - {_REQUEST_GUARD}), ids=lambda p: p.stem
+)
 def test_every_owned_node_imports_only_torch_and_comfy_and_maps_a_class(path, monkeypatch) -> None:
     assert imported_packages(path) <= ALLOWED_IMPORTS
     mappings = load_owned_node(path, monkeypatch).NODE_CLASS_MAPPINGS

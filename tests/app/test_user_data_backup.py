@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -12,7 +13,14 @@ from pathlib import Path
 import pytest
 
 from src.app import user_data_backup as backup
-from src.app.user_data_backup import Source, back_up_user_data, copies, default_sources
+from src.app.user_data_backup import (
+    Source,
+    back_up_user_data,
+    copies,
+    copy_off_pc,
+    default_sources,
+    off_pc_folder,
+)
 from tests.app.test_job_database_care import (
     _database,
     _first_pass,
@@ -254,4 +262,278 @@ def test_the_care_pass_makes_the_copy_and_shows_a_failure(tmp_path, monkeypatch)
     root, warnings, log = _start(database)
     _first_pass(root)
     assert any("User data backup failed" in line for line in log)
+    assert warnings == []
+
+
+# --- source pictures ---------------------------------------------------------------------------------------------------
+
+
+def _photos(tmp_path: Path) -> list[Source]:
+    home = tmp_path / "home"
+    _write(home / "photos" / "assets" / "p1" / "original" / "mine.png", b"mine")
+    _write(home / "photos" / "assets" / "p1" / "outputs" / "result.png", b"generated")
+    _write(home / "photos" / "assets" / "p1" / "sidecar.json", b"{}")
+    _write(home / "photos" / "staging_runs" / "run" / "original" / "x.png", b"generated")
+    _write(home / "uploads" / "2026-12" / "phone.jpg", b"phone")
+    _write(home / "uploads" / "2026-12" / "phone.part", b"half")
+    return [
+        Source("photos", home / "photos", "originals"),
+        Source("uploads", home / "uploads", "all"),
+    ]
+
+
+def _names(folder: Path) -> set[str]:
+    return {item["file"] for item in _manifest(folder)["files"]}
+
+
+def test_source_pictures_are_copied_but_never_the_generated_ones(tmp_path):
+    outcome = _run(tmp_path, _photos(tmp_path))
+
+    assert outcome.status == "made" and outcome.detail == ""
+    assert _names(outcome.path) == {
+        "photos/assets/p1/original/mine.png",
+        "photos/assets/p1/sidecar.json",
+        "uploads/2026-12/phone.jpg",
+    }
+
+
+def test_only_new_or_changed_pictures_are_written_and_each_copy_stays_complete(
+    tmp_path, monkeypatch
+):
+    sources = _photos(tmp_path)
+    first = _run(tmp_path, sources)
+    upload = tmp_path / "home" / "uploads" / "2026-12" / "phone.jpg"
+    _write(upload, b"phone, changed")
+    _write(upload.with_name("new.jpg"), b"new")
+    written = []
+    original = backup._copy_bytes
+
+    def count(source, target, closing):
+        written.append(source.name)
+        return original(source, target, closing)
+
+    monkeypatch.setattr(backup, "_copy_bytes", count)
+    second = _run(tmp_path, sources, now=NOW + timedelta(days=1))
+
+    assert sorted(written) == ["new.jpg", "phone.jpg", "sidecar.json"]
+    assert (first.path / "uploads/2026-12/phone.jpg").read_bytes() == b"phone"
+    assert (second.path / "uploads/2026-12/phone.jpg").read_bytes() == b"phone, changed"
+    shutil.rmtree(first.path)  # what retention does: the linked picture must survive it
+    for item in _manifest(second.path)["files"]:
+        data = (second.path / item["file"]).read_bytes()
+        assert item["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+def test_a_drive_without_hard_links_gets_full_copies(tmp_path, monkeypatch):
+    sources = _photos(tmp_path)
+    _run(tmp_path, sources)
+
+    def refuse(*_args):
+        raise OSError("not supported")
+
+    monkeypatch.setattr(backup.os, "link", refuse)
+    outcome = _run(tmp_path, sources, now=NOW + timedelta(days=1))
+
+    assert outcome.detail == ""
+    assert (outcome.path / "photos/assets/p1/original/mine.png").read_bytes() == b"mine"
+
+
+@pytest.mark.parametrize("cause", ["bound", "space"])
+def test_pictures_that_do_not_fit_never_cost_the_small_files(tmp_path, monkeypatch, cause):
+    sources = _photos(tmp_path)
+    if cause == "space":
+        usage = shutil._ntuple_diskusage(100, 90, 10)
+        monkeypatch.setattr(backup.shutil, "disk_usage", lambda _path: usage)
+        outcome = _run(tmp_path, sources)
+    else:
+        outcome = _run(tmp_path, sources, max_picture_bytes=1)
+
+    assert outcome.status == "made" and "phone.jpg" in outcome.detail
+    assert _names(outcome.path) == {"photos/assets/p1/sidecar.json"}
+
+
+def test_default_sources_name_the_picture_folders(tmp_path):
+    from src.app.phone_control.file_upload import FOLDER
+    from src.conditioning.openpose_library import IDENTITY_REFERENCE_SUBDIRS
+
+    sources = {source.label: source for source in default_sources(tmp_path)}
+
+    uploads, identities = sources["phone-uploads"], sources["identity-references"]
+    assert uploads.path.name == FOLDER
+    assert identities.path == tmp_path.joinpath("state", *IDENTITY_REFERENCE_SUBDIRS)
+    assert {label: item.pictures for label, item in sources.items() if item.pictures} == {
+        "photo-optimize": "originals",
+        "photo-optimize-old": "originals",
+        "phone-uploads": "all",
+        "identity-references": "all",
+    }
+
+
+# --- the off-PC copy ---------------------------------------------------------------------------------------------------
+
+
+def _off(tmp_path: Path, folder: Path | str, **kwargs):
+    return copy_off_pc(tmp_path / "state" / "jobs.sqlite3", str(folder), **kwargs)
+
+
+def _share(tmp_path: Path) -> Path:
+    (tmp_path / "share").mkdir(exist_ok=True)
+    return tmp_path / "share"
+
+
+def _tree(folder: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def _junction(link: Path, target: Path) -> None:
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_the_newest_copy_goes_off_the_pc_once_and_replaces_only_the_older_one(tmp_path):
+    share = _share(tmp_path)
+    _write(share / "holiday.txt", b"theirs")
+    target = share / backup.OFF_PC_FOLDER_NAME
+    sources = _photos(tmp_path)
+    first = _run(tmp_path, sources)
+
+    assert _off(tmp_path, share).status == "made"
+    assert _tree(target / first.path.name) == _tree(first.path)
+    assert _off(tmp_path, share).status == "recent"
+
+    drive = _drive(tmp_path)
+    second = _run(tmp_path, sources, now=NOW + timedelta(days=1), off_disk_dir=drive)
+    outcome = _off(tmp_path, share, off_disk_dir=drive)
+    assert outcome.path == target / second.path.name
+    assert [path for _made, path in copies(target)] == [outcome.path]
+    assert first.path.is_dir() and (share / "holiday.txt").read_bytes() == b"theirs"
+
+
+def test_no_folder_a_missing_one_and_no_copy_yet_are_told_apart(tmp_path):
+    share = _share(tmp_path)
+    assert _off(tmp_path, "").status == "off"
+    assert _off(tmp_path, share).status == "waiting"
+    _run(tmp_path, _photos(tmp_path))
+    assert _off(tmp_path, tmp_path / "unplugged").status == "missing"
+    assert not (tmp_path / "unplugged").exists()
+    assert _off(tmp_path, "relative/folder").status == "failed"
+    assert _off(tmp_path, tmp_path / "state" / "backups" / "user-data").status == "failed"
+    assert _off(tmp_path, share, job_running=lambda: True).status == "busy"
+    assert list(share.iterdir()) == []
+
+
+def test_a_full_target_is_reported_and_left_alone(tmp_path, monkeypatch):
+    _run(tmp_path, _photos(tmp_path))
+    usage = shutil._ntuple_diskusage(100, 90, 10)
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda _path: usage)
+
+    outcome = _off(tmp_path, _share(tmp_path))
+
+    assert outcome.status == "low_disk"
+    assert list((tmp_path / "share" / backup.OFF_PC_FOLDER_NAME).iterdir()) == []
+
+
+@pytest.mark.parametrize("fault", ["source", "target", "write", "closing"])
+def test_an_incomplete_off_pc_copy_never_counts_and_the_older_one_stays(
+    tmp_path, monkeypatch, fault
+):
+    share, sources = _share(tmp_path), _photos(tmp_path)
+    _run(tmp_path, sources)
+    good = _off(tmp_path, share).path
+    newer = _run(tmp_path, sources, now=NOW + timedelta(days=1)).path
+    answers = iter([False, False] if fault == "closing" else [])
+    if fault == "source":
+        (newer / "photos/assets/p1/sidecar.json").write_bytes(b"[]")
+    elif fault == "target":
+        monkeypatch.setattr(backup, "_digest", lambda _path, _closing: "damaged")
+    elif fault == "write":
+
+        def refuse(*_args):
+            raise OSError("the network name is gone")
+
+        monkeypatch.setattr(backup, "_copy_bytes", refuse)
+
+    outcome = _off(tmp_path, share, closing=lambda: next(answers, fault == "closing"))
+
+    assert outcome.status == ("cancelled" if fault == "closing" else "failed")
+    assert list(good.parent.iterdir()) == [good]
+
+
+def test_nothing_the_backup_did_not_make_is_ever_removed(tmp_path):
+    share, sources = _share(tmp_path), _photos(tmp_path)
+    target = share / backup.OFF_PC_FOLDER_NAME
+    outside = tmp_path / "outside"
+    _write(outside / "keep.txt", b"keep")
+    _write(outside / backup.MANIFEST_NAME, b'{"made": "20200103T000000Z", "sources": {}}')
+    _write(target / "mine" / "file.txt", b"x")
+    _write(target / "user-data-20200101T000000Z" / "no-manifest.txt", b"x")
+    _write(target / "user-data-20200102T000000Z" / backup.MANIFEST_NAME, b'{"made": "other"}')
+    _junction(target / "user-data-20200103T000000Z", outside)
+    _junction(target / "user-data-20200104T000000Z.partial", outside)
+    old = target / "user-data-20200105T000000Z"
+    _write(old / backup.MANIFEST_NAME, b'{"made": "20200105T000000Z", "sources": {}}')
+    _junction(old / "link", outside)  # inside a folder that may go: only the link goes
+    _write(target / "user-data-20200106T000000Z.partial" / "half.txt", b"x")
+    _run(tmp_path, sources)
+
+    outcome = _off(tmp_path, share)
+
+    assert outcome.status == "made"
+    assert {path.name for path in target.iterdir()} == {
+        "mine",
+        "user-data-20200101T000000Z",
+        "user-data-20200102T000000Z",
+        "user-data-20200103T000000Z",
+        "user-data-20200104T000000Z.partial",
+        outcome.path.name,
+    }
+    assert set(_tree(outside)) == {"keep.txt", backup.MANIFEST_NAME}
+
+
+def test_the_folder_setting_is_read_from_the_settings_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(tmp_path))
+    assert off_pc_folder() == ""
+    _write(tmp_path / "settings.json", b"not json")
+    assert off_pc_folder() == ""
+    _write(tmp_path / "settings.json", b'{"user_data_off_pc_dir": " X:/copy "}')
+    assert off_pc_folder() == "X:/copy"
+
+
+def test_the_care_pass_reports_the_off_pc_copy(tmp_path, monkeypatch):
+    database = _database(tmp_path)
+    sources, chosen = _photos(tmp_path), [""]
+    original = care.schedule_job_database_care
+    monkeypatch.setattr(
+        care,
+        "schedule_job_database_care",
+        lambda root, app, *, warn: original(
+            root, app, warn=warn, user_data=lambda: sources, off_pc=lambda: chosen[0]
+        ),
+    )
+    root, warnings, log = _start(database)
+
+    def one_pass() -> str:
+        """Run the tick, then every poll it leads to; the next tick stays queued."""
+
+        before = len(log)
+        root.run_next()
+        while polls := [item for item in root.scheduled if item[0] == care.POLL_MS]:
+            root.scheduled.remove(polls[0])
+            polls[0][1]()
+        return "\n".join(log[before:])
+
+    assert "No off-PC copy of the user data is set" in one_pass()
+    assert "off-PC" not in one_pass()  # said once
+    chosen[0] = str(tmp_path / "unplugged")
+    assert "cannot be reached" in one_pass()
+    chosen[0] = str(_share(tmp_path))
+    assert "also copied off this PC" in one_pass()
     assert warnings == []

@@ -1,0 +1,269 @@
+{
+  "about": "MODEL-RECIPE-EXTRAS-PHONE: a picture recipe's added text and LoRAs, and which recipe is its model's favorite.",
+  "gateway_features": [
+    "recipe_extras"
+  ],
+  "controls": {
+    "recipe_extras": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recipe": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipe"
+        ]
+      }
+    }
+  },
+  "sections": {
+    "recipe_extras": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "recipe_lora_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\\\/:<>\\u0000-\\u001f\\u007f]*$"
+    },
+    "recipe_extra_text": {
+      "type": "string",
+      "maxLength": 4000,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+    },
+    "recipe_extra_loras": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "strength"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/recipe_lora_name"
+          },
+          "strength": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          }
+        }
+      }
+    },
+    "control_params_recipe_extras": {
+      "description": "Changes a picture recipe's added text and LoRAs (as its next revision; a member left out is kept) and whether it is its model's favorite. revision is the one the phone opened; a different latest one refuses settings_stale. Only a favorite Custom recipe adds its extras. The PC checks every LoRA against the model again. Nothing runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "revision": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "positive": {
+          "$ref": "#/$defs/recipe_extra_text"
+        },
+        "negative": {
+          "$ref": "#/$defs/recipe_extra_text"
+        },
+        "loras": {
+          "$ref": "#/$defs/recipe_extra_loras"
+        },
+        "favorite": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_recipe_extras": {
+      "description": "The recipe as it is now, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "section_body_recipe_extras": {
+      "description": "What each picture recipe adds whenever its model runs. recipes is by recipe id; model is a place in models, which says what the model takes (notes: in plain words) and names the LoRAs that fit it (names only, no path; not_listed: how many more do not fit or had no room). on is the PC's own switch, which a pack run follows unless it says otherwise. A recipe with no entry had no room and is edited on the PC.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "models",
+        "recipes"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "takes_loras",
+              "takes_negative",
+              "notes",
+              "loras",
+              "not_listed"
+            ],
+            "properties": {
+              "takes_loras": {
+                "type": "boolean"
+              },
+              "takes_negative": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "loras": {
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "$ref": "#/$defs/recipe_lora_name"
+                }
+              },
+              "not_listed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            }
+          }
+        },
+        "recipes": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "revision",
+              "model",
+              "favorite",
+              "positive",
+              "negative",
+              "loras"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "model": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 199
+              },
+              "favorite": {
+                "type": "boolean"
+              },
+              "positive": {
+                "$ref": "#/$defs/recipe_extra_text"
+              },
+              "negative": {
+                "$ref": "#/$defs/recipe_extra_text"
+              },
+              "loras": {
+                "$ref": "#/$defs/recipe_extra_loras"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

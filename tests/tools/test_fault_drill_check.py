@@ -32,13 +32,16 @@ def _database(path: Path, *statements: str) -> Path:
     return path
 
 
-def _jobs(path: Path, status: str = "failed", updated: datetime = START) -> Path:
+def _jobs(
+    path: Path, status: str = "failed", updated: datetime = START, metadata: str = "{}"
+) -> Path:
     envelope = json.dumps({"error_type": drill.INTERRUPTED})
     stamp = updated.astimezone(UTC).replace(tzinfo=None).isoformat()
     return _database(
         path,
-        "CREATE TABLE jobs (job_id TEXT, status TEXT, updated_at TEXT, error_envelope TEXT)",
-        f"INSERT INTO jobs VALUES ('j1', '{status}', '{stamp}', '{envelope}')",
+        "CREATE TABLE jobs (job_id TEXT, status TEXT, updated_at TEXT, error_envelope TEXT, "
+        "execution_metadata TEXT)",
+        f"INSERT INTO jobs VALUES ('j1', '{status}', '{stamp}', '{envelope}', '{metadata}')",
     )
 
 
@@ -49,6 +52,19 @@ def _jobs(path: Path, status: str = "failed", updated: datetime = START) -> Path
 def test_app_killed(tmp_path: Path, status: str, age: int, expected: str) -> None:
     copy = _jobs(tmp_path / "jobs.sqlite3", status, START + timedelta(seconds=age))
     assert drill.check_app_killed(START, copy).status == expected
+
+
+def test_app_killed_accepts_a_job_that_was_put_back(tmp_path: Path) -> None:
+    path = tmp_path / "jobs.sqlite3"
+    copy = _jobs(path, "queued", metadata=json.dumps({"interrupt": {"interruptions": 1}}))
+    with sqlite3.connect(copy) as connection:
+        connection.execute("UPDATE jobs SET error_envelope = NULL")
+    connection.close()
+    result = drill.check_app_killed(START, copy)
+    assert (result.status, result.detail) == (
+        "PASS",
+        "0 job(s) failed as interrupted, 1 put back",
+    )
 
 
 @pytest.mark.parametrize(
@@ -72,7 +88,7 @@ def test_backend_stopped(tmp_path: Path, messages: tuple[str, ...], expected: st
             (f"{drill.SHUTDOWN_RESULT}INCOMPLETE", drill.CLOSING_REPOSITORY, drill.HARD_EXIT),
             "PASS",
         ),
-        ((drill.WATCHDOG_DEADLINE, drill.LEFT_RUNNING), "FAIL"),
+        ((drill.WATCHDOG_DEADLINE, drill.NOT_CLOSED), "FAIL"),
         ((drill.WATCHDOG_DEADLINE, drill.SHUTDOWN_COMPLETE.replace("COMPLETE", "IN")), "FAIL"),
         ((f"{drill.SHUTDOWN_RESULT}INCOMPLETE",), "LOOK"),
         ((), "FAIL"),
@@ -146,7 +162,7 @@ def test_missing_evidence_file_is_a_failure(tmp_path: Path, capsys) -> None:
                 drill.WATCHDOG_DEADLINE,
                 drill.CLOSING_REPOSITORY,
                 drill.HARD_EXIT,
-                drill.LEFT_RUNNING,
+                drill.NOT_CLOSED,
             ],
         ),
         (

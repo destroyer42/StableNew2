@@ -47,6 +47,7 @@ ROUTES = {
     "pairing_offers": "/sync/v1/pairing-offers",
     "device_revocations": "/sync/v1/device-revocations",
     "device_grants": "/sync/v1/device-grants",
+    "push": "/sync/v1/push",
     "immich_receipts": "/sync/v1/immich-receipts",
     "deploy_requests": "/sync/v1/deploy-requests",
     "deploy_status": "/sync/v1/deploy-status",
@@ -534,6 +535,26 @@ class GatewayClient:
             raise GatewayError("invalid_gateway_response")
         return str(answer)
 
+    def push_state(self, allowed: bool | None = None) -> tuple[int, bool] | None:
+        """PHONE-NOTIFY: how many phones get notifications and whether they are sent; with ``allowed``, sets that for
+        all phones first. ``None`` from a gateway without the route, or an answer that is not one: it never stops the
+        sync."""
+
+        if allowed is None:
+            response = self._call("GET", ROUTES["push"])
+        else:
+            response = self._post(
+                "push",
+                {"schema_version": SCHEMA_VERSION, "type": "push_switch", "allowed": allowed},
+            )
+        if response.status in (404, 405, 422):
+            return None
+        reply = self._json(self._require(response, 200))
+        phones = reply.get("phones") if isinstance(reply, dict) else None
+        if type(phones) is not int or phones < 0 or not isinstance(reply.get("allowed"), bool):
+            return None
+        return phones, reply["allowed"]
+
     # -- deploy (DEPLOY-2, operator tool only; the sync worker never calls these) ----------------------------------
 
     def request_deploy(self, payload: Mapping[str, Any]) -> str:
@@ -678,8 +699,11 @@ class GatewayClient:
             raise GatewayRejected("gateway_rejected_media")
         self._require(response, 200, 201)
 
-    def rating_submissions(self) -> list[Any]:
-        """Submitted ratings waiting for this PC; each is checked again by the caller."""
+    def rating_submissions(self) -> tuple[list[Any], int | None]:
+        """Submitted ratings waiting for this PC (each is checked again by the caller), and how many wait in all.
+
+        The total is ``None`` when the gateway does not say (it is older): not known, never zero.
+        """
 
         response = self._call("GET", ROUTES["rating_submissions"], limit=MAX_PAGE_BYTES)
         reply = self._json(self._require(response, 200))
@@ -691,7 +715,9 @@ class GatewayClient:
         ):
             raise GatewayError("invalid_gateway_response")
         submissions: list[Any] = reply["submissions"]
-        return submissions
+        total = reply.get("pending_total")
+        known = isinstance(total, int) and not isinstance(total, bool) and total >= len(submissions)
+        return submissions, total if known else None
 
     def acknowledge_rating(self, payload: Mapping[str, Any]) -> None:
         """Settled on 200; a 404 means the gateway no longer holds the submission."""

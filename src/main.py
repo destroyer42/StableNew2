@@ -42,6 +42,12 @@ from .api.webui_process_manager import (
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
 from .controller.job_service_outage import arm_runtime_handoff
+from .controller.webui_start_policy import (
+    StartDecision,
+    announce_webui_not_needed,
+    decide_webui_start,
+)
+from .services.runtime_transition_service import webui_endpoint_present
 from .utils import setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
@@ -192,8 +198,12 @@ def _refuse_second_instance() -> None:
 def bootstrap_webui(
     config: dict[str, Any],
     on_manager: Callable[[WebUIProcessManager], None] | None = None,
+    *,
+    start_now: bool = True,
 ) -> WebUIProcessManager | None:
     """Bootstrap the managed WebUI lifecycle on the one active manager.
+
+    ``start_now=False`` only creates and announces the manager, so a job or the Launch button can start it later.
 
     ``on_manager`` receives the manager as soon as it exists (before the process is started and before readiness is
     awaited), so connection/status machinery observes it even if startup is slow, times out or the process exits.
@@ -220,6 +230,8 @@ def bootstrap_webui(
     manager = active_owned_webui_process_manager() or WebUIProcessManager(proc_config)
     if on_manager is not None:
         on_manager(manager)
+    if not start_now:
+        return manager
     if proc_config.autostart_enabled:
         manager.start()
     wait_for_managed_startup(
@@ -256,6 +268,18 @@ def _load_webui_config() -> dict[str, Any]:
     return cfg
 
 
+def _webui_start_decision(config: dict[str, Any], controller: Any, *, armed: bool) -> StartDecision:
+    """Whether Forge starts with the application (probes the configured endpoint: never on the Tk thread)."""
+
+    return decide_webui_start(
+        autostart_enabled=bool(getattr(config.get("process_config"), "autostart_enabled", False)),
+        handoff_armed=armed,
+        queue=getattr(getattr(controller, "job_service", None), "job_queue", None),
+        saved_lists=getattr(getattr(controller, "resource_service", None), "saved_lists", None),
+        endpoint_present=webui_endpoint_present,
+    )
+
+
 def _async_bootstrap_webui(root: Any, app_state, window) -> None:
     """Asynchronously bootstrap WebUI after GUI is loaded."""
 
@@ -264,12 +288,19 @@ def _async_bootstrap_webui(root: Any, app_state, window) -> None:
             config = _load_webui_config()
             controller = getattr(window, "app_controller", None)
             service = getattr(controller, "job_service", None)
+            armed = False
             if service is not None:
                 # PR-RUNTIME-HANDOFF: the real application only. While the startup hold is in force this does
                 # nothing; afterwards a queued image job gets its managed runtime launched on demand.
-                arm_runtime_handoff(service)
+                armed = arm_runtime_handoff(service)
+            decision = _webui_start_decision(config, controller, armed=armed)
+            logging.info(
+                "[STARTUP] Forge %s with the application (%s)",
+                "starts" if decision.start else "is not started",
+                decision.reason,
+            )
             client = getattr(controller, "_api_client", None) if controller is not None else None
-            if client is not None and hasattr(client, "set_startup_probe_grace"):
+            if decision.start and client is not None and hasattr(client, "set_startup_probe_grace"):
                 try:
                     startup_timeout = float(config.get("webui_startup_timeout_seconds") or 60.0)
                 except Exception:
@@ -280,7 +311,10 @@ def _async_bootstrap_webui(root: Any, app_state, window) -> None:
                 on_manager=lambda manager: root.after(
                     0, lambda: _update_window_webui_manager(window, manager)
                 ),
+                start_now=decision.start,
             )
+            if not decision.start:
+                announce_webui_not_needed(controller)
             logging.debug("WebUI bootstrap completed asynchronously")
         except Exception as e:
             logging.warning(f"Async WebUI bootstrap failed: {e}")
@@ -821,13 +855,14 @@ def main() -> None:
     from src.app.job_database_care import schedule_job_database_care
 
     # USER-DATA-BACKUP: the user data is copied in the same pass.
-    from src.app.user_data_backup import default_sources
+    from src.app.user_data_backup import default_sources, off_pc_folder
 
     stop_database_care = schedule_job_database_care(
         root,
         app_controller,
         warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
         user_data=default_sources,
+        off_pc=off_pc_folder,
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
@@ -849,6 +884,11 @@ def main() -> None:
     from src.controller.app_controller_services.auto_look import start_auto_look
 
     start_auto_look(app_controller)
+
+    # REFPACK-FACE-SCREEN: how alike a result's face is to its reference, made while no job runs; information only.
+    from src.app.face_match.service import start_face_match
+
+    face_match = start_face_match(app_controller)
 
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
@@ -895,8 +935,12 @@ def main() -> None:
         )
     finally:
         graceful_exit(
-            app_controller, root, single_instance_lock, logging.getLogger(__name__),
-            window=window, reason="mainloop-exit",
+            app_controller,
+            root,
+            single_instance_lock,
+            logging.getLogger(__name__),
+            window=window,
+            reason="mainloop-exit",
         )
         if site_connection is not None:
             site_connection.shutdown()
@@ -904,6 +948,8 @@ def main() -> None:
         stop_frame_retention()
         stop_database_care()
         stop_queue_control()
+        if face_match is not None:
+            face_match.shutdown()
         if review_gateway is not None:
             review_gateway.shutdown()
         if live_update is not None:

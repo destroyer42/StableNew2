@@ -15,10 +15,14 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from .errors import GatewayError
 from .store import Clock, stamp
 
 KEPT = timedelta(days=30)
 MAXIMUM_ROWS = 100_000
+#: Samples of one phone in a day: far above an evening's looking, and too few to fill the table within ``KEPT``.
+DAILY_SAMPLES = 3000
+_DAY = timedelta(days=1)
 #: Rows in one page of the PC's read: about 0.5 MB, well inside the client's response bound.
 PAGE = 5000
 
@@ -73,9 +77,11 @@ class TimingStore:
         return removed
 
     def add(self, device_id: str, batch: str, samples: list[dict[str, Any]]) -> str:
-        """Store a checked batch once. Returns ``stored``, or ``duplicate`` for a batch sent again."""
+        """Store a checked batch once. Returns ``stored``, or ``duplicate`` for a batch sent again. A batch over the
+        phone's ``DAILY_SAMPLES`` is refused whole; the phone drops it."""
 
-        now = stamp(self.clock())
+        moment = self.clock()
+        now = stamp(moment)
         with self._write() as db:
             sent = db.execute(
                 "SELECT 1 FROM open_timing WHERE device_id = ? AND batch = ? LIMIT 1",
@@ -83,6 +89,12 @@ class TimingStore:
             ).fetchone()
             if sent is not None:
                 return "duplicate"
+            recent = db.execute(
+                "SELECT count(*) FROM open_timing WHERE at > ? AND device_id = ?",
+                (stamp(moment - _DAY), device_id),
+            ).fetchone()[0]
+            if recent + len(samples) > DAILY_SAMPLES:
+                raise GatewayError(429, "too_many_samples")
             db.executemany(
                 "INSERT INTO open_timing (at, device_id, batch, ms, source, bytes)"
                 " VALUES (?, ?, ?, ?, ?, ?)",

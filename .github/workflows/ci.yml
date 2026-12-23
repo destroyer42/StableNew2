@@ -45,7 +45,8 @@ jobs:
   # always present (its check name is the branch-protection identity), but it is cheap for docs-only changes.
   required:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Usually about 6 minutes. The coverage guard runs every changed test file twice, so a wide change needs far more.
+    timeout-minutes: 45
     # actions: read is the one addition to the workflow token: the evidence lookups read run, job and artifact records.
     permissions:
       contents: read
@@ -305,7 +306,7 @@ jobs:
     # run of selected tests must never carry that name.
     name: ${{ needs.required.outputs.all_tests == 'true' && 'full-suite-shard' || 'pr-tests' }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -314,6 +315,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      with:
+        fetch-depth: 0  # the skip comparison reads the pull request's base
 
     - name: Set up Python 3.14
       uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
@@ -355,6 +358,13 @@ jobs:
       with:
         run: |
           python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results --workers ${{ (needs.required.outputs.all_tests != 'true' || github.head_ref == 'claude/ci-parallel-tests') && '4' || '1' }}
+
+    # A pull request's selection stays under every skip ceiling, so the changed test files are compared on their own.
+    - name: Skips added by the changed test files (selected runs only)
+      if: matrix.shard == 0 && needs.required.outputs.all_tests != 'true'  # only a pull request selects
+      uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
+      with:
+        run: python tools/ci/changed_skips.py --base ${{ github.event.pull_request.base.sha }}
 
     - name: Upload shard results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

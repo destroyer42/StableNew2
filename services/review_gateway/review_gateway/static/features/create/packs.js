@@ -7,10 +7,12 @@ import { remember, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet, show } from "../../core/dom.js";
 import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
+import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
-import { keptValues, modelLines, modelSettings } from "./packmodel.js";
+import { extrasSwitch, keptValues, metaOf, modelLines, modelSettings } from "./packmodel.js";
 import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf } from "./packfit.js";
+import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
@@ -20,13 +22,10 @@ const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 const FILTER_ABOVE = 8; // packs listed before a filter box is offered
 const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values, slots: {row: {name: values}}, units: {row: {face?, pose?}}}
 
+let reload = () => {}; // draws the open pack again from the PC's newest sections (PMF-5)
+
 const packs = () => section("packs")?.body?.packs || [];
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-// The pack's slots as the PC published them on its first page; none from an older PC or gateway.
-const metaOf = (pack) => {
-  const body = section(`pack/${pack.id}`)?.body;
-  return body?.digest === pack.digest && body.slots ? body : null;
-};
 
 // Create: one card like Clip lab's and Learning tests' (owner, 2026-11-29: the list buried them). Nothing until the PC
 // has published its packs.
@@ -112,16 +111,17 @@ function rowsOf(pack) {
     const found = section(page === 1 ? `pack/${pack.id}` : `pack/${pack.id}/${page}`)?.body;
     if (found && found.digest === pack.digest) for (const row of found.rows) full.set(row.index, row);
   }
-  return pack.rows.map((row) => {
+  return withOwnWords(pack, pack.rows.map((row) => {
     const whole = full.get(row.index);
     return whole
       ? { ...whole, label: row.label, known: true }
       : { index: row.index, label: row.label, positive: row.positive, negative: "", cut: row.cut, known: false };
-  });
+  }));
 }
 
 function stateOf(pack) {
   const kept = choices.get(pack.id);
+  if (kept && kept.next === pack.digest) kept.digest = pack.digest; // this phone saved words in it
   if (kept && kept.digest === pack.digest) return kept;
   const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {}, slots: {}, units: {} };
   choices.set(pack.id, fresh);
@@ -150,18 +150,24 @@ function desktopWording(node) {
   }
 }
 
-function editSheet(pack, row, state, redraw, askNow = false) {
+function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
   const edit = state.edits[row.index] || {};
   const boxes = {};
   const fields = Object.keys(NAMES).map((name) => {
-    const box = el("textarea", { maxlength: String(LIMITS[name]), rows: name === "positive" ? "6" : "3" });
+    const box = el("textarea", { hook: name === "positive" ? "create.row_positive" : "create.row_negative", maxlength: String(LIMITS[name]), rows: name === "positive" ? "6" : "3" });
     box.value = edit[name] ?? row[name];
     boxes[name] = box;
     return el("label", { class: "pack-field" }, [el("span", { text: NAMES[name] }), box]);
   });
   const kept = [row.loras ? plural(row.loras, "LoRA") : "", row.embeddings ? plural(row.embeddings, "embedding") : ""];
   const keeps = kept.filter(Boolean).join(" and ");
-  const error = el("p", { class: "error", role: "alert" });
+  const error = el("p", { class: "error", role: "alert", hook: "create.row_error", text: reason });
+  const own = ownFields({
+    pack, row, boxes, reload,
+    say: (text) => (error.textContent = text),
+    reopen: (why) => editSheet(pack, row, state, redraw, false, why),
+    saved: (digest) => (state.next = digest) && delete state.edits[row.index],
+  });
   const changes = state.slots[row.index];
   const variations = variationFields({ pack, meta: metaOf(pack), row, changes, boxes });
   const units = unitFields(row, state.units[row.index]);
@@ -187,10 +193,12 @@ function editSheet(pack, row, state, redraw, askNow = false) {
     if (Object.keys(varied.slots).length) state.slots[row.index] = varied.slots;
     else delete state.slots[row.index];
     if (state.edits[row.index] || state.slots[row.index] || state.units[row.index]) state.rows.add(row.index);
+    dropDraft(pack, row);
     closeSheet();
     redraw();
   };
   const reset = () => {
+    dropDraft(pack, row);
     delete state.edits[row.index];
     delete state.slots[row.index];
     delete state.units[row.index];
@@ -199,18 +207,22 @@ function editSheet(pack, row, state, redraw, askNow = false) {
   };
   sheet(
     el("h2", { text: `Row ${row.index}: words for this run` }),
-    el("p", { class: "muted", text: "The pack file stays as it is." }),
-    ...fields,
+    el("p", { class: "muted", text: t(own?.save ? "create.own.about" : "create.own.stays") }),
+    fields[0],
+    loraPicker(boxes.positive, { id: state.values.model, family: chosenModel(fitBody()?.models || []) }),
+    ...fields.slice(1),
+    ...(own?.nodes || []),
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,
     variations?.node,
     units?.node,
     error,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      edit.positive !== undefined || edit.negative !== undefined || changes || state.units[row.index]
+      el("button", { type: "button", text: "Close", hook: "create.row_close", onclick: closeSheet }),
+      edit.positive !== undefined || edit.negative !== undefined || changes || state.units[row.index] || own?.drafted
         ? el("button", { type: "button", text: "The pack's words", onclick: reset })
         : null,
+      own?.save,
       el("button", { type: "button", class: "primary", text: "Use for this run", hook: "create.row_use", onclick: use }),
     ]),
   );
@@ -227,7 +239,7 @@ function rowNode(pack, row, state, changed, redraw) {
     changed();
   });
   const edit = state.edits[row.index];
-  const words = edit?.positive ?? row.positive;
+  const words = edit?.positive ?? rowWords(row);
   const editing = el("button", {
     type: "button",
     class: "link",
@@ -244,6 +256,7 @@ function rowNode(pack, row, state, changed, redraw) {
     tick,
     el("div", { class: "pack-row-body" }, [
       el("p", { class: "pack-row-text", text: `${row.index}. ${words || "(no words)"}` }),
+      hasOwnWords(row) ? el("p", { class: "muted", hook: "create.own_line", text: t("create.own.line", { model: row.model.label }) }) : null,
       edit ? el("p", { class: "setting-from", text: "Your words, for this run only" }) : null,
       slots ? el("p", { class: "setting-from", text: `Your variations, for this run only: ${slots}` }) : null,
       pictures ? el("p", { class: "setting-from", text: `Your ${pictures} picture, for this run only` }) : null,
@@ -278,6 +291,7 @@ function paramsOf(state, adjust, meta) {
   if (meta && slots.length) params.row_slots = slots;
   const units = unitsParam(rows, state.units);
   if (units.length) params.row_units = units;
+  if (section("recipe_extras")?.body && state.extrasShown !== undefined) params.recipe_extras = state.extrasShown;
   const settings = adjust ? adjust.read() : {};
   if (Object.keys(settings).length) Object.assign(params, { settings, settings_version: adjust.version });
   const runs = settings.loop_count;
@@ -300,7 +314,8 @@ function countText(state, adjust, meta) {
   return `${text} × ${plural(runs, "batch run")} = ${plural(sum(each) * runs, "job")}`;
 }
 
-export async function showPack(id, view) {
+// ``open`` ({row, reason}): that row's sheet is opened again (PMF-5).
+export async function showPack(id, view, open = null, maxAge = undefined) {
   await loadScopes();
   if (!view.alive()) return;
   if (!canQueue()) return show("Run a pack", true, el("p", { class: "muted", text: "This phone may not queue work on the PC." }));
@@ -308,11 +323,17 @@ export async function showPack(id, view) {
   const pack = packs().find((found) => found.id === id);
   if (!pack) return view.alive() && show("Run a pack", true, el("p", { class: "muted", text: "The PC does not offer this pack now." }));
   const pages = Array.from({ length: pack.pages }, (_, index) => (index ? `pack/${id}/${index + 1}` : `pack/${id}`));
-  await Promise.all(pages.map((name) => refreshSection(name)));
+  await Promise.all(pages.map((name) => refreshSection(name, maxAge)));
+  try { await refreshSection("pack_fit"); await refreshWords(pack); } catch { /* an older gateway: the basic words, as before */ }
   try { await refreshSection("pack_settings"); } catch { /* an older gateway: the whole list, as before */ }
   const away = await pcAway();
   if (!view.alive()) return;
-  draw(pack, rowsOf(pack), stateOf(pack), away);
+  reload = (again) => view.alive() && showPack(id, view, again, 0);
+  const rows = rowsOf(pack);
+  const state = stateOf(pack);
+  draw(pack, rows, state, away);
+  const row = open && rows.find((found) => found.index === open.row && found.known);
+  if (row) editSheet(pack, row, state, () => draw(pack, rows, state, away), false, open.reason);
 }
 
 function draw(pack, rows, state, away) {
@@ -367,6 +388,7 @@ function draw(pack, rows, state, away) {
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
     adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), adjust.node, options]) : null,
+    extrasSwitch(state),
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,

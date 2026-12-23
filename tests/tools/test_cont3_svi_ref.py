@@ -42,19 +42,27 @@ def _png(pixels: np.ndarray) -> bytes:
     return out.getvalue()
 
 
-# Noise is slow to encode and every test uses the same pictures, so each is encoded once per test process.
+# Noise is slow to encode, and the harness saves these pictures again (crops, lead frames). So only a patch is noise;
+# the sizes stay the plan's. Every test uses the same pictures, so each is encoded once per test process.
+_PATCH = 128
+
+
 @cache
 def _noise_png(seed: int, size: tuple[int, int]) -> bytes:
-    noise = np.random.default_rng(seed).integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
-    return _png(noise)
+    pixels = np.full((size[1], size[0], 3), 128, dtype=np.uint8)
+    top, left = (size[1] - _PATCH) // 2, (size[0] - _PATCH) // 2  # centred, so a crop keeps it
+    pixels[top : top + _PATCH, left : left + _PATCH] = np.random.default_rng(seed).integers(
+        0, 255, (_PATCH, _PATCH, 3), dtype=np.uint8
+    )
+    return _png(pixels)
 
 
 @cache
 def _frame_png(index: int, level: int) -> bytes:
-    rng = np.random.default_rng(index)
-    base = np.full((832, 480, 3), 128, dtype=np.int16)
-    frame = np.clip(base + rng.integers(-level, level + 1, base.shape), 0, 255)
-    return _png(frame.astype(np.uint8))
+    noise = np.random.default_rng(index).integers(-level, level + 1, (_PATCH, _PATCH, 3))
+    frame = np.full((832, 480, 3), 128, dtype=np.uint8)
+    frame[:_PATCH, :_PATCH] = np.clip(128 + noise, 0, 255)
+    return _png(frame)
 
 
 def _picture(path: Path, seed: int, size: tuple[int, int] = (600, 900)) -> Path:

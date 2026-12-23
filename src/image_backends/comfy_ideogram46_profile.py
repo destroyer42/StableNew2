@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_assets import ComfyModelAsset, QwenImageResources
@@ -154,7 +154,13 @@ IDEOGRAM46_PROFILE_V1 = Ideogram46Profile(
     sampler=IDEOGRAM46_SAMPLER,
     scheduler=IDEOGRAM46_SCHEDULER,
 )
-IDEOGRAM46_PROFILES: tuple[Ideogram46Profile, ...] = (IDEOGRAM46_PROFILE_V1,)
+#: IDEOGRAM46-LORA-SLOT: v2 adds LoRAs (``comfy_ideogram46_lora``); everything else is v1. ComfyUI chains any number; three
+#: is StableNew's bound, as for Qwen-Image. v1 keeps refusing them.
+IDEOGRAM46_MAX_LORAS = 3
+IDEOGRAM46_PROFILE_V2 = replace(
+    IDEOGRAM46_PROFILE_V1, version=2, graph_version="1.1.0", max_loras=IDEOGRAM46_MAX_LORAS
+)
+IDEOGRAM46_PROFILES: tuple[Ideogram46Profile, ...] = (IDEOGRAM46_PROFILE_V1, IDEOGRAM46_PROFILE_V2)
 LATEST_IDEOGRAM46_PROFILE = IDEOGRAM46_PROFILES[-1]
 _BY_ID: dict[str, tuple[Ideogram46Profile, ...]] = {
     LATEST_IDEOGRAM46_PROFILE.profile_id: IDEOGRAM46_PROFILES
@@ -263,7 +269,7 @@ def validate_ideogram46_njr(njr: Any, stage_names: list[str] | None = None) -> N
     model_name = getattr(njr, "base_model", None)
     frozen = frozen_ideogram46_profile(options)
     selected = ideogram46_profile_for_model(model_name)
-    profile = selected or frozen
+    profile = frozen or selected  # the frozen version decides, not the newest
     if profile is None:
         return
     if (
@@ -287,12 +293,13 @@ def validate_ideogram46_njr(njr: Any, stage_names: list[str] | None = None) -> N
         raise Ideogram46ProfileError(f"{profile.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
         raise Ideogram46ProfileError(
-            f"{profile.display_name} takes no input images, LoRAs or embeddings"
+            f"{profile.display_name} takes no input images"
+            + (" or embeddings" if profile.max_loras else ", LoRAs or embeddings")
         )
     if str(getattr(njr, "negative_prompt", "") or "").strip():
         raise Ideogram46ProfileError(f"{profile.display_name} takes no negative prompt")
@@ -335,15 +342,18 @@ def resolve_ideogram46_plan(
 
 __all__ = [
     "IDEOGRAM46_LICENCE",
+    "IDEOGRAM46_MAX_LORAS",
     "IDEOGRAM46_MODEL_FILE",
     "IDEOGRAM46_PROFILES",
     "IDEOGRAM46_PROFILE_V1",
+    "IDEOGRAM46_PROFILE_V2",
     "LATEST_IDEOGRAM46_PROFILE",
     "QUALIFICATION_STATUS",
     "Ideogram46Plan",
     "Ideogram46Profile",
     "Ideogram46ProfileError",
     "frozen_ideogram46_profile",
+    "ideogram46_policy_note",
     "ideogram46_profile_for_model",
     "ideogram46_profile_for_reference",
     "ideogram46_selected",
@@ -353,3 +363,19 @@ __all__ = [
     "validate_ideogram46_config",
     "validate_ideogram46_njr",
 ]
+
+
+def ideogram46_policy_note(profile: Ideogram46Profile, sizes: str) -> str:
+    """The words the model policy shows for this profile."""
+    loras = (
+        f"Up to {profile.max_loras} LoRAs made for Ideogram 4 or 4.6. No negative prompt, embeddings or "
+        if profile.max_loras
+        else "No negative prompt, LoRA, embeddings or "
+    )
+    return (
+        "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
+        f"{profile.steps} steps, tested sizes {sizes}, one image per job. "
+        "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
+        "ComfyUI request); a JSON caption you write yourself skips it. "
+        f"{loras}extra stages. {profile.licence}. Not yet qualified through StableNew on the GPU."
+    )

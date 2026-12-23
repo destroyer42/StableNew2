@@ -344,7 +344,7 @@ def run_pilot(
             if (
                 clip.arm == plan_mod.FIT_ARM
                 and row["status"] == "completed"
-                and row["peaks"]["vram_used_mib"] <= 0
+                and not row["peaks"]["vram_used_mib"]
             ):
                 raise RunStopped("no real VRAM figure was sampled; the run stops")
     finally:

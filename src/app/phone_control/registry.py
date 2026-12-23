@@ -19,9 +19,11 @@ from src.app.phone_control import (
     learned,
     learning,
     motion_harvest,
+    pack_words,
     pose_set,
     prompt_edit,
     queue_ops,
+    recipe_extras,
     recipes,
     replay_job,
     run_pack,
@@ -35,6 +37,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "recipe_save": recipes.HANDLER,
         "recipe_delete": recipes.HANDLER,
         "recipe_order": recipes.HANDLER,
+        "recipe_extras": recipe_extras.HANDLER,
         "learning_experiment": learning.HANDLER,
         "learning_proposal": learning.HANDLER,
         "assist": assist.HANDLER,
@@ -46,6 +49,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
         "item_settings": item_settings.HANDLER,  # MORE-INFO-2
         "pose_set": pose_set.HANDLER,  # REFPACK-POSE-SET
+        "pack_words_save": pack_words.HANDLER,  # PMF-5
         "file_upload": file_upload.HANDLER,  # PHONE-UPLOAD
     }
 )

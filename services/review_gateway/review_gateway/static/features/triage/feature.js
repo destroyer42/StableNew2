@@ -13,7 +13,7 @@ import {
 } from "./triage.js";
 import { updateSummary } from "./summary.js";
 import { openTools } from "./tools.js";
-import { closeViewer } from "./viewer.js";
+import { closeViewer } from "../../core/viewer.js";
 
 export default {
   id: "triage",

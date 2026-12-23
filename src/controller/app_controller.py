@@ -35,6 +35,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, TypedDict
 
+from src.api.forge_request_guard_check import submit_request_guard_check
 from src.api.webui_process_manager import (
     WebUIProcessManager,
     get_global_webui_process_manager,
@@ -3265,9 +3266,7 @@ class AppController:
         return normalized
 
     def on_webui_ready(self) -> None:
-        """Handle WebUI READY (arrives on WebUI-Bootstrap).
-
-        The Tk-touching body is marshalled to the UI thread."""
+        """Handle WebUI READY (arrives on WebUI-Bootstrap); the Tk-touching body is marshalled to the UI thread."""
         self._ui_dispatch(self._on_webui_ready_on_ui_thread)
 
     def _on_webui_ready_on_ui_thread(self) -> None:
@@ -3281,6 +3280,7 @@ class AppController:
         self.current_operation_label = "Refreshing WebUI resources"
         self.last_ui_action = "on_webui_ready()"
         self._runtime_projection_coordinator.publish_webui_state("connected")
+        submit_request_guard_check(self)
         self._background_tasks.submit(
             "webui:resources",
             self.refresh_resources_from_webui,

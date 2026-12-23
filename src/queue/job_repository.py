@@ -24,7 +24,6 @@ from src.queue.execution_metadata import (
 from src.queue.execution_metadata import execution_metadata_to_dict as _execution_metadata_to_dict
 from src.queue.history_query import HistoryPage, HistoryQuery, run_history_query
 from src.queue.job_history_store import (
-    INTERRUPTED_RESTART_ACTION_REQUIRED,
     BatchCandidatePage,
     BatchCandidateRow,
     JobHistoryEntry,
@@ -38,7 +37,6 @@ from src.queue.result_blocks import REFERENCE_MARKER, externalize, restore
 from src.queue.serial_attempt import AttemptConflict, SerialAttempt
 from src.utils.contention_lock import ContentionLock
 from src.utils.error_envelope_v2 import (
-    UnifiedErrorEnvelope,
     deserialize_envelope,
     serialize_envelope,
 )
@@ -435,7 +433,7 @@ class JobRepository(JobHistoryStore):
         """Close for a forced exit, leaving a job whose worker never stopped the way a crash leaves it.
 
         ``running`` is the job as it was before the application close re-queued it. Its row goes back to ``running``,
-        so the next start records it with ``recover_interrupted_jobs`` like any crash. Both writes happen under the
+        so the next start settles it with ``recover_interrupted_jobs`` like any crash. Both writes happen under the
         repository lock, so a worker that returns late finds the database closed.
         """
 
@@ -999,69 +997,11 @@ class JobRepository(JobHistoryStore):
                 )
 
     def recover_interrupted_jobs(self) -> int:
+        """Settle what the last run left behind; how many ``running`` rows there were (``interrupted_recovery``)."""
+        from src.queue.interrupted_recovery import recover_interrupted_jobs
+
         with self.transaction() as connection:
-            rows = connection.execute(
-                """
-                SELECT job_id, execution_metadata, error_envelope
-                FROM jobs WHERE status = 'running'
-                """
-            ).fetchall()
-            # Preserve pilot ownership BEFORE ordinary interrupted-job recovery.
-            # Unknown versions remain protected too; explicit reconciliation fails closed.
-            rows = [row for row in rows if not serial.has_serial_attempt(row["execution_metadata"])]
-            now = datetime.utcnow().isoformat()
-            for row in rows:
-                metadata = _execution_metadata_from_dict(_json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row))
-                metadata.last_control_action = "restart_interrupted_action_required"
-                prior_envelope = deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row))
-                message = (
-                    "StableNew exited while this job was running. Its generation outcome may "
-                    "be ambiguous, so it was not automatically replayed. Inspect available "
-                    "artifacts/backend state, then use Replay Job if you intentionally want "
-                    "to run it again."
-                )
-                recovery_context: dict[str, Any] = {
-                    "recovery_identifier": INTERRUPTED_RESTART_ACTION_REQUIRED,
-                    "action_required": True,
-                    "generation_outcome": "ambiguous",
-                    "automatic_replay": False,
-                }
-                if prior_envelope is not None:
-                    recovery_context["prior_error_envelope"] = serialize_envelope(prior_envelope)
-                recovery_envelope = UnifiedErrorEnvelope(
-                    error_type=INTERRUPTED_RESTART_ACTION_REQUIRED,
-                    subsystem="queue_recovery",
-                    severity="ERROR",
-                    message=message,
-                    cause=None,
-                    stack=prior_envelope.stack if prior_envelope is not None else "",
-                    job_id=str(row["job_id"]),
-                    stage=prior_envelope.stage if prior_envelope is not None else None,
-                    remediation=(
-                        "Inspect available artifacts and backend state, then use Replay Job "
-                        "only if you intentionally want a new execution."
-                    ),
-                    context=recovery_context,
-                    retry_info=prior_envelope.retry_info if prior_envelope is not None else None,
-                )
-                connection.execute(
-                    """
-                    UPDATE jobs SET status = 'failed', completed_at = ?, updated_at = ?,
-                        execution_metadata = ?, error_message = ?, error_envelope = ?
-                    WHERE job_id = ?
-                    """,
-                    (
-                        now,
-                        now,
-                        _json_dumps(_execution_metadata_to_dict(metadata)),
-                        message,
-                        _json_dumps(serialize_envelope(recovery_envelope)),
-                        row["job_id"],
-                    ),
-                )
-            if rows:
-                serial.release_writer(connection)
-            return len(rows)
+            return recover_interrupted_jobs(connection)
 
     def load_runnable_jobs(self, *, recover_interrupted: bool = True) -> list[Job]:
         if recover_interrupted:

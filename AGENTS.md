@@ -124,7 +124,7 @@ authorizations below a session may also push a feature branch, publish a PR, mer
 Full Access changes capability, not the scope of authorization. The owner's local allow-list lets `git push`,
 `gh pr create` and `gh pr merge` run without a prompt and keeps `gh pr update-branch` on prompt; the checked-in
 `.claude/settings.json` denies force-push, direct push to `main`, remote branch deletion, history rewrite and
-`gh pr merge` with `--admin` or `--auto`. The allow-list is capability, not authorization.
+`gh pr merge` with `--admin`. The allow-list is capability, not authorization.
 
 **Owner's standing authorizations.**
 - Merge (2026-12-05): "for low risk or moderate certainty tasks, you have the authority to push, publish, and merge when CI is
@@ -145,10 +145,13 @@ migration, secrets or credentials, a material architecture decision, and any oth
 repository policy may prescribe procedure or automation but cannot authorize the action. The merge authority above
 covers integration to `main` of a PR that meets the conditions under "How to merge"; it covers none of the others.
 
-**How to merge.** Merge with plain `gh pr merge <number>`; never `--auto`, `--admin`, `[skip ci]` or a CI bypass. A
+**How to merge.** Merge with `gh pr merge <number>`; never `--admin`, `[skip ci]` or a CI bypass. Auto-merge (owner, 2026-12-22):
+once the whole diff is reviewed and nothing else holds the PR, `gh pr merge <number> --squash --auto --match-head-commit <sha>`
+lets GitHub merge it when the three checks are green. Keep it off for a PR that must wait for another PR, a decision or the
+owner's own review. A new commit on the branch needs a new review: turn it off first with `--disable-auto`. A
 docs-only PR needs no `[skip ci]`: the `required`, `full-suite` and `windows` checks are the branch-protection
 identities and a skipped run leaves them unreported, so wait for the cheap docs-only run; all three must be green.
-Immediately before merging or any other authorized protected action, fail closed: the authorization and target are
+Immediately before merging, turning auto-merge on, or any other authorized protected action, fail closed: the authorization and target are
 unambiguous; local and remote refs, ancestry, worktree and aggregate diff still match the accepted outcome and its
 exclusions; required CI and verifier/security findings are still valid; unrelated user work is preserved. On drift,
 missing evidence or ambiguity, stop and report. Never force-push, choose an alternate ref, bypass CI, widen scope or
@@ -159,9 +162,13 @@ StableNew may control lifecycle only for a process its appropriate process
 manager launched and owns. An external A1111/Comfy process may use supported
 API, health/progress observation, and A1111 interrupt/cancellation, but is
 never adopted, terminated, killed, or restarted automatically; ambiguous
-dispatched generation POSTs are never automatically replayed (one exception, owner
-decision 2026-11-27: a normal application close re-queues the running job, which
-runs whole on the next start; a crash or kill does not). Do not change
+dispatched generation POSTs are never automatically replayed inside a running application.
+Two owner decisions let the next start run an interrupted job again, whole: a normal
+application close re-queues the running job (2026-11-27), and after a crash or kill a job runs
+again only when its row proves that it had made nothing yet and that no backend can still be
+working on it (nothing sent, or sent to a process StableNew owned, which died with it)
+(2026-12-22). Any output, an external backend, missing proof or a second interruption leaves
+the job failed for the operator (`src/queue/interrupted_recovery.py`). Do not change
 external hardware, GPU, firmware, model, backend, or configuration state unless
 the approved work package explicitly authorizes that action.
 

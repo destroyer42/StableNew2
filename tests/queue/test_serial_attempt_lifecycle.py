@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from functools import cache
 from threading import Barrier
 from unittest.mock import Mock
 
@@ -30,6 +31,7 @@ from src.queue.serial_attempt_repository import (
 )
 from src.services.serial_attempt_service import RecoveryAction, SerialAttemptService
 from src.utils.njr_identity import snapshot_fingerprint
+from src.video import video_graph_compatibility
 from tests.helpers.serial_pilot import pilot_job
 
 
@@ -44,6 +46,19 @@ def job(name):
         job_id=record.job_id,
         snapshot={"normalized_job": record.to_dict()},
         _normalized_record=record,
+    )
+
+
+@pytest.fixture(scope="module")
+def built_in_workflows():
+    """The built-in registry, built once: every graph check reads it, and building it takes 0.2 seconds."""
+    return cache(video_graph_compatibility.build_default_workflow_registry)
+
+
+@pytest.fixture(autouse=True)
+def _registry_built_once(monkeypatch, built_in_workflows):
+    monkeypatch.setattr(
+        video_graph_compatibility, "build_default_workflow_registry", built_in_workflows
     )
 
 

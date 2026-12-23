@@ -396,6 +396,7 @@ def _managed_runtime_logs_never_touch_the_operators_log_directory(
         # The readiness probes report the registered launcher's command as active; one test's launcher is not another's.
         monkeypatch.setattr(comfy_process_manager, "_LAST_LAUNCH_CONFIG", None)
         monkeypatch.setattr(comfy_process_manager, "_GLOBAL_COMFY_PROCESS_MANAGER", None)
+        monkeypatch.setattr(comfy_process_manager, "_LAST_COMFY_PROCESS_MANAGER", None)
         # A constructed WebUI manager registers itself; the executor asks it which launch profiles exist.
         monkeypatch.setattr(webui_process_manager, "_GLOBAL_WEBUI_PROCESS_MANAGER", None)
     except Exception:  # pragma: no cover - isolation must never break collection
@@ -651,18 +652,6 @@ def _mock_webui_discovery(monkeypatch, tmp_path: Path):
                 lambda self, *args, **kwargs: False,
                 raising=False,
             )
-    except Exception:
-        pass
-
-    try:
-        import src.gui.main_window as main_window  # type: ignore
-
-        monkeypatch.setattr(
-            main_window.StableNewGUI, "_check_api_connection", lambda self: None, raising=False
-        )
-        monkeypatch.setattr(
-            main_window.StableNewGUI, "_launch_webui", lambda self: None, raising=False
-        )
     except Exception:
         pass
 

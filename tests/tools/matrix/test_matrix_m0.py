@@ -115,7 +115,7 @@ def test_refused_carries_the_products_reason(spec: Spec):
     out = cells(run_probe(spec, full_inventory(spec), {}))
     cell = out["flux1.img2img"]
     assert cell.outcome == REFUSED and "img2img" in cell.reason
-    refused = out["ideogram46.lora"]
+    refused = out["flux2_klein.lora"]
     assert refused.outcome == REFUSED and "unsupported" in refused.reason
     assert out["wan22_a14b.audio"].outcome == REFUSED
 
@@ -302,9 +302,47 @@ def test_tools_matrix_never_queues_or_runs_jobs():
     for path in (REPO / "tools" / "matrix").glob("*.py"):
         text = path.read_text(encoding="utf-8")
         if path.name == "product.py":
-            # MATRIX-M4C: the adapter may use the inbox's two pure modules (form mapping and intent type), nothing else.
+            # MATRIX-M4C: the adapter may use the inbox's pure modules (form mapping, intent type and, since MATRIX-M6, the
+            # planning of mask, outpaint and ControlNet blocks), nothing else.
             used = {m for m in _imports(path) if "batch_inbox" in m}
-            assert used <= {"src.app.batch_inbox.planning", "src.app.batch_inbox.schema"}
+            assert used <= {
+                "src.app.batch_inbox.image_edits",
+                "src.app.batch_inbox.planning",
+                "src.app.batch_inbox.schema",
+            }
             for module in used:
                 text = text.replace(f"from {module} import", "")
         assert not [w for w in banned if w in text], path.name
+
+
+def test_the_inbox_edit_planner_imports_nothing_that_queues_or_runs_a_job():
+    """``image_edits`` plans only.  Every ``src`` module it names is listed here, so a new import has to be judged.  The
+    two edit services do hand back a preview with a ``submit`` method that needs a job service; this module names no job
+    service, queue or runner, calls no submit, and takes the preview's ``job`` only."""
+
+    inbox = REPO / "src" / "app" / "batch_inbox" / "image_edits.py"
+    assert {m for m in _imports(inbox) if m.startswith("src")} == {
+        "src.app.batch_inbox.reasons",
+        "src.app.batch_inbox.schema",
+        "src.assets",
+        "src.assets.controlnet_identity",
+        "src.assets.controlnet_structure",
+        "src.conditioning.controlnet",
+        "src.conditioning.openpose",
+        "src.controller.masked_edit_service",
+        "src.controller.outpaint_edit_service",
+        "src.image_backends.image_backend_types",
+        "src.pipeline.compile_evidence",
+        "src.pipeline.controlnet_compile",
+        "src.pipeline.image_edit_inputs",
+        "src.pipeline.job_models_v2",
+        "src.pipeline.openpose_compile",
+        "src.pipeline.outpaint_canvas",
+        "src.pipeline.policy_warnings",
+    }
+    tree = ast.parse(inbox.read_text(encoding="utf-8"))
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    names |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    names |= {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
+    runs = ("submit", "enqueue", "queue", "jobservice", "job_service", "runner", "run_njr", "popen")
+    assert not [name for name in names if any(word in name.lower() for word in runs)]

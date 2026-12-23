@@ -740,6 +740,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan_animate2_drive_continue_i2v_v1@1.3.0": "c462f66e40c7b43c5380da683e3abc695c4dde6c6baca83b136c14bec6f43535",
         "wan_animate2_drive_i2v_v1@1.6.0": "26852d8f6bc4a64b6212a82eecf0f1826662a613e6d0fca17f21ae616facf217",
         "wan_animate2_drive_i2v_v1@1.7.0": "816334d00f6834c0a0b54ad07eee9122a9c393b1c77e1da81ba668bec1781a95",
+        # ANIMATE2-FRAMES-OUT: pinned from their first registration.
+        "wan_animate2_drive_i2v_v1@1.8.0": "f35027dba8b93dc673914001a775a7af24d89645d039f4607313703389a0f5f9",
+        "wan_animate2_drive_i2v_v1@1.9.0": "aa762688880410e65461c5576fe66b96e3eb2d3d93c9cf11578f61fa59d9c238",
         "wan_animate2_prompt_i2v_v1@1.4.0": "b322c566e0a220d7f930589aa2c31c240bc8f55b7c03420e9ede000d7b62c254",
         "wan_animate2_prompt_i2v_v1@1.5.0": "6ae0d29c3efa7787cdd9227b0b0c3192f18e99dda2193b0a69d815ea5ff2eb4e",
     }

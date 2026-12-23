@@ -186,3 +186,20 @@ A test run was using the same machine during part of the first clip.
 
 **Not checked.** One middle frame of each clip was looked at, only to see that it was intact and clothed. Motion,
 anatomy and quality are the owner's to judge. The tab controls were exercised by tests, not looked at on screen.
+
+## Your own LoRAs (V64-LORA-LIBRARY)
+
+**My LoRAs…** beside the helper slots imports a `.safetensors` file. Only its header is read to decide:
+
+- taken: a plain LoRA (`lora_down`/`lora_up` or `lora_A`/`lora_B`) whose every key is a Wan 2.2 14B layer ComfyUI maps;
+- refused, with the reason: DoRA (`dora_scale`), any other key (`diff`, LoKr, LoHa), Wan 2.1 image-to-video, Wan 1.3B and
+  5B, other model families, and incomplete files. Wan 2.1 and 2.2 14B text-to-video LoRAs have the same shapes, so the
+  window says when a file does not name 2.2.
+
+The operator chooses high, low or both; the file name only suggests. The size and SHA-256 are recorded in
+`lora_library.json` in the per-user settings folder. A file outside ComfyUI's `loras` folders is hard-linked into one, or
+copied when it is on another drive; no model file is deleted or overwritten. Removing a LoRA forgets the record only.
+
+The file is checked whenever the choice is validated (submit, compile): a missing or changed one is refused by name. Before
+dispatch it is hashed like a built-in helper. The id comes from the hash and the expert, so a rename changes no job. The
+phone gets the LoRA in the existing `helper_loras` list: id, name, default strength and experts, never a path.

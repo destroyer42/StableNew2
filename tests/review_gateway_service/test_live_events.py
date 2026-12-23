@@ -199,6 +199,9 @@ def test_one_phone_and_the_gateway_have_a_limited_number_of_streams(paired) -> N
             for number in range(STREAMS - 1):
                 assert events.enter(f"other-{number}")
             assert (await asyncio.to_thread(paired.phone.get, "/api/events")).status_code == 429
+            # A phone without a stream still gets its first, however many the others hold.
+            assert events.enter("newcomer")
+            assert not events.enter("newcomer")
 
     asyncio.run(scenario())
 

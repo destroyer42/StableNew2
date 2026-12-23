@@ -41,7 +41,7 @@
     "src/gui/job_history_panel_v2.py": 3,
     "src/gui/layout_v2.py": 2,
     "src/gui/log_trace_panel_v2.py": 3,
-    "src/gui/main_window_v2.py": 41,
+    "src/gui/main_window_v2.py": 40,
     "src/gui/model_list_adapter_v2.py": 2,
     "src/gui/output_settings_panel_v2.py": 3,
     "src/gui/panels_v2/debug_hub_panel_v2.py": 3,

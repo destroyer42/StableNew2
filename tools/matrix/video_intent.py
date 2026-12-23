@@ -81,6 +81,8 @@ def compile_video_cell(
         return {"intent": intent, "needs_intent": NO_INTENT[cell.feature]}
     try:
         (workflow,) = product.video_workflows([cell.workflow_id])
+        if "pose_video" in workflow.tags:
+            return {"intent": intent, "needs_intent": NO_INTENT["driver"]}
         intent.update(
             workflow_version=workflow.version,
             fields=video_fields(cell.feature, seed, product),

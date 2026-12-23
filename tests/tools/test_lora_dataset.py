@@ -12,7 +12,7 @@ from PIL import Image
 
 from src.characters.dataset.export import verify_dataset
 from src.characters.dataset.plan import PlanRefused, build_plan, check_caption
-from tools.qualification.ident_score.score import Face
+from tools.ident_score.score import Face
 from tools.qualification.lora_dataset import __main__ as cli
 
 pytestmark = pytest.mark.tool_nightly

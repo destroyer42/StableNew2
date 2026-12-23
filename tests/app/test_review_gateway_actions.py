@@ -46,6 +46,7 @@ from src.queue.job_model import JobPriority
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from tests.helpers.job_helpers import make_test_njr
+from tests.helpers.library_settle import settled_at_once
 from tests.helpers.review_gateway_fakes import SECRET, FakeGateway
 
 RUN = "20261126_101500_portraits"
@@ -197,13 +198,14 @@ class Env:
         # slow Windows runner has taken 30 s over one setup (job_repository lock contention), so it is generous, and
         # it is checked after a cycle so that a slow first cycle never fails a publish that then succeeded.
         deadline = time.monotonic() + 240
-        while True:
-            self.sync.run_cycle()
-            if self.gateway.manifests:
-                break
-            assert time.monotonic() < deadline, (
-                f"the image was not published (sync state: {self.sync.status().state})"
-            )
+        with settled_at_once():
+            while True:
+                self.sync.run_cycle()
+                if self.gateway.manifests:
+                    break
+                assert time.monotonic() < deadline, (
+                    f"the image was not published (sync state: {self.sync.status().state})"
+                )
         self.library_id, manifest = next(iter(self.gateway.manifests.items()))
         self.sha = manifest["item"]["sha256"]
 

@@ -17,6 +17,7 @@ from typing import Any
 
 from src.image_backends.comfy_ideogram46_profile import (
     IDEOGRAM46_PROFILE_V1,
+    IDEOGRAM46_PROFILE_V2,
     Ideogram46Plan,
     Ideogram46Profile,
     Ideogram46ProfileError,
@@ -28,12 +29,16 @@ from src.image_backends.comfy_image_readiness import (
     _input_options,
     _sha256,
     comfy_model_folders,
+    listed_option,
 )
 
 #: The node whose ``images`` output is the job's one picture (shared with the other Comfy image graphs).
 SAVE_NODE_ID = "9"
 #: The node whose text output is the prompt writer's caption.
 CAPTION_NODE_ID = "52"
+#: The job's own LoRAs (model only) take node ids 20, 21, ... in the order the prompt names them.
+LORA_NODE_CLASS = "LoraLoaderModelOnly"
+LORA_NODE_START = 20
 MAGIC_MAX_LENGTH = 2048
 MAGIC_TEMPERATURE = 0.7
 MAGIC_TOP_K = 20
@@ -87,13 +92,29 @@ def build_t2i_graph(
     height: int,
     seed: int,
     filename_prefix: str,
+    loras: Sequence[tuple[str, float]] = (),
 ) -> dict[str, dict[str, Any]]:
-    """The picture graph: the caption goes to the text encoder as it is (no negative branch, no CFG)."""
+    """The picture graph: the caption goes to the text encoder as it is (no negative branch, no CFG).
 
+    ``loras`` (ComfyUI's file name, weight) are chained between the model loader and the guider; without one the graph is
+    byte for byte the one without the slot.
+    """
+
+    if len(loras) > profile.max_loras:
+        raise Ideogram46ProfileError(
+            f"{profile.display_name} v{profile.version} takes at most {profile.max_loras} LoRAs"
+        )
     nodes = _loaders(profile)
+    model = "1"
+    for index, (name, weight) in enumerate(loras):
+        node_id = str(LORA_NODE_START + index)
+        nodes[node_id] = _n(
+            LORA_NODE_CLASS, model=[model, 0], lora_name=name, strength_model=weight
+        )
+        model = node_id
     nodes["3"] = _n("VAELoader", vae_name=profile.vae.filename)
     nodes["5"] = _n("CLIPTextEncode", text=caption, clip=["2", 0])
-    nodes["6"] = _n("BasicGuider", model=["1", 0], conditioning=["5", 0])
+    nodes["6"] = _n("BasicGuider", model=[model, 0], conditioning=["5", 0])
     nodes["7"] = _n("KSamplerSelect", sampler_name=profile.sampler)
     nodes["8"] = _n("RandomNoise", noise_seed=seed)
     nodes["10"] = _n(
@@ -175,7 +196,13 @@ def _template(profile: Ideogram46Profile) -> dict[str, Any]:
     return {
         "t2i": canonical_sha256(
             build_t2i_graph(
-                profile, caption="", width=1024, height=1024, seed=0, filename_prefix="x"
+                profile,
+                caption="",
+                width=1024,
+                height=1024,
+                seed=0,
+                filename_prefix="x",
+                loras=(("<lora>", 1.0),) if profile.max_loras else (),
             )
         ),
         "magic": canonical_sha256(
@@ -192,6 +219,13 @@ IDEOGRAM46_T2I = Ideogram46Graph(
     T2I_NODE_CLASSES,
     "b9e4e089288c6b205b6cf6cfe2c676ef4b4302aa0e77aa18f5b4853ae36d7e92",
 )
+#: v1.1.0 is v1.0.0 with the LoRA slot; its hash is of the graph with one neutral LoRA.
+IDEOGRAM46_T2I_LORA = Ideogram46Graph(
+    IDEOGRAM46_PROFILE_V2.graph_id,
+    "1.1.0",
+    T2I_NODE_CLASSES,
+    "3cd2cef65a70ec63f216354875bc9765f5587334ffe5599c5ccc4f2fb4cc42a9",
+)
 IDEOGRAM46_MAGIC = Ideogram46Graph(
     "ideogram_46_magic_prompt",
     "1.0.0",
@@ -201,14 +235,27 @@ IDEOGRAM46_MAGIC = Ideogram46Graph(
 
 
 def graph_for_ideogram46_profile(profile: Ideogram46Profile) -> Ideogram46Graph:
-    if (profile.graph_id, profile.graph_version) != (
-        IDEOGRAM46_T2I.graph_id,
-        IDEOGRAM46_T2I.version,
-    ):
-        raise Ideogram46ProfileError(
-            f"No frozen graph for {profile.display_name} v{profile.version}"
-        )
-    return IDEOGRAM46_T2I
+    for graph in (IDEOGRAM46_T2I, IDEOGRAM46_T2I_LORA):
+        if (profile.graph_id, profile.graph_version) == (graph.graph_id, graph.version):
+            return graph
+    raise Ideogram46ProfileError(f"No frozen graph for {profile.display_name} v{profile.version}")
+
+
+def listed_loras(
+    files: Sequence[Mapping[str, Any]], object_info: Any
+) -> tuple[list[str], list[tuple[str, float]]]:
+    """Problems, and each LoRA file as (the spelling this ComfyUI lists, weight)."""
+
+    problems: list[str] = []
+    loras: list[tuple[str, float]] = []
+    for item in files:
+        name = str(item["comfy_name"])
+        spelling = listed_option(object_info, LORA_NODE_CLASS, "lora_name", name)
+        if spelling is None:
+            problems.append(f"ComfyUI does not list the LoRA '{name}'")
+        else:
+            loras.append((spelling, float(item["weight"])))
+    return problems, loras
 
 
 def probe_ideogram46_graph(
@@ -282,6 +329,8 @@ __all__ = [
     "CAPTION_NODE_ID",
     "IDEOGRAM46_MAGIC",
     "IDEOGRAM46_T2I",
+    "IDEOGRAM46_T2I_LORA",
+    "LORA_NODE_CLASS",
     "SAVE_NODE_ID",
     "Ideogram46Graph",
     "Ideogram46Plan",
@@ -291,5 +340,6 @@ __all__ = [
     "caption_from_history",
     "check_ideogram46_installation",
     "graph_for_ideogram46_profile",
+    "listed_loras",
     "probe_ideogram46_graph",
 ]

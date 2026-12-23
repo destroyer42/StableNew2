@@ -160,6 +160,10 @@
               }
             }
           }
+        },
+        "recipe_extras": {
+          "description": "MODEL-RECIPE-EXTRAS-PHONE: whether this run gets its model's recipe text and LoRAs; without it the run follows the PC's switch. Sent only to a gateway with recipe_extras.",
+          "type": "boolean"
         }
       },
       "allOf": [
@@ -218,7 +222,13 @@
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "MODEL-RECIPE-EXTRAS-PHONE: a refusal in the PC's words, only for a request with recipe_extras."
+        }
+      }
     },
     "section_body_packs": {
       "description": "PHONE-CONTROL P3: the PC's packs a phone may run, each with the start of its rows (numbered from 1). id is the first 16 hex of the SHA-256 of the pack's name, digest the pack file's SHA-256; pages counts its pack/<id>[/<page>] sections. A row's positive is its words only (no LoRA or embedding reference); cut marks text cut short. No path.",

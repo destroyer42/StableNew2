@@ -361,6 +361,8 @@ def test_the_section_says_what_can_vary_what_is_proposed_and_the_objectives(env)
         "steps",
         "sampler",
         "scheduler",
+        "model",
+        "vae",
         "lora_strength",
     ]
     sampler = body["variables"][2]
@@ -469,3 +471,91 @@ def test_a_library_session_without_a_usable_id_is_left_out_of_the_section(env):
     )
 
     assert section(env)["experiments"] == []
+
+
+# -- comparing models and VAEs (the PC's Controlled Variable study over its resource lists) --------------------------
+
+OTHER_MODEL = "other.safetensors"
+VAE_FILES = ["plain.vae.safetensors", "warm.vae.safetensors"]
+
+
+def offer_resources(env, monkeypatch) -> dict[str, list[str]]:
+    listed = {**RESOURCES, "models": ["test.safetensors", OTHER_MODEL], "vaes": VAE_FILES}
+    monkeypatch.setattr(env.tab.learning_controller.app_controller.app_state, "resources", listed)
+    return listed
+
+
+def choices(env, key: str) -> dict[str, str]:
+    """``{label: id}`` of one variable as the section offers it."""
+
+    [spec] = [v for v in section(env)["variables"] if v["key"] == key]
+    assert spec["kind"] == "choice"
+    return {c["label"]: c["id"] for c in spec["choices"]}
+
+
+@pytest.mark.parametrize(
+    "variable, label, names",
+    [
+        ("model", "Model", ["test.safetensors", OTHER_MODEL]),
+        ("vae", "VAE", VAE_FILES),
+    ],
+)
+def test_a_model_or_vae_test_queues_the_pcs_controlled_variable_jobs(
+    env, monkeypatch, variable, label, names
+):
+    offer_resources(env, monkeypatch)
+    ids = choices(env, variable)
+    assert list(ids) == names and not set(ids.values()) & set(names)  # opaque ids
+
+    prepared, ack = env.test(variable=variable, values=[ids[n] for n in names], images_per_value=1)
+    summary = ack["receipt"]["action_summary"]
+    assert summary["lines"][0] == f"Tests {label} on this picture's recipe: {', '.join(names)}."
+    done = env.confirm(prepared, ack)
+
+    assert done["outcome"] == "applied", done
+    [(records, _policy)] = env.submitted
+    made = [r.base_model if variable == "model" else r.stages[0].vae for r in records]
+    assert made == names
+    assert {r.seed for r in records} == {1234}
+    assert len({r.positive_prompt for r in records}) == 1
+    experiment_id = done["receipt"]["result"]["learning_experiment"]["experiment"]
+    experiment = env.store.load_session(experiment_id)["current_experiment"]
+    assert experiment["metadata"]["study_type"] == "controlled_variable"
+    assert experiment["variable_under_test"] == label
+    assert section(env)["experiments"][0]["values"] == names
+
+
+def test_checkpoints_in_folders_are_offered_by_file_name_only(monkeypatch):
+    names = [r"sdxl\one.safetensors", "other/two.safetensors"]
+
+    found = {v["key"]: v for v in phone.test_variables({"models": names, "vaes": names})}
+
+    for key in ("model", "vae"):
+        assert [c["label"] for c in found[key]["choices"]] == [
+            "one.safetensors",
+            "two.safetensors",
+        ]
+        ids = [c["id"] for c in found[key]["choices"]]
+        assert phone.checked_values(key, ids, {f"{key}s": names})[0] == names
+
+
+def test_a_name_or_an_unlisted_id_is_not_a_model_choice(env, monkeypatch):
+    offer_resources(env, monkeypatch)
+
+    _record, ack = env.test(variable="model", values=["test.safetensors", OTHER_MODEL])
+
+    assert refused(ack) == "choice_unavailable"
+
+
+def test_models_the_pc_will_not_compare_are_refused_with_its_reason(env, monkeypatch):
+    offer_resources(env, monkeypatch)
+    ids = choices(env, "model")
+    monkeypatch.setattr(
+        "src.learning.model_policy_service.compatible_context", lambda *_args: False
+    )
+
+    _record, ack = env.test(variable="model", values=list(ids.values()), images_per_value=1)
+
+    assert refused(ack) == "compile_failed"
+    assert "incompatible policy envelope" in ack["receipt"]["result"]["learning_experiment"]["why"]
+    assert env.submitted == [] and env.store.list_handles() == []

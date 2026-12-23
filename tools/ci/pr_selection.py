@@ -40,6 +40,8 @@ DESCRIBED_TREES = (
     "tests/review_gateway_service/",
     "services/review_gateway/",
 )
+#: What the import graph follows. A path outside it with a rule in ``affected_tests.COVERED_BY`` needs no graph.
+SOURCE_PREFIXES = tuple(f"{tree}/" for tree in affected_tests.SOURCE_TREES)
 #: Data files whose reader does not spell the full name. The ``required`` job checks the budget itself (``ci_truth``).
 KNOWN_READERS = {"docs/doc_budget.json": "tests/tools/test_doc_budget.py"}
 #: What a missing, unreadable or malformed input raises (``ValueError`` covers JSON, text and timing files).
@@ -127,6 +129,10 @@ def _data_readers(changed: Sequence[str], tests: set[str], root: Path) -> tuple[
 
     found: set[str] = set()
     for path in changed:
+        covering = affected_tests.covering_tests(path, tests, strict=True)
+        if covering:
+            found |= covering
+            continue
         if path.endswith(".py") or path.startswith(DESCRIBED_TREES) or BASELINE.fullmatch(path):
             continue
         readers = _data_tests(path, tests, root)
@@ -146,7 +152,12 @@ def choose(changed: Sequence[str], *, root: Path, active: Sequence[str] | None =
         if unknown:
             return full(f"no rule says which tests {unknown} can affect")
         affected |= affected_tests._naming(changed, set(tests), root=root)
-        mapped = [path for path in changed if not BASELINE.fullmatch(path)]
+        mapped = [
+            path
+            for path in changed
+            if not BASELINE.fullmatch(path)
+            and (path.startswith(SOURCE_PREFIXES) or not affected_tests.is_covered(path))
+        ]
         if mapped or not changed:
             # Falls back for unknown trees, root files, conftest files, dependencies and the rest of tools/ci.
             shadow = affected_tests.shadow_selection(

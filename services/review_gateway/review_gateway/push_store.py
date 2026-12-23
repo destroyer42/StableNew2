@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS subscription (
 );
 CREATE TABLE IF NOT EXISTS sent (device_id TEXT NOT NULL, code TEXT NOT NULL, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sent_device ON sent (device_id, at);
+CREATE TABLE IF NOT EXISTS switch (id INTEGER PRIMARY KEY CHECK (id = 1), allowed INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS event_state (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
 """
 _CHANGE = "-change"  # in ``sent.code``: a change of the subscription, for its own limit
@@ -162,6 +163,17 @@ class PushStore:
                 "SELECT device_id, endpoint, p256dh, auth, vapid FROM subscription ORDER BY device_id"
             ).fetchall()
         return [(Subscription(*row[:4]), row[4]) for row in rows]
+
+    def allowed(self) -> bool:
+        """The PC's switch for all phones; on until the PC turns it off."""
+
+        with self._connection() as db:
+            row = db.execute("SELECT allowed FROM switch").fetchone()
+        return row is None or bool(row[0])
+
+    def set_allowed(self, allowed: bool) -> None:
+        with self._write() as db:
+            db.execute("INSERT OR REPLACE INTO switch VALUES (1, ?)", (int(allowed),))
 
     def claim(self, device_id: str, code: str) -> bool:
         """Count one push before it is sent; ``False`` when a limit or the push service's wait says no."""

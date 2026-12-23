@@ -91,3 +91,8 @@ def test_the_queue_path_refuses_before_submitting() -> None:
         controller._submit_normalized_jobs([_record(("upscale", {"upscaler": "Missing"}))])
 
     job_service.submit_njrs.assert_not_called()
+
+
+def test_a_saved_list_never_blocks() -> None:
+    record = _record(("upscale", {"upscaler": "Added later"}))
+    assert missing_upscaler_message([record], _state("Other", raw={"saved_copy": True})) is None

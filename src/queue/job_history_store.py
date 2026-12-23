@@ -24,6 +24,8 @@ CANCEL_RETURN_REFUSED_DISPATCH_UNCERTAIN = "CANCEL_RETURN_REFUSED_DISPATCH_UNCER
 RETURN_REFUSED_CONTROL_ACTION = "return_to_queue_refused_dispatch_uncertain"
 #: ``last_control_action`` of a job the application close interrupted and re-queued (owner decision 2026-11-27).
 APP_CLOSE_REQUEUE_CONTROL_ACTION = "interrupted_by_app_close"
+#: ``last_control_action`` of a job a crash or kill interrupted before it had made anything, so it was put back.
+CRASH_REQUEUE_CONTROL_ACTION = "requeued_after_crash"
 
 
 def _utcnow() -> datetime:

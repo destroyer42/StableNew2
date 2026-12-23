@@ -1802,16 +1802,6 @@ class MainWindowV2:
         except Exception:
             pass
 
-    def _handle_apply_pack(self, prompt_text: str, summary) -> None:
-        if getattr(self, "app_state", None):
-            try:
-                pack_name = getattr(summary, "name", None)
-                if pack_name:
-                    self.app_state.set_current_pack(pack_name)
-                    self.app_state.set_status_text(f"Pack applied: {pack_name}")
-            except Exception:
-                pass
-
     def apply_prompt_text(self, prompt: str, negative_prompt: str | None = None) -> None:
         text = prompt or ""
         if getattr(self, "app_state", None):

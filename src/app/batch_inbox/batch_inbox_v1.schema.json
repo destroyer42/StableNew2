@@ -86,6 +86,7 @@
     "prompt": {"type": "string", "minLength": 1, "maxLength": 4000},
     "negative_prompt": {"type": "string", "maxLength": 2000},
     "choice": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$"},
+    "outpaint_side": {"type": "integer", "minimum": 0, "maximum": 1024, "multipleOf": 8},
     "eval_suite_run": {
       "type": "object",
       "additionalProperties": false,
@@ -176,9 +177,66 @@
         "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
         "width": {"type": "integer", "minimum": 64, "maximum": 8192},
         "height": {"type": "integer", "minimum": 64, "maximum": 8192},
-        "source": {"$ref": "#/$defs/path"}
+        "source": {"$ref": "#/$defs/path"},
+        "mask": {
+          "type": "object",
+          "description": "A grayscale PNG as large as the source: white changes, black is kept.",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "path": {"$ref": "#/$defs/path"},
+            "denoise": {"type": "number", "minimum": 0.01, "maximum": 1},
+            "blur": {"type": "integer", "minimum": 0, "maximum": 64},
+            "padding": {"type": "integer", "minimum": 0, "maximum": 256}
+          }
+        },
+        "outpaint": {
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [
+            {"required": ["left"], "properties": {"left": {"minimum": 8}}},
+            {"required": ["right"], "properties": {"right": {"minimum": 8}}},
+            {"required": ["top"], "properties": {"top": {"minimum": 8}}},
+            {"required": ["bottom"], "properties": {"bottom": {"minimum": 8}}}
+          ],
+          "properties": {
+            "left": {"$ref": "#/$defs/outpaint_side"},
+            "right": {"$ref": "#/$defs/outpaint_side"},
+            "top": {"$ref": "#/$defs/outpaint_side"},
+            "bottom": {"$ref": "#/$defs/outpaint_side"},
+            "denoise": {"type": "number", "minimum": 0.01, "maximum": 1},
+            "blur": {"type": "integer", "minimum": 0, "maximum": 64}
+          }
+        },
+        "controlnet": {
+          "type": "object",
+          "description": "One SDXL ControlNet unit over a ready-made map; guidance_start is below guidance_end.",
+          "additionalProperties": false,
+          "required": ["modality", "model", "map"],
+          "properties": {
+            "modality": {"enum": ["canny", "depth", "openpose"]},
+            "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^/\\\\]+$"},
+            "map": {"$ref": "#/$defs/path"},
+            "weight": {"type": "number", "minimum": 0.05, "maximum": 2},
+            "guidance_start": {"type": "number", "minimum": 0, "maximum": 1},
+            "guidance_end": {"type": "number", "minimum": 0, "maximum": 1}
+          }
+        }
       },
-      "dependentRequired": {"width": ["height"], "height": ["width"]}
+      "dependentRequired": {
+        "width": ["height"],
+        "height": ["width"],
+        "mask": ["source"],
+        "outpaint": ["source"]
+      },
+      "allOf": [
+        {"not": {"required": ["mask", "outpaint"]}},
+        {"not": {"required": ["mask", "controlnet"]}},
+        {"not": {"required": ["outpaint", "controlnet"]}},
+        {"not": {"required": ["controlnet", "source"]}},
+        {"not": {"required": ["mask", "width"]}},
+        {"not": {"required": ["outpaint", "width"]}}
+      ]
     }
   }
 }

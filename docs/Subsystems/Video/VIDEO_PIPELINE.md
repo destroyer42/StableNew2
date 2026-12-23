@@ -134,10 +134,10 @@ One `VideoWorkflowNjrBuilder`: validate capabilities, freeze seed/source/prepara
 version, neutral intent/accepted warnings/lineage; `ReprocessJobBuilder` then canonical admission. Experiments enforce
 one variable; batches preview/assess/admit all-or-none, submit once (`stablenew.batch.v1`, 0-based index). Failed/stale
 preparation refuses, never falls back. Fun exact-prepared pins ordered frames/graph/model/resource identity/concrete seed;
-old not-qualified policy now warns. Up to two supported A14B helper LoRAs freeze/hash-check before launch, chain after
-fixed lightx2v; per-segment frozen in sequences/takes/two-shot, unsupported segments refuse by name. Continue discloses
+old not-qualified policy now warns. Up to two A14B helper LoRAs (built-in/imported) freeze/hash-check before launch, chain after
+fixed lightx2v; frozen per segment in sequences/takes/two-shot, unsupported refuse by name. Continue discloses
 omissions; no helper leaves graph unchanged. Handoff lineage binds exact source; single source identity includes embedded
-picture job ID. Recipe/motion intent remains provenance only.
+picture job ID. Recipe/motion intent is provenance only.
 
 ### 4.4 Execution, readiness and finishing
 
@@ -241,11 +241,11 @@ value, not promotion-ready. Identity never guaranteed. Operator physical harness
 
 ## 7. Movie Clips and assembly
 
-Queued CPU, list order preserved. Worker compiler freezes hashes/EXIF/probe/durations/audio/target <=4096/fps/transition/
-encoder into movie_assembly.v1. Handler rehashes run/retry/replay, stages RGB, bounded contained cancellable FFmpeg
-(30 s/output second, 900 s..4 h), publishes after success; cancel cleans partials. Images-as-frames or slideshow exact
-holds/playback/fitting/padding/rate. Crossfade subtracts transition, >half shortest refuses, zero concat. Music pad/trim/
-fade AAC, clip audio discarded. No individual video trims/audio passthrough/assembly interpolation; guide owns operations.
+Queued CPU, order kept. Compiler freezes hashes/EXIF/probes/audio/target<=4096/fps/transition/encoder into
+movie_assembly.v1. Handler rehashes run/retry/replay, stages RGB, runs bounded cancellable FFmpeg (30 s/output s,
+900 s..4 h), publishes on success, cleans partials. Image frames or slideshow holds/fit/pad. Crossfade subtracts
+transition (>half shortest refuses). Music pad/trim/0-200%/fade. Clip sound optional (slideshow): picture-length, silence
+if none, crossfaded, limited mix. No per-clip trims/interpolation.
 
 ### 7.1 Sequences and Storyboard takes
 

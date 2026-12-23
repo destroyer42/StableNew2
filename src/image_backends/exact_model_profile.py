@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Container, Mapping
 from typing import Any
 
+from src.image_backends.comfy_ideogram46_lora import IDEOGRAM46_RULE
 from src.image_backends.comfy_ideogram46_profile import (
     IDEOGRAM46_PROFILE_V1,
     Ideogram46Profile,
@@ -16,6 +17,7 @@ from src.image_backends.comfy_ideogram46_profile import (
 )
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1,
+    KLEIN_EDIT_STAGES,
     KleinComfyProfile,
     KleinComfyProfileError,
     klein_comfy_profile_for_model,
@@ -54,6 +56,7 @@ from src.image_backends.forge_flux1_profile import (
 )
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
+    KLEIN_4B_RULE,
     ZIMAGE_TURBO_RULE,
     LoraResolver,
     RegistryLoraResolver,
@@ -200,6 +203,10 @@ def _typed_lora_refusal(
         rule, pins = qwen_lora_rule(profile), frozenset[str]()
     elif isinstance(profile, Ideogram4Profile) and profile.max_loras:
         rule, pins = IDEOGRAM4_RULE, frozenset[str]()
+    elif isinstance(profile, Ideogram46Profile) and profile.max_loras:
+        rule, pins = IDEOGRAM46_RULE, frozenset[str]()
+    elif isinstance(profile, KleinComfyProfile) and profile.max_loras:
+        rule, pins = KLEIN_4B_RULE, frozenset[str]()
     else:
         return None
     tags, malformed = extract_lora_tags(text)
@@ -258,8 +265,12 @@ def profile_prompt_refusal(
         # Plain natural-language text; only a LoRA tag in it is profile-owned (and only from the LoRA versions on).
         return _typed_lora_refusal(profile, text, lora_resolver)
     if isinstance(profile, Ideogram46Profile):
+        if profile.max_loras:
+            return _typed_lora_refusal(profile, text, lora_resolver)
         return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
     if isinstance(profile, KleinComfyProfile):
+        if profile.max_loras:
+            return _typed_lora_refusal(profile, text, lora_resolver)
         return (
             f"{profile.display_name} takes no LoRA tags in its prompt"
             if "<lora:" in text.lower()
@@ -329,12 +340,12 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         )
         return "txt2img"
     if isinstance(profile, KleinComfyProfile):
-        if (
-            intent["backend_id"] != profile.backend_id
-            or tuple(intent["stage_names"]) != profile.modes
-        ):
+        stages = tuple(intent["stage_names"])
+        edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES
+        if intent["backend_id"] != profile.backend_id or not (edit or stages == ("txt2img",)):
+            allowed = "txt2img or an explicit edit" if profile.max_references else "txt2img"
             raise KleinComfyProfileError(
-                f"{profile.display_name} supports only txt2img on the '{profile.backend_id}' backend"
+                f"{profile.display_name} supports only {allowed} on the '{profile.backend_id}' backend"
             )
         if intent.get("unsupported_features"):
             raise KleinComfyProfileError(
@@ -351,7 +362,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             },
             negative=str(intent.get("negative_prompt") or ""),
         )
-        return "txt2img"
+        return "single_reference_edit" if edit else "txt2img"
     if isinstance(profile, Flux1Profile):
         return validate_flux1_intent(profile, **intent)
     if isinstance(profile, Ideogram4Profile):
