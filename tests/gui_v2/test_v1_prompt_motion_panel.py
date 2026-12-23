@@ -221,7 +221,7 @@ def test_pasted_sdxl_syntax_is_not_sent_to_the_video_model(env):
     tab.prompt_text.insert("1.0", pasted)
     tab.negative_prompt_text.delete("1.0", "end")
     tab.negative_prompt_text.insert("1.0", "(blurry:1.3), embedding:badhands")
-    tab._refresh_composed()
+    drive(tab).refresh_composed()
     sent = "a woman on a balcony, at dusk"
     assert tab.motion_intent_panel.composed_var.get() == f"Sends: {sent}"
     njr = _queue(env)
