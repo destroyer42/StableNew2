@@ -315,7 +315,7 @@ refusal tally observes, never owns policy.
 
 ## 14. Guides and historical evidence
 
-Dated reports support only their recorded identities and scopes. Retained links:
+Dated reports support only their recorded identities and scopes. Links:
 
 - [DIAG-GPU-160](../Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md)
 - [Operator guide and proposed suffix-regeneration boundary](STORYBOARDS.md)
@@ -327,17 +327,9 @@ Evidence and procedure filenames, grouped under their repository-relative direct
 
 `AGENT_OPERATING_MODEL.md`, `ARCHITECTURE_v2.6.md`.
 
-`docs/Subsystems/AiAssist/`:
+`docs/Subsystems/`:
 
-`AI_ASSIST.md`.
-
-`docs/Subsystems/Image/`:
-
-`IMAGE_PIPELINE.md`.
-
-`docs/Subsystems/Learning/`:
-
-`LEARNING.md`.
+`AiAssist/AI_ASSIST.md`, `Image/IMAGE_PIPELINE.md`, `Learning/LEARNING.md`.
 
 `docs/Subsystems/Video/`:
 
@@ -349,7 +341,7 @@ Evidence and procedure filenames, grouped under their repository-relative direct
 
 `docs/research/`:
 
-`EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md`.
+`EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md`, `docs/research/MAC_JOBS_STATUS_2026-12-21.md`.
 
 `docs/runbooks/`:
 
