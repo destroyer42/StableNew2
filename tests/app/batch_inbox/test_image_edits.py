@@ -129,7 +129,7 @@ def test_a_mask_block_out_of_bounds_is_refused(inbox, block) -> None:
 
 
 @pytest.mark.parametrize(
-    "block", [{}, {"left": 0}, {"left": 12}, {"left": 1032}, {"left": -8}, {"left": 8, "blur": 65}]
+    "block", [{}, {"left": 0}, {"left": 12}, {"left": 2056}, {"left": -8}, {"left": 8, "blur": 65}]
 )
 def test_an_outpaint_block_out_of_bounds_is_refused(inbox, block) -> None:
     assert refused(inbox, source=str(inbox.source), outpaint=block) is RejectReason.FIELD_INVALID
@@ -141,7 +141,7 @@ def test_an_outpaint_block_out_of_bounds_is_refused(inbox, block) -> None:
         {"modality": "tile"},
         {"model": "folder/unit"},
         {"model": "folder\\unit"},
-        {"weight": 0},
+        {"weight": -0.05},
         {"weight": 2.5},
         {"guidance_start": 0.8, "guidance_end": 0.5},
     ],

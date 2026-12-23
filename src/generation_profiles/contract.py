@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
+from src.utils import shared_ranges as ranges
 
 SCHEMA_VERSION = 1
 #: A Custom revision that adds prompt text or LoRAs. An older app refuses it ("unsupported profile schema 2") instead of
@@ -81,7 +82,7 @@ _MAX_TEXT = 400
 #: settings). Additive to schema 1: a reader that does not know the key ignores it, and a profile without it is
 #: written exactly as before.
 PHONE_VALUES_MAX = 40
-PHONE_TEXT_MAX = 4000
+PHONE_TEXT_MAX = ranges.MAX_PROMPT
 _PHONE_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
 
 
@@ -139,8 +140,10 @@ def validate_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
         elif key == SETTING_VAE:
             clean[key] = _text(value, key, allow_empty=True)  # '' = the model's own VAE
         elif key == SETTING_STEPS:
-            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 200:
-                raise ProfileError("steps must be a whole number from 1 to 200")
+            if isinstance(value, bool) or not isinstance(value, int) or not ranges.MIN_STEPS <= value <= ranges.MAX_STEPS:
+                raise ProfileError(
+                    f"steps must be a whole number from {ranges.MIN_STEPS} to {ranges.MAX_STEPS}"
+                )
             clean[key] = value
         elif key == SETTING_CFG:
             if (
@@ -149,8 +152,10 @@ def validate_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
                 or not math.isfinite(value)
             ):
                 raise ProfileError("cfg_scale must be a finite number")
-            if not 0.0 <= float(value) <= 30.0:
-                raise ProfileError("cfg_scale must be from 0 to 30")
+            if not ranges.MIN_CFG <= float(value) <= ranges.MAX_CFG:
+                raise ProfileError(
+                    f"cfg_scale must be from {ranges.MIN_CFG:g} to {ranges.MAX_CFG:g}"
+                )
             clean[key] = float(value)
         else:  # width / height
             if isinstance(value, bool) or not isinstance(value, int) or not 64 <= value <= 4096:

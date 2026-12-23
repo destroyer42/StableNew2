@@ -232,7 +232,7 @@ def test_adaptive_refinement_is_refused():
     "edits",
     [
         {"steps": 0},
-        {"steps": 151},
+        {"steps": 201},
         {"cfg_scale": -1.0},
         {"seed": -2},
         {"seed": 2**32},

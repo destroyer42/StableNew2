@@ -33,6 +33,7 @@ from src.pipeline.outpaint_canvas import (
     normalize_original,
     plan_geometry,
 )
+from src.utils import shared_ranges as ranges
 
 _PROXY_EDGE = 1024
 _NOT_QUALIFIED = (
@@ -125,7 +126,7 @@ class OutpaintDialog(tk.Toplevel):
             row, column = 1 + index // 2, (index % 2) * 2
             ttk.Label(controls, text=label).grid(row=row, column=column, sticky="e", pady=2)
             ttk.Spinbox(
-                controls, textvariable=variable, from_=0, to=2048, increment=ALIGNMENT, width=6
+                controls, textvariable=variable, from_=0, to=ranges.MAX_OUTPAINT_SIDE, increment=ALIGNMENT, width=6
             ).grid(row=row, column=column + 1, sticky="w", padx=(4, 10))
         ttk.Label(controls, textvariable=self.dimensions, wraplength=290, justify="left").grid(
             row=3, column=0, columnspan=4, sticky="w", pady=(6, 2)
@@ -142,7 +143,10 @@ class OutpaintDialog(tk.Toplevel):
         self.prompt.grid(row=6, column=0, columnspan=4, sticky="ew")
         self.prompt.bind("<<Modified>>", self._prompt_changed)
         for column, (label, setting, low, high, increment) in enumerate(
-            (("Denoising", self.denoise, 0.01, 1.0, 0.05), ("Mask blur", self.blur, 0, 64, 1))
+            (
+                ("Denoising", self.denoise, ranges.MIN_EDIT_DENOISE, ranges.MAX_EDIT_DENOISE, 0.05),
+                ("Mask blur", self.blur, 0, ranges.MAX_MASK_BLUR, 1),
+            )
         ):
             ttk.Label(controls, text=label).grid(row=7, column=column * 2, sticky="e", pady=(6, 0))
             ttk.Spinbox(

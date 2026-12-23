@@ -30,6 +30,7 @@ from src.pipeline.image_edit_inputs import read_source
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.policy_warnings import pending_warnings
 from src.review.correction_advice import GuidedReprocess
+from src.utils import shared_ranges as ranges
 
 
 class MaskEditorDialog(tk.Toplevel):
@@ -145,9 +146,15 @@ class MaskEditorDialog(tk.Toplevel):
         self.prompt.pack(fill="x")
         self.prompt.bind("<<Modified>>", self._prompt_changed)
         for label, variable, low, high, increment in (
-            ("Denoising strength", self.denoise, 0.01, 1.0, 0.05),
-            ("Mask blur (pixels)", self.blur, 0, 64, 1),
-            ("Masked-region padding", self.padding, 0, 256, 8),
+            (
+                "Denoising strength",
+                self.denoise,
+                ranges.MIN_EDIT_DENOISE,
+                ranges.MAX_EDIT_DENOISE,
+                0.05,
+            ),
+            ("Mask blur (pixels)", self.blur, 0, ranges.MAX_MASK_BLUR, 1),
+            ("Masked-region padding", self.padding, 0, ranges.MAX_MASK_PADDING, 8),
         ):
             ttk.Label(controls, text=label).pack(anchor="w", pady=(8, 0))
             ttk.Spinbox(

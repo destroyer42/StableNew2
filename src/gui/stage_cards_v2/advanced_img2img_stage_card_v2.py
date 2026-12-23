@@ -18,6 +18,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_stage_card_min_width,
     get_two_pair_form_column_specs,
 )
+from src.utils import shared_ranges as ranges
 from src.utils.webui_resource_names import normalize_vae_config_value
 
 
@@ -97,8 +98,8 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         # CFG slider with fixed range 1.0-30.0
         self.cfg_slider = EnhancedSlider(
             self.sampler_section,
-            from_=1.0,
-            to=30.0,
+            from_=ranges.MIN_CFG,
+            to=ranges.MAX_CFG,
             variable=self.cfg_var,
             resolution=0.1,
             width=120,
@@ -158,7 +159,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         width_label = ttk.Label(meta, text="Width", style=BODY_LABEL_STYLE)
         width_label.grid(row=1, column=0, sticky="w", pady=(6, 2))
         # Width combobox with multiples of 128 only
-        width_values = [str(i) for i in range(256, 2049, 128)]  # 256 to 2048 in steps of 128
+        width_values = [str(i) for i in range(ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE + 1, 128)]
         self.width_combo = ttk.Combobox(
             meta,
             textvariable=self.width_var,
@@ -178,7 +179,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         height_label = ttk.Label(meta, text="Height", style=BODY_LABEL_STYLE)
         height_label.grid(row=1, column=2, sticky="w", pady=(6, 2))
         # Height combobox with multiples of 128 only
-        height_values = [str(i) for i in range(256, 2049, 128)]  # 256 to 2048 in steps of 128
+        height_values = [str(i) for i in range(ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE + 1, 128)]
         self.height_combo = ttk.Combobox(
             meta,
             textvariable=self.height_var,

@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.utils import shared_ranges as ranges
+
 SCHEMA = "stablenew.batch-inbox.v1"
 BATCH_SUFFIX = ".batch.json"
 JSON_SCHEMA_PATH = Path(__file__).with_name("batch_inbox_v1.schema.json")
@@ -21,8 +23,8 @@ MAX_FILE_BYTES = 1024 * 1024
 MAX_INTENTS = 250
 
 #: Prompt bounds as REVIEW_GATEWAY section 16.
-MAX_PROMPT = 4000
-MAX_NEGATIVE_PROMPT = 2000
+MAX_PROMPT = ranges.MAX_PROMPT
+MAX_NEGATIVE_PROMPT = ranges.MAX_NEGATIVE_PROMPT
 MAX_LABEL = 120
 MAX_REASON = 500
 MAX_REFERENCE = 200
@@ -60,14 +62,15 @@ MASK_KEYS = (("path",), ("denoise", "blur", "padding"))
 OUTPAINT_KEYS = ((), ("left", "right", "top", "bottom", "denoise", "blur"))
 CONTROLNET_KEYS = (("modality", "model", "map"), ("weight", "guidance_start", "guidance_end"))
 #: The limits of ``MaskEditSettings`` and ``OutpaintSettings``; a test keeps them equal.
-MIN_DENOISE, MAX_DENOISE = 0.01, 1.0
-MAX_MASK_BLUR = 64
-MAX_MASK_PADDING = 256
+MIN_DENOISE, MAX_DENOISE = ranges.MIN_EDIT_DENOISE, ranges.MAX_EDIT_DENOISE
+MAX_MASK_BLUR = ranges.MAX_MASK_BLUR
+MAX_MASK_PADDING = ranges.MAX_MASK_PADDING
 #: One side grows by a multiple of 8 (the latent grid), at most this much.
-OUTPAINT_STEP, MAX_OUTPAINT = 8, 1024
+OUTPAINT_STEP, MAX_OUTPAINT = 8, ranges.MAX_OUTPAINT_SIDE
 #: Maps a person or a tool prepared: the map is sent as it is, no preprocessor runs.
 CONTROLNET_MODALITIES = ("canny", "depth", "openpose")
-MIN_CONTROLNET_WEIGHT, MAX_CONTROLNET_WEIGHT = 0.05, 2.0
+MIN_CONTROLNET_WEIGHT = ranges.MIN_CONTROLNET_WEIGHT
+MAX_CONTROLNET_WEIGHT = ranges.MAX_CONTROLNET_WEIGHT
 MAX_CONTROLNET_MODEL = 200
 
 #: ``(required, optional)`` keys. Anything else is refused by name.
@@ -118,8 +121,8 @@ SMOOTH_KEYS = ((), ("method", "factor"))
 SMOOTH_METHODS = ("rife", "film")
 SMOOTH_FACTORS = (2, 4)
 
-MAX_VIDEO_SEED = 2**31 - 1
-MAX_IMAGE_SEED = 2**32 - 1
+MAX_VIDEO_SEED = ranges.MAX_VIDEO_SEED
+MAX_IMAGE_SEED = ranges.MAX_IMAGE_SEED
 MAX_FRAMES = 10_000
 MIN_SIDE, MAX_SIDE = 64, 8192
 MAX_REVISION = 1_000_000

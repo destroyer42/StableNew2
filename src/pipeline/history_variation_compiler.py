@@ -46,10 +46,11 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from src.prompting.pack_lora_selection import SELECTION_METADATA_KEY
 from src.queue.batch_membership import ACTIVE_BATCH_KEYS
+from src.utils import shared_ranges as ranges
 
 EDITABLE_FIELDS = ("positive_prompt", "negative_prompt", "seed", "steps", "cfg_scale")
 
-_SEED_MAX = 4_294_967_295
+_SEED_MAX = ranges.MAX_IMAGE_SEED
 _SUPPORTED_SOURCE_KINDS = frozenset(
     {SourceKind.PROMPT_PACK, SourceKind.CLI, SourceKind.HISTORY_REPLAY}
 )
@@ -213,12 +214,12 @@ def validate_edits(draft: HistoryVariationDraft) -> tuple[str, ...]:
         errors.append("The frozen target profile does not accept a negative prompt.")
     if type(edits.seed) is not int or not -1 <= edits.seed <= _SEED_MAX:
         errors.append(f"Seed must be an integer from -1 through {_SEED_MAX}.")
-    if type(edits.steps) is not int or not 1 <= edits.steps <= 150:
-        errors.append("Steps must be an integer from 1 through 150.")
+    if type(edits.steps) is not int or not ranges.MIN_STEPS <= edits.steps <= ranges.MAX_STEPS:
+        errors.append(f"Steps must be an integer from {ranges.MIN_STEPS} through {ranges.MAX_STEPS}.")
     if not isinstance(edits.cfg_scale, (int, float)) or isinstance(edits.cfg_scale, bool):
         errors.append("CFG must be a number.")
-    elif not 0 <= float(edits.cfg_scale) <= 30:
-        errors.append("CFG must be from 0 through 30.")
+    elif not ranges.MIN_CFG <= float(edits.cfg_scale) <= ranges.MAX_CFG:
+        errors.append(f"CFG must be from {ranges.MIN_CFG:g} through {ranges.MAX_CFG:g}.")
     return tuple(errors)
 
 

@@ -33,6 +33,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.outpaint_canvas import OPERATION, Extents, aligned_extents, assess_pressure
 from src.pipeline.policy_warnings import pending_warnings
 from src.pipeline.reprocess_builder import ImageEditSpec
+from src.utils import shared_ranges as ranges
 
 QUALITY_NOTICE = (
     "Physical output quality has not been qualified. The generated surroundings come from the backend; only the "
@@ -50,10 +51,10 @@ class OutpaintSettings:
     def validate(self) -> None:
         if not self.prompt.strip():
             raise ValueError("Describe what should appear in the new space before Preview")
-        if not 0 < self.denoise <= 1:
+        if not 0 < self.denoise <= ranges.MAX_EDIT_DENOISE:
             raise ValueError("Denoising strength must be greater than 0 and at most 1")
-        if type(self.mask_blur) is not int or not 0 <= self.mask_blur <= 64:
-            raise ValueError("Mask blur must be an integer from 0 through 64")
+        if type(self.mask_blur) is not int or not 0 <= self.mask_blur <= ranges.MAX_MASK_BLUR:
+            raise ValueError(f"Mask blur must be an integer from 0 through {ranges.MAX_MASK_BLUR}")
         self.extents.validate()
 
 

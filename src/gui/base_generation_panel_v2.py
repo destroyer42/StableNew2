@@ -35,6 +35,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
 from src.gui_v2.model_policy_projection import ModelControlProjection
 from src.image_backends.model_policy import CONTROL_VAE, ControlMode
 from src.prompting.pack_model_settings import SettingsFit, fixed_text
+from src.utils import shared_ranges as ranges
 from src.utils.webui_resource_names import (
     normalize_vae_config_value,
     strip_webui_resource_suffix,
@@ -308,7 +309,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         steps_label = ttk.Label(parent, text="Steps", style=BODY_LABEL_STYLE)
         steps_label.grid(row=row_idx + 1, column=0, sticky="w", padx=(0, 4), pady=(0, 4))
         self._steps_spin = self._build_spin(
-            parent, self.steps_var, from_=1, to=200, increment=1, width=6
+            parent, self.steps_var, from_=ranges.MIN_STEPS, to=ranges.MAX_STEPS, increment=1, width=6
         )
         self._steps_spin.grid(row=row_idx + 1, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
@@ -322,7 +323,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         cfg_label = ttk.Label(parent, text="CFG", style=BODY_LABEL_STYLE)
         cfg_label.grid(row=row_idx + 1, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
         self._cfg_spin = self._build_spin(
-            parent, self.cfg_var, from_=0.0, to=30.0, increment=0.5, width=6
+            parent, self.cfg_var, from_=ranges.MIN_CFG, to=ranges.MAX_CFG, increment=0.5, width=6
         )
         self._cfg_spin.grid(row=row_idx + 1, column=3, sticky="ew", pady=(0, 4))
         self._attach_setting_help(
@@ -351,7 +352,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
 
         width_label = ttk.Label(parent, text="Width", style=BODY_LABEL_STYLE)
         width_label.grid(row=row_idx + 1, column=0, sticky="w", padx=(0, 4), pady=(0, 4))
-        width_values = [str(i) for i in range(256, 2049, 128)]
+        width_values = [str(i) for i in range(ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE + 1, 128)]
         self._width_combo = self._build_numeric_combo(parent, self.width_var, width_values)
         self._width_combo.grid(row=row_idx + 1, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
@@ -364,7 +365,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
 
         height_label = ttk.Label(parent, text="Height", style=BODY_LABEL_STYLE)
         height_label.grid(row=row_idx + 1, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
-        height_values = [str(i) for i in range(256, 2049, 128)]
+        height_values = [str(i) for i in range(ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE + 1, 128)]
         self._height_combo = self._build_numeric_combo(parent, self.height_var, height_values)
         self._height_combo.grid(row=row_idx + 1, column=3, sticky="ew", pady=(0, 4))
         self._attach_setting_help(
@@ -964,12 +965,12 @@ class BaseGenerationPanelV2(BaseStageCardV2):
     def _randomize_seed(self) -> None:
         import random
 
-        self.seed_var.set(str(random.randint(0, 2**32 - 1)))
+        self.seed_var.set(str(random.randint(0, ranges.MAX_IMAGE_SEED)))
 
     def _randomize_subseed(self) -> None:
         import random
 
-        self.subseed_var.set(str(random.randint(0, 2**32 - 1)))
+        self.subseed_var.set(str(random.randint(0, ranges.MAX_IMAGE_SEED)))
 
     def _validate_dimension_input(self, proposed: str) -> bool:
         if proposed == "":

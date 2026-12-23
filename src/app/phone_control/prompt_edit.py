@@ -67,6 +67,7 @@ from src.pipeline.phone_settings_provenance import (
 from src.pipeline.reprocess_config import rework_notice_lines
 from src.pipeline.sampling_lock import lock_summary
 from src.review.prompt_ops import PromptEdits
+from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ ACTION = "prompt_edit"
 #: The version of this package's descriptor sets (design 5.2).
 SETTINGS_VERSION = 1
 #: Design section 9: the longest prompts a phone may send, and so be sent.
-LIMITS = {"positive": 4000, "negative": 2000}
+LIMITS = {"positive": ranges.MAX_PROMPT, "negative": ranges.MAX_NEGATIVE_PROMPT}
 _LABELS = {"positive": "Prompt", "negative": "Negative prompt"}
 MODES = {"regenerate": "Regenerate", "rework": "Rework this picture"}
 #: The rework's own settings are the Review img2img ones, under the same keys and bounds.

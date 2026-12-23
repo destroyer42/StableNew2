@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
+from src.utils import shared_ranges as ranges
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.video_graph_compatibility import (
     GraphKey,
@@ -26,7 +27,7 @@ from src.video.workflow_frame_count import parse_frame_count
 from src.video.workflow_source_preparation import resolve_declared_target
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-MAX_ADMITTED_SEED = 2**31 - 1  # existing 31-bit admission; a wider seed is a separate decision
+MAX_ADMITTED_SEED = ranges.MAX_VIDEO_SEED  # existing 31-bit admission; a wider seed is a separate decision
 
 # StableNew's own finishing of the PNG frames the graph returns (VIDEO_PIPELINE, matched test step 4).
 FINISHING_CONTAINER = "mp4"
