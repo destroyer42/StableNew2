@@ -301,7 +301,8 @@ def test_a_recipe_that_contradicts_a_fixed_setting_is_a_clash():
 
 def test_two_words_for_one_family_are_not_a_clash():
     model = _one(
-        library=[_file(family_evidence=(("flux", "structure"),))], policy_for=lambda _n: _klein_policy()
+        library=[_file(family_evidence=(("flux", "structure"),))],
+        policy_for=lambda _n: _klein_policy(),
     )
     assert _values(model.family) == ["flux", "flux2_klein"] and model.family.state == mf.KNOWN
 
