@@ -172,7 +172,7 @@ packs, several checkpoints, ADetailer, upscale and a batch name. Plan, counting 
   (`extras_left_out`) name it [V: `tests/controller/test_pack_model_batch_extras.py`].
 - **Counting.** Counts come from the compiled records; images per NJR is `images_per_prompt`, since
   `loop_count` is already one NJR per run [V]. A cell that cannot compile (such as a Klein checkpoint that needs a
-  LoRA selection review) is listed with its reason; the rest still queue.
+  LoRA selection review) is listed with its reason; the rest queue.
 - **Warnings and time.** N1 warnings: once per batch. The ETA is the Queue's `DurationStatsService`
   estimate; the summary says when a job has no similar past run.
 - **Queueing.** Queue stamps `provenance.metadata.batch` (`stablenew.batch.v1`: `batch_id`, `name`, pack, model,
