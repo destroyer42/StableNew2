@@ -4,6 +4,7 @@
 // decision through the outbox.
 
 import { actionLabel, refreshSection, section } from "../../core/catalog.js";
+import { DELETED } from "../../core/lanefree.js";
 import { reviewLists } from "../../core/lists.js";
 import { QUEUE_KEY, REJECTED_KEY, isRequest, readList } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
@@ -16,7 +17,7 @@ const MOVE_FOR_MS = 15 * 60 * 1000; // after this the PC's copy is believed, wha
 const MOVES_MAX = 500;
 
 const byOrder = (a, b) => a.order - b.order;
-const offered = (lane) => !lane.hidden && !lane.retired;
+const offered = (lane) => !lane.hidden && !lane.retired && lane.id !== DELETED;
 const defaultLane = (lists, media) => lists.body.default_lane?.[media] || "gallery";
 
 // The section's pages of a lane after the first: "lanes/{id}/{page}", 2 up to the overview's "pages".
@@ -110,6 +111,7 @@ export function forgetMoves(keys) {
 function listedItems() {
   const listed = new Map();
   for (const lane of section("lanes")?.body?.lanes || []) {
+    if (lane.id === DELETED) continue;
     const pages = pageNames(lane).map((name) => section(name)?.body).filter((body) => body?.lane === lane.id);
     for (const entry of [...lane.items, ...pages.flatMap((body) => body.items)]) listed.set(key(entry), { ...entry, lane: lane.id });
   }

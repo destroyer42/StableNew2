@@ -168,12 +168,9 @@ def test_an_item_deleted_on_the_phone_stays_in_its_run_until_it_is_purged(lane_r
     assert seen_in_lists(lane_rig) == [item["library_id"]]
 
 
-def test_a_new_copy_raises_no_notification(lane_rig) -> None:
+def test_a_new_copy_opens_no_rating_task(lane_rig) -> None:
     item = purge(lane_rig, "one")
     list_deleted(lane_rig, entry(item))
-    with lane_rig.gateway.store.connection() as database:
-        tables = [row[0] for row in database.execute("SELECT name FROM sqlite_master")]
-        assert "deleted_item" in tables
 
     lane_rig.publish("one")
 

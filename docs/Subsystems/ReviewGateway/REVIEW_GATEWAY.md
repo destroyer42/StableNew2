@@ -1648,6 +1648,24 @@ it. With an older PC or gateway the phone behaves as before. A gateway without t
 **Staging.** `seed` publishes `lane_hold` and marks two fixture lane items held (one Rework, one Later). Staging has no
 PC, so a choice made there stays pending.
 
+### The Deleted lane (DELETE-OWN-LANE, first half)
+
+The PC adds a system lane `deleted` to `review_lists` and `lanes`: the newest 60 deleted pictures and clips
+(`DELETED_LANE_ITEMS`), those without a reason first, each with its reasons and `note` (at most 200 characters). It is
+derived from the review evidence, like Finished; a decision never names it. **The phone page and the desktop do not show
+it yet**: both pass it over and never offer it as a place to move to.
+
+- **Wire** (additive): lane item `note`. The PC sends the lane and the note only to a gateway listing `lane_item_note`.
+- **Notes.** A later Delete that carries no `note` keeps the saved one; `note: ""` clears it. The note is private: it is
+  in no log and no notification.
+- **Copies.** The PC sends a listed item's copy again from the archive, one a cycle and only while no job runs. The
+  gateway takes a purged item back only while the lane lists it, and drops the copy when it leaves the lane. Such an
+  item is in no run, stream, count, notification or rating task. A Keep makes it an ordinary item again.
+- **Order of deployment.** The gateway first, then the PC app.
+- **Limits.** A stage version that was set aside is not listed. An item never sent to the phone is only counted in
+  `not_on_phone`. A clip's new copy has no phone-sized version. An item deleted on the PC only can show as undecided
+  again once it is no longer among the newest 60.
+
 ## 33. Wan2.2 helper LoRAs in the clip sheets (PHONE-HELPERS)
 
 The desktop's helper slots (`docs/work_packages/WAN-LORA_helper_slots.md`) on the phone.

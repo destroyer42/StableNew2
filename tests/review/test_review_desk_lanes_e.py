@@ -81,6 +81,8 @@ def test_the_offered_lists_follow_media_hidden_and_retired():
     assert image_lanes == ["rework", "clip", "rate", "gallery", "inbox"]
     assert "storyboard" in [lane.id for lane in offered_lanes(lists, CLIP)]
     assert "done" not in [lane.id for lane in listed_lanes(lists)]
+    for found in (offered_lanes(lists, IMAGE), offered_lanes(lists, CLIP), listed_lanes(lists)):
+        assert "deleted" not in [lane.id for lane in found]  # DELETE-OWN-LANE: never a move target
     assert [r.id for r in offered_reasons(lists, verdict=KEEP, media=CLIP)] == [
         "smooth_motion",
         "identity_kept",
@@ -168,3 +170,14 @@ def test_used_by_counts_only_current_decisions(tmp_path):
     assert reasons == {"hands": 1, "face": 1}
     assert lanes == {"rework": 1}
     assert usage_counts(tmp_path / "missing.jsonl") == ({}, {})
+
+
+def test_deleted_pictures_are_in_no_lane_of_the_desk(tmp_path):
+    writer = LearningRecordWriter(tmp_path / "evidence.jsonl")
+    path = _png(tmp_path / "out" / "d.png")
+    _decide(writer, path, "retain", keep_metadata(default_lists(), path, lane_id="rework"))
+    _decide(writer, path, "discard", delete_metadata(default_lists(), path, reasons=["hands"]))
+
+    lanes = read_desk_lanes(writer.records_path)
+
+    assert lanes.finished == () and not any(lanes.lanes.values())

@@ -17,6 +17,7 @@ from src.learning.decision_rates import (
     build_report,
     current_decisions,
     job_facts,
+    read_current_decisions,
     reason_labels,
     summary_lines,
 )
@@ -244,3 +245,29 @@ def test_batch_rows_name_their_reason_shares_by_label() -> None:
 
     rows = {row.option: row for row in report.batches}
     assert "Hands +67 pts" in rows["Night"].reasons
+
+
+def test_a_delete_whose_reasons_and_note_change_later_counts_once(tmp_path: Path) -> None:
+    """DELETE-OWN-LANE: each later change writes one more row for the same bytes; only the last one counts."""
+
+    records = tmp_path / "learning_records.jsonl"
+    rows = [
+        _row("a", "discard"),
+        _row("b", "discard", review_reasons=["face"]),
+        _row("a", "discard", review_reasons=["hands"], review_reason_note="six fingers"),
+        _row("a", "discard", review_reasons=["face", "hands"], review_reason_note="six fingers"),
+    ]
+    with records.open("w", encoding="utf-8") as stream:
+        for row in rows:
+            print(json.dumps(row), file=stream)
+
+    decisions = read_current_decisions(records)
+    report = build_report(decisions, {"job-1": _facts("20")}, labels=LABELS)
+
+    assert {found.digest: found.reasons for found in decisions} == {
+        "a": ("face", "hands"),
+        "b": ("face",),
+    }
+    [row] = report.by_model["Alpha"][FACTOR_STEPS]
+    assert (row.counts.deleted, row.counts.reasoned_deletes) == (2, 2)
+    assert dict(row.counts.delete_reasons) == {"face": 2, "hands": 1}

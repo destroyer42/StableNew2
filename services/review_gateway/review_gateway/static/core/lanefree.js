@@ -20,10 +20,15 @@ export function holdLists() {
 
 export const defaultLane = (lists, item) => lists.body.default_lane?.[mediaOf(item)] || "gallery";
 
+// DELETE-OWN-LANE: the PC's lane of deleted items. Until this page has a screen for it, it is passed over: what it
+// lists is deleted, not kept.
+export const DELETED = "deleted";
+
 // The item's entry in the PC's "lanes" section (its pages included), or null.
 function listedIn(item) {
   const wanted = key(item);
   for (const lane of section("lanes")?.body?.lanes || []) {
+    if (lane.id === DELETED) continue;
     const more = Array.from({ length: Math.max(0, (lane.pages || 1) - 1) }, (_, at) => section(`lanes/${lane.id}/${at + 2}`)?.body);
     const items = [...lane.items, ...more.filter((body) => body?.lane === lane.id).flatMap((body) => body.items)];
     const found = items.find((entry) => key(entry) === wanted);
