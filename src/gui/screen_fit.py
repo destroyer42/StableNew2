@@ -42,7 +42,7 @@ def work_area(widget: tk.Misc) -> tuple[int, int, int, int]:
 
 
 def fit_window_to_screen(
-    window: tk.Toplevel,
+    window: tk.Tk | tk.Toplevel,
     *,
     content_width: int,
     content_height: int,
