@@ -65,6 +65,7 @@ from src.gui_v2.next_test_view import build_view, route_for
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import RegistryFamilyLookup
 from src.learning.evidence_autopilot import (
+    SUBSEED_BLOCK_REASON,
     EvidenceProposalPlanner,
     ProposalPlan,
     ProposalPlanningContext,
@@ -115,6 +116,22 @@ HOW_TO = (
     "3  Proposed Experiments for ready models; Compatibility Probe for unknown or Not Working ones. "
     "Nothing generates without your confirmation."
 )
+SHARED_BLOCK_TEXT = (
+    "Every experiment is blocked by one Learning setting: the variation seed strength is not 0, so the seed "
+    "cohort is not fixed. The rows below show only their own reasons."
+)
+WAITS_FOR_SHARED_BLOCK = "Waits only for the setting named above the table."
+#: A saved verdict's lineage as the family name the header uses.
+_LINEAGE_FAMILY = {
+    "sd15": "sd1",
+    "sd2": "sd2",
+    "sdxl": "sdxl",
+    "pony": "sdxl",
+    "illustrious": "sdxl",
+    "sdxl_turbo": "sdxl",
+    "sdxl_lightning": "sdxl",
+    "flux": "flux",
+}
 
 
 @dataclass(frozen=True)
@@ -137,8 +154,19 @@ def display_name(row: Mapping[str, Any]) -> str:
     return relative[len(prefix) :] if relative.startswith(prefix) else relative
 
 
-def _identity_label(row: Mapping[str, Any], target: Any | None) -> str:
-    if target is not None and target.identity.sha256:
+def disagreeing_families(header_family: str, verdict: ProbeVerdict | None) -> tuple[str, str] | None:
+    """``(header, verdict)`` when the file header and the operator's saved verdict name different families."""
+    header = header_family.split(" ", 1)[0]
+    said = _LINEAGE_FAMILY.get(verdict.lineage if verdict else "")
+    if not said or header in ("", "unknown"):
+        return None
+    # "flux1" and "flux2_klein" are both what the verdict calls Flux.
+    same = header.startswith("flux") if said == "flux" else header == said
+    return None if same else (header, said)
+
+
+def _identity_label(row: Mapping[str, Any], sha256: str | None) -> str:
+    if sha256:
         return "Verified"
     if row.get("identity_status") == "verified" and row.get("sha256"):
         # This file is hashed, but its name is shared with a different file, so the name is not one identity.
@@ -151,6 +179,10 @@ def _short(text: str, limit: int = 90) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _own_reasons(document: Mapping[str, Any]) -> list[str]:
+    return [r for r in document.get("blocked_reasons", []) if r != SUBSEED_BLOCK_REASON]
+
+
 def assess_row(
     row: Mapping[str, Any],
     *,
@@ -161,8 +193,17 @@ def assess_row(
     """Identity, family, catalog claims and the planner's verdict for one checkpoint (pure; no I/O beyond the resolver)."""
     name = Path(str(row.get("relative", ""))).name
     target = resolver.resolve(name)
-    identity = _identity_label(row, target)
+    # An exact-profile identity carries no bytes of its own, so ask what the name stands for on disk.
+    sha256 = target.identity.sha256
+    if not sha256:
+        lookup = getattr(resolver, "file_sha256", None)
+        sha256 = lookup(name) if lookup else None
+    identity = _identity_label(row, sha256)
+    # The policy names the family of a structurally matched file whose identity is still "unknown".
     family = target.identity.family
+    if family == "unknown":
+        family = getattr(target.policy, "family", None) or "unknown"
+    shown_family = family
     if not target.policy.qualified and family not in ("unknown", "sdxl"):
         family = f"{family} (not qualified)"
     variant = str((row.get("header") or {}).get("checkpoint_variant") or "")
@@ -178,8 +219,8 @@ def assess_row(
             )
     lines = [
         f"Identity: {identity}"
-        + (f" — SHA-256 {target.identity.sha256[:12]}…" if target.identity.sha256 else ""),
-        f"Family: {target.identity.family}; policy {target.policy.policy_id}"
+        + (f" — SHA-256 {sha256[:12]}…" if sha256 else ""),
+        f"Family: {shown_family}; policy {target.policy.policy_id}"
         + (" (qualified)" if target.policy.qualified else ""),
     ]
     if target.unverified_reason:
@@ -220,7 +261,7 @@ def assess_row(
                 if not proposal.runnable:
                     lines.extend(
                         f"      why not: {_short(reason, 140)}"
-                        for reason in document.get("blocked_reasons", [])[:2]
+                        for reason in _own_reasons(document)[:2]
                     )
             if ready:
                 next_step = (
@@ -229,23 +270,26 @@ def assess_row(
             else:
                 metadata = [p for p in proposals if p.document["status"] == "metadata_only"]
                 blocked = [p for p in proposals if p.document["status"] == "blocked"]
-                if target.identity.family == "unknown":
+                waiting = [p for p in blocked if not _own_reasons(p.document)]
+                if shown_family == "unknown":
                     next_step = (
                         "Family unknown: run a Compatibility Probe to see what kind of model it is and "
                         "whether it works here."
                     )
                 elif metadata and not blocked and not target.policy.qualified:
                     next_step = (
-                        f"{target.identity.family} is not qualified in StableNew: run a Compatibility Probe "
+                        f"{shown_family} is not qualified in StableNew: run a Compatibility Probe "
                         "to check it works and which settings suit it."
                     )
                 elif metadata and not blocked:
                     next_step = _short(
                         "Nothing to vary yet: " + metadata[0].document["blocked_reasons"][0], 110
                     )
+                elif waiting:
+                    next_step = WAITS_FOR_SHARED_BLOCK
                 elif blocked:
                     next_step = _short(
-                        "Blocked: " + blocked[0].document["blocked_reasons"][-1], 110
+                        "Blocked: " + _own_reasons(blocked[0].document)[-1], 110
                     )
                 else:
                     next_step = "No experiment derived for this checkpoint."
@@ -395,7 +439,17 @@ class ModelEvidenceWindow(tk.Toplevel):
         self.summary = tk.StringVar(value="Assessing checkpoints…")
         ttk.Label(self, textvariable=self.summary, wraplength=1180, padding=(6, 2)).pack(fill="x")
         ttk.Label(self, textvariable=self.status, wraplength=1180, padding=(6, 2)).pack(fill="x")
-        search = ttk.Frame(self, padding=(6, 0))
+        self.shared_block = ttk.Frame(self, padding=(6, 2))
+        self.clear_block_button = ttk.Button(
+            self.shared_block,
+            text="Set it to 0 in the Learning baseline",
+            command=self._clear_shared_block,
+        )
+        self.clear_block_button.pack(side="right")
+        ttk.Label(self.shared_block, text=SHARED_BLOCK_TEXT, wraplength=900).pack(
+            side="left", fill="x"
+        )
+        self._search = search = ttk.Frame(self, padding=(6, 0))
         search.pack(fill="x")
         ttk.Label(search, text="Search").pack(side="left")
         self.filter = tk.StringVar()
@@ -637,6 +691,40 @@ class ModelEvidenceWindow(tk.Toplevel):
             logger.debug("Library assessment has no Learning baseline", exc_info=True)
             return None
 
+    def _show_shared_block(
+        self, planning: tuple[Mapping[str, Any], Mapping[str, Any]] | None
+    ) -> None:
+        txt2img = (planning[0].get("txt2img") or {}) if planning else {}
+        if txt2img.get("subseed_strength", 0):
+            self.shared_block.pack(fill="x", before=self._search)
+        else:
+            self.shared_block.pack_forget()
+
+    def _clear_shared_block(self) -> None:
+        """The click: turn the variation seed off in the Learning baseline; the Pipeline is never touched."""
+        controller = getattr(self.owner, "learning_controller", None)
+        if controller is None:
+            return
+        try:
+            if not controller.authoring_baseline():
+                # Nothing authored yet: copy the Pipeline's settings first, so only this one value differs.
+                controller.ensure_baseline()
+            if not controller.authoring_baseline():
+                self.status.set(
+                    "The Learning baseline could not be prepared. Open Learning and copy the Pipeline settings."
+                )
+                return
+            controller.update_baseline_field("txt2img", "subseed_strength", 0)
+        except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            self.status.set(f"The setting could not be changed: {exc}")
+            return
+        notify = getattr(controller, "_notify_resume_state_changed", None)
+        if callable(notify):
+            notify()
+        self.status.set("Variation seed strength is 0 in the Learning baseline. Reassessing…")
+        self._start_assessment()
+        self._selected_model_changed()
+
     def _history_repository(self) -> Any | None:
         controller = getattr(self.owner, "learning_controller", None)
         service = getattr(getattr(controller, "app_controller", None), "job_service", None)
@@ -647,6 +735,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         """Assess every listed checkpoint (and optionally summarize job history) without blocking actions."""
         rows = [copy.deepcopy(row) for row in self._checkpoint_rows()]
         planning = self._planning_inputs_for_library()
+        self._show_shared_block(planning)
         repository = self._history_repository() if read_history else None
         if read_history and repository is None:
             self._history_note = "Past runs: job history is not available in this window."
@@ -781,18 +870,32 @@ class ModelEvidenceWindow(tk.Toplevel):
         ready = "" if assessment.ready is None else str(assessment.ready)
         verdict = self._verdicts.get(str(row.get("sha256") or ""))
         next_step = assessment.next_step
+        family = assessment.family
         if verdict is not None:
             next_step = f"Your verdict: {verdict.describe()[0]}. " + (
                 "" if assessment.ready else next_step
             )
+            clash = self._clash(row, assessment, verdict)
+            if clash:
+                family = f"{clash[0]}, verdict {clash[1]} (disagree)"
+                next_step = f"Header and verdict disagree: {clash[0]} or {clash[1]}. " + next_step
         return (
             assessment.identity,
-            assessment.family,
+            family,
             runs,
             last,
             ready,
             warning + next_step,
         )
+
+    @staticmethod
+    def _clash(
+        row: Mapping[str, Any], assessment: RowAssessment | None, verdict: ProbeVerdict | None
+    ) -> tuple[str, str] | None:
+        header = str(row.get("family") or "unknown")
+        if header == "unknown" and assessment is not None:
+            header = assessment.family
+        return disagreeing_families(header, verdict)
 
     def _render_assets(self) -> None:
         selected_row = self._selected()
@@ -908,6 +1011,11 @@ class ModelEvidenceWindow(tk.Toplevel):
             lines.append("")
             lines.append("YOUR PROBE VERDICT (advisory; changes nothing until you classify)")
             lines.extend("  " + line for line in verdict.describe())
+            clash = self._clash(row, assessment, verdict)
+            if clash:
+                lines.append(
+                    f"  They disagree: the file header says {clash[0]}, your verdict says {clash[1]}."
+                )
         if assessment is not None and assessment.catalog_claims:
             lines.append("")
             lines.append("CATALOG CLAIMS (advisory; source class and confidence in brackets)")
