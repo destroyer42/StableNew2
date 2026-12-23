@@ -44,11 +44,14 @@ from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
 from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
     SAVE_NODE_ID,
+    SDXL_I2I,
+    SDXL_I2I_VARIATION,
     SDXL_T2I,
     SDXL_T2I_VARIATION,
     SDXL_VARIATION_FILE,
     SDXL_VARIATION_NODE,
     ComfyImageGraph,
+    ComfySdxlGraph,
     SdxlGraphSlots,
     canonical_sha256,
     graph_for_profile,
@@ -79,6 +82,14 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_img2img import (
+    IMG2IMG,
+    InputPicture,
+    img2img_negative,
+    inspect_input_picture,
+    stage_settings,
+    upload_input_picture,
+)
 from src.image_backends.comfy_sdxl_mapping import ComfySdxlMappingError
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
@@ -159,6 +170,12 @@ def _name_memory_warning(exc: BaseException, evidence: Mapping[str, Any], reques
 def _safe_component(value: Any, fallback: str) -> str:
     text = _SAFE_NAME.sub("_", str(value or "")).strip("_")
     return text[:64] or fallback
+
+
+def _sdxl_graph(plan: SdxlComfyPlan) -> ComfySdxlGraph:
+    if plan.denoise is not None:
+        return SDXL_I2I if plan.variation is None else SDXL_I2I_VARIATION
+    return SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
 
 
 class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
@@ -470,24 +487,32 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         finally:
             shutil.rmtree(job_dir, ignore_errors=True)
 
-    # -- SDXL txt2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------------------
+    # -- SDXL txt2img and img2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------
 
     def _sdxl_plan(self, request: ImageExecutionRequest, pipeline: Any = None) -> SdxlComfyPlan:
         from src.image_backends.comfy_sdxl_profile import SdxlComfyError
 
-        if request.stage_name != "txt2img":
-            raise SdxlComfyError("SDXL on the ComfyUI image backend supports only txt2img")
-        if request.input_image_path is not None:
-            raise SdxlComfyError("SDXL on the ComfyUI image backend takes no input image")
+        is_img2img = request.stage_name == IMG2IMG
+        if request.stage_name != "txt2img" and not is_img2img:
+            raise SdxlComfyError(
+                "SDXL on the ComfyUI image backend supports only txt2img and img2img"
+            )
+        if (request.input_image_path is not None) != is_img2img:
+            raise SdxlComfyError(
+                "SDXL on the ComfyUI image backend takes an input image for img2img only, and needs one there"
+            )
+        # As on Forge, an img2img stage's own size and negative prompt win over the job's.
+        own = stage_settings(request.stage_config) if is_img2img else {}
         provenance = (request.context_metadata or {}).get("provenance")
         names = provenance if isinstance(provenance, Mapping) else {}
         try:
             prompts = resolve_sdxl_prompts(
                 str(request.prompt or ""),
-                str(request.negative_prompt or ""),
+                img2img_negative(own, request.negative_prompt),
                 config=request.execution_config or {},
                 metadata=names,
                 global_terms=getattr(pipeline, "_global_prompt_terms", None),
+                stage=request.stage_name,
             )
         except ComfySdxlMappingError as exc:
             raise SdxlComfyError(
@@ -503,8 +528,10 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             scheduler=request.scheduler,
             steps=request.steps,
             cfg_scale=request.cfg_scale,
-            width=request.width,
-            height=request.height,
+            width=own.get("width") or request.width,
+            height=own.get("height") or request.height,
+            stage=request.stage_name,
+            stage_chain=request.stage_chain or (),
             seed=request.seed,
             images=request.image_count,
             vae=request.selected_vae,
@@ -523,6 +550,11 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         label = SDXL_RUN_PROFILE.display_name
         plan = self._sdxl_plan(request, pipeline)
+        picture = (
+            inspect_input_picture(request.input_image_path, (plan.width, plan.height))
+            if plan.denoise is not None
+            else None
+        )
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {label} started")
         resolver = self._sdxl_assets or SdxlAssetResolver()
@@ -549,6 +581,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 plan,
                 (checkpoint, loras, vae),
                 evidence,
+                picture=picture,
                 warm_runtime=claim.warm,
             )
         except BaseException as exc:
@@ -668,6 +701,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         files: tuple[Any, tuple[Any, ...], Any],
         evidence: dict[str, Any],
         *,
+        picture: InputPicture | None = None,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.video.comfy_workflow_backend import _actual_runtime_identity
@@ -723,8 +757,10 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             vae=listed("VAELoader", "vae_name", vae) if vae is not None else "",
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             variation=plan.variation,
+            input_image=picture.upload_name if picture is not None else "",
+            start_step=plan.start_step,
         )
-        graph = SDXL_T2I if slots.variation is None else SDXL_T2I_VARIATION
+        graph = _sdxl_graph(plan)
         prompt_graph = graph.build(slots)
         problems.extend(probe_sdxl_graph(prompt_graph, graph.required_node_classes, info))
         if graph.varies and isinstance(info, Mapping):
@@ -757,6 +793,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "client_id": f"stablenew-{job_part}",
             "extra_data": {"backend_id": self.backend_id, **graph.reference()},
         }
+        if picture is not None and not _cancelled(request.cancel_token):
+            with timings.part("upload"):
+                prompt_graph["40"]["inputs"]["image"] = upload_input_picture(
+                    client, picture, self._temp_root
+                )
+            evidence["input_picture"] = picture.evidence()
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
@@ -802,7 +844,14 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             request, source, (plan.width, plan.height)
         )
         profile = SDXL_RUN_PROFILE
-        graph = SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
+        graph = _sdxl_graph(plan)
+        sampled: dict[str, Any] = {}
+        input_paths: dict[str, Any] = {}
+        if plan.denoise is not None:
+            sampled = {"start_step": plan.start_step, "steps_run": plan.steps_run}
+            input_paths = {
+                key: str(request.input_image_path) for key in ("source_image_path", "input_image")
+            }
         seeds = {
             "subseed": plan.subseed,
             "subseed_strength": plan.subseed_strength,
@@ -821,10 +870,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "seed": plan.seed,
             **seeds,
             "vae": plan.vae,
+            **({"denoising_strength": plan.denoise} if plan.denoise is not None else {}),
         }
         metadata: dict[str, Any] = {
             "name": target.stem,
-            "stage": "txt2img",
+            "stage": request.stage_name,
+            **input_paths,
             "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
             "job_id": request.job_id,
             "image_backend_id": self.backend_id,
@@ -849,6 +900,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 "graph": graph.reference(),
                 "comfy_sampler": plan.sampling.sampler,
                 "comfy_scheduler": plan.sampling.scheduler,
+                **sampled,
                 "approximations": list(plan.sampling.approximations),
                 "embeddings": list(plan.embeddings),
                 **dict(evidence),

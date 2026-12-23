@@ -29,6 +29,11 @@ from src.image_backends.comfy_ideogram46_edit import (
     verify_edit_source,
 )
 from src.image_backends.comfy_klein_edit import runs_klein_edit
+from src.image_backends.comfy_sdxl_img2img import (
+    inspect_input_picture,
+    runs_sdxl_img2img,
+    stage_settings,
+)
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
 
@@ -57,7 +62,10 @@ def require_image_plan(
         return ""
     options = thaw_json(getattr(njr, "backend_options", {}))
     backend_id = resolve_image_backend_id(options)
-    if not runs_comfy_edit(options, image_stages):
+    if not (
+        runs_comfy_edit(options, image_stages)
+        or runs_sdxl_img2img(options, getattr(njr, "base_model", None), image_stages)
+    ):
         registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
     names = list(stage_names)
@@ -101,6 +109,7 @@ def require_image_admission(record: Any) -> None:
     ):
         return
     _require_fixed_recipe(record, stage_names, PipelineRunner._stage_config_for_njr)
+    _require_sdxl_img2img(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_backend_intent(record, registry.get(backend_id), stage_names)
 
 
@@ -155,6 +164,23 @@ def _require_fixed_recipe(
     else:
         validate_ideogram46_config(profile, config, negative=negative)
         resolve_ideogram46_plan(profile, **request)
+
+
+def _require_sdxl_img2img(
+    record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
+) -> None:
+    """Queue twin of the ComfyUI SDXL img2img checks: its settings, and an existing input picture's size and form."""
+
+    from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_njr
+
+    options = thaw_json(getattr(record, "backend_options", None) or {})
+    if not runs_sdxl_img2img(options, getattr(record, "base_model", None), stage_names):
+        return
+    validate_sdxl_comfy_njr(record, list(stage_names))
+    settings = stage_settings(stage_config(record, "img2img"))
+    size = tuple(settings.get(key) or getattr(record, key, None) for key in ("width", "height"))
+    for path in getattr(record, "input_image_paths", None) or ():
+        inspect_input_picture(path, size)
 
 
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:

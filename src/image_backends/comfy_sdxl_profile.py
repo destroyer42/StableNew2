@@ -1,11 +1,11 @@
-"""PR-IMG-COMFY-381: admission and planning for SDXL txt2img on the ComfyUI still-image backend (pure; no I/O).
+"""PR-IMG-COMFY-381: admission and planning for SDXL txt2img and img2img on the ComfyUI still-image backend (pure; no I/O).
 
 Qwen-Image runs under an immutable frozen profile. SDXL does not: it is an ordinary, operator-chosen checkpoint, so this
 module is the SDXL counterpart of ``comfy_qwen_image_profile`` with a different contract:
 
 * **admission**: the checkpoint must be a registry-classified SDXL checkpoint (``AssetRegistry`` family evidence, the
-  single local family authority), the stage chain is exactly ``txt2img``, and every feature the Comfy leg cannot run
-  (hires fix, refiner, ADetailer, img2img, upscale, ControlNet, hypernetworks, batches) is refused with
+  single local family authority), the stage chain is txt2img, img2img or both (``comfy_sdxl_img2img``), and every
+  feature the Comfy leg cannot run (hires fix, refiner, ADetailer, upscale, ControlNet, batches) is refused with
   guidance to switch the Image backend to Forge. Nothing falls back to Forge silently;
 * **plan**: the typed values the frozen ``sdxl_t2i`` graph receives, after the Forge->Comfy vocabulary maps in
   ``comfy_sdxl_mapping`` (sampler, scheduler, ``<lora:>`` tags, embeddings).
@@ -21,6 +21,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_profile import QwenImageResources
+from src.image_backends.comfy_sdxl_img2img import (
+    IMG2IMG,
+    SDXL_COMFY_CHAINS,
+    img2img_negative,
+    img2img_problems,
+    img2img_start_step,
+    stage_settings,
+)
 from src.image_backends.comfy_sdxl_mapping import (
     ComfySdxlMappingError,
     LoraRequest,
@@ -130,18 +138,25 @@ def _variation_problems(section: Mapping[str, Any]) -> list[str]:
     return problems
 
 
-def unsupported_features(config: Mapping[str, Any]) -> list[str]:
-    """Every represented feature the ComfyUI SDXL leg cannot run (empty when the work is plain txt2img)."""
+def unsupported_features(config: Mapping[str, Any], *, img2img: bool = False) -> list[str]:
+    """Every represented feature the ComfyUI SDXL leg cannot run (empty when it can run the work).
+
+    ``img2img`` says the job has an img2img stage; that stage's own settings are then checked too.
+    """
 
     problems: list[str] = []
+    allowed = {"img2img_enabled", IMG2IMG} if img2img else set()
+    chains = SDXL_COMFY_CHAINS if img2img else (("txt2img",),)
+    own = config.get(IMG2IMG)
+    extra = (stage_settings(own),) if img2img and isinstance(own, Mapping) else ()
     pipeline = config.get("pipeline")
-    for section in (*_sections(config), pipeline if isinstance(pipeline, Mapping) else {}):
+    for section in (*_sections(config), *extra, pipeline if isinstance(pipeline, Mapping) else {}):
         for key in _UNSUPPORTED_FLAGS:
-            if section.get(key):
+            if section.get(key) and key not in allowed:
                 problems.append(f"{key} is unsupported")
         for key in _UNSUPPORTED_SECTIONS:
             value = section.get(key)
-            if isinstance(value, Mapping) and value.get("enabled"):
+            if isinstance(value, Mapping) and value.get("enabled") and key not in allowed:
                 problems.append(f"{key} is unsupported")
         for key, value in section.items():
             if "controlnet" in str(key).lower() and value:
@@ -154,18 +169,18 @@ def unsupported_features(config: Mapping[str, Any]) -> list[str]:
                 problems.append(f"{key} must be 1 (one image per job)")
         problems.extend(_variation_problems(section))
         stages = section.get("stages")
-        if stages and tuple(stages) != ("txt2img",):
-            problems.append("only the txt2img stage is supported")
+        if stages and tuple(stages) not in chains:
+            problems.append("only the txt2img and img2img stages are supported")
     return list(dict.fromkeys(problems))
 
 
-def validate_sdxl_comfy_config(config: Mapping[str, Any]) -> None:
-    problems = unsupported_features(config)
+def validate_sdxl_comfy_config(config: Mapping[str, Any], *, img2img: bool = False) -> None:
+    problems = unsupported_features(config, img2img=img2img)
     if problems:
         raise SdxlComfyError(
             "SDXL on the ComfyUI image backend cannot run this work: "
             + "; ".join(problems)
-            + f". Hires fix, refiner, ADetailer, img2img, upscale and ControlNet need Forge: {SWITCH_HINT}."
+            + f". Hires fix, refiner, ADetailer, upscale and ControlNet need Forge: {SWITCH_HINT}."
         )
 
 
@@ -273,16 +288,30 @@ def validate_sdxl_comfy_njr(
             if getattr(s, "enabled", False)
         ]
     )
-    if stages != ["txt2img"]:
+    if tuple(stages) not in SDXL_COMFY_CHAINS:
         raise SdxlComfyError(
-            "SDXL on the ComfyUI image backend supports only txt2img "
+            "SDXL on the ComfyUI image backend supports only txt2img and img2img "
             f"(this work has: {', '.join(stages) or 'no stages'}); {SWITCH_HINT} for other stages."
         )
-    if getattr(njr, "input_image_paths", None):
+    img2img = IMG2IMG in stages
+    if getattr(njr, "input_image_paths", None) and stages != [IMG2IMG]:
         raise SdxlComfyError(
             f"SDXL on the ComfyUI image backend takes no input images; {SWITCH_HINT}."
         )
-    validate_sdxl_comfy_config(getattr(njr, "config", None) or {})
+    config = getattr(njr, "config", None) or {}
+    validate_sdxl_comfy_config(config, img2img=img2img)
+    own: dict[str, Any] = {}
+    if img2img:
+        record = next((s for s in njr.stage_chain if s.stage_type == IMG2IMG), None)
+        own = stage_settings(record.to_dict() if record is not None else {})
+        # The stage record is what runs, so its settings are checked as well as the configuration's.
+        validate_sdxl_comfy_config({IMG2IMG: own}, img2img=True)
+        problems = img2img_problems(own)
+        if problems:
+            raise SdxlComfyError(
+                "SDXL img2img on the ComfyUI image backend cannot run this work: "
+                + "; ".join(problems)
+            )
     ignored = unapplied_settings(njr)
     if ignored:
         raise SdxlComfyError(
@@ -301,12 +330,20 @@ def validate_sdxl_comfy_njr(
         )
         prompt = translate_prompt(texts.positive)
         translate_prompt(texts.negative, what="negative prompt")
-        stage = (getattr(njr, "config", None) or {}).get("txt2img")
-        stage = stage if isinstance(stage, Mapping) else {}
-        map_sampling(
-            stage.get("sampler_name") or getattr(njr, "sampler_name", None),
-            stage.get("scheduler") or getattr(njr, "scheduler", None),
-        )
+        for name, stage in (("txt2img", config.get("txt2img")), (IMG2IMG, own)):
+            if name in stages:
+                stage = stage if isinstance(stage, Mapping) else {}
+                map_sampling(
+                    stage.get("sampler_name") or getattr(njr, "sampler_name", None),
+                    stage.get("scheduler") or getattr(njr, "scheduler", None),
+                )
+        if img2img:
+            stage_negative = translate_prompt(
+                img2img_negative(own, getattr(njr, "negative_prompt", "")),
+                what="img2img negative prompt",
+            )
+            if stage_negative.loras:
+                raise ComfySdxlMappingError("the img2img negative prompt carries a LoRA tag")
     except ComfySdxlMappingError as exc:
         raise SdxlComfyError(
             f"SDXL on the ComfyUI image backend cannot run this work: {exc}"
@@ -346,6 +383,13 @@ class SdxlComfyPlan:
     seed_resize_from_w: int = -1
     #: The prompt steps' result, for the saved records; ``positive`` and ``negative`` above are its ComfyUI spelling.
     prompts: SdxlPrompts | None = None
+    #: img2img only: the denoise strength, and the first step of the schedule that runs (Forge's formula).
+    denoise: float | None = None
+    start_step: int = 0
+
+    @property
+    def steps_run(self) -> int:
+        return self.steps - self.start_step
 
     @property
     def variation(self) -> tuple[int, float, int, int] | None:
@@ -387,16 +431,28 @@ def resolve_sdxl_comfy_plan(
     family_lookup: FamilyLookup | None = None,
     rng: random.Random | None = None,
     lora_resolver: Any = None,
+    stage: str = "txt2img",
+    stage_chain: Iterable[str] = (),
 ) -> SdxlComfyPlan:
-    """Validate one stage request and resolve every value the graph needs; refuses rather than approximates."""
+    """Validate one stage request and resolve every value the graph needs; refuses rather than approximates.
+
+    An img2img stage reads its variation and clip skip from its own settings only: the job's top-level values are the
+    txt2img stage's.
+    """
 
     require_sdxl_checkpoint(model_name, family_lookup)
-    validate_sdxl_comfy_config({**dict(execution_config), "txt2img": dict(stage_config)})
+    is_img2img = stage == IMG2IMG
+    if is_img2img:
+        stage_config = stage_settings(stage_config)
+    validate_sdxl_comfy_config(
+        {**dict(execution_config), stage: dict(stage_config)},
+        img2img=is_img2img or IMG2IMG in tuple(stage_chain),
+    )
     if images not in (None, 0, 1):
         raise SdxlComfyError("SDXL on the ComfyUI image backend generates one image per job")
     if not str(prompt or "").strip():
         raise SdxlComfyError("SDXL on the ComfyUI image backend needs a prompt")
-    problems: list[str] = []
+    problems: list[str] = img2img_problems(stage_config) if is_img2img else []
 
     def number(label: str, value: Any, kind: type, low: float, high: float) -> Any:
         if value is None or isinstance(value, bool) or not isinstance(value, int | float):
@@ -412,7 +468,10 @@ def resolve_sdxl_comfy_plan(
     )
     skip_value = number(
         "clip_skip",
-        _first(stage_config.get("clip_skip"), execution_config.get("clip_skip"), 1),
+        # 2 is what StableNew's Forge img2img request sends when the stage names none.
+        _first(stage_config.get("clip_skip"), 2)
+        if is_img2img
+        else _first(stage_config.get("clip_skip"), execution_config.get("clip_skip"), 1),
         int,
         1,
         MAX_CLIP_SKIP,
@@ -460,7 +519,9 @@ def resolve_sdxl_comfy_plan(
     nested = execution_config.get("txt2img")
     sources = [
         part
-        for part in (stage_config, extra, nested, execution_config)
+        for part in (
+            (stage_config,) if is_img2img else (stage_config, extra, nested, execution_config)
+        )
         if isinstance(part, Mapping)
     ]
 
@@ -475,6 +536,7 @@ def resolve_sdxl_comfy_plan(
             + "; ".join(dict.fromkeys(variation_problems))
         )
     requested_subseed = setting("subseed", -1)
+    denoise = float(stage_config["denoising_strength"]) if is_img2img else None
     return SdxlComfyPlan(
         subseed=(
             requested_subseed
@@ -501,6 +563,8 @@ def resolve_sdxl_comfy_plan(
         loras=positive.loras,
         embeddings=tuple(dict.fromkeys((*positive.embeddings, *negative.embeddings))),
         vae="" if vae_text.lower() in _NO_VAE else vae_text,
+        denoise=denoise,
+        start_step=0 if denoise is None else img2img_start_step(step_value, denoise),
     )
 
 
