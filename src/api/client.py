@@ -256,9 +256,6 @@ _GENERATION_POST_ENDPOINTS = frozenset(
 )
 #: Payload marker of the localized-only ADetailer operation (``src/pipeline/adetailer_localized.SCHEMA``).
 LOCALIZED_ADETAILER_SCHEMA = "stablenew.adetailer-localized.v1"
-#: Forge reports ready a few seconds before its extensions register their routes (about 6 s seen).
-_LOCALIZED_ROUTE_WAIT_SECONDS = 30.0
-_LOCALIZED_ROUTE_POLL_SECONDS = 1.0
 DEFINITE_HTTP_RESPONSE_FAIL_FAST = "definite_http_response"
 
 
@@ -1554,31 +1551,6 @@ class SDWebUIClient:
         logger.info("img2img completed successfully")
         return data
 
-    def _wait_for_localized_route(self) -> None:
-        """Hold a face/hand job while the companion's address still answers 404; bounded, with one reason.
-
-        Read-only GETs on the bare session. Any other answer, or none, is left for the POST itself to report.
-        """
-
-        url = f"{self.base_url}/stablenew/v1/adetailer/localized/version"
-        deadline = time.monotonic() + _LOCALIZED_ROUTE_WAIT_SECONDS
-        while True:
-            try:
-                response = self._session.get(url, timeout=5.0)
-            except requests.RequestException:
-                return
-            status = response.status_code
-            response.close()
-            if status != 404:
-                return
-            if time.monotonic() >= deadline:
-                raise RuntimeError(
-                    "Forge's face and hand add-on did not appear within "
-                    f"{_LOCALIZED_ROUTE_WAIT_SECONDS:.0f} seconds, so no face or hand job was sent. Run "
-                    "scripts/bootstrap_managed_forge_windows.ps1 with -SyncOwnedExtensions, then restart Forge."
-                )
-            time.sleep(_LOCALIZED_ROUTE_POLL_SECONDS)
-
     def adetailer_localized(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Localized face/hand refinement through the StableNew companion extension (never a whole-image img2img).
 
@@ -1587,7 +1559,6 @@ class SDWebUIClient:
         returned under ``info["stablenew_localized"]`` and the refined image, when one exists, as ``images[0]``.
         """
 
-        self._wait_for_localized_route()
         with self._request_context(
             "post",
             "/stablenew/v1/adetailer/localized",

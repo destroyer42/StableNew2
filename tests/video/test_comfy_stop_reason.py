@@ -82,12 +82,15 @@ def _video_backend(manager: _Manager):
     return backend, SimpleNamespace(_resolve_process_manager=lambda: manager)
 
 
-@pytest.mark.parametrize(("build", "kind"), [(_image_backend, "image"), (_video_backend, "video")])
-def test_release_by_a_backend(build, kind) -> None:
+@pytest.mark.parametrize(
+    ("build", "expected"),
+    [(_image_backend, "released by the image backend"), (_video_backend, "video backend release")],
+)
+def test_release_by_a_backend(build, expected) -> None:
     manager = _Manager()
     backend, fake = build(manager)
     assert backend._release_owned_runtime(fake)["released"] is True
-    assert manager.reasons == [f"released by the {kind} backend"]
+    assert manager.reasons == [expected]
 
 
 @pytest.mark.parametrize("build", [_image_backend, _video_backend])

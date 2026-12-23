@@ -774,8 +774,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            why = getattr(self._warm_hold, "releasing_reason", "unknown")
-            return self._release_owned_runtime(f"warm hold ended: {why}")
+            return self._release_owned_runtime(self._warm_hold.releasing_reason)
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process
@@ -1421,9 +1420,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         except ValueError as exc:
             raise ComfyStartupError(f"Workflow '{spec.workflow_id}': {exc}") from exc
 
-    def _release_owned_runtime(
-        self, reason: str = "released by the video backend"
-    ) -> dict[str, Any]:
+    def _release_owned_runtime(self, why: str = "video backend release") -> dict[str, Any]:
         """Stop the managed Comfy only when StableNew owns its process; report what happened.
 
         ``ComfyProcessManager.stop()`` is the only release authority.  A manager that does not own
@@ -1432,18 +1429,10 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         """
 
         if get_thread_registry().is_shutdown_requested():
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "released": False,
-                "deferred": "app_shutdown",
-            }
+            return {"policy": "release_owned_runtime_after_job", "released": False, "deferred": "app_shutdown"}
         manager = self._resolve_process_manager()
         if manager is None:
-            return {
-                "policy": "release_owned_runtime_after_job",
-                "ownership": "none",
-                "released": False,
-            }
+            return {"policy": "release_owned_runtime_after_job", "ownership": "none", "released": False}
         try:
             owned = bool(manager.owns_process)
             pid = manager.pid
@@ -1461,7 +1450,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "released": False,
             }
         try:
-            manager.stop(reason=reason)
+            manager.stop(reason=why)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
             return {

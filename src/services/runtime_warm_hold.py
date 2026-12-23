@@ -148,6 +148,7 @@ class RuntimeWarmHold:
         self._generation = 0
         self._closed = threading.Event()
         self._listening = False
+        self.releasing_reason = ""
 
     # -- the three ways a job interacts with the slot -------------------------------------------------------
 
@@ -377,7 +378,7 @@ class RuntimeWarmHold:
         return entry
 
     def _release_locked(self, entry: _Hold, *, reason: str) -> dict[str, Any]:
-        self.releasing_reason = reason  # the release callback names it in the runtime's exit log
+        self.releasing_reason = f"warm hold ended: {reason}"  # for the runtime's exit log
         try:
             outcome = dict(entry.release() or {})
         except Exception as exc:  # noqa: BLE001 - a release problem is reported, never raised

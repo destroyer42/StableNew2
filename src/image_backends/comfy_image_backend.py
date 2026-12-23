@@ -639,8 +639,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            why = getattr(self._warm_hold, "releasing_reason", "unknown")
-            return self._release_owned_runtime(f"warm hold ended: {why}")
+            return self._release_owned_runtime(self._warm_hold.releasing_reason)
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY,
