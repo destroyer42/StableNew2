@@ -341,7 +341,8 @@ Evidence and procedure filenames, grouped under their repository-relative direct
 
 `docs/research/`:
 
-`EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md`, `docs/research/MAC_JOBS_STATUS_2026-12-21.md`.
+`EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md`, `docs/research/MAC_JOBS_STATUS_2026-12-21.md`,
+`WAN-GHOST-CAUSE_schedule_comparison.md`.
 
 `docs/runbooks/`:
 
