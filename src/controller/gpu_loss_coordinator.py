@@ -10,6 +10,7 @@ process managers remain the only lifecycle owners. This service
 * assesses a failed GPU-dependent job against typed facts and, only when the failure warrants it, one bounded read-only
   host GPU query (``nvidia-smi`` enumeration);
 * on a *confirmed* loss applies the queue's GPU dispatch quarantine before the worker can claim anything else;
+* on a device fault whose query gives no answer, holds GPU work until a re-check answers (``gpu_probe_hold``);
 * releases the quarantine only on an explicit operator confirmation **and** fresh positive host evidence.
 
 It never restarts or stops a runtime, resets a driver, reboots, kills a process, replays a job or issues a generation
@@ -28,6 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.controller.gpu_probe_hold import RECHECK_S, GpuProbeHold
 from src.queue.backend_dependency import classify_job
 from src.queue.gpu_loss_assessment import (
     GpuLossAssessment,
@@ -88,7 +90,7 @@ def _utc_now() -> str:
 
 
 class GpuLossCoordinator:
-    """Per-queue GPU device-loss assessment and quarantine coordination (thread-safe, no background thread)."""
+    """Per-queue GPU device-loss assessment and quarantine coordination (thread-safe; only a probe hold has a timer)."""
 
     def __init__(
         self,
@@ -96,6 +98,7 @@ class GpuLossCoordinator:
         *,
         probe: Callable[[], HostGpuEvidence] | None = None,
         now: Callable[[], str] = _utc_now,
+        recheck_s: float = RECHECK_S,
     ) -> None:
         self._queue = job_queue
         self._probe = probe or default_host_probe
@@ -107,6 +110,14 @@ class GpuLossCoordinator:
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
         self._announced: str | None = None
         self._queue_hooked = False
+        self._probe_hold = GpuProbeHold(
+            job_queue, probe=self._probe_host, on_confirmed=self._confirm_later, recheck_s=recheck_s
+        )
+
+    def close(self) -> None:
+        """Terminal: ends the probe hold's re-check timer."""
+
+        self._probe_hold.close()
 
     # -- incident notification ---------------------------------------------------------------------------------------
 
@@ -190,7 +201,16 @@ class GpuLossCoordinator:
             GpuLossEvidenceClass.EVIDENCE_UNAVAILABLE,
         }:
             self._record(assessment.evidence_class.value, job_id=getattr(job, "job_id", None), assessment=assessment)
+        if assessment.unanswered_fault:
+            self._probe_hold.place(job, assessment)
         return assessment
+
+    def _confirm_later(self, job: Any, assessment: GpuLossAssessment) -> None:
+        """A probe hold's re-check found the device lost: the same quarantine as a loss confirmed at once."""
+
+        with self._lock:
+            self._last = assessment
+        self._establish(job, assessment)
 
     def _queue_quarantined(self) -> bool:
         check = getattr(self._queue, "is_gpu_quarantined", None)
@@ -292,6 +312,9 @@ class GpuLossCoordinator:
             "recent_events": events,
         }
         if info is None:
+            waiting = summary.get("gpu_probe_hold")
+            if waiting:
+                return {**base, "message": f"GPU jobs wait: {waiting['reason']}."}
             return {**base, "message": "No GPU device-loss quarantine is active."}
         return {
             **base,

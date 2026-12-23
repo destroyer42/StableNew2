@@ -38,6 +38,9 @@ def request_shutdown(service: JobService) -> None:
     close = getattr(getattr(service, "webui_outage", None), "close", None)
     if callable(close):
         close(0.0)  # no held-backend re-check may start ComfyUI from here on; never waits
+    close_gpu = getattr(getattr(service, "gpu_loss", None), "close", None)
+    if callable(close_gpu):
+        close_gpu()  # ends the probe hold's re-check timer; never waits
     request = getattr(service.runner, "request_shutdown", None)
     if callable(request):
         request()
