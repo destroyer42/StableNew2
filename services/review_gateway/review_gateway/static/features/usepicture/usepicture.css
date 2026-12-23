@@ -1,0 +1,11 @@
+/* PHONE-PICTURE-TOOLS: the tool cards and the one form behind them. */
+.usepicture-field { display: block; margin: var(--s2) 0; }
+.usepicture-field textarea,
+.usepicture-field select {
+  width: 100%;
+  box-sizing: border-box;
+  margin: var(--s1) 0;
+  padding: var(--s2);
+  font: inherit;
+  color: inherit;
+}

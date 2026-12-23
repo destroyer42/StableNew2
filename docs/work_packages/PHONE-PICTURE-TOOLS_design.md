@@ -1,6 +1,8 @@
 # PHONE-PICTURE-TOOLS: use a picture to guide a new one, from the phone
 
-Status: slice 1 built with this document; slices 2 to 4 are designed here and not built.
+Status: open
+
+Slice 1 is built with this document; slices 2 to 4 are designed here and not built.
 Goal: pose, outlines, depth, same face, change a part and make it larger, each reachable from any picture in plain
 words, with sensible settings already filled in.
 
@@ -40,7 +42,7 @@ Make it larger skips step 2: it opens the existing `aspect_ratio` picker, now na
 | --- | --- |
 | Strength | The PC editor's default for the kind of map; 0.8 for a face |
 | Guides from / to | 0 to 1 |
-| Steps, CFG, sampler, scheduler, negative prompt | The picture's own when an SDXL picture recorded them; else 28, 6, DPM++ 2M, Karras, none. A checkpoint with locked sampling keeps its lock |
+| Steps, CFG, sampler, scheduler, negative prompt | The picture's own while its own checkpoint is the one chosen; else 28, 6, DPM++ 2M, Karras, none. A checkpoint with locked sampling keeps its lock |
 | Size | About one megapixel in the picture's own shape, so a map is not stretched |
 | Seed | Random |
 

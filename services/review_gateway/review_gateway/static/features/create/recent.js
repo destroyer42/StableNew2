@@ -28,6 +28,7 @@ const ACTIONS = new Set([
   "prompt_tweak",
   "prompt_edit",
   "replay_job",
+  "use_picture",
   "make_video",
   ...CLIP_ACTIONS,
 ]);

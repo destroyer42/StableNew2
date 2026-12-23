@@ -59,7 +59,7 @@ DESKTOP_TARGET = "txt2img"
 #: What a phone screen calls each form.
 LABELS: Mapping[str, str] = {
     "another_model": "Rework",
-    "aspect_ratio": "Aspect ratio",
+    "aspect_ratio": "Make it larger",
     "prompt_edit_rework": "Edit prompt (rework)",
     "fix_face": "Fix face",
     "fix_hands": "Fix hands",

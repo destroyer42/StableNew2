@@ -32,7 +32,7 @@ REWORK = [
     "Fix both",
     "More like this",
     "Another model",
-    "Aspect ratio",
+    "Make it larger",
     "Add words",
     "Edit prompt",
 ]
