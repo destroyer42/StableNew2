@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import os
 import subprocess
 import sys
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import census_shards  # noqa: E402
 import census_weights  # noqa: E402
+import parallel_files  # noqa: E402
 
 CI_PARITY_ENV = "STABLENEW_TESTS_CI_PARITY"  # read by tests/helpers/host_isolation.py
 DEFAULT_BASE = "origin/main"
@@ -151,6 +153,12 @@ COVERED_BY = {
 }
 #: A source-wide test recorded at more than this many hosted seconds is named in a warning instead of run.
 SLOW_SCAN_SECONDS = 10
+
+#: Package sessions share the PC with GPU work: never more processes than this.
+MAX_WORKERS = 2
+#: Recorded hosted seconds of free files below which a second process is not worth its start.
+SPLIT_SECONDS = 30
+NO_TESTS_COLLECTED = 5
 #: A file name shorter than this (``main.py``) says too little to count as a test naming that file.
 MIN_MENTION_LENGTH = 8
 
@@ -206,12 +214,19 @@ def imported_names(path: Path, module: str, *, strict: bool = False) -> set[str]
     """Absolute dotted names a module imports, ``from x import y`` giving both ``x`` and ``x.y``."""
 
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        stat = path.stat()
+        return set(_imports_of(path, module, stat.st_mtime_ns, stat.st_size))
     except (OSError, SyntaxError, UnicodeDecodeError):
         if strict:
             raise
         return set()  # the collection gate reports a file that does not parse
-    return names_in(tree, module)
+
+
+@functools.cache
+def _imports_of(path: Path, module: str, modified: int, size: int) -> frozenset[str]:
+    """Each version of a file is parsed once a process: every selection reads all the tests again."""
+
+    return frozenset(names_in(ast.parse(path.read_text(encoding="utf-8-sig")), module))
 
 
 def names_in(tree: ast.Module, module: str) -> set[str]:
@@ -426,26 +441,85 @@ def estimated_seconds(selected: Sequence[str], *, root: Path = ROOT) -> float:
     return sum(census_weights.weigh(selected, timings).weights.values()) / 1000 if selected else 0.0
 
 
-def run(selected: Sequence[str], *, root: Path = ROOT) -> int:
-    """Ordinary pytest on the selection with the census flags and the hosted runner's missing tools hidden."""
+def worker_groups(
+    selected: Sequence[str], workers: int, *, root: Path = ROOT
+) -> tuple[list[list[str]], list[str]]:
+    """(groups that run at the same time, the files that run alone after them); together exactly ``selected``.
 
+    Only what ``parallel_files`` calls free (CI's list) runs side by side, and only when it is worth two starts.
+    """
+
+    free, alone = parallel_files.split(selected, root) if workers > 1 else ([], {})
+    if not free or estimated_seconds(free, root=root) < SPLIT_SECONDS:
+        return [], list(selected)
+    timings = census_weights.load_timings(census_shards.timings_path(root))
+    groups = census_weights.weighted_partition(free, min(workers, MAX_WORKERS), timings)
+    return [group for group in groups if group], [test for test in selected if test in alone]
+
+
+def run(selected: Sequence[str], *, root: Path = ROOT, workers: int = MAX_WORKERS) -> int:
+    """Ordinary pytest on the selection with the census flags and the hosted runner's missing tools hidden.
+
+    Each group of ``worker_groups`` is a pytest process of its own (no pytest-xdist needed); the output of the ones
+    that ran at the same time is printed one after the other.
+    """
+
+    side, alone = worker_groups(selected, workers, root=root)
     with tempfile.TemporaryDirectory(
         prefix="stablenew-parity-", ignore_cleanup_errors=True
     ) as temp:
-        argsfile = Path(temp) / "affected.args"
-        argsfile.write_text("\n".join(selected) + "\n", encoding="utf-8")
-        command = [
-            sys.executable,
-            "-m",
-            "pytest",
-            *census_shards.pytest_args(),
-            "-p",
-            "no:cacheprovider",
-            f"--basetemp={Path(temp) / 'pytest-temp'}",
-            f"@{argsfile}",
-        ]
         environment = {**os.environ, CI_PARITY_ENV: "1", "PYTHONDONTWRITEBYTECODE": "1"}
-        return subprocess.run(command, cwd=root, env=environment, check=False).returncode
+
+        def command(name: str, files: Sequence[str]) -> list[str]:
+            argsfile = Path(temp) / f"{name}.args"
+            argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
+            return [
+                sys.executable,
+                "-m",
+                "pytest",
+                *census_shards.pytest_args(),
+                "-p",
+                "no:cacheprovider",
+                f"--basetemp={Path(temp) / f'{name}-temp'}",
+                f"@{argsfile}",
+            ]
+
+        codes: list[int] = []
+        if side:
+            print(
+                f"{sum(map(len, side))} files run in {len(side)} processes at once, then {len(alone)} alone.",
+                flush=True,
+            )
+            logs = [Path(temp) / f"side-{index}.log" for index in range(len(side))]
+            started: list[subprocess.Popen[bytes]] = []
+            try:
+                for index, (files, log) in enumerate(zip(side, logs, strict=True)):
+                    with log.open("wb") as output:
+                        started.append(
+                            subprocess.Popen(
+                                command(f"side-{index}", files),
+                                cwd=root,
+                                env=environment,
+                                stdout=output,
+                                stderr=subprocess.STDOUT,
+                            )
+                        )
+                for process, log in zip(started, logs, strict=True):
+                    codes.append(process.wait())
+                    print(log.read_bytes().decode("utf-8", errors="replace"), flush=True)
+            finally:
+                for process in started:
+                    if process.poll() is None:  # interrupted: leave no test process behind
+                        process.kill()
+        if alone:
+            result = subprocess.run(
+                command("affected", alone), cwd=root, env=environment, check=False
+            )
+            codes.append(result.returncode)
+    failed = [code for code in codes if code not in (0, NO_TESTS_COLLECTED)]
+    if failed:
+        return failed[0]
+    return 0 if 0 in codes else NO_TESTS_COLLECTED
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -456,6 +530,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--base", default=DEFAULT_BASE, help=f"compare with (default {DEFAULT_BASE})"
     )
     parser.add_argument("--list", action="store_true", help="print the selection and run nothing")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        choices=range(1, MAX_WORKERS + 1),
+        default=MAX_WORKERS,
+        help=f"processes for the files that may run beside others (default {MAX_WORKERS})",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -489,7 +570,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.list:
         print("\n".join(selected))
         return 0
-    return run(selected) if selected else 0
+    return run(selected, workers=args.workers) if selected else 0
 
 
 if __name__ == "__main__":

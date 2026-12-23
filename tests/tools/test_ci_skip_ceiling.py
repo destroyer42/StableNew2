@@ -99,7 +99,12 @@ def test_prs_and_main_use_the_same_commands_and_skip_ceilings() -> None:
     aggregate = workflow[workflow.index("  full-suite:") : workflow.index("  windows-shard:")]
     # The event only tells the verdict that a selection is allowed (test_ci_pr_selection.py).
     assert "github.event_name" not in shard
-    assert aggregate.count("github.event_name") == 1
+    # The timing report of nightly and manual runs is the one other step that reads it; it cannot change the verdict.
+    start = aggregate.index("    - name: Report the census timings")
+    report = aggregate[start : aggregate.index("    - name: ", start + 1)]
+    assert "census_shards.py report-timings" in report
+    assert report.count("run:") == 1 and report.rstrip().endswith("|| true")
+    assert aggregate.replace(report, "").count("github.event_name") == 1
     assert "EVENT: ${{ github.event_name }}" in aggregate
     assert "census_shards.py run-shard --shards" in shard
     assert "census_shards.py verify --shards" in aggregate
