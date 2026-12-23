@@ -292,6 +292,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "clip_ltx_lora",
             "device_grants",
             "device_grant_queue",
+            "start_picture",
             "pack_fit",
             "pack_settings",
             "pc_runs",
