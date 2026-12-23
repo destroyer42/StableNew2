@@ -70,6 +70,13 @@ jobs:
       with:
         fetch-depth: 0
 
+    # Information only: GitHub refreshes a pull request's test merge late, so a run can miss a fix main already has.
+    - name: How old the test merge is
+      if: github.event_name == 'pull_request'
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: python3 tools/ci/merge_age.py --base "origin/$BASE_REF" | tee -a "$GITHUB_STEP_SUMMARY" || true
+
     - name: Previous-head evidence (docs-only follow-ups and base updates may reuse green evidence)
       id: prev
       if: github.event_name == 'pull_request' && github.event.action == 'synchronize'

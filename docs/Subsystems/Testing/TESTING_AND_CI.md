@@ -28,9 +28,9 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 
 Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; skipped counts as passed [A].
 
-Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8, `.github/pull_request_template.md`) as an unprivileged `pull_request` job with no secrets; findings are warnings and exit 0 (malformed event: 2); it checks fields are filled and consistent, never that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
+Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8) as an unprivileged job without secrets; findings only warn (malformed event: exit 2); it checks that fields are filled, not that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
 
-`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). PR and main runs use the same commands and ceilings [V].
+`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). PR and main runs use the same commands and ceilings [V]. A PR's `required` summary says how many merges its base is behind; a rerun keeps it.
 
 ## 3. The validation plan: docs-only cheap path and evidence reuse
 
@@ -70,15 +70,15 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
 
-**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` check, plus the phone rules when the page, its tests or `comfy_nodes/` change. `changed_skips.py` fails when changed test files add more skips to a group than they raise its `skip_baseline.json` ceiling, also in `pr-tests (0)`; on this PC FFmpeg and Windows groups only warn.
+**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` check, plus the phone rules when the page, its tests or `comfy_nodes/` change. `changed_skips.py` (also in `pr-tests (0)`) fails when changed test files add more skips to a group than they raise its `skip_baseline.json` limit: `ceiling`, or `tool_ceiling` for `tool_nightly` files, which main leaves out. On this PC FFmpeg and Windows groups only warn.
 
 ## 5. The census and its sharding
 
 The census is every active test file: `tools/ci/census_shards.py` `active_test_files` mirrors pytest selection (`testpaths`, `test_*.py`, `norecursedirs`, `DEFAULT_COLLECTION_EXCLUDES`).
 
-- Partition: whole files, longest-processing-time-first by integer-millisecond weight (`tools/ci/census_weights.py`): recorded duration in the committed `tools/ci/census_timings.json` plus 60 ms per file, or the median for an unknown file. Identical on Linux and Windows. A missing manifest degrades to uniform weights; a corrupt one fails closed. Refresh with `census_shards.py refresh-timings` from a complete green census; `check-timings` reports unmeasured and stale records; `simulate` predicts shard walls. CI uploads a `report-timings` copy nightly.
+- Partition: whole files, longest-processing-time-first by integer-millisecond weight (`tools/ci/census_weights.py`): recorded duration in the committed `tools/ci/census_timings.json` plus 60 ms per file, or the median for an unknown file. A missing manifest means uniform weights; a corrupt one fails closed. Refresh with `census_shards.py refresh-timings` from a green census; `check-timings` reports unmeasured and stale records; `simulate` predicts shard walls. CI uploads a `report-timings` copy nightly.
 - `run-shard` runs pytest via an `@argsfile` with `-q -rfE --tb=short --timeout=300`, no `--maxfail`, writing `census-shard-<i>.{xml,manifest.json,result.json}`; CI wraps it in `GabrielBB/xvfb-action` (its first `run:` line must be the executable, not a comment).
-- `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, a non-zero shard exit, or a missing plan, and prints a merged summary. A selection passes only on a PR and with the whole always-run list.
+- `verify` (job `full-suite`) fails closed on a missing shard artifact, a stale `plan_digest`, a file unassigned or assigned twice, a JUnit record outside its shard, a non-zero shard exit, or no plan; prints a merged summary. A selection passes only on a PR and with the whole always-run list.
 - `tool_nightly` (tool and CI tests): runs nightly, manually, and on a PR that reaches it (`nightly_policy.py`), not on main; left out is never passed.
 - The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s test timeout can be lost in a Tk callback; the 40-minute job limit is the backstop.
 
