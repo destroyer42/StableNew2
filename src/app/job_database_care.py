@@ -51,6 +51,9 @@ OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
 
 Warn = Callable[[str, str], object]
 
+# What an off-PC part can raise: unreachable or damaged files, a damaged listing, the queue or the import behind it.
+_OFF_PC_ERRORS = (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, ImportError, sqlite3.Error)
+
 
 def schedule_job_database_care(
     root: Any,
@@ -232,7 +235,7 @@ def schedule_job_database_care(
                         continue
                     try:
                         outcomes.append((part, copy_part()))
-                    except Exception as exc:  # noqa: BLE001 - one part must not stop the others
+                    except _OFF_PC_ERRORS as exc:  # one part must not stop the others
                         logger.warning("Off-PC %s copy failed", part, exc_info=True)
                         outcomes.append((part, BackupOutcome("failed", type(exc).__name__)))
             finally:
