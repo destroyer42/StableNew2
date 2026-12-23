@@ -11,6 +11,7 @@ from .media import MediaStore
 from .motion_store import MotionStore
 from .phone_app import build_phone_app
 from .push_crypto import KEY_FILE, VapidKey
+from .push_events import PushEvents
 from .push_sender import PushSender, Transport, post
 from .push_store import PushStore
 from .rating_store import RatingStore
@@ -78,6 +79,15 @@ class Gateway:
 
     def push_sender(self, transport: Transport = post) -> PushSender:
         return PushSender(self.store, self.pushes, self.push_key, self.clock, transport)
+
+    def push_events(self, transport: Transport = post) -> PushEvents:
+        return PushEvents(
+            self.store,
+            self.pushes,
+            self.push_sender(transport),
+            self.clock,
+            self.settings.notify_zone,
+        )
 
     def retention(self) -> dict[str, int]:
         return {

@@ -15,6 +15,7 @@ from src.image_backends.forge_klein_lora import (
     RegistryLoraResolver,
     classify_lora_fit,
 )
+from src.video.comfy_workflow_backend import ComfyWorkflowVideoBackend
 from src.video.ltx25_loras import (
     LTX2_RULE,
     LTX25_LORA_VERSIONS,
@@ -25,6 +26,7 @@ from src.video.ltx25_loras import (
     resolve_ltx_loras,
     unlisted_ltx_lora_files,
 )
+from src.video.wan_helper_loras import unlisted_helper_files
 from src.video.workflow_catalog import build_builtin_workflow_specs
 from src.video.workflow_catalog_ltx25 import LTX25_ID, LTX25_VERSION, build_ltx25_spec
 
@@ -132,6 +134,47 @@ def test_file_checks(tmp_path) -> None:
     info = {"LoraLoaderModelOnly": {"input": {"required": {"lora_name": [["a.safetensors"]]}}}}
     assert unlisted_ltx_lora_files(good, info) == ()
     assert unlisted_ltx_lora_files([{"name": "b.safetensors"}], info) == ("b.safetensors",)
+
+
+@pytest.mark.parametrize("listed", ["sub/style.safetensors", "sub\\style.safetensors"])
+@pytest.mark.parametrize("combo", [False, True])
+def test_a_lora_in_a_subfolder_is_found_and_sent_as_comfyui_lists_it(
+    listed: str, combo: bool
+) -> None:
+    entry = ["COMBO", {"options": [listed]}] if combo else [[listed]]
+    info = {"LoraLoaderModelOnly": {"input": {"required": {"lora_name": entry}}}}
+    assert unlisted_ltx_lora_files([{"name": "sub/style.safetensors"}], info) == ()
+    assert unlisted_ltx_lora_files([{"name": "style.safetensors"}], info) == ("style.safetensors",)
+    helper = [
+        {
+            "files": {
+                "high": {"name": "sub/style.safetensors"},
+                "low": {"name": "sub/gone.safetensors"},
+            }
+        }
+    ]
+    assert unlisted_helper_files(helper, info) == ("sub/gone.safetensors",)
+
+    workflow_id, _base, version = LTX25_LORA_VERSIONS[0]
+    spec = SPECS[(workflow_id, version)]
+    frozen = resolve_ltx_loras(spec, [{"name": "sub/style.safetensors", "strength": 0.7}], _fits)
+    graph = apply_ltx_loras(spec, spec.backend_defaults["prompt_template"], frozen)
+    sent = ComfyWorkflowVideoBackend._normalize_prompt_payload_for_comfy(
+        _NoUploads(), graph, client=None, object_info=info
+    )
+    names = [
+        n["inputs"]["lora_name"] for n in sent.values() if n["class_type"] == "LoraLoaderModelOnly"
+    ]
+    assert names == [listed]
+    assert frozen[0]["name"] == "sub/style.safetensors"  # the frozen job keeps its own spelling
+
+
+class _NoUploads(ComfyWorkflowVideoBackend):
+    def __init__(self) -> None:
+        pass
+
+    def _upload_image_for_load_image(self, _client, raw_value, _cache, **_kwargs):  # type: ignore[override]
+        return str(raw_value)
 
 
 # --- the real registry, a synthetic LoRA folder (no fakes on the lookup path) ----------------------

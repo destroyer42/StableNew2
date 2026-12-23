@@ -53,12 +53,13 @@ from src.app.phone_control.sections_queue import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.controller.batch_operations_service import BatchOperationsService
+from src.controller.engine_failure_brake import engine_hold_info
 from src.controller.job_service_outage import try_video_backend_again
 from src.controller.job_service_queue_batch import remove_queued_jobs
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
-from src.controller.video_backend_hold import TRIED, video_backend_hold_info
+from src.controller.video_backend_hold import TRIED
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_models_v2 import WorkloadKind
 from src.pipeline.phone_settings_provenance import read_phone_batch
@@ -184,9 +185,10 @@ def _pause(app: Any, service: Any, op: str) -> CompiledAction:
 
 
 def _try_again(service: Any) -> CompiledAction:
-    """Release the video-backend hold: the same call as the PC's Try again button."""
+    """Release the ComfyUI or repeated-failure hold: the same call as the PC's Try again button."""
 
-    if video_backend_hold_info(service.job_queue) is None:
+    held = engine_hold_info(service.job_queue)
+    if held is None:
         # A GPU quarantine outranks the hold (and is released on the PC, in Readiness); no hold: nothing to try.
         raise ActionRefused("no_change")
 
@@ -195,10 +197,10 @@ def _try_again(service: Any) -> CompiledAction:
             raise ActionRefused("no_change")
 
     lines = (
-        "Waiting jobs may start ComfyUI again, one at a time.",
-        "If ComfyUI still does not start, the queue is held again and nothing is lost.",
+        f"Waiting jobs may use {held['engine']} again, one at a time.",
+        f"If {held['engine']} still fails, its jobs are held again and nothing is lost.",
     )
-    return _change("try_again", "Try ComfyUI again", lines, ("video",), apply)
+    return _change("try_again", f"Try {held['engine']} again", lines, ("video",), apply)
 
 
 def _mac_cancel(job: Job) -> CompiledAction:

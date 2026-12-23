@@ -2299,6 +2299,9 @@
             "maxLength": 300
           }
         },
+        "runs": {
+          "$ref": "#/$defs/pc_runs"
+        },
         "update": {
           "type": "object",
           "additionalProperties": false,
@@ -9620,6 +9623,23 @@
               }
             }
           }
+        }
+      }
+    },
+    "pc_runs": {
+      "description": "The optional pc_status member runs (feature pc_runs). A run is what was submitted together. last_finished_at changes once a run, when its last job ends; it never changes for a run whose last job was cancelled or that made nothing. An older PC sends no such member. No name, job or count.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "last_finished_at"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "last_finished_at": {
+          "$ref": "#/$defs/timestamp"
         }
       }
     },

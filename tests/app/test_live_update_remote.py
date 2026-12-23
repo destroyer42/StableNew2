@@ -12,6 +12,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -693,6 +694,23 @@ def test_the_status_is_sent_when_it_changes_and_as_a_heartbeat(worker):
     clock.now += STATUS_HEARTBEAT_SECONDS + 1
     sync.run_cycle()
     assert len(gateway.statuses) == 3
+
+
+def test_finished_runs_are_sent_only_to_a_gateway_that_takes_them(worker):
+    sync, gateway, _ledger, _clock = worker
+    sync.run_cycle()
+    remote = StaticRemote()
+    runs = {"version": 1, "last_finished_at": "2026-12-01T00:00:00Z"}
+    remote.payload = {**remote.payload, "runs": runs}
+    validate_def(remote.payload, "pc_status")
+    sent = []
+    client = SimpleNamespace(send_pc_status=lambda body: sent.append(body) or True)
+    sync.attach_remote_update(remote)
+    sync._gateway_features = frozenset()
+    sync._send_status(client)
+    sync._gateway_features = frozenset({"pc_runs"})
+    sync._send_status(client)
+    assert "runs" not in sent[0] and sent[1]["runs"] == runs
 
 
 def test_an_older_gateway_without_the_status_route_does_not_break_sync(worker):

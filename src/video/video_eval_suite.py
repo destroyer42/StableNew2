@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.video.clip_finishing import FINISHING_KEY, FINISHING_SETTINGS
 from src.video.svd_config import SVDConfig
 from src.video.video_eval_motion import (
     MOTION_BLOCK,
@@ -32,6 +33,12 @@ from src.video.video_eval_motion import (
     MotionBindingError,
     check_arm_form,
     parse_motion,
+)
+from src.video.video_interpolation import INTERPOLATION_SETTINGS
+from src.video.video_workflow_njr_builder import (
+    CAMERA_INTENT_SETTINGS,
+    CONTROLNET_SETTINGS,
+    DEPTH_INPUT_SETTINGS,
 )
 
 SUITE_SCHEMA = "stablenew.video-eval-suite.v1"
@@ -66,7 +73,21 @@ WORKFLOW_FORM_KEYS = frozenset(
     """.split()
 )
 #: Words people write for a form setting under another name, and the name the form reads.
-_SETTING_HINTS = {"smooth": "interpolation", "frames": "frame_count", "loras": "helper_loras"}
+_SETTING_HINTS = {
+    "smooth": "interpolation",
+    "frames": "frame_count",
+    "loras": "helper_loras",
+    "factor": "multiplier",
+}
+#: The nested blocks of a form and the names their readers declare.
+_FORM_BLOCK_SETTINGS = {
+    "camera_intent": CAMERA_INTENT_SETTINGS,
+    "controlnet": CONTROLNET_SETTINGS,
+    "cut_interpolation": INTERPOLATION_SETTINGS,
+    "depth_input": DEPTH_INPUT_SETTINGS,
+    FINISHING_KEY: FINISHING_SETTINGS,
+    "interpolation": INTERPOLATION_SETTINGS,
+}
 _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 #: A sequence case has at least two segments (one is a plain case) and at most what one sequence job may run.
@@ -370,13 +391,21 @@ def _refuse_unknown_settings(
 ) -> None:
     if backend == ARM_BACKEND_WORKFLOW:
         unknown = [name for name in overrides if name not in WORKFLOW_FORM_KEYS]
+        for block, names in _FORM_BLOCK_SETTINGS.items():
+            value = overrides.get(block)
+            if isinstance(value, Mapping):
+                unknown += [f"{block}.{name}" for name in value if name not in names]
     else:
         wrapped = overrides.get("svd")
         config = wrapped if isinstance(wrapped, Mapping) else overrides
         unknown = _unknown_svd_settings(config, SVDConfig().to_dict())
     named = ", ".join(
         f"{key}.{name}"
-        + (f" (the form calls it {_SETTING_HINTS[name]!r})" if name in _SETTING_HINTS else "")
+        + (
+            f" (the form calls it {_SETTING_HINTS[leaf]!r})"
+            if (leaf := name.rpartition(".")[2]) in _SETTING_HINTS
+            else ""
+        )
         for name in unknown
     )
     _require(not unknown, f"arm {arm_id}: unknown setting {named}")

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
-from src.api.webui_failure_evidence import FailureAssessment
+from src.api.webui_failure_evidence import FailureAssessment, completed_work
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.pipeline_runner import normalize_run_result
 from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispatch
@@ -159,6 +159,10 @@ class SingleNodeJobRunner:
         self._current_job: Job | None = None
         self._cancel_current = threading.Event()
         self._current_cancel_token: CancelToken | None = None
+        # A cancel names its job. One that lands between that job's claim and its start waits here for it:
+        # ``(job_id, return_to_queue)``. ``_cancel_lock`` makes "is it the current job?" and the signal one step.
+        self._cancel_lock = threading.Lock()
+        self._pending_cancel: tuple[str, bool] | None = None
         self._launch_lock = threading.Lock()
         self._manual_dispatch_pending = False
         self._cancel_return_to_queue = False
@@ -424,6 +428,9 @@ class SingleNodeJobRunner:
             )
             self._notify(closed, closed.status)
             return closed
+        finished = self._publish_finished(job, result)
+        if finished is not None:
+            return finished
         evidence = (
             self._return_evidence(job, result=result, exc=exc)
             if self._cancel_return_to_queue
@@ -436,6 +443,27 @@ class SingleNodeJobRunner:
             settled = self.job_queue.get_job(job.job_id) or job
         self._notify(settled, settled.status)
         return settled
+
+    def _publish_finished(self, job: Job, result: dict[str, Any] | None) -> Job | None:
+        """Keep the result of a job that succeeded, with output, before its Cancel could stop it.
+
+        Only while the job is still RUNNING: a plain Cancel that was already committed stays CANCELLED.
+        """
+        if not result or result.get("success") is not True or not completed_work(result):
+            return None
+        published = self.job_queue.publish_result(
+            job.job_id,
+            status=JobStatus.COMPLETED,
+            result=result,
+            stage_checkpoints=_merge_stage_checkpoints(
+                job.execution_metadata.stage_checkpoints, _extract_stage_checkpoints(result)
+            ),
+        )
+        if published is None:
+            return None
+        self._observe_result(job, True, result)
+        self._notify(published, JobStatus.COMPLETED)
+        return published
 
     def _launch_worker(self, mode: str, job: Job | None = None) -> bool:
         """Start a worker thread of ``mode``; the caller holds ``_lifecycle_lock``."""
@@ -668,8 +696,7 @@ class SingleNodeJobRunner:
                         "SingleNodeJobRunner retiring (auto-run disabled or shutting down)"
                     )
                     break
-            self._cancel_current.clear()
-            self._cancel_return_to_queue = False
+            self._forget_cancel()
             phase_started = time.monotonic()
             self._maybe_release_hold()
             hold_checked = time.monotonic()
@@ -715,12 +742,7 @@ class SingleNodeJobRunner:
             )
             self._notify(job, JobStatus.RUNNING)
             self._invoked_job_id = None
-            self._current_job = job
-            self._current_cancel_token = CancelToken()
-            job._cancel_token = self._current_cancel_token
-            if self._shutting_down:
-                self._cancel_current.set()
-                self._current_cancel_token.cancel()
+            self._take_job(job)
             try:
                 if self._cancel_current.is_set():
                     self._settle_cancel(job)
@@ -875,10 +897,7 @@ class SingleNodeJobRunner:
                 self._notify(job, JobStatus.FAILED)
                 self._after_failure(decision)
             finally:
-                job._cancel_token = None
-                self._current_cancel_token = None
-                self._current_job = None
-                self._cancel_return_to_queue = False
+                self._drop_job(job)
                 # Apply cooldown for reprocess jobs to let WebUI stabilize
                 job_source = getattr(job, "source", None) or ""
                 if job_source == "reprocess_panel":
@@ -897,15 +916,8 @@ class SingleNodeJobRunner:
             self._on_activity()
         if job is None:
             return None
-        self._cancel_current.clear()
-        self._cancel_return_to_queue = False
         self._invoked_job_id = None
-        self._current_cancel_token = CancelToken()
-        job._cancel_token = self._current_cancel_token
-        if self._shutting_down:
-            self._cancel_current.set()
-            self._current_cancel_token.cancel()
-        self._current_job = job
+        self._take_job(job)
         already_claimed = job.status is JobStatus.RUNNING  # claimed atomically by run_next_once
         if (
             not already_claimed
@@ -914,9 +926,7 @@ class SingleNodeJobRunner:
         ):
             # Shutdown fenced admission, or the WebUI hold applies, between the decision and its RUNNING
             # transition: the job stays durably QUEUED.
-            job._cancel_token = None
-            self._current_cancel_token = None
-            self._current_job = None
+            self._drop_job(job)
             return None
         self._notify(job, JobStatus.RUNNING)
         try:
@@ -1003,10 +1013,7 @@ class SingleNodeJobRunner:
             self._after_failure(decision)
             raise
         finally:
-            job._cancel_token = None
-            self._current_cancel_token = None
-            self._current_job = None
-            self._cancel_return_to_queue = False
+            self._drop_job(job)
 
     def _queue_holds(self, job_id: str) -> bool:
         check = getattr(self.job_queue, "is_job_held", None)
@@ -1032,16 +1039,53 @@ class SingleNodeJobRunner:
     def current_job(self) -> Job | None:
         return self._current_job
 
-    def cancel_current(self, *, return_to_queue: bool = False) -> None:
-        if self._current_job and owns_serial_attempt(
-            self.job_queue.repository, self._current_job.job_id
-        ):
+    def _forget_cancel(self) -> None:
+        with self._cancel_lock:
+            self._cancel_current.clear()
+            self._cancel_return_to_queue = False
+            self._pending_cancel = None
+
+    def _take_job(self, job: Job) -> None:
+        """Make ``job`` the current one, with only the cancel that names it (or the application's close)."""
+        with self._cancel_lock:
+            pending, self._pending_cancel = self._pending_cancel, None
+            named = pending is not None and pending[0] == job.job_id
+            self._cancel_return_to_queue = bool(named and pending and pending[1])
+            token = CancelToken()
+            job._cancel_token = self._current_cancel_token = token
+            self._current_job = job
+            if named or self._shutting_down:
+                self._cancel_current.set()
+                token.cancel()
+            else:
+                self._cancel_current.clear()
+
+    def _drop_job(self, job: Job) -> None:
+        with self._cancel_lock:
+            job._cancel_token = None
+            self._current_cancel_token = None
+            self._current_job = None
+            self._cancel_return_to_queue = False
+
+    def cancel_current(self, *, return_to_queue: bool = False, job_id: str | None = None) -> None:
+        """Signal the job ``job_id`` to stop; a signal for a job that is not the current one never stops another.
+
+        Without a ``job_id`` it means whatever runs now, and nothing when nothing runs.
+        """
+        running = self._current_job
+        named_id = job_id or (running.job_id if running else None)
+        if named_id is None or owns_serial_attempt(self.job_queue.repository, named_id):
             return
-        self._cancel_return_to_queue = bool(return_to_queue)
-        self._cancel_current.set()
-        token = self._current_cancel_token
-        if token is not None:
-            token.cancel()
+        with self._cancel_lock:
+            current = self._current_job
+            if current is None or current.job_id != named_id:
+                # Claimed but not started yet: its own start picks this up, and any other job's start drops it.
+                self._pending_cancel = (named_id, bool(return_to_queue))
+                return
+            self._cancel_return_to_queue = bool(return_to_queue)
+            self._cancel_current.set()
+            if self._current_cancel_token is not None:
+                self._current_cancel_token.cancel()
 
     def is_cancel_requested(self) -> bool:
         return self._cancel_current.is_set()

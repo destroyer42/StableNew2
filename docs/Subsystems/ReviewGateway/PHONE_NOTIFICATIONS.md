@@ -20,5 +20,7 @@ Proxmox cannot limit 443 by host name; no firewall rule changes.
 - A subscription belongs to the signed-in phone. It is dropped on 404 or 410, and once the phone is revoked.
 - Without the `cryptography` package or a usable key, push reports itself unavailable and the rest works.
 
-**Phone routes** (review session): `GET /api/push`, `PUT` and `DELETE /api/push/subscription`. Nothing calls the sender yet;
-the events and the phone's switch are separate packages.
+**Phone routes** (review session): `GET /api/push`, `PUT` and `DELETE /api/push/subscription`. The phone's and the
+PC's switch are a separate package: until a phone subscribes, nothing runs and nothing is sent.
+
+When one is sent, and the quiet hours: [PHONE_NOTIFICATION_EVENTS.md](PHONE_NOTIFICATION_EVENTS.md).

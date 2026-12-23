@@ -6,6 +6,9 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from src.controller.pipeline_controller_services.upscaler_admission import (
+    missing_upscaler_message,
+)
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -94,9 +97,12 @@ class QueueSubmissionService:
         can_enqueue_learning_jobs: Callable[[int], tuple[bool, str]],
         is_queue_submission_blocked: Callable[[], bool],
         sort_jobs_by_model: Callable[[list[NormalizedJobRecord]], list[NormalizedJobRecord]],
+        app_state: Any = None,
     ) -> int:
         if not records or not self._job_service:
             return 0
+        if refusal := missing_upscaler_message(records, app_state):
+            raise ValueError(refusal)  # before anything is queued
         learning_count = sum(1 for record in records if record.source.kind.value == "learning")
         if learning_count:
             allowed, reason = can_enqueue_learning_jobs(learning_count)

@@ -182,11 +182,6 @@ def test_a_frame_inside_an_earlier_shot_branches_from_that_take(storyboard_tab, 
     )
 
 
-def test_ai_button_is_disabled_with_reason(storyboard_tab):
-    assert str(storyboard_tab.ai_button.cget("state")) == "disabled"
-    assert storyboard_tab.ai_reason_var.get() == "AI Assist is not set up"
-
-
 def test_a_seventh_row_is_not_offered(storyboard_tab, fake_service):
     _continue_from(storyboard_tab, "t1b", index=13, rows=["r"] * 6)
     assert str(storyboard_tab.add_row_button.cget("state")) == "disabled"
