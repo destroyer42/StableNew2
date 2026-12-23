@@ -49,6 +49,8 @@ class PhonePreviewInput:
     job_details: tuple[dict[str, Any], ...] = ()
     admit: Callable[[tuple[NormalizedJobRecord, ...]], None] | None = None
     eval_run: str = ""
+    #: PMF-2-Q4: that a pack run uses its chosen model's recommended settings, or has none ("" otherwise).
+    settings_note: str = ""
 
 
 @dataclass(frozen=True)

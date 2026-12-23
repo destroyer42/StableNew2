@@ -42,6 +42,7 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     ModelFacts,
     ModelSettings,
     decide_settings,
+    with_model_settings,
 )
 from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy_warnings import shown_model_warnings
@@ -335,20 +336,6 @@ def _record_words(record: Any) -> str:
     if record.vae:
         words.append(f"VAE {record.vae}")
     return ", ".join(words)
-
-
-def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
-    """``config`` with the model's decided values, over the Pipeline tab's and the pack's."""
-
-    result = dict(config)
-    result["txt2img"] = {**(result.get("txt2img") or {}), **values}
-    mirrors = dict(values)
-    for key, mirror in (("sampler_name", "sampler"), ("vae", "vae_name")):
-        if key in values:
-            mirrors[mirror] = values[key]
-    for section in (result, result["txt2img"]):
-        section.update({key: value for key, value in mirrors.items() if key in section})
-    return result
 
 
 def admitted(records: Iterable[Any]) -> tuple[tuple[Any, ...], tuple[str, ...]]:
