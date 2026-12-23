@@ -446,3 +446,20 @@ def test_opening_another_storyboard_does_not_reuse_the_old_root_thumbnail(
     fake_service.tree = replace(fake_service.tree, storyboard_id="other")
     storyboard_tab.open_storyboard("other")
     assert storyboard_tab._photos["root"] is not first
+
+
+def test_picture_prompt_syntax_in_a_row_is_shown_and_sent_clean(storyboard_tab, fake_service):
+    typed = ["(red coat:1.2) walks off <lora:film:0.6>", "a door, 16:9, opens."]
+    _continue_from(storyboard_tab, "t1b", index=13, rows=typed)
+    storyboard_tab._row_widgets[0].negative_var.set("embedding:bad-hands, (blur:1.3)")
+
+    assert storyboard_tab.rows_widget.sent_var.get().splitlines() == [
+        "Row 1 sends: red coat walks off",
+        "Row 1 negative sends: blur",
+    ]
+    storyboard_tab.queue_button.invoke()
+
+    rows = fake_service.last_submit.rows
+    assert [r.prompt for r in rows] == ["red coat walks off", "a door, 16:9, opens."]
+    assert [r.negative_prompt for r in rows] == ["blur", ""]
+    assert storyboard_tab._row_widgets[0].prompt_var.get() == typed[0]  # the box keeps its text

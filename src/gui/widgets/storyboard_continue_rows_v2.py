@@ -25,6 +25,7 @@ from src.gui.view_contracts.storyboard_tree_contract import (
 from src.gui.widgets.mirrored_text_v2 import MirroredText
 from src.gui.widgets.scrollable_frame_v2 import forward_wheel
 from src.gui.widgets.storyboard_motion_row_v2 import MotionRowFields
+from src.video.scene_prompt_clean import typed_video_words
 from src.video.storyboard_tree import MAX_ROWS
 
 #: The least a prompt column keeps in a narrow window, so the seed and remove controls beside it stay in view.
@@ -180,6 +181,10 @@ class ContinueRowsV2(ttk.Frame):
         self.hint = ttk.Label(self, textvariable=self.hint_var, style="Dark.TLabel", wraplength=420)
         # A row takes up to three grid rows (fields, recipe bar, motion panel), so the hint sits below the last of them.
         self.hint.grid(row=3 * MAX_ROWS + 1, column=0, columnspan=len(ROW_HEADERS), sticky="w")
+        #: What is sent instead of a box's text (picture-prompt syntax removed), one line each.
+        self.sent_var = tk.StringVar(value="")
+        self.sent = ttk.Label(self, textvariable=self.sent_var, style="Dark.TLabel", wraplength=420)
+        self.sent.grid(row=3 * MAX_ROWS + 2, column=0, columnspan=len(ROW_HEADERS), sticky="w")
         self.bind("<Configure>", self._rewrap, add="+")
 
     # ------------------------------------------------------------------ rows
@@ -202,6 +207,8 @@ class ContinueRowsV2(ttk.Frame):
             motion=None if self._motion is None else self._motion(self, self._layout),
         )
         self.rows.append(row)
+        for var in (row.prompt_var, row.negative_var):
+            var.trace_add("write", lambda *_: self._show_sent())
         self._layout()
         return row
 
@@ -220,10 +227,21 @@ class ContinueRowsV2(ttk.Frame):
             row.place(grid_row, position)
             grid_row += row.grid_lines
             row.remove_button.configure(state="normal" if len(self.rows) > 1 else "disabled")
+        self._show_sent()
         self._on_change()
 
+    def _show_sent(self) -> None:
+        lines = []
+        for number, row in enumerate(self.rows, start=1):
+            for label, var in (("sends", row.prompt_var), ("negative sends", row.negative_var)):
+                words = typed_video_words(var.get())
+                if words != var.get().strip():
+                    lines.append(f"Row {number} {label}: {words or 'nothing'}")
+        self.sent_var.set("\n".join(lines))
+
     def _rewrap(self, event: tk.Event) -> None:
-        self.hint.configure(wraplength=max(200, int(event.width) - 8))
+        for label in (self.hint, self.sent):
+            label.configure(wraplength=max(200, int(event.width) - 8))
 
     # ------------------------------------------------------------------ reading
 
