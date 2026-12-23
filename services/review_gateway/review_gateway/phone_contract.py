@@ -96,6 +96,7 @@ SECTION_NAME = re.compile(
     r"|pack/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|characters"
+    r"|face_match"
     r"|pack_fit"
     r"|pack_settings"
     r"|uploads"
@@ -120,6 +121,7 @@ CONTROL_SECTIONS = (
     "review_lists",
     "lanes",
     "characters",
+    "face_match",
 )
 #: What ``/sync/health`` says this gateway knows.
 FEATURES = (
@@ -182,6 +184,7 @@ FEATURES = (
     "clip_end_picture",
     "device_grants",
     "device_grant_queue",
+    "face_match",
     "pack_fit",
     "pack_settings",
     "pc_runs",

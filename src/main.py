@@ -850,6 +850,11 @@ def main() -> None:
 
     start_auto_look(app_controller)
 
+    # REFPACK-FACE-SCREEN: how alike a result's face is to its reference, made while no job runs; information only.
+    from src.app.face_match.service import start_face_match
+
+    face_match = start_face_match(app_controller)
+
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
             app_controller,
@@ -904,6 +909,8 @@ def main() -> None:
         stop_frame_retention()
         stop_database_care()
         stop_queue_control()
+        if face_match is not None:
+            face_match.shutdown()
         if review_gateway is not None:
             review_gateway.shutdown()
         if live_update is not None:

@@ -108,6 +108,7 @@ PAGE_LIMIT = 500
 #: ``pack_variations`` (PHONE-PACK-VARIATIONS): ``run_pack``'s ``row_slots``, ``result.assist.variations`` and the
 #: ``pack/<id>`` section's ``slots`` and ``plain_variations`` members.
 #: ``ai_looks`` (SR200-7): the ``ai_looks`` section (what the PC's AI saw in a picture; the phone only shows it).
+#: ``face_match`` (REFPACK-FACE-SCREEN): the ``face_match`` section (a word and a number the phone only shows).
 #: ``clip_motion`` (PHONE-BATCH-MOTION): ``clip_batch``'s ``item_motion`` (a motion line for each picture) and the
 #: ``engines`` section's ``batch.item_motion``.
 #: ``assist_retry`` (PHONE-AI-RETRY): the ``assist`` control's ``retry``, ``result.assist.retry`` and the reason

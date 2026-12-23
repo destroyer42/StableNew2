@@ -53,6 +53,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     undo_rating_text,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
+from src.gui.views.review_face_match_v2 import FaceMatchLine
 from src.gui.views.review_last_decision_v2 import LastDecisionStrip, viewer_rating_status
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
@@ -594,7 +595,14 @@ class ReviewTabFrame(ttk.Frame):
             style="Dark.TLabelframe",
             padding=8,
         )
-        provenance_box.grid(row=5, column=0, sticky="ew", pady=(8, 0))
+        provenance_box.grid(row=6, column=0, sticky="ew", pady=(8, 0))
+        self.face_match_line = FaceMatchLine(
+            right,
+            lambda: getattr(self.app_controller, "face_match", None),
+            row=5,
+            column=0,
+            sticky="ew",
+        )
         provenance_box.columnconfigure(0, weight=1)
         self.provenance_text = tk.Text(
             provenance_box,
@@ -1364,6 +1372,7 @@ class ReviewTabFrame(ttk.Frame):
         self._selected_base_prompt = ""
         self._selected_base_negative_prompt = ""
         self._selected_image_path = None
+        self.face_match_line.show(None)
         self._selected_image_sha256 = ""
         self._provenance_view = None
         self._baseline_note_var.set("")
@@ -1722,6 +1731,7 @@ class ReviewTabFrame(ttk.Frame):
         if self._show_archived_image(path):
             return
         self._selected_image_path = path
+        self.face_match_line.show(path)
         self._selected_image_sha256 = ""
         self._reset_rating_controls()
         if self._rating_status_shown:
@@ -1770,6 +1780,7 @@ class ReviewTabFrame(ttk.Frame):
         ):
             return False
         self._selected_image_path = path
+        self.face_match_line.show(path)
         self._selected_image_sha256 = facts.digest
         self._reset_rating_controls()
         self._image_ready = False

@@ -5,6 +5,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
+import { slots } from "../../core/slots.js";
 import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "./setup.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
@@ -238,6 +239,7 @@ function showResult() {
     true,
     el("p", { text: message }),
     ...(current.reveal || []).map(revealTable),
+    ...(current.state === "done" ? slots.render("rating.done", { task: current }) : []),
     el("button", { type: "button", text: "Back to the list", onclick: () => (location.hash = "#/rate") }),
   );
 }
