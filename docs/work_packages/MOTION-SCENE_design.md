@@ -1,6 +1,8 @@
 # MOTION-SCENE: save a finished scene as a row of movements and run it with another picture
 
-Status: open. Experimental; nothing here has run on the GPU as one workflow.
+Status: open
+
+Experimental; nothing here has run on the GPU as one workflow.
 
 A **motion scene** is a row of clips made from words, each re-made by Wan-Animate-2 from the original picture with the
 word-made clip as its driver. The row of movements is saved and later run from another picture as one job.
@@ -63,13 +65,13 @@ Neither way has been measured against the other.
 ## Where it is on the PC
 
 The **Storyboard** tab: it already has the picture, the chained words and the finished takes, so it needs one toolbar
-button and one button on a finished card, both opening one window. The Motion Library tab would need all three added.
+button and two on the picked end of a finished row, all opening one window. The Motion Library tab would need all three added.
 The window shows parts, seconds of film and expected time before Queue, and asks for the experimental consent per job.
 
 ## The phone's calls (MOTION-SCENE-2)
 
-`make_scene`, `draft_from_take`, `save_draft`, `save_library_clips`, `scenes`, `library_clips`, `plan`, `submit`, `submit_scene`. All are Tk-free. The
-phone needs its own routes and consent box, no new planning.
+`make_scene`, `draft_from_take`, `save_draft`, `save_library_clips`, `scenes`, `library_clips`, `plan`, `submit`,
+`submit_scene`. All are Tk-free. The phone needs its own routes and consent box, no new planning.
 
 ## Open questions
 
