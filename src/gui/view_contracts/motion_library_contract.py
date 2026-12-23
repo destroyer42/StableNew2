@@ -33,11 +33,11 @@ from src.video.motion_library.models import (
     SOURCE_CATEGORY_LABELS,
     MotionAsset,
 )
+from src.video.motion_library.ready_made import is_ready_made
 from src.video.motion_library.relink import RelinkOutcome
 from src.video.motion_library.search import SearchQuery, known_tags, search_assets
 from src.video.motion_library.snapshot import LibrarySnapshot
 from src.video.motion_library.variants import variant_lines
-from src.video.motion_library.ready_made import is_ready_made
 from src.video.motion_library.verification import (
     FILE_CHANGED,
     FILE_MISSING,
