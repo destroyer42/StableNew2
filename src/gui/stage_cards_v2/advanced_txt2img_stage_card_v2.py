@@ -935,7 +935,9 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
 
     @staticmethod
     def _parse_seed(value: str, label: str) -> int:
-        message = f"{label} must be blank, -1, or a whole number from 0 through {ranges.MAX_IMAGE_SEED}."
+        message = (
+            f"{label} must be blank, -1, or a whole number from 0 through {ranges.MAX_IMAGE_SEED}."
+        )
         try:
             seed = int(value.strip() or "-1")
         except ValueError as exc:

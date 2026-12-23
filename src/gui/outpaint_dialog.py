@@ -126,7 +126,12 @@ class OutpaintDialog(tk.Toplevel):
             row, column = 1 + index // 2, (index % 2) * 2
             ttk.Label(controls, text=label).grid(row=row, column=column, sticky="e", pady=2)
             ttk.Spinbox(
-                controls, textvariable=variable, from_=0, to=ranges.MAX_OUTPAINT_SIDE, increment=ALIGNMENT, width=6
+                controls,
+                textvariable=variable,
+                from_=0,
+                to=ranges.MAX_OUTPAINT_SIDE,
+                increment=ALIGNMENT,
+                width=6,
             ).grid(row=row, column=column + 1, sticky="w", padx=(4, 10))
         ttk.Label(controls, textvariable=self.dimensions, wraplength=290, justify="left").grid(
             row=3, column=0, columnspan=4, sticky="w", pady=(6, 2)

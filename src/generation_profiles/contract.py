@@ -140,7 +140,11 @@ def validate_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
         elif key == SETTING_VAE:
             clean[key] = _text(value, key, allow_empty=True)  # '' = the model's own VAE
         elif key == SETTING_STEPS:
-            if isinstance(value, bool) or not isinstance(value, int) or not ranges.MIN_STEPS <= value <= ranges.MAX_STEPS:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not ranges.MIN_STEPS <= value <= ranges.MAX_STEPS
+            ):
                 raise ProfileError(
                     f"steps must be a whole number from {ranges.MIN_STEPS} to {ranges.MAX_STEPS}"
                 )

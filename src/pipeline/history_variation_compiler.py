@@ -215,7 +215,9 @@ def validate_edits(draft: HistoryVariationDraft) -> tuple[str, ...]:
     if type(edits.seed) is not int or not -1 <= edits.seed <= _SEED_MAX:
         errors.append(f"Seed must be an integer from -1 through {_SEED_MAX}.")
     if type(edits.steps) is not int or not ranges.MIN_STEPS <= edits.steps <= ranges.MAX_STEPS:
-        errors.append(f"Steps must be an integer from {ranges.MIN_STEPS} through {ranges.MAX_STEPS}.")
+        errors.append(
+            f"Steps must be an integer from {ranges.MIN_STEPS} through {ranges.MAX_STEPS}."
+        )
     if not isinstance(edits.cfg_scale, (int, float)) or isinstance(edits.cfg_scale, bool):
         errors.append("CFG must be a number.")
     elif not ranges.MIN_CFG <= float(edits.cfg_scale) <= ranges.MAX_CFG:
