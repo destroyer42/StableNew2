@@ -331,7 +331,9 @@ class KleinComfyLegMixin:
             )
         with timings.part("system_stats"):
             system_stats = read_system_stats(
-                client, self._process_manager, cancel_token=request.cancel_token
+                client,
+                self._process_manager,
+                cancel_token=request.cancel_token,  # type: ignore[attr-defined]
             )
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]

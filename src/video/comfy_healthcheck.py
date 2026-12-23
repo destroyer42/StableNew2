@@ -53,7 +53,8 @@ def read_system_stats(client: Any, manager: Any = None, cancel_token: Any = None
     logged = False
     while True:
         try:
-            return client.get_system_stats()
+            stats: dict[str, Any] = client.get_system_stats()
+            return stats
         except DispatchOutcomeUnknown as exc:
             check_cancelled()
             after = counters()
