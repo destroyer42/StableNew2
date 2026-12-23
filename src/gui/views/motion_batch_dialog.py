@@ -12,11 +12,13 @@ from collections.abc import Callable
 from tkinter import filedialog, ttk
 from typing import Any
 
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_batch_contract import BatchView, MotionBatchSession
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.video.motion_conversion import batch as bt
 from src.video.motion_conversion import conversion_plan as cp
 from src.video.motion_conversion.ports import BatchPorts
@@ -61,7 +63,9 @@ class MotionBatchDialog(tk.Toplevel):
         super().__init__(master)
         self.title("Batch Convert Motion")
         self.transient(master.winfo_toplevel())
-        self.geometry("820x880")
+        fit_window_to_screen(
+            self, content_width=820, content_height=880, parent=master.winfo_toplevel()
+        )
         self._closed = False
         self._runner = runner
         self._applying = False
@@ -121,7 +125,10 @@ class MotionBatchDialog(tk.Toplevel):
     def _build(self) -> None:
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
-        body = ttk.Frame(self, padding=10)
+        scroll = ScrollableFrame(self)  # the action buttons and the status stay below it
+        scroll.grid(row=0, column=0, sticky="nsew")
+        scroll.inner.columnconfigure(0, weight=1)
+        body = ttk.Frame(scroll.inner, padding=10)
         body.grid(row=0, column=0, sticky="nsew")
         body.columnconfigure(0, weight=1)
         intro = ttk.Label(body, text=_INTRO, justify="left")
@@ -188,8 +195,8 @@ class MotionBatchDialog(tk.Toplevel):
         )
         self.confirm_check.grid(row=6, column=0, sticky="w", pady=(8, 0))
 
-        actions = ttk.Frame(body)
-        actions.grid(row=7, column=0, sticky="ew", pady=(6, 0))
+        actions = ttk.Frame(self, padding=(10, 6))
+        actions.grid(row=1, column=0, sticky="ew")
         self.sample_button = ttk.Button(
             actions, text=f"Convert sample ({bt.SAMPLE_SIZE})", command=self.session.run_sample
         )
@@ -208,8 +215,8 @@ class MotionBatchDialog(tk.Toplevel):
         self.result_label = ttk.Label(body, justify="left")
         self.result_label.grid(row=9, column=0, sticky="ew", pady=(4, 0))
         bind_wraplength(self.result_label)
-        status = ttk.Label(body, textvariable=self.status_var, justify="left")
-        status.grid(row=10, column=0, sticky="ew", pady=(8, 0))
+        status = ttk.Label(self, textvariable=self.status_var, justify="left")
+        status.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
         bind_wraplength(status)
 
     # ------------------------------------------------------------------ actions

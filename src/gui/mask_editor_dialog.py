@@ -21,10 +21,12 @@ from src.controller.masked_edit_service import (
     prepare_mask_edit,
 )
 from src.controller.review_batch_service import review_output_dir
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.mask_editor_state import MaskDocument, MaskViewport
 from src.pipeline.image_edit_inputs import read_source
 from src.pipeline.njr_core_v26 import thaw_json
@@ -50,8 +52,14 @@ class MaskEditorDialog(tk.Toplevel):
         super().__init__(master)
         apply_toplevel_theme(self)
         self.title("Edit Mask — white / red changes, black preserves")
-        self.geometry("1100x820")
-        self.minsize(800, 600)
+        fit_window_to_screen(
+            self,
+            content_width=1100,
+            content_height=820,
+            parent=master.winfo_toplevel(),
+            min_width=800,
+            min_height=600,
+        )
         self._controller = controller
         self.source_path = source_path
         self._guided = guided
@@ -134,8 +142,10 @@ class MaskEditorDialog(tk.Toplevel):
         )
         self.canvas.bind("<Button-4>", lambda event: self._zoom(1.25, event.x, event.y))
         self.canvas.bind("<Button-5>", lambda event: self._zoom(0.8, event.x, event.y))
-        controls = ttk.Frame(self, padding=8)
-        controls.grid(row=1, column=1, sticky="nsew")
+        scroll = ScrollableFrame(self, request_width=True)
+        scroll.grid(row=1, column=1, sticky="nsew")
+        controls = ttk.Frame(scroll.inner, padding=8)
+        controls.pack(fill="x")
         ttk.Label(
             controls,
             text="Red overlay / white mask: CHANGE\nBlack mask: PRESERVE\nSource image is never overwritten.",
