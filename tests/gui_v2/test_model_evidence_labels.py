@@ -221,7 +221,11 @@ def _profile_resolver(profile, sha256):
     )
 
 
-@pytest.mark.parametrize("profile", _exact_profiles(), ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")))
+@pytest.mark.parametrize(
+    "profile",
+    _exact_profiles(),
+    ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")),
+)
 def test_every_exact_profile_is_a_known_model(profile):
     resolver = _profile_resolver(profile, "a" * 64)
     assessed = _assess("m.safetensors", resolver)
@@ -233,7 +237,11 @@ def test_every_exact_profile_is_a_known_model(profile):
     assert shared.identity == "Ambiguous name"
 
 
-@pytest.mark.parametrize("profile", _exact_profiles(), ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")))
+@pytest.mark.parametrize(
+    "profile",
+    _exact_profiles(),
+    ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")),
+)
 def test_the_probe_of_an_exact_profile_never_asks_for_a_hash(tk_root, monkeypatch, profile):
     owner = ttk.Frame(tk_root)
     owner._on_open_experiment_library = lambda: None
