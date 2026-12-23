@@ -282,11 +282,27 @@ class RatingTaskSync:
         #: For the set being published: files still to be made, and the copies it already has (its waiting note).
         self._left: set[Path] = set()
         self._made: set[str] = set()
+        #: RATING-LOOP-2, for the PC's phone window: sets still unanswered at the gateway when it was last asked
+        #: (``None``: it does not say), and when the last one was written to the eval files.
+        self.waiting: int | None = None
+        self.last_applied_at = ""
+        self._history_read = False
+
+    def _read_history(self) -> None:
+        """Find when a phone's set was last applied, once per run: on the sync worker, as it reads every state file."""
+
+        for path in (self.folder / "state").glob("*.json"):
+            submissions = self._state(path.stem).get("submissions")
+            for done in submissions.values() if isinstance(submissions, dict) else ():
+                if isinstance(done, dict) and not done.get("reason"):
+                    self.last_applied_at = max(self.last_applied_at, str(done.get("at") or ""))
+        self._history_read = True
 
     def step(self, client: GatewayClient, *, busy: bool, cancel: Event) -> None:
         """Apply submitted ratings, then send what changed. Gateway outages propagate to the sync worker."""
 
         if FEATURE not in client.features:
+            self.waiting = None
             return
         if not self.folder.is_dir():
             return
@@ -619,7 +635,10 @@ class RatingTaskSync:
     # -- back ---------------------------------------------------------------------------------------------------
 
     def _apply(self, client: GatewayClient, specs: Mapping[str, RatingSpec], cancel: Event) -> None:
-        for raw in client.rating_submissions():
+        if not self._history_read:
+            self._read_history()
+        submissions, self.waiting = client.rating_submissions()
+        for raw in submissions:
             if cancel.is_set():
                 return
             if not isinstance(raw, dict):
@@ -629,6 +648,7 @@ class RatingTaskSync:
                 continue  # nothing to acknowledge
             if not (isinstance(task_id, str) and _TASK_ID.fullmatch(task_id)):
                 client.acknowledge_rating(_acknowledgement(submission_id, "invalid_record"))
+                self._answered()
                 continue
             done = self._state(task_id).get("submissions", {}).get(submission_id)
             if done is None:
@@ -643,6 +663,7 @@ class RatingTaskSync:
                     # RATING-LOOP-1: when it came in and what it said, for ``tools/rating_inbox.py``.
                     done.update(at=utc_text(utc_now()), answers=raw.get("answers"))
                     self._save_state(task_id, status="done", submissions=outcomes)
+                    self.last_applied_at = done["at"]
                     self._discard_renditions()
                 log.info(
                     "Phone ratings for %s: %s",
@@ -652,6 +673,11 @@ class RatingTaskSync:
             client.acknowledge_rating(
                 _acknowledgement(submission_id, done["reason"], done["reveal"])
             )
+            self._answered()
+
+    def _answered(self) -> None:
+        if self.waiting:
+            self.waiting -= 1
 
     def _outcome(
         self, raw: Mapping[str, Any], spec: RatingSpec | None, task_id: str

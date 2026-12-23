@@ -231,12 +231,14 @@ function revealTable(table) {
 function showResult() {
   const message =
     current.state === "submitted"
-      ? "Submitted and sent. The PC has not recorded it yet."
-      : current.note || "Done. The PC recorded your answers.";
+      ? t("rating.on_way_result")
+      : current.received === true
+        ? [t("rating.received_result"), current.note].filter(Boolean).join(" ")
+        : current.note || "Done. The PC recorded your answers.";
   show(
     current.title,
     true,
-    el("p", { text: message }),
+    el("p", { text: message, hook: "rating.result" }),
     ...(current.reveal || []).map(revealTable),
     el("button", { type: "button", text: "Back to the list", onclick: () => (location.hash = "#/rate") }),
   );
