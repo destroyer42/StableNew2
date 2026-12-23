@@ -238,7 +238,9 @@ class MaskEditorDialog(tk.Toplevel):
         if outcome.error:
             self.status.set(f"Source unavailable: {outcome.error}")
             return
-        source, edit, self._edit_path, self._orientation, self._image, self._baseline = outcome.value
+        source, edit, self._edit_path, self._orientation, self._image, self._baseline = (
+            outcome.value
+        )
         self._source_sha256 = source.sha256
         self._edit_sha256 = edit.sha256
         self.document = MaskDocument((edit.width, edit.height))
