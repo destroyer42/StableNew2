@@ -1,8 +1,9 @@
-"""``python -m tools.matrix {probe,plan,write,run,readback,report,release,app-closed}``.
+"""``python -m tools.matrix {probe,plan,write,run,readback,sitting,verdicts,report,release,app-closed}``.
 
 ``probe``, ``plan`` and ``write`` read registries and a plain inventory.  ``run`` hands batches to the idle-GPU batch inbox;
-``readback`` reads the jobs back by id from a read-only copy of the app's repository; ``report`` regenerates the catalogue
-files from a run folder.  Nothing here runs a job itself.
+``readback`` reads the jobs back by id from a read-only copy of the app's repository; ``sitting`` puts
+passed cells on the To Rate list, blind, and ``verdicts`` reads the answers back; ``report`` regenerates the catalogue files
+from a run folder.  Nothing here runs a job itself.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
 from tools.matrix.product import video_folder_kinds
+from tools.matrix.rating_adapter import RatingSpecError, default_rating_folder
 from tools.matrix.readback import read_back
 from tools.matrix.report import regenerate
 from tools.matrix.runner import (
@@ -31,6 +33,15 @@ from tools.matrix.runner import (
     run_app_closed,
     run_plan,
     select_cells,
+)
+from tools.matrix.sittings import (
+    DEFAULT_SIZE,
+    SittingError,
+    ledger_lines,
+    make_sittings,
+    owner_states,
+    read_verdicts,
+    runs_by_cell,
 )
 from tools.matrix.spec_loader import Spec, load_spec
 from tools.matrix.writer import DEFAULT_OUT, write_catalogue
@@ -72,7 +83,18 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.matrix", description=__doc__)
     parser.add_argument(
         "command",
-        choices=("probe", "plan", "write", "run", "readback", "report", "release", "app-closed"),
+        choices=(
+            "probe",
+            "plan",
+            "write",
+            "run",
+            "readback",
+            "sitting",
+            "verdicts",
+            "report",
+            "release",
+            "app-closed",
+        ),
     )
     parser.add_argument("--dry-run", action="store_true", help="print a short table; write nothing")
     parser.add_argument("--spec-dir", type=Path, default=None)
@@ -119,7 +141,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS)
     parser.add_argument(
-        "--run-dir", type=Path, default=None, help="a run folder (readback, report, release)"
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="a run folder (readback, sitting, verdicts, report, release)",
     )
     parser.add_argument(
         "--jobs-db", type=Path, default=None, help="the app's job database (read-only copy)"
@@ -135,6 +160,24 @@ def _parser() -> argparse.ArgumentParser:
         dest="run_lane",
         action="store_true",
         help="app-closed: run the command after -- under queue_control hold",
+    )
+    parser.add_argument(
+        "--rating-folder",
+        type=Path,
+        default=None,
+        help="sitting: the To Rate folder (default: the app's)",
+    )
+    parser.add_argument("--seed", type=int, default=0, help="sitting: mixes the order")
+    parser.add_argument(
+        "--sitting-size",
+        type=int,
+        default=DEFAULT_SIZE,
+        help="sitting: items in one sitting, at most 60",
+    )
+    parser.add_argument(
+        "--app-commit",
+        default="",
+        help="verdicts: the commit the app ran at when it made the cells",
     )
     parser.add_argument("--hold-timeout", type=float, default=600.0)
     return parser
@@ -190,6 +233,60 @@ def _cmd_readback(args) -> int:
     return 0
 
 
+def _cmd_sitting(args) -> int:
+    if args.run_dir is None:
+        print("sitting needs --run-dir", file=sys.stderr)
+        return 2
+    folder = args.rating_folder
+    if folder is None:
+        folder = default_rating_folder()
+    made = make_sittings(
+        args.run_dir, folder, seed=args.seed, size=args.sitting_size, dry_run=args.dry_run
+    )
+    for spec in made["sittings"]:  # only what the phone shows; the key is not printed
+        print(
+            f"{'would register' if args.dry_run else 'registered'} {spec['task_id']}: {spec['title']}, "
+            f"{len(spec['items'])} items"
+        )
+        if args.dry_run:
+            print(f"  {spec['instructions']}")
+            for item in spec["items"]:
+                names = ", ".join(c["path"] for c in item["clips"])
+                print(f"  {item['item_id']}: {names}; {item.get('context', 'no text')}")
+    if not made["sittings"]:
+        print("nothing new to register")
+    for item in made["left_out"]:
+        print(f"left out {item['cell']}: {item['why']}")
+    return 0
+
+
+def _cmd_verdicts(args) -> int:
+    if args.run_dir is None:
+        print("verdicts needs --run-dir", file=sys.stderr)
+        return 2
+    found = read_verdicts(args.run_dir, args.app_commit)
+    print(f"{len(found['added'])} verdict lines written")
+    for sitting_id, why in found["waiting"].items():
+        print(f"no verdicts from {sitting_id}: {why}")
+    _print_owner(args.run_dir)
+    lines = ledger_lines(args.run_dir)
+    if lines:
+        print("ledger lines you may run yourself (nothing was written to the ledger):")
+    for line in lines:
+        print(line)
+    return 0
+
+
+def _print_owner(run_dir: Path) -> None:
+    runs = runs_by_cell(run_dir)
+    for cell, state in sorted(owner_states(run_dir).items()):
+        end = "validated" if state["validated"] else f"not validated: {state['why']}"
+        print(
+            f"{cell}: check {runs.get(cell, {}).get('state')}, owner {state['verdict']} "
+            f"({state['sitting_id']}, {state['date']}); {end}"
+        )
+
+
 def _cmd_app_closed(args, spec, plan) -> int:
     rows = select_cells(plan, _probes(spec), args.tier, args.family)
     lane = app_closed_lane(rows, parse_recipes(args.recipe), args.source_dir)
@@ -218,7 +315,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.hold_command = hold_command_args
     try:
         return _dispatch(args)
-    except (RunError, st.StateError, DamagedFileError) as exc:
+    except (RunError, st.StateError, DamagedFileError, SittingError, RatingSpecError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 
@@ -226,12 +323,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "readback":
         return _cmd_readback(args)
+    if args.command == "sitting":
+        return _cmd_sitting(args)
+    if args.command == "verdicts":
+        return _cmd_verdicts(args)
     if args.command == "report":
         if args.run_dir is None:
             print("report needs --run-dir", file=sys.stderr)
             return 2
         features, timings, count = regenerate(args.run_dir, args.out)
         print(f"wrote {features} and {timings}; {count} cells carry a run")
+        _print_owner(args.run_dir)
         return 0
     if args.command == "release":
         if args.run_dir is None or not args.release_note:

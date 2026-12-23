@@ -287,7 +287,7 @@ def test_nothing_in_src_imports_tools_matrix():
 
 
 def test_only_the_adapters_import_src():
-    allowed = {"product.py", "inventory.py", "results_adapter.py"}
+    allowed = {"product.py", "inventory.py", "rating_adapter.py", "results_adapter.py"}
     for path in (REPO / "tools" / "matrix").glob("*.py"):
         uses_src = any(m == "src" or m.startswith("src.") for m in _imports(path))
         assert not uses_src or path.name in allowed, path.name
@@ -312,6 +312,15 @@ def test_tools_matrix_never_queues_or_runs_jobs():
             }
             for module in used:
                 text = text.replace(f"from {module} import", "")
+        if path.name == "rating_adapter.py":
+            # MATRIX-M7: sittings use the product's rating format and registration, which queue nothing.
+            used = {m for m in _imports(path) if m.startswith("src")}
+            assert used == {
+                "src.app.batch_inbox.rating_sitting",
+                "src.app.review_gateway_ratings",
+                "src.video.video_eval_rating_task",
+            }
+            text = text.replace("from src.app.batch_inbox.rating_sitting import", "")
         assert not [w for w in banned if w in text], path.name
 
 
