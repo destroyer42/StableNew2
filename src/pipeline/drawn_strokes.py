@@ -84,7 +84,12 @@ def _covered(points: Sequence[Sequence[float]], radius: float, width: int, heigh
         length = math.hypot(bx - ax, by - ay)
         if length:
             nx, ny = -(by - ay) / length * radius, (bx - ax) / length * radius
-            corners = [(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)]
+            corners = [
+                (ax + nx, ay + ny),
+                (bx + nx, by + ny),
+                (bx - nx, by - ny),
+                (ax - nx, ay - ny),
+            ]
             for (px, py), (qx, qy) in zip(corners, corners[1:] + corners[:1], strict=True):
                 if py == qy:
                     continue  # level with the rows: its ends are on the two edges beside it
@@ -120,4 +125,12 @@ def draw_mask(drawing: Mapping[str, Any], size: tuple[int, int]) -> bytes:
     return out.getvalue()
 
 
-__all__ = ["BRUSH", "ERASE", "MAX_BYTES", "MAX_POINTS", "MAX_STROKES", "checked_drawing", "draw_mask"]
+__all__ = [
+    "BRUSH",
+    "ERASE",
+    "MAX_BYTES",
+    "MAX_POINTS",
+    "MAX_STROKES",
+    "checked_drawing",
+    "draw_mask",
+]

@@ -123,7 +123,9 @@ def upright_source(path: str | Path, source_sha256: str) -> dict[str, Any] | Non
             upright = upright.convert("RGB")
         out = io.BytesIO()
         upright.save(out, format="PNG", icc_profile=profile)
-        if out.tell() > MAX_FILE_BYTES:  # a large photo: a JPEG without colour subsampling fits the limit
+        if (
+            out.tell() > MAX_FILE_BYTES
+        ):  # a large photo: a JPEG without colour subsampling fits the limit
             out = io.BytesIO()
             upright.convert("RGB").save(
                 out, format="JPEG", quality=95, subsampling=0, icc_profile=profile
