@@ -544,6 +544,18 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             "Learning: record the highlighted images as evidence candidates (nothing is queued). Photo Optimize: "
             "offer them to the Managed Photo Set (nothing is copied until you confirm there).",
         )
+        self.use_picture_button = ttk.Button(
+            preview_actions,
+            text="Use this picture...",
+            style="Dark.TButton",
+            command=self._open_use_picture,
+        )
+        preview_actions.add(self.use_picture_button)
+        attach_tooltip(
+            self.use_picture_button,
+            "A new picture guided by the one shown (its pose, outlines, depth or face), or make it larger: the "
+            "same choices as the phone. Nothing is queued until you press Queue there.",
+        )
         # Inpaint / outpaint the image shown without first marking it for Re-work (the Re-work region keeps its own
         # buttons for the one marked image).
         self.edit_image_button = ttk.Menubutton(preview_actions, text="Edit image...")
@@ -2442,11 +2454,29 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             draft_current=lambda: self._single_target_path() == path,
         )
 
-    def _open_outpaint_editor(self, *, shown: bool = False) -> None:
+    def _open_use_picture(self) -> None:
+        from src.gui.use_picture_dialog import UsePictureDialog
+
+        path = self._shown_tool_path("Use this picture")
+        if path is None:
+            return
+        if self.app_controller is None:
+            messagebox.showwarning(
+                "Use this picture", "The application controller is unavailable.", parent=self
+            )
+            return
+        UsePictureDialog(
+            self,
+            source_path=path,
+            controller=self.app_controller,
+            open_larger=lambda source: self._open_outpaint_editor(source=source),
+        )
+
+    def _open_outpaint_editor(self, *, shown: bool = False, source: Path | None = None) -> None:
         from src.controller.masked_edit_service import history_lineage_for
         from src.gui.outpaint_dialog import OutpaintDialog
 
-        path = (
+        path = source or (
             self._shown_tool_path("Extend Canvas")
             if shown
             else self._single_tool_path("Extend Canvas")
