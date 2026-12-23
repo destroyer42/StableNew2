@@ -27,7 +27,7 @@ from src.video.finishing_controls import (
 )
 from src.video.frames_out import frames_output_fps
 from src.video.ltx25_loras import accepts_ltx_loras
-from src.video.motion_intent import LengthPolicy, frames_for_duration
+from src.video.motion_intent import LengthPolicy
 from src.video.motion_rerun import IntentSnapshot
 from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_controls import operator_controls
@@ -109,23 +109,22 @@ def why_not(
     return ""
 
 
-def on_engine(parent: IntentSnapshot, engine: Engine) -> IntentSnapshot:
-    """The clip's intent on ``engine``: the same seconds at its nearest length, and only the controls it has."""
+def on_engine(parent: IntentSnapshot, parent_spec: Any, engine: Engine) -> IntentSnapshot:
+    """The clip's intent on ``engine``, as the PC's Re-run form has it after the same engine change.
+
+    The frame count stays when the engine offers it, else it is the engine's default (``workflow_tasks.reconcile``); the
+    engine's own controls stay only when both engines declare the same ones, else they start at their defaults. The
+    words, the negative prompt included, stay."""
 
     policy: LengthPolicy = engine.policy
-    seconds = parent.duration_seconds
-    names = {control["name"] for control in operator_controls(engine.spec)}
+    same = operator_controls(engine.spec) == operator_controls(parent_spec)
     return replace(
         parent,
         workflow_id=engine.workflow_id,
         workflow_version=engine.spec.workflow_version,
-        frame_count=policy.default
-        if seconds is None
-        else frames_for_duration(seconds, policy).frames,
+        frame_count=parent.frame_count if parent.frame_count in policy.legal() else policy.default,
         fps=policy.fps,
-        operator_controls={
-            name: value for name, value in parent.operator_controls.items() if name in names
-        },
+        operator_controls=dict(parent.operator_controls) if same else {},
     )
 
 
@@ -184,6 +183,31 @@ def frames_problem(snapshot: IntentSnapshot, spec: Any, label: str) -> str:
     return NEEDS_FRAMES.format(label=label) if asked and frames_output_fps(spec) is None else ""
 
 
+def choices(parent: IntentSnapshot, parent_spec: Any, engines: Sequence[Engine]) -> dict[str, Any]:
+    """``item_settings``' ``again``: what the sheet shows before anything is asked (the schema's member of that name)."""
+
+    rows: list[dict[str, Any]] = []
+    own = next((item.key for item in engines if is_own(parent, item)), "")
+    for engine in engines:
+        row: dict[str, Any] = {
+            "id": engine.key,
+            "label": engine.label,
+            "frames": frames_output_fps(engine.spec) is not None,
+        }
+        if why := why_not(parent, parent_spec, engine, parent.helper_loras):
+            row["why"] = why
+        elif engine.key != own:
+            frames = on_engine(parent, parent_spec, engine).frame_count
+            row["seconds"] = round(engine.policy.seconds(frames), 1)
+        rows.append(row)
+    return {
+        **({"engine": own} if own else {}),
+        "frames": frames_output_fps(parent_spec) is not None,
+        "engines": rows,
+        "finishing": finishing_of(parent),
+    }
+
+
 def said(key: str, value: Any) -> str:
     """A finishing value as the summary shows it."""
 
@@ -196,6 +220,7 @@ __all__ = [
     "ENGINE_KEY",
     "FINISHING_KEYS",
     "KEYS",
+    "choices",
     "entries",
     "finishing_of",
     "frames_problem",

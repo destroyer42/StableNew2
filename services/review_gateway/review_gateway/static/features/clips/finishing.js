@@ -19,7 +19,17 @@ export const NUMBER_KNOBS = [
   ["deflicker_threshold", "Deflicker threshold", 0, 1, 0.01, 0.1],
 ];
 
-export function finishingControls() {
+// ``own``: the finishing of a clip that is made again (PHONE-REDO-ENGINE). The boxes then start at it and only what differs
+// from it is sent, "Off" included; without it they start at, and are compared with, the defaults.
+export function finishingControls(own = null) {
+  const base = {
+    smooth_method: SMOOTH_METHODS[0][0],
+    smooth_factor: SMOOTH_FACTORS[0][0],
+    upscale: UPSCALES[0][0],
+    deflicker: false,
+    deflicker_direction: DIRECTIONS[0][0],
+    ...own,
+  };
   const method = selectBox("Smoothing method", SMOOTH_METHODS);
   const factor = selectBox("Smoothing factor", SMOOTH_FACTORS);
   const upscale = selectBox("Upscale", UPSCALES);
@@ -35,6 +45,12 @@ export function finishingControls() {
     input.dataset.hook = `clips.${key.replace("_", "-")}`;
     return [key, label, input];
   });
+  method.value = base.smooth_method;
+  factor.value = base.smooth_factor;
+  upscale.value = base.upscale;
+  deflicker.input.checked = base.deflicker;
+  direction.value = base.deflicker_direction;
+  for (const [key, , input] of knobs) if (base[key] !== undefined) input.value = String(base[key]);
   const nodes = [
     field("Smoothing method", method),
     field("Smoothing factor", factor),
@@ -43,22 +59,26 @@ export function finishingControls() {
     field("Deflicker direction", direction),
     ...knobs.map(([, label, input]) => field(label, input)),
   ];
-  // Only what differs from the default; "off" smoothing makes the method and factor moot, so they are not sent then.
+  // Only what differs from ``base``; "off" smoothing makes the method and factor moot, so they are not sent then.
   const settings = (smoothing) => {
     const found = {};
-    if (smoothing && method.value !== SMOOTH_METHODS[0][0]) found.smooth_method = method.value;
-    if (smoothing && factor.value !== SMOOTH_FACTORS[0][0]) found.smooth_factor = factor.value;
-    if (upscale.value !== UPSCALES[0][0]) found.upscale = upscale.value;
-    if (deflicker.input.checked) found.deflicker = true;
-    if (deflicker.input.checked && direction.value !== DIRECTIONS[0][0]) found.deflicker_direction = direction.value;
+    if (smoothing && method.value !== base.smooth_method) found.smooth_method = method.value;
+    if (smoothing && factor.value !== base.smooth_factor) found.smooth_factor = factor.value;
+    if (upscale.value !== base.upscale) found.upscale = upscale.value;
+    if (deflicker.input.checked !== base.deflicker) found.deflicker = deflicker.input.checked;
+    if (deflicker.input.checked && direction.value !== base.deflicker_direction) found.deflicker_direction = direction.value;
     for (const [key, , input] of knobs) {
-      const number = Number(input.value);
-      if (input.value.trim() === "" || !Number.isFinite(number)) continue;
+      // Cleared where the clip had a value: the pass's own value, said as a number.
+      const cleared = input.value.trim() === "" && base[key] !== undefined;
+      const number = Number(cleared ? input.placeholder : input.value);
+      if ((input.value.trim() === "" && !cleared) || !Number.isFinite(number) || number === base[key]) continue;
       if (key === "upscale_detail" && upscale.value !== "relayvsr") continue;
       if (key.startsWith("deflicker_") && !deflicker.input.checked) continue;
       found[key] = number;
     }
     return found;
   };
-  return { nodes, settings };
+  // Every pass but RIFE reads the frames the engine saved.
+  const needsFrames = (smoothing) => upscale.value !== UPSCALES[0][0] || deflicker.input.checked || (smoothing && method.value === "film");
+  return { nodes, settings, needsFrames };
 }

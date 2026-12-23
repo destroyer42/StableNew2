@@ -48,6 +48,8 @@ USE_FRAME_FEATURE = "use_frame"
 ITEM_SETTINGS_FEATURE = "item_settings"
 #: CLIP-OPEN-SOURCE: the gateway takes ``start_picture`` on that control, and the list may say this PC does too.
 START_PICTURE_FEATURE = "start_picture"
+#: PHONE-REDO-ENGINE: the gateway takes ``again`` on that control, and the list may say this PC does too.
+AGAIN_ENGINE_FEATURE = "clip_again_engine"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -107,6 +109,7 @@ class LedgerLaneFacts:
         #: MORE-INFO-2: this PC can read an item's job (the same repository), and the gateway takes it.
         self.item_settings = False
         self.start_picture = False
+        self.again_engine = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
         self._rel_paths: dict[str, str] = {}  # by the path a job recorded
 
@@ -247,6 +250,8 @@ def lane_section_sources(
             body["item_settings"] = True
         if facts.start_picture:
             body["start_picture"] = True
+        if facts.again_engine:
+            body["again_engine"] = True
         return (Section("review_lists", body, truncated),)
 
     #: ``(what the build was made from, when, the sections)`` of the last build.
@@ -333,6 +338,9 @@ class LaneSections(SectionPublisher):
         )
         self._facts.start_picture = (
             self._facts.item_settings and START_PICTURE_FEATURE in client.features
+        )
+        self._facts.again_engine = (
+            self._facts.item_settings and AGAIN_ENGINE_FEATURE in client.features
         )
         super().step(client, now)
 

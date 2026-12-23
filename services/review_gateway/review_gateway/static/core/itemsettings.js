@@ -13,6 +13,7 @@ const MAX_KEPT = 40;
 const kept = new Map(); // the PC's answers this session, by the item's digest: the job behind a file never changes
 
 export const settingsClaimed = () => reviewLists()?.body?.item_settings === true;
+const againClaimed = () => reviewLists()?.body?.again_engine === true; // PHONE-REDO-ENGINE
 export const clipStartClaimed = () => reviewLists()?.body?.start_picture === true;
 
 // What the PC answers for one item: {found} or {text}; nothing is queued, and an ask is never left waiting for the PC.
@@ -23,7 +24,7 @@ export async function askSettings(item, alive) {
     const { record_id: recordId } = await sendRequest({
       control: "item_settings",
       target: { item: { library_id: item.library_id, sha256: item.sha256 } },
-      params: clipStartClaimed() ? { step: "prepare", start_picture: true } : { step: "prepare" },
+      params: { step: "prepare", ...(clipStartClaimed() ? { start_picture: true } : {}), ...(againClaimed() && item.kind === "video" ? { again: true } : {}) },
       idempotency_key: idempotencyKey(),
     });
     const answer = await waitFor(recordId, alive);

@@ -4,9 +4,10 @@
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import {
-  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
+  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
   variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
+import { againEngine, negativeLine, takesOn } from "./again_engine.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
@@ -30,7 +31,10 @@ export function againSheet(item, frame) {
   const catalog = helperCatalog();
   const was = item.info?.helpers?.length ? item.info.helpers : null;
   const takes = Boolean(was || catalog?.workflows.includes(item.info?.model_name));
-  const helpers = helperPicker(takes ? catalog : null, { keep: true, was });
+  // PHONE-REDO-ENGINE: the helpers follow the engine that will run.
+  const engine = againEngine(item, (id) => follow(id));
+  const helpers = helperPicker(takes || engine ? catalog : null, { keep: true, was });
+  if (!takes) helpers.show(false);
   const choices = (key) => (key === "preset" ? offered : SHORT.map(([value, text]) => [Number(value), text]));
   const tries = variantPicker(
     [
@@ -42,9 +46,16 @@ export function againSheet(item, frame) {
     ],
     choices,
     () => (total.textContent = count(tries?.key() ? Math.max(tries.values().length, 1) : 1)),
-    takes && catalog ? helperVariants(helpers, catalog) : null,
+    (takes || engine) && catalog ? helperVariants(helpers, catalog) : null,
   );
   tries.offer(takes && engines().some(variesHelpers));
+  const ignored = engine && negativeLine(negativeIgnored([item]));
+  function follow(id) {
+    const now = takesOn(id, takes);
+    helpers.show(now);
+    tries.offer(now && engines().some(variesHelpers));
+    ignored.show(id);
+  }
   helpers.node?.addEventListener("change", () => tries.sync());
   const values = () => {
     const settings = {};
@@ -62,9 +73,11 @@ export function againSheet(item, frame) {
     if (step.value() && (preset.value || tries.key() === "preset")) {
       return { problem: "Choose a motion preset or a motion step, not both." };
     }
-    return ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
+    const problem = engine?.problem();
+    if (problem) return { problem };
+    return ready({ ...values(), ...engine?.settings(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
   };
-  const held = () => withoutOver(recipesEditable() ? { ...values(), ...helpers.all() } : values(), ["motion", motion]);
+  const held = () => withoutOver(recipesEditable() ? { ...values(), ...engine?.held(), ...helpers.all() } : values(), ["motion", motion]);
 
   // RC-4: what the recipe holds and this sheet can use is set, the rest is named in ``report``.
   const words = (wanted, report) => {
@@ -80,8 +93,11 @@ export function againSheet(item, frame) {
     }
   };
   const apply = (wanted, report, suggested = false) => {
-    if (wanted.workflow_id !== undefined) report.skip("workflow_id", "this clip keeps its own engine");
-    if (wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
+    if (engine) engine.apply(wanted, report);
+    else {
+      if (wanted.workflow_id !== undefined) report.skip("workflow_id", "this clip keeps its own engine");
+      if (wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
+    }
     if (wanted.frame !== undefined) report.skip("frame", "this form has no start frame");
     if (wanted.preset !== undefined) {
       if (typeof wanted.preset === "string" && [...preset.options].some((option) => option.value === wanted.preset)) {
@@ -110,12 +126,13 @@ export function againSheet(item, frame) {
   };
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and the settings used." }),
+    engine?.node,
     field("Motion preset", preset),
     field("Motion", step.node),
     field("Length", length.node),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative, negativeNote([item])),
+    negative && field("Negative prompt", negative, ignored ? ignored.line : negativeNote([item])),
     field("Seed", ...seed.nodes),
     helpers.node,
     tries.node,
@@ -132,5 +149,5 @@ export function againSheet(item, frame) {
     },
     prompt: (value) => (prompt.value = value),
   };
-  frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values: held, apply });
+  frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values: held, apply, shown: () => engine?.start() });
 }

@@ -2628,6 +2628,14 @@ has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's val
 line says they appear when it is back. An older PC or gateway, or no `queue` grant: the old panel. **Needs a gateway
 redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_control/item_settings.py` docstring.
 
+**Again with changes on another engine (PHONE-REDO-ENGINE).** With `review_lists.body.again_engine` (health feature
+`clip_again_engine`) the sheet asks `item_settings` with `again: true`; `result.item_settings.again` lists the engines (one
+that cannot take the clip carries `why`) and the clip's own finishing. Only what differs from the clip's own is sent, so an
+untouched sheet asks for today's job. An engine change follows the PC's form: the frame count is kept where the new engine
+offers it, else its default; its controls start at their defaults; the words are kept. Many clips at once: the engine only.
+Neither side shows or sends anything new to an older one. **Needs a gateway redeploy, then the PC.** **Tests:**
+`test_phone_again_engine.py`, `test_v1_rerun_with_tweaks_ui.py`, `phone_e2e/test_again_engine.py`.
+
 ## 63. Viewing options (GALLERY-VIEW)
 
 One line of controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps; the second is today's) and **All / Pictures / Clips**, only where the list holds both types; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run; a bad stored value is the default. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all and counts the hidden); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A timed refresh with nothing new leaves the nodes alone. No PC or gateway change. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.

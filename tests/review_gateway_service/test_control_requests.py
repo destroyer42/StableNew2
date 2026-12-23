@@ -281,6 +281,8 @@ def test_full_settings_are_asked_about_one_item_of_either_kind_and_only_prepared
     # CLIP-OPEN-SOURCE: a clip's start picture is asked with the same control, by a flag
     assert settings(about(video), {"step": "prepare", "start_picture": True}).status_code == 200
     assert settings(about(video), {"step": "prepare", "start_picture": "yes"}).status_code == 422
+    assert settings(about(video), {"step": "prepare", "again": True}).status_code == 200
+    assert settings(about(video), {"step": "prepare", "again": "yes"}).status_code == 422
 
 
 def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
