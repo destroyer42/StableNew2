@@ -26,7 +26,9 @@ SHUTDOWN_BUDGET_SECONDS = 14.0
 REPOSITORY_FINALIZE_FLOOR_SECONDS = 1.0  # granted even when an earlier step spent the budget
 QUEUE_QUIESCE_TIMEOUT_SECONDS = 10.0
 FORCED_EXIT_LOCK_SECONDS = 10.0  # for whatever holds the job repository's lock to let go of it
-FORCED_EXIT_CLOSE_SECONDS = 15.0  # then, for a close that has the lock (SQLite itself waits up to 10 s)
+FORCED_EXIT_CLOSE_SECONDS = (
+    15.0  # then, for a close that has the lock (SQLite itself waits up to 10 s)
+)
 FORCED_EXIT_DRAIN_SECONDS = 5.0  # queued file writes, which atexit would wait for without a limit
 FORCED_EXIT_RELEASE_SECONDS = 10.0  # then, to stop what StableNew launched
 
