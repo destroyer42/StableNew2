@@ -12,7 +12,7 @@ from src.assets.registry import AssetRegistry
 from src.generation_profiles.identity import ModelIdentityResolver, RegistryShaLookup
 from src.gui.views import model_evidence_window as module
 from src.gui.views.model_evidence_window import ModelEvidenceWindow, assess_row
-from src.image_backends.model_policy import RegistryFamilyLookup
+from src.image_backends.model_policy import RegistryFamilyLookup, policy_for_profile
 from src.learning.evidence_autopilot import SUBSEED_BLOCK_REASON
 from src.learning.probe_verdict import RUNS_YES, ProbeVerdict
 from tests.assets.checkpoint_fixtures import checkpoint
@@ -62,7 +62,7 @@ def _assess(name, resolver):
 def test_one_file_of_an_exact_profile_is_not_ambiguous(tmp_path):
     _registry, _paths, resolver = _library(tmp_path, {KLEIN: "flux"})
     assessed = _assess(KLEIN, resolver)
-    assert assessed.identity == "Verified" and "share this name" not in assessed.next_step
+    assert assessed.identity == "Known model" and "share this name" not in assessed.next_step
 
 
 def test_one_file_reached_by_two_paths_is_not_ambiguous(tmp_path):
@@ -75,7 +75,7 @@ def test_one_file_reached_by_two_paths_is_not_ambiguous(tmp_path):
     resolver = ModelIdentityResolver(
         family_lookup=RegistryFamilyLookup(registry), sha_lookup=RegistryShaLookup(registry)
     )
-    assert _assess(KLEIN, resolver).identity == "Verified"
+    assert _assess(KLEIN, resolver).identity == "Known model"
 
 
 def test_two_different_files_with_one_name_are_still_flagged(tmp_path):
@@ -191,4 +191,59 @@ def test_a_verdict_that_contradicts_the_header_is_shown_with_both(tk_root):
     window.tree.selection_set(window.tree.get_children()[0])
     window._render_details()
     assert "disagree" in window.details.get("1.0", "end")
+    window._close()
+
+
+def _exact_profiles():
+    from src.image_backends import comfy_ideogram46_profile as ideogram46
+    from src.image_backends import comfy_klein_profile as klein_comfy
+    from src.image_backends import comfy_qwen_image_profile as qwen
+    from src.image_backends import diffusers_ideogram4_profile as ideogram4
+    from src.image_backends import forge_flux1_profile as flux1
+    from src.image_backends import forge_klein_profile as klein
+    from src.image_backends import forge_zimage_profile as zimage
+
+    return [
+        *ideogram46.IDEOGRAM46_PROFILES,
+        *klein_comfy.KLEIN_COMFY_PROFILES,
+        *qwen.QWEN_IMAGE_PROFILES,
+        *qwen.QWEN_IMAGE_20B_FP8_PROFILES,
+        *ideogram4.IDEOGRAM4_PROFILES,
+        *flux1._PROFILES.values(),
+        *klein._PROFILES.values(),
+        *zimage.ZIMAGE_PROFILES,
+    ]
+
+
+def _profile_resolver(profile, sha256):
+    return ModelIdentityResolver(
+        policy_resolver=lambda _n: policy_for_profile(profile), sha_lookup=lambda _n: sha256
+    )
+
+
+@pytest.mark.parametrize("profile", _exact_profiles(), ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")))
+def test_every_exact_profile_is_a_known_model(profile):
+    resolver = _profile_resolver(profile, "a" * 64)
+    assessed = _assess("m.safetensors", resolver)
+    assert assessed.identity == "Known model" and assessed.hashed
+    assert assessed.family != "unknown"
+    assert "share this name" not in assessed.next_step
+    assert any("aaaaaaaaaaaa" in line for line in assessed.lines)
+    shared = _assess("m.safetensors", _profile_resolver(profile, None))
+    assert shared.identity == "Ambiguous name"
+
+
+@pytest.mark.parametrize("profile", _exact_profiles(), ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")))
+def test_the_probe_of_an_exact_profile_never_asks_for_a_hash(tk_root, monkeypatch, profile):
+    owner = ttk.Frame(tk_root)
+    owner._on_open_experiment_library = lambda: None
+    owner.learning_controller = _Controller({"txt2img": {}}, {})
+    monkeypatch.setattr(module, "capture_resources", lambda _c: {})
+    window = ModelEvidenceWindow(owner)
+    resolver = _profile_resolver(profile, None)
+    monkeypatch.setattr(window, "_resolver", lambda: resolver)
+    monkeypatch.setattr(window, "_selected", lambda: _row("m.safetensors"))
+    monkeypatch.setattr(window, "_work", lambda action, done: done(action(None, None)))
+    window._probe()
+    assert "fixed executable profile" in window.status.get()
     window._close()

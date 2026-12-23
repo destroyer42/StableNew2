@@ -146,6 +146,8 @@ class RowAssessment:
     catalog_claims: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     #: "What you can test on this model" (LEARN-NAV-871): the study eligibility projection, as plain lines.
     can_test: tuple[str, ...] = ()
+    #: The file's bytes are hashed and its name stands for that one file.
+    hashed: bool = False
 
 
 def display_name(row: Mapping[str, Any]) -> str:
@@ -167,13 +169,13 @@ def disagreeing_families(
     return None if same else (header, said)
 
 
-def _identity_label(row: Mapping[str, Any], sha256: str | None) -> str:
-    if sha256:
-        return "Verified"
-    if row.get("identity_status") == "verified" and row.get("sha256"):
+def _identity_label(row: Mapping[str, Any], sha256: str | None, policy: Any) -> str:
+    if not sha256 and row.get("identity_status") == "verified" and row.get("sha256"):
         # This file is hashed, but its name is shared with a different file, so the name is not one identity.
         return "Ambiguous name"
-    return "Not verified"
+    if getattr(policy, "profile_ref", None) is not None:
+        return "Known model"  # a built-in exact profile says what it is
+    return "Verified" if sha256 else "Not verified"
 
 
 def _short(text: str, limit: int = 90) -> str:
@@ -200,7 +202,8 @@ def assess_row(
     if not sha256:
         lookup = getattr(resolver, "file_sha256", None)
         sha256 = lookup(name) if lookup else None
-    identity = _identity_label(row, sha256)
+    identity = _identity_label(row, sha256, target.policy)
+    hashed = bool(sha256)
     # The policy names the family of a structurally matched file whose identity is still "unknown".
     family = target.identity.family
     if family == "unknown":
@@ -233,11 +236,11 @@ def assess_row(
         next_step = (
             "Two different files share this name; rename one so its identity is unambiguous."
         )
-    elif identity == "Not verified":
+    elif not hashed:
         next_step = "Verify Selected (or Scan & Verify Library) to identify this file."
     else:
         next_step = ""
-    if planning is not None and identity == "Verified":
+    if planning is not None and hashed:
         baseline, resources = planning
         safe = copy.deepcopy(dict(baseline))
         safe["backend_options"] = normalize_image_backend_options(
@@ -292,7 +295,7 @@ def assess_row(
                     next_step = _short("Blocked: " + _own_reasons(blocked[0].document)[-1], 110)
                 else:
                     next_step = "No experiment derived for this checkpoint."
-    elif planning is None and identity == "Verified":
+    elif planning is None and hashed:
         gaps = evidence_gaps(catalog, target, variant=variant)
         next_step = _short(gaps[0].reason, 110) if gaps else "Open Proposed Experiments."
     return RowAssessment(
@@ -303,6 +306,7 @@ def assess_row(
         tuple(lines),
         {key: tuple(value) for key, value in claims.items()},
         _can_test_lines(target, planning),
+        hashed,
     )
 
 
@@ -816,11 +820,8 @@ class ModelEvidenceWindow(tk.Toplevel):
 
     def _update_summary_status(self) -> None:
         rows = self._checkpoint_rows()
-        verified = sum(
-            self._assessments.get(row["relative"], RowAssessment("", "", None, "")).identity
-            == "Verified"
-            for row in rows
-        )
+        assessed = (self._assessments.get(row["relative"]) for row in rows)
+        verified = sum(bool(a and (a.hashed or a.identity == "Verified")) for a in assessed)
         ready = sum(
             1
             for row in rows
@@ -1727,6 +1728,12 @@ class ModelEvidenceWindow(tk.Toplevel):
 
         def ready(result: Any) -> None:
             target, hint = result
+            # Said before any hash is asked for: verifying would never make a fixed profile probeable.
+            if target.policy.profile_ref is not None:
+                self.status.set(
+                    "This checkpoint has a fixed executable profile that owns its settings; no probe is needed."
+                )
+                return
             if not target.identity.sha256:
                 self.status.set(
                     "Verify Selected first: a probe needs the checkpoint's verified SHA-256."
