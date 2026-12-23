@@ -20,7 +20,7 @@ def go(phone: Any, address: str) -> None:
 def answer_all(phone: Any, task_id: str) -> None:
     for number in (0, 1):
         go(phone, f"#/rate/{task_id}/{number}")
-        expect(hook(phone, "rating.position")).to_contain_text(f"{number + 1} ")
+        expect(hook(phone, "rating.position")).to_have_text(f"{number + 1} of 2")
         rows = phone.locator(".rt-options.choice")
         for row in (0, 1):
             rows.nth(row).locator("[data-value='A']").click()
