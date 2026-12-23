@@ -50,6 +50,7 @@ from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
 from src.review.stage_groups import PairRef as PairRef
+from src.utils import shared_ranges as ranges
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
 #: PHONE-FAST: the phone's review sections (the schema's ``item_source``).
@@ -168,8 +169,7 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
 # -- PHONE-CONTROL (design 5.3) -------------------------------------------------------------------------------------
 CONTROLS = frozenset(CONTROL_PARAMS)
-#: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
-MAX_LANE_ITEMS = 50
+MAX_LANE_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS  # per ``lane_op`` and per phone batch action (OD-B1)
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")

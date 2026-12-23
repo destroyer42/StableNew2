@@ -81,6 +81,7 @@ from src.utils.embedding_prompt_utils import (
     textual_inversion_report,
 )
 from src.utils.process_inspector_v2 import collect_gpu_snapshot, collect_process_risk_snapshot
+from src.utils.shared_ranges import MAX_STEPS as _MAX_STAGE_STEPS
 from src.utils.webui_resource_names import canonicalize_vae_lookup_key
 
 from ..api import SDWebUIClient
@@ -149,7 +150,6 @@ def _extract_http_500_application_signature(summary: Mapping[str, Any] | None) -
 
 
 _MAX_IMAGE_DIMENSION = 4096
-_MAX_STAGE_STEPS = 150
 
 # PR-HARDEN-007: Post-recovery health probe uses a longer timeout to allow
 # model loading to complete (~12-20s on observed hardware) before declaring failure.

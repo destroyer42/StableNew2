@@ -15,11 +15,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
+from src.utils.shared_ranges import MAX_VIDEO_SEED
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_projection import TakeView
 from src.video.storyboard_tree import MAX_ROWS, StoryboardTree, Take
 
-MAX_SEED: Final = 2147483647
+MAX_SEED: Final = MAX_VIDEO_SEED
 EXCERPT_LIMIT: Final = 40
 SEED_RANDOM: Final = "Random"
 SEED_FIXED: Final = "Fixed"
@@ -38,7 +39,7 @@ ROW_TIPS: Final = {
 }
 SEED_TIPS: Final = {
     SEED_RANDOM: "Random seed: a new seed is drawn when the row is queued (a Preview never draws one).",
-    SEED_FIXED: "Fixed seed: the whole number 0-2147483647 you enter is used as given, so the clip is reproducible.",
+    SEED_FIXED: f"Fixed seed: the whole number 0-{MAX_SEED} you enter is used as given, so the clip is reproducible.",
 }
 MODE_TIPS: Final = {
     "parallel": "Parallel: every row is an independent alternative branching from the selected frame (one job per row).",

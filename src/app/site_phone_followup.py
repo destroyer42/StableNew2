@@ -28,6 +28,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord, OutputPlan
 from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
+from src.utils import shared_ranges as ranges
 from src.utils.image_metadata import ImageMetadataContractV26, read_image_metadata
 from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
@@ -352,13 +353,13 @@ class PhoneFollowup:
         verified_policy = policy.qualified or (
             policy.family == "sdxl" and policy.evidence == EVIDENCE_REGISTRY
         )
-        if not verified_policy or not 1 <= record.steps <= 150:
+        if not verified_policy or not ranges.MIN_STEPS <= record.steps <= ranges.MAX_STEPS:
             raise SiteOutputError("followup_ineligible")
         baseline = record.steps
         choices = tuple(
             value
             for value in (baseline + 5, baseline - 5, baseline + 10, baseline - 10)
-            if 1 <= value <= 150
+            if ranges.MIN_STEPS <= value <= ranges.MAX_STEPS
         )
         objective = (
             "Does changing sampling steps improve the image’s Review score at the same seed?"

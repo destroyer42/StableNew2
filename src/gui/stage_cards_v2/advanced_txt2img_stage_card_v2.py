@@ -21,6 +21,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
+from src.utils import shared_ranges as ranges
 from src.utils.webui_resource_names import normalize_vae_config_value, vae_names_match
 
 
@@ -130,8 +131,8 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             steps_label.grid(row=0, column=2, sticky="w", padx=(0, 4))
             self.steps_spinbox = ttk.Spinbox(
                 self.sampler_section,
-                from_=1,
-                to=150,
+                from_=ranges.MIN_STEPS,
+                to=ranges.MAX_STEPS,
                 textvariable=self.steps_var,
                 width=6,
                 style="Dark.TSpinbox",
@@ -150,8 +151,8 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
 
             self.cfg_slider = EnhancedSlider(
                 self.sampler_section,
-                from_=1.0,
-                to=30.0,
+                from_=ranges.MIN_CFG,
+                to=ranges.MAX_CFG,
                 variable=self.cfg_var,
                 resolution=0.1,
                 label="",
@@ -934,12 +935,14 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
 
     @staticmethod
     def _parse_seed(value: str, label: str) -> int:
-        message = f"{label} must be blank, -1, or a whole number from 0 through 4294967295."
+        message = (
+            f"{label} must be blank, -1, or a whole number from 0 through {ranges.MAX_IMAGE_SEED}."
+        )
         try:
             seed = int(value.strip() or "-1")
         except ValueError as exc:
             raise ValueError(message) from exc
-        if not -1 <= seed <= 2**32 - 1:
+        if not -1 <= seed <= ranges.MAX_IMAGE_SEED:
             raise ValueError(message)
         return seed
 
@@ -980,7 +983,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 "sampler_name": self.sampler_var.get().strip(),
                 "scheduler": self.scheduler_var.get().strip(),
                 "steps": int(self.steps_var.get() or 20),
-                "cfg_scale": float(self.cfg_var.get() or 7.0),
+                "cfg_scale": self._safe_float(self.cfg_var.get(), 7.0),
                 "width": int(self.width_var.get() or 512),
                 "height": int(self.height_var.get() or 512),
                 "clip_skip": int(self.clip_skip_var.get() or 2),

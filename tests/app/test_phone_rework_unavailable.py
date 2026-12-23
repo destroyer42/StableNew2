@@ -175,7 +175,7 @@ def test_a_zimage_prompt_tweak_compiles_to_img2img_under_the_locked_recipe(tmp_p
     assert stage.extra["distilled_cfg_scale"] == 9.0
 
 
-def test_the_prompt_editor_offers_a_picture_that_cannot_be_reworked_regenerate_only_and_says_why(
+def test_the_prompt_editor_offers_a_picture_that_cannot_be_reworked_the_other_ways_and_says_why(
     tmp_path, image, monkeypatch
 ) -> None:
     prompt_edit._source(monkeypatch)
@@ -190,6 +190,6 @@ def test_the_prompt_editor_offers_a_picture_that_cannot_be_reworked_regenerate_o
     compiled = prompt_edit._compile(tmp_path, image, compiler)
 
     editor = prompt_edit._editor(compiled)
-    assert editor["modes"] == ["regenerate"]
+    assert editor["modes"] == ["regenerate", "edit"]
     assert "can't rework an existing picture yet" in editor["note"]
     assert any("can't rework an existing picture yet" in line for line in compiled.lines)

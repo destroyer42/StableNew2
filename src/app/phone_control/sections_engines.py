@@ -21,6 +21,7 @@ from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_end_specs, phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
+from src.utils import shared_ranges as ranges
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
@@ -41,7 +42,7 @@ BATCH_FEATURE = "clip_batch"
 #: The gateway part that takes a motion line for each picture of a ``clip_batch`` (PHONE-BATCH-MOTION).
 ITEM_MOTION_FEATURE = "clip_motion"
 LTX_LORA_FEATURE = "clip_ltx_lora"
-MAX_BATCH_ITEMS = 50
+MAX_BATCH_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16
 _MAX_WARNINGS = 6

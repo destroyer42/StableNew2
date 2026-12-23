@@ -27,6 +27,7 @@ from src.pipeline.reprocess_builder import ImageEditSpec, ReprocessJobBuilder, R
 from src.pipeline.reprocess_config import inherit_recorded_img2img
 from src.review.correction_advice import GuidedReprocess, resolve_target
 from src.review.findings import CORRECTION_KEY, Action, correction_context
+from src.utils import shared_ranges as ranges
 from src.utils.image_metadata import ImageMetadataContractV26, read_image_metadata
 
 
@@ -41,12 +42,14 @@ class MaskEditSettings:
     def validate(self) -> None:
         if not self.prompt.strip():
             raise ValueError("Describe the desired edit before Preview")
-        if not 0 < self.denoise <= 1:
+        if not 0 < self.denoise <= ranges.MAX_EDIT_DENOISE:
             raise ValueError("Denoising strength must be greater than 0 and at most 1")
-        if type(self.mask_blur) is not int or not 0 <= self.mask_blur <= 64:
-            raise ValueError("Mask blur must be an integer from 0 through 64")
-        if type(self.padding) is not int or not 0 <= self.padding <= 256:
-            raise ValueError("Masked-region padding must be an integer from 0 through 256")
+        if type(self.mask_blur) is not int or not 0 <= self.mask_blur <= ranges.MAX_MASK_BLUR:
+            raise ValueError(f"Mask blur must be an integer from 0 through {ranges.MAX_MASK_BLUR}")
+        if type(self.padding) is not int or not 0 <= self.padding <= ranges.MAX_MASK_PADDING:
+            raise ValueError(
+                f"Masked-region padding must be an integer from 0 through {ranges.MAX_MASK_PADDING}"
+            )
 
 
 @dataclass(frozen=True)

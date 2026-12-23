@@ -13,16 +13,17 @@ from src.pipeline.config_merger_v2 import (
     StageOverridesBundle,
     Txt2ImgOverrides,
 )
+from src.utils import shared_ranges as ranges
 
 Choice = str | int | float
 CATALOGS = {"model": "models", "vae": "vaes", "sampler": "samplers", "scheduler": "schedulers"}
 NUMBERS: dict[str, tuple[float, float, float]] = {
-    "steps": (1, 200, 1),
-    "cfg_scale": (0, 30, 0.1),
-    "width": (256, 2048, 8),
-    "height": (256, 2048, 8),
-    "seed": (-1, 4294967295, 1),
-    "subseed": (-1, 4294967295, 1),
+    "steps": (ranges.MIN_STEPS, ranges.MAX_STEPS, 1),
+    "cfg_scale": (ranges.MIN_CFG, ranges.MAX_CFG, 0.1),
+    "width": (ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE, 8),
+    "height": (ranges.MIN_CREATE_SIDE, ranges.MAX_CREATE_SIDE, 8),
+    "seed": (-1, ranges.MAX_IMAGE_SEED, 1),
+    "subseed": (-1, ranges.MAX_IMAGE_SEED, 1),
     "subseed_strength": (0, 1, 0.01),
     "loop_count": (1, 16, 1),
 }

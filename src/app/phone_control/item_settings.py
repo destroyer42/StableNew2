@@ -43,13 +43,14 @@ from src.app.review_gateway_protocol import ControlRequest
 from src.app.site_library_reconcile import key_for
 from src.app.site_media_files import SiteOutputError, checked_digest
 from src.review.clip_frames import FRAMES_FOLDER, STILLS_FOLDER
+from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
 CONTROL = "item_settings"
 #: The bounds of the answer; the schema's ``control_result_item_settings`` holds the same.
-PROMPT_MAX = 4000
-NEGATIVE_MAX = 2000
+PROMPT_MAX = ranges.MAX_PROMPT
+NEGATIVE_MAX = ranges.MAX_NEGATIVE_PROMPT
 MOTION_MAX = 1000
 SHOT_MAX = 2000
 MAX_SHOTS = 8
@@ -371,9 +372,9 @@ def image_settings(job: Mapping[str, Any]) -> dict[str, Any]:
         if name in found:
             values[key] = found[name]
     # Edit prompt's own bounds: a value outside them is left for the picture's own settings.
-    if 1 <= found.get("steps", 0) <= 150:
+    if ranges.MIN_STEPS <= found.get("steps", 0) <= ranges.MAX_STEPS:
         values["steps"] = found["steps"]
-    if 0 <= found.get("cfg", -1) <= 30:
+    if ranges.MIN_CFG <= found.get("cfg", -1) <= ranges.MAX_CFG:
         values["cfg"] = found["cfg"]
     if "positive" in values:
         # Saved with the picture as its item, so the PC adds the model; Edit prompt holds a 4,000-character prompt.

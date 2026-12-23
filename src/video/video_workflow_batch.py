@@ -37,6 +37,7 @@ from PIL import Image, ImageOps
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
+from src.utils import shared_ranges as ranges
 from src.video.comfy_finishing_passes import form_pass_warnings
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
@@ -66,7 +67,7 @@ from src.video.workflow_warnings import source_crop_warning, source_size_warning
 #: LIMITS-VIDEO (audit V29): above this a batch is warned about and queued; it was the refusal line before.
 BATCH_WARN_ABOVE = 25
 #: A guard against choosing the wrong folder, not a batch size anyone qualified.
-MAX_BATCH_SOURCES = 1000
+MAX_BATCH_SOURCES = ranges.MAX_CLIP_BATCH
 BATCH_SCHEMA = "stablenew.batch.v1"
 BATCH_KIND = "video_workflow"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")

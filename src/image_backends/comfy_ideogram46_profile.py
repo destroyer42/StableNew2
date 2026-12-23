@@ -6,7 +6,8 @@ from the model repository's own ComfyUI files and a GPU trial on 2026-12-20 (siz
 This module does no I/O, GPU, model or runtime work. The frozen graphs live in ``comfy_ideogram46_graphs``.
 
 Not a qualification: nothing here has run through product code on the GPU yet (see ``QUALIFICATION_STATUS``).
-Picture editing is the next package (IMG-IDEOGRAM46-EDIT): ``modes`` and ``max_images`` are the hooks for it.
+Version 3 (IMG-IDEOGRAM46-EDIT) only edits one existing picture (``comfy_ideogram46_edit``) and is reached only by its
+frozen reference: a selected model name stays on version 2, so text-to-image work does not change.
 """
 
 from __future__ import annotations
@@ -24,7 +25,12 @@ from src.image_backends.comfy_qwen_image_profile import (
     _UNSUPPORTED_FLAGS,
     _UNSUPPORTED_SECTIONS,
 )
-from src.image_backends.forge_klein_profile import KleinProfileError, _model_key
+from src.image_backends.forge_klein_profile import (
+    EDIT_STAGE_CHAIN,
+    MODE_SINGLE_REFERENCE_EDIT,
+    KleinProfileError,
+    _model_key,
+)
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 
 IDEOGRAM46_FAMILY = "ideogram4_comfy"
@@ -101,7 +107,6 @@ class Ideogram46Profile:
     magic_lora: ComfyModelAsset = _MAGIC_LORA
     geometries: tuple[tuple[int, int], ...] = _GEOMETRIES
     max_images: int = 1
-    #: IMG-IDEOGRAM46-EDIT adds ``"edit"`` here in a later version; v1 is text-to-image only.
     modes: tuple[str, ...] = ("txt2img",)
     max_loras: int = 0
     cfg_scale: float = 1.0
@@ -118,6 +123,11 @@ class Ideogram46Profile:
     @property
     def model_name(self) -> str:
         return self.diffusion_model.filename
+
+    @property
+    def edits(self) -> bool:
+        """Whether this version edits one existing picture (and does nothing else)."""
+        return self.modes == (MODE_SINGLE_REFERENCE_EDIT,)
 
     @property
     def supports_negative_prompt(self) -> bool:
@@ -160,8 +170,23 @@ IDEOGRAM46_MAX_LORAS = 3
 IDEOGRAM46_PROFILE_V2 = replace(
     IDEOGRAM46_PROFILE_V1, version=2, graph_version="1.1.0", max_loras=IDEOGRAM46_MAX_LORAS
 )
-IDEOGRAM46_PROFILES: tuple[Ideogram46Profile, ...] = (IDEOGRAM46_PROFILE_V1, IDEOGRAM46_PROFILE_V2)
-LATEST_IDEOGRAM46_PROFILE = IDEOGRAM46_PROFILES[-1]
+#: IMG-IDEOGRAM46-EDIT: the same files and sampling, its own graph, one source picture and no LoRA.
+IDEOGRAM46_PROFILE_V3 = replace(
+    IDEOGRAM46_PROFILE_V1,
+    version=3,
+    graph_id="ideogram_46_edit",
+    graph_version="1.0.0",
+    modes=(MODE_SINGLE_REFERENCE_EDIT,),
+)
+IDEOGRAM46_EDIT_PROFILE = IDEOGRAM46_PROFILE_V3
+IDEOGRAM46_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
+IDEOGRAM46_PROFILES: tuple[Ideogram46Profile, ...] = (
+    IDEOGRAM46_PROFILE_V1,
+    IDEOGRAM46_PROFILE_V2,
+    IDEOGRAM46_PROFILE_V3,
+)
+#: What a selected model name gets: the newest text-to-image version, never the edit.
+LATEST_IDEOGRAM46_PROFILE = IDEOGRAM46_PROFILE_V2
 _BY_ID: dict[str, tuple[Ideogram46Profile, ...]] = {
     LATEST_IDEOGRAM46_PROFILE.profile_id: IDEOGRAM46_PROFILES
 }
@@ -289,6 +314,15 @@ def validate_ideogram46_njr(njr: Any, stage_names: list[str] | None = None) -> N
             if getattr(s, "enabled", False)
         ]
     )
+    if profile.edits:
+        if tuple(stages) != IDEOGRAM46_EDIT_STAGES:
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} v{profile.version} only edits one existing picture"
+            )
+        from src.image_backends.comfy_ideogram46_edit import edit_source_from_njr
+
+        edit_source_from_njr(profile, njr)
+        return
     if stages != ["txt2img"]:
         raise Ideogram46ProfileError(f"{profile.display_name} supports only txt2img")
     if (
@@ -341,12 +375,15 @@ def resolve_ideogram46_plan(
 
 
 __all__ = [
+    "IDEOGRAM46_EDIT_PROFILE",
+    "IDEOGRAM46_EDIT_STAGES",
     "IDEOGRAM46_LICENCE",
     "IDEOGRAM46_MAX_LORAS",
     "IDEOGRAM46_MODEL_FILE",
     "IDEOGRAM46_PROFILES",
     "IDEOGRAM46_PROFILE_V1",
     "IDEOGRAM46_PROFILE_V2",
+    "IDEOGRAM46_PROFILE_V3",
     "LATEST_IDEOGRAM46_PROFILE",
     "QUALIFICATION_STATUS",
     "Ideogram46Plan",
@@ -367,6 +404,14 @@ __all__ = [
 
 def ideogram46_policy_note(profile: Ideogram46Profile, sizes: str) -> str:
     """The words the model policy shows for this profile."""
+    if profile.edits:
+        from src.image_backends.comfy_ideogram46_edit import EDIT_LIMITS_TEXT
+
+        return (
+            "Ideogram 4.6 dev int8 edits one existing picture on StableNew's managed ComfyUI from an instruction in "
+            f"plain words ({profile.steps} steps); the picture has {EDIT_LIMITS_TEXT}. No LoRA, negative prompt, mask "
+            f"or second picture. {profile.licence}. Not yet qualified through StableNew on the GPU."
+        )
     loras = (
         f"Up to {profile.max_loras} LoRAs made for Ideogram 4 or 4.6. No negative prompt, embeddings or "
         if profile.max_loras
