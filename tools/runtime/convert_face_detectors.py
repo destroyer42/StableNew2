@@ -128,7 +128,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args(argv)
     environment = offline_environment(args.work_dir.resolve())
-    for name in ("YOLO_CONFIG_DIR", "MPLCONFIGDIR"):  # ultralytics falls back to another place if one is absent
+    for name in (
+        "YOLO_CONFIG_DIR",
+        "MPLCONFIGDIR",
+    ):  # ultralytics falls back to another place if one is absent
         Path(environment[name]).mkdir(parents=True, exist_ok=True)
     os.environ.update(environment)
     sys.dont_write_bytecode = True  # running Forge's interpreter must not write into Forge's folder

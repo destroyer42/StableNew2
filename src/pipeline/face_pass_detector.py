@@ -159,7 +159,9 @@ def fit_picture(rgb: np.ndarray) -> tuple[np.ndarray, Geometry]:
     blob = np.ascontiguousarray(canvas.transpose(2, 0, 1)[None].astype(np.float32) / 255.0)
     back_left = round((input_width - width * gain) / 2 - 0.1)
     back_top = round((input_height - height * gain) / 2 - 0.1)
-    return blob, Geometry(width, height, gain, left, top, back_left, back_top, input_width, input_height)
+    return blob, Geometry(
+        width, height, gain, left, top, back_left, back_top, input_width, input_height
+    )
 
 
 def suppress(boxes: np.ndarray, scores: np.ndarray, overlap: float, limit: int) -> list[int]:

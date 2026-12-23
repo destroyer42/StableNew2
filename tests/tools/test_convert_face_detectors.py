@@ -33,7 +33,9 @@ def _exporter(loaded: list[Path]):
 def test_only_copies_are_loaded_and_both_results_are_published(tmp_path: Path) -> None:
     source, pins = _sources(tmp_path)
     loaded: list[Path] = []
-    results = convert_tool.convert(source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded))
+    results = convert_tool.convert(
+        source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded)
+    )
     assert all(path.parent == (tmp_path / "work").resolve() for path in loaded)
     assert sorted(path.name for path in source.iterdir()) == sorted(pins)
     for name, entry in results.items():
@@ -47,7 +49,9 @@ def test_a_source_with_another_hash_is_never_loaded(tmp_path: Path) -> None:
     (source / "hand_yolov8n.pt").write_bytes(b"other")
     loaded: list[Path] = []
     with pytest.raises(convert_tool.ConversionError, match="pinned SHA-256"):
-        convert_tool.convert(source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded))
+        convert_tool.convert(
+            source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded)
+        )
     assert loaded == [] and not (tmp_path / "out").exists()
 
 
@@ -57,7 +61,9 @@ def test_existing_output_is_never_overwritten(tmp_path: Path) -> None:
     (tmp_path / "out" / "face_yolov8n.onnx").write_bytes(b"kept")
     loaded: list[Path] = []
     with pytest.raises(convert_tool.ConversionError, match="already converted"):
-        convert_tool.convert(source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded))
+        convert_tool.convert(
+            source, tmp_path / "work", tmp_path / "out", pins=pins, exporter=_exporter(loaded)
+        )
     assert loaded == [] and (tmp_path / "out" / "face_yolov8n.onnx").read_bytes() == b"kept"
 
 
@@ -75,5 +81,8 @@ def test_ultralytics_is_told_to_install_and_download_nothing(tmp_path: Path) -> 
     assert environment["YOLO_AUTOINSTALL"] == "false" and environment["YOLO_OFFLINE"] == "true"
     assert environment["CUDA_VISIBLE_DEVICES"] == "-1"
     assert Path(environment["YOLO_CONFIG_DIR"]).parent == tmp_path
-    assert convert_tool.EXPORT_SETTINGS["simplify"] is False and convert_tool.EXPORT_SETTINGS["opset"] == 17
+    assert (
+        convert_tool.EXPORT_SETTINGS["simplify"] is False
+        and convert_tool.EXPORT_SETTINGS["opset"] == 17
+    )
     assert set(convert_tool.pinned_sources()) == set(convert_tool.MODELS)
