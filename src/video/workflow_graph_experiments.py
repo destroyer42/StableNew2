@@ -151,7 +151,10 @@ def _file_sha256(path: str) -> str:
 def load_api_export(review: GraphReview) -> dict[str, Any]:
     """The committed API-format export of ``review`` (example values at the bound ports)."""
 
-    return json.loads((_EXPORT_DIR / review.export_name).read_text(encoding="utf-8"))
+    export: dict[str, Any] = json.loads(
+        (_EXPORT_DIR / review.export_name).read_text(encoding="utf-8")
+    )
+    return export
 
 
 def _is_editor_json(graph: Any) -> bool:
@@ -202,7 +205,8 @@ def _check_literal(where: str, kind: str, value: Any, approved_file: str | None)
 def _check_link(graph: Mapping[str, Any], where: str, kind: str, link: list[Any]) -> str:
     if len(link) != 2 or not isinstance(link[0], str) or type(link[1]) is not int:
         raise GraphExperimentRefused(f"{where} has a malformed link: {link!r}")
-    source, index = link
+    source: str = link[0]
+    index: int = link[1]
     if source not in graph:
         raise GraphExperimentRefused(f"{where} links to the missing node {source!r}")
     outputs = _NODES[graph[source]["class_type"]][1]
@@ -253,7 +257,9 @@ def _check_graph(graph: Any, approved_files: Mapping[str, str]) -> None:
     walk(outputs[0], ())
     if reached != set(graph):
         # A loop outside the output's branch is refused here too: it is not connected to the output.
-        raise GraphExperimentRefused(f"The graph has disconnected nodes: {sorted(set(graph) - reached)}")
+        raise GraphExperimentRefused(
+            f"The graph has disconnected nodes: {sorted(set(graph) - reached)}"
+        )
 
 
 def _bind(graph: Mapping[str, Any], review: GraphReview, inputs: Sequence[str]) -> dict[str, Any]:
@@ -375,7 +381,7 @@ def _graph_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[
         if old == new:
             continue
         if new is None:
-            changes.append(f"Node {key}: {old['class_type']} is removed.")
+            changes.append(f"Node {key}: {before[key]['class_type']} is removed.")
             continue
         if old is not None and old["class_type"] == new["class_type"]:
             for port in sorted({*old["inputs"], *new["inputs"]}):
