@@ -102,7 +102,16 @@ def _replace(source: Path, out: Path, export: Callable[[Path, Path], object]) ->
             return FAILED_NOTE.format(why="the export was empty")
         os.replace(fresh, out)
         return ""
-    except (Exception, SystemExit) as exc:  # noqa: BLE001 - any failure keeps the old copy
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        IndexError,
+        ImportError,
+        SystemExit,
+    ) as exc:  # every way the exporter refuses or trips on its source keeps the old copy
         logger.warning("Model catalogue refresh failed: %s", type(exc).__name__)
         return FAILED_NOTE.format(why=type(exc).__name__)
     finally:
