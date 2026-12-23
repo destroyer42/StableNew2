@@ -165,6 +165,8 @@ class ModelSectionEditorDialog(tk.Toplevel):
         self._visibility_mode = visibility_mode
         self._on_saved = on_saved
         self.draft = SectionDraft(pack)
+        workspace.words_window_open = True
+        self.bind("<Destroy>", self._closed, add="+")
         self._families = self.draft.families()
         self._shown_text: dict[str, str] = {}
         self._hidden: set[str] = set()
@@ -441,6 +443,10 @@ class ModelSectionEditorDialog(tk.Toplevel):
         self.status_var.set(f"Saved to {self.draft.pack.name}.")
         self._on_saved()
         return True
+
+    def _closed(self, event: Any) -> None:
+        if event.widget is self:
+            self._workspace.words_window_open = False
 
     def _rows_moved(self) -> bool:
         now = self.draft.pack.slots

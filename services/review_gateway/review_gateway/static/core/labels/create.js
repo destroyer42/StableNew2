@@ -27,7 +27,7 @@ export const create =
       "not_offered": "The PC keeps no own words for {model}.",
       "refused": {
         "source_changed": "Not saved: the pack changed on the PC. Your words are kept; check them against the pack as it is now, then save again.",
-        "pc_editing": "Not saved: this pack is open on the PC with changes that are not saved there. Save or drop those first. Your words are kept.",
+        "pc_editing": "Not saved: this pack is being edited on the PC. Save it there and close the window for a model's words first. Your words are kept.",
         "family_unavailable": "Not saved: the PC keeps no own words for this model in this pack.",
         "choice_unavailable": "Not saved: the PC does not offer this pack or row now. Your words are kept.",
         "no_change": "Nothing to save: the pack has these words already.",

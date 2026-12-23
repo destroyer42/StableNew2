@@ -247,7 +247,9 @@ def _open_in(app: Any, path: Path) -> Any:
 
 def _open_with_edits(app: Any, path: Path) -> bool:
     workspace = _open_in(app, path)
-    return workspace is not None and bool(workspace.dirty)
+    return workspace is not None and bool(
+        workspace.dirty or getattr(workspace, "words_window_open", False)
+    )
 
 
 class PackWordsHandler(ControlHandler):
@@ -301,7 +303,9 @@ class PackWordsHandler(ControlHandler):
         basic = tuple(part for part in basic if part in section)
         if not own and not basic:
             raise ActionRefused("no_change")
-        if _open_with_edits(context.app, pack.info.path):  # asked again, on the GUI thread, before the write
+        if _open_with_edits(
+            context.app, pack.info.path
+        ):  # asked again, on the GUI thread, before the write
             raise _code("app_busy", "pc_editing")
         name = FAMILY_NAMES[family]
         before = dict(zip(LIMITS, row_words(pack.rows[row - 1]), strict=True))
@@ -366,7 +370,7 @@ class PackWordsHandler(ControlHandler):
         path = pack.info.path
         state = getattr(app, "app_state", None)
         workspace = _open_in(app, path)
-        if workspace is not None and workspace.dirty:
+        if _open_with_edits(app, path):
             raise _code("app_busy", "pc_editing")
         try:
             digest = write_row_words(path, pack.digest, row, family, own, basic)
@@ -385,7 +389,7 @@ class PackWordsHandler(ControlHandler):
                 reload_open() if callable(reload_open) else workspace.load_pack(path)
             saved = getattr(state, "pack_file_saved", None)
             if callable(saved):  # a Preview made from the old words must not stay current
-                saved(path, packs_dir=path.parent)
+                saved(path, packs_dir=getattr(app, "_packs_dir", None) or path.parent)
         except Exception as error:  # noqa: BLE001 - the pack is saved; only the PC's screen is behind
             log.warning("The PC's view of a saved pack is out of date (%s)", type(error).__name__)
         return digest

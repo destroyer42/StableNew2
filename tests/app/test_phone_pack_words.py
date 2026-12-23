@@ -24,12 +24,12 @@ from src.gui.views.model_section_editor_dialog import SectionDraft
 from src.promptpacks.model_sections import backup_path_for
 from src.utils.prompt_packs import PromptPackInfo
 from tests.app.test_phone_control_flow import ControlEnv, _summary
-from tests.app.test_phone_control_packs import request as run_request
 from tests.app.test_phone_control_packs import (  # noqa: F401 - native and site are fixtures
     native,
     site,
     write_pack,
 )
+from tests.app.test_phone_control_packs import request as run_request
 from tests.helpers.review_gateway_fakes import validate_def
 
 ZIMAGE = "z_image"
@@ -269,6 +269,15 @@ def test_a_pack_open_on_the_pc_with_unsaved_edits_is_refused(words) -> None:
     assert late["receipt"]["result"]["pack_words_save"] == {"code": "pc_editing"}
     assert words.path.read_bytes() == before
     assert words.workspace.current_pack.slots[0].text == "typed on the PC"
+
+
+def test_a_pack_in_the_pcs_words_window_is_refused(words) -> None:
+    words.workspace.load_pack(words.path)
+    words.workspace.words_window_open = True
+    request = {"row": 1, "family": ZIMAGE, "text": "x"}
+    assert refusal(words, request) == "app_busy"
+    words.workspace.words_window_open = False
+    assert compiled(words, **request).apply is not None
 
 
 def test_edits_begun_on_the_pc_after_the_last_check_are_refused_too(words) -> None:

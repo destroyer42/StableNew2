@@ -306,3 +306,26 @@ def test_a_pack_without_a_file_asks_for_a_save_first(tab, monkeypatch: pytest.Mo
     tab.workspace_state.new_pack("Untitled")
     assert tab.model_words.open() is None
     assert shown and "Save the pack first" in shown[0]
+
+
+def test_the_phone_may_not_save_while_this_window_works_on_a_copy(tab) -> None:
+    dialog = _open(tab)
+    assert tab.workspace_state.words_window_open
+    dialog.cancel()
+    assert not tab.workspace_state.words_window_open
+
+
+def test_a_pack_the_phone_saved_is_read_again_with_its_row_still_open(tab, pack_path: Path) -> None:
+    tab._refresh_slot_list()
+    tab.workspace_state.set_current_slot_index(1)
+    document = _document()
+    document["pack_data"]["slots"][0]["model_sections"]["z_image"] = {"text": "from the phone"}
+    pack_path.write_text(json.dumps(document), encoding="utf-8")
+
+    tab.reload_open_pack()
+
+    sections = tab.workspace_state.current_pack.slots[0].model_sections
+    assert sections["z_image"] == {"text": "from the phone"}
+    assert tab.workspace_state.get_current_slot_index() == 1
+    assert tab.slot_list.curselection() == (1,)
+    assert not tab.workspace_state.dirty

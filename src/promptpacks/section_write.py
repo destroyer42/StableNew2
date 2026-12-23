@@ -60,7 +60,11 @@ def write_row_words(
     sections = dict(stored) if isinstance(stored, Mapping) else {}
     found = sections.get(family)
     section = {
-        **{k: v for k, v in (found.items() if isinstance(found, Mapping) else ()) if k not in use_basic},
+        **{
+            k: v
+            for k, v in (found.items() if isinstance(found, Mapping) else ())
+            if k not in use_basic
+        },
         **own,
     }
     if section:
