@@ -127,6 +127,12 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 .tray > .tags, .tray > .toolline, .tray > .laneline { height: auto; padding: 0; overflow: visible; }
 .tray > .laneline > .muted { margin: 0; }
 .tray .refused { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 75vw; white-space: normal; line-height: 1.15; color: var(--danger-text); }
+/* DELETE-OWN-LANE: the reasons (one tap deletes) and the lanes share the line, each scrolling in its own part. */
+.tray > .whyline { display: flex; flex: 0 1 auto; max-width: 48%; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.tray > .whyline[hidden] { display: none; }
+.whyline > .chips { display: flex; flex-wrap: nowrap; gap: var(--s1); padding: 0; }
+.whyline button { flex: none; white-space: nowrap; padding: var(--s1) var(--s2); font-size: var(--text-s); border-color: var(--delete); }
+.tray > .whyline:not([hidden]) ~ .laneline { flex: 1 1 0; min-width: 0; overflow-x: auto; }
 /* "Not decided" is what no lane pressed and no words already say: it is read out, and takes no room. */
 .tray > .quiet, .tray .laneline > .quiet { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
@@ -171,5 +177,7 @@ body:has(.decide, .summary) .undo-left { display: inline; font-variant-numeric: 
 
 /* PHONE-UX-33: turned sideways, the chip row over the tab bar keeps to the column (core.css). */
 @media (orientation: landscape) and (max-height: 540px) {
+  .tray > .whyline { max-width: 100%; }
+  .tray > .whyline:not([hidden]) ~ .laneline { flex: none; overflow: visible; }
   body > .chiprow { left: var(--side); right: var(--side); }
 }

@@ -41,6 +41,8 @@ const offered = (entry, media) =>
   !entry.hidden && !entry.retired && !entry.system && [media].flat().some((m) => entry.media.includes(m));
 export const reasonsFor = (lists, media, verdict) =>
   lists.body.reasons.filter((r) => r.verdict === verdict && offered(r, media)).sort(byOrder);
+// The Delete reasons that need no words.
+export const quickReasons = (lists, media) => reasonsFor(lists, media, "delete").filter((reason) => reason.id !== OTHER);
 const lanesFor = (lists, media) => lists.body.lanes.filter((lane) => offered(lane, media)).sort(byOrder);
 const laneOf = (lists, id) => lists.body.lanes.find((lane) => lane.id === id);
 // CLIP-REVIEW CR-4: whether the PC offers this lane for this media (a lane an older PC does not know is not).
@@ -87,16 +89,19 @@ export const rescueText = (lists, rescue) =>
       : RESCUE_WORDS[rescue.lane] || laneOf(lists, rescue.lane)?.label || rescue.lane;
 
 // A decision's members for these choices: only what was chosen, with the revision of the lists it was chosen from. A
-// member that is undefined is not sent (and is taken off a held record). Typed text is a reason by itself.
-export function membersFor(lists, { verdict, reasons = [], note = "", lane = null }) {
+// member that is undefined is not sent (and is taken off a held record). Typed text is a reason by itself. ``had`` is the
+// note the PC may have already: a Delete without a note keeps it, so one that was cleared is sent as "".
+export function membersFor(lists, { verdict, reasons = [], note = "", lane = null, had = "" }) {
   const members = { reasons: undefined, note: undefined, lane: undefined, lists_revision: undefined };
   const typed = note.trim().slice(0, NOTE_MAX);
+  const cleared = verdict === "delete" && Boolean(had) && !typed;
+  const chosen = cleared ? reasons.filter((id) => id !== OTHER) : reasons;
   const other = typed && !reasons.includes(OTHER) && lists.body.reasons.some((reason) => reason.id === OTHER && !reason.retired);
-  const given = other ? [...reasons, OTHER] : reasons;
+  const given = other ? [...chosen, OTHER] : chosen;
   if (given.length) members.reasons = given.slice(0, MAX_REASONS);
-  if (typed) members.note = typed;
+  if (typed || cleared) members.note = typed;
   if (lane && verdict === "keep") members.lane = lane;
-  if (members.reasons || members.note || members.lane) members.lists_revision = lists.revision;
+  if (members.reasons || members.note !== undefined || members.lane) members.lists_revision = lists.revision;
   return members;
 }
 
@@ -154,7 +159,7 @@ export function choiceNodes(lists, media, state, options) {
       ? el("button", { type: "button", class: "rescue", hook: "chips.rescue", text: t("core.instead", { what: rescueText(lists, found) }), onclick: () => rescue(found) })
       : null;
     if (!askWhy) return rescueButton ? [rescueButton] : [];
-    const reasons = reasonsFor(lists, media, "delete").filter((reason) => reason.id !== OTHER);
+    const reasons = quickReasons(lists, media);
     const chips = chipGroup("chips.why-deleted", t("core.why_deleted"), reasons, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }));
     return [rescueButton, noteLine(state, noted), chips].filter(Boolean);
   }
@@ -252,7 +257,7 @@ export function noteLeavingAlbum(before, after) {
 
 // The chips for many items at once, then "Apply to N". ``apply({tags, members})`` gets the old tags for a PC without
 // lists, else the REVIEW-LANES members. ``warnings`` are texts shown before a Delete.
-export function decisionSheet({ verdict, media, count, max, warnings = [], apply }) {
+export function decisionSheet({ verdict, media, count, max, warnings = [], title = "", apply }) {
   const lists = reviewLists();
   const state = { verdict, reasons: [], note: "", lane: null, why: false, tags: [] };
   const draw = () => {
@@ -276,7 +281,7 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], apply
     });
     go.disabled = tooMany || count === 0;
     openSheet(
-      { title: t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) },
+      { title: title || t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) },
       lists && verdict === "keep" ? el("p", { class: "muted", text: t("core.to_lane", { lane: laneText(lists, state.lane, media) }) }) : null,
       ...chips,
       ...warnings.map((text) => el("p", { text })),

@@ -17,7 +17,7 @@ const MOVE_FOR_MS = 15 * 60 * 1000; // after this the PC's copy is believed, wha
 const MOVES_MAX = 500;
 
 const byOrder = (a, b) => a.order - b.order;
-const offered = (lane) => !lane.hidden && !lane.retired && lane.id !== DELETED;
+const shownLane = (lane) => !lane.hidden && !lane.retired;
 const defaultLane = (lists, media) => lists.body.default_lane?.[media] || "gallery";
 
 // The section's pages of a lane after the first: "lanes/{id}/{page}", 2 up to the overview's "pages".
@@ -43,6 +43,7 @@ function itemOf(listed, lane, mark = "") {
     lane,
     action: listed.action || "",
     reasons: listed.reasons || [],
+    note: listed.note || "",
     album: listed.album || "",
     unavailable: listed.unavailable || null, // {family, actions}: what this picture's model cannot rework
     since: listed.since || "",
@@ -68,7 +69,8 @@ const readMoves = () => readSetting(MOVES_KEY, []).filter((move) => Date.now() -
 function moveOf(entry, listed, lists) {
   const media = listed?.media || (findItem(key(entry))[0]?.kind === "video" ? "clip" : "image");
   const stays = entry.verdict === "keep" || entry.verdict === "hold";
-  const to = stays ? entry.lane?.id || defaultLane(lists, media) : "";
+  const kept = lists.body.lanes.some((lane) => lane.id === DELETED) ? DELETED : ""; // an older PC lists no deleted item
+  const to = stays ? entry.lane?.id || defaultLane(lists, media) : kept;
   return {
     idempotency_key: entry.idempotency_key,
     library_id: entry.library_id,
@@ -79,11 +81,15 @@ function moveOf(entry, listed, lists) {
     held: entry.verdict === "hold",
     favorite: entry.verdict === "keep" && Boolean(entry.favorite),
     action: entry.lane?.action || "",
-    reasons: entry.reasons || listed?.reasons || [],
+    reasons: entry.reasons || (stays && listed?.lane !== DELETED && listed?.reasons) || [],
+    note: stays ? "" : (entry.note ?? listed?.note ?? ""),
     unavailable: listed?.unavailable,
     at: Date.now(),
   };
 }
+
+// Whether the PC's copy of a deleted item says what this phone's Delete said.
+const sameWords = (now, move) => now.note === (move.note || "") && [...now.reasons].sort().join() === [...move.reasons].sort().join();
 
 // Remembers the decisions in the outbox that move a listed item, or that name a lane.
 export function noteMoves(listed = listedItems()) {
@@ -111,7 +117,6 @@ export function forgetMoves(keys) {
 function listedItems() {
   const listed = new Map();
   for (const lane of section("lanes")?.body?.lanes || []) {
-    if (lane.id === DELETED) continue;
     const pages = pageNames(lane).map((name) => section(name)?.body).filter((body) => body?.lane === lane.id);
     for (const entry of [...lane.items, ...pages.flatMap((body) => body.items)]) listed.set(key(entry), { ...entry, lane: lane.id });
   }
@@ -127,7 +132,7 @@ export function laneModel() {
   const listed = listedItems();
   noteMoves(listed);
   const counted = new Map(overview.lanes.map((lane) => [lane.id, lane]));
-  const lanes = lists.body.lanes.filter(offered).sort(byOrder).map((entry) => {
+  const lanes = lists.body.lanes.filter(shownLane).sort(byOrder).map((entry) => {
     const found = counted.get(entry.id) || { count: 0, waiting: 0, started: 0, done_7d: 0 };
     const away = overview.not_on_phone?.[entry.id] || 0;
     const label = entry.system ? entry.label || "Finished" : entry.label;
@@ -141,7 +146,7 @@ export function laneModel() {
   for (const move of readMoves()) {
     const at = key(move);
     const now = items.get(at);
-    const shown = move.to ? now?.lane === move.to && now.held === Boolean(move.held) && !now.mark : !now;
+    const shown = move.to ? now?.lane === move.to && now.held === Boolean(move.held) && !now.mark && (move.to !== DELETED || sameWords(now, move)) : !now;
     if (shown && !waiting.has(move.idempotency_key)) continue; // the PC's copy has it: the move is done with
     const mark = waiting.has(move.idempotency_key) ? "unsent" : "sent";
     if (mark === "unsent") unsent += 1;

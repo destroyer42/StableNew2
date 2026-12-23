@@ -6,9 +6,11 @@ import { actionLabel } from "../../core/catalog.js";
 import { el, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { begin, chosenCount, doButton, isChosen, narrow, pressable, selecting, selectTools, stepButton, stop } from "../../core/select.js";
+import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
 import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
+import { deletedGroups, deletedInOrder, forgetOrder, isDeleted, restore } from "./deleted.js";
 import { fixAll, fixable, rateThese, ratableIn } from "./fix.js";
 import { decideMany, deleteSheet, moveSheet } from "./item.js";
 import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
@@ -30,7 +32,7 @@ export function redraw() {
   window.scrollTo(0, y);
 }
 
-const countText = (lane) => (lane.system ? lane.done : lane.count);
+const countText = (lane) => (lane.system && !isDeleted(lane) ? lane.done : lane.count);
 const open = (hash) => () => (location.hash = hash);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -43,7 +45,9 @@ function unsentLine(model) {
 // --- the Lanes screen -----------------------------------------------------------------------------------------------
 
 function laneRow(lane) {
-  const parts = lane.system
+  const parts = isDeleted(lane)
+    ? [t("lanes.deleted_n", { n: lane.count })]
+    : lane.system
     ? [`${lane.done} this week`]
     : [`${lane.waiting} waiting`, `${lane.started} started`, `${lane.done} finished this week`];
   return el("button", { type: "button", class: "lane-row", "data-anchor": lane.id, "data-lane": lane.id, onclick: open(`#/lanes/${lane.id}`) }, [
@@ -74,7 +78,7 @@ function itemText(model, lane, item, here) {
   const doing = item.action === "desk" ? desk : item.action ? actionLabel(item.action) || item.action : item.album;
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState === "started" ? "started" : "";
   const held = item.held ? "not decided" : "";
-  return [what.join(", "), doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
+  return [what.join(", "), item.note, doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
 }
 
 // PHONE-MOTION: a clip in the Harvest lane is harvested from its row, where the PC takes that.
@@ -158,7 +162,7 @@ function foldedGroup(title, rows, id, view) {
 
 // What the type filter leaves of the lane, and those rows as the screen lists them, which is the order Do ▾ takes them in.
 const shownOf = (lane) => typed(lane.items, lane.items, viewState());
-const onScreen = (lane) => (lane.system ? ["done"] : ["waiting", "started", "done"]).flatMap((state) => shownOf(lane).filter((item) => item.laneState === state));
+const onScreen = (lane) => isDeleted(lane) ? deletedInOrder(shownOf(lane)) : (lane.system ? ["done"] : ["waiting", "started", "done"]).flatMap((state) => shownOf(lane).filter((item) => item.laneState === state));
 
 function laneTools(model, lane) {
   if (selecting(scope(lane))) {
@@ -169,7 +173,7 @@ function laneTools(model, lane) {
   }
   return el("div", { class: "tools" }, [
     el("span", { class: "grow" }),
-    stepButton(onScreen(lane).filter((item) => !item.mark), "lane"), // PB-4: its first 50, in screen order
+    isDeleted(lane) ? null : stepButton(onScreen(lane).filter((item) => !item.mark), "lane"), // PB-4: its first 50, in screen order
     lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => begin(scope(lane), undefined, redraw) }) : null,
   ]);
 }
@@ -188,6 +192,13 @@ function selectBar(model, lane) {
     node.disabled = count === 0 || many || none;
     return node;
   };
+  if (isDeleted(lane)) {
+    const reasons = () => deleteSheet(media, items, done(t("lanes.reasons_saved_n", { n: count })), { title: t("lanes.reasons"), warn: false });
+    const restored = done(t("lanes.restored_n", { n: count }));
+    const buttons = [button(t("lanes.reasons"), reasons), button(t("lanes.restore"), () => (restore(items), restored()))];
+    buttons.forEach((node, at) => (node.dataset.hook = ["lanes.select-reasons", "lanes.select-restore"][at]));
+    return el("div", { class: "selectbar lane-selectbar" }, buttons);
+  }
   const decided = items.filter((item) => !item.held); // LANE-FREE: Mark done is a Keep, never made for a held item
   return el("div", { class: "selectbar lane-selectbar" }, [
     button("Move to…", () => moveSheet(model.lists, media, items, done(`${plural(count, "item")} moved`))),
@@ -217,6 +228,7 @@ const stamp = (model, lane) => JSON.stringify([model?.lists.revision, model?.uns
 let seen = ""; // what the lane screen on show was drawn from
 
 export async function showLane(id, view, again = false) {
+  forgetOrder();
   await refreshLanes(again ? 15000 : 0, id);
   if (!view.alive()) return;
   if (again && drawn) {
@@ -237,7 +249,15 @@ export async function showLane(id, view, again = false) {
       window.scrollTo(0, y);
     };
     const shown = shownOf(lane);
-    const rows = (state) => shown.filter((item) => item.laneState === state).map((item) => (look.mode === "grid" ? itemTile : itemRow)(model, lane, item, look));
+    const drawnAs = (items) => items.map((item) => (look.mode === "grid" ? itemTile : itemRow)(model, lane, item, look));
+    const rows = (state) => drawnAs(shown.filter((item) => item.laneState === state));
+    const groups = isDeleted(lane)
+      ? deletedGroups(shown).map(([title, items]) => group(`${title} (${items.length})`, drawnAs(items), look))
+      : [
+          group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting"), look),
+          lane.system ? null : group("Started", rows("started"), look),
+          lane.system ? null : foldedGroup(`Finished this week (${lane.done})`, rows("done"), id, look),
+        ];
     show(
       `${lane.label} (${countText(lane)})`,
       true,
@@ -245,9 +265,7 @@ export async function showLane(id, view, again = false) {
       lane.items.length ? viewBar(lane.items, { change }) : null,
       unsentLine(model),
       laneOp(model, lane),
-      group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting"), look),
-      lane.system ? null : group("Started", rows("started"), look),
-      lane.system ? null : foldedGroup(`Finished this week (${lane.done})`, rows("done"), id, look),
+      ...groups,
       lane.away ? el("p", { class: "muted", text: `${lane.away} more on the desk only.` }) : null,
       lane.items.length ? null : el("p", { class: "muted", text: "Nothing here." }),
       lane.items.length && !shown.length ? noMatch(look, change) : null,

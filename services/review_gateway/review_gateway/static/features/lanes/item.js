@@ -17,6 +17,7 @@ import { icon } from "../../core/kit/icons.js";
 import { openSheet } from "../../core/kit/sheet.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
+import { isDeleted, placesOf, reasonNodes, restoreOne } from "./deleted.js";
 import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
 
 const BY = "lanes";
@@ -66,15 +67,17 @@ export function moveSheet(lists, media, items, moved) {
   draw();
 }
 
-// Delete from a lane: the reason chips, any warning (a request still waiting is cancelled), then Apply.
-export function deleteSheet(media, items, deleted) {
-  const warnings = slots.ask("delete.warn", { items }).filter(Boolean).map((warning) => warning.text);
+// Delete from a lane: the reason chips, any warning (a request still waiting is cancelled), then Apply. ``title`` and
+// ``warn: false`` are for items deleted before, which only get their reasons.
+export function deleteSheet(media, items, deleted, { title = "", warn = true } = {}) {
+  const warnings = !warn ? [] : slots.ask("delete.warn", { items }).filter(Boolean).map((warning) => warning.text);
   decisionSheet({
     verdict: "delete",
     media,
     count: items.length,
     max: 500,
     warnings,
+    title,
     apply: ({ tags, members }) => {
       decideUndoably(items.map((item) => [item, "delete", false, tags, members]), BY);
       deleted();
@@ -98,12 +101,21 @@ function mediaOf(item) {
 }
 
 function statusText(model, lane, item) {
+  if (isDeleted(lane)) {
+    const sent = item.mark && t(item.mark === "unsent" ? "lanes.not_yet_sent" : "lanes.sent");
+    return [t("lanes.deleted"), sent].filter(Boolean).join(" · ");
+  }
   const where = laneText(model.lists, { id: lane.id, ...(item.action ? { action: item.action } : {}) }, item.media);
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState;
   return `${where} · ${item.held ? "not decided · " : ""}${state}`;
 }
 
+let undone = null; // draws the deleted item on screen again: Undo took back what it says
+
+export const itemUndone = () => undone?.();
+
 export async function showLaneItem(id, libraryId, view) {
+  undone = null;
   await refreshLanes(60000, id);
   if (!view.alive()) return;
   const model = laneModel();
@@ -132,10 +144,14 @@ export async function showLaneItem(id, libraryId, view) {
   const canDone = !(lane.system || item.held);
   // PHONE-UX-09A-2: left, middle, right as on the decide screen: Delete first. A held item decides (Delete | Favorite |
   // Keep); another lane item moves or finishes.
-  const choices = item.held && hold
+  const deleted = isDeleted(lane);
+  const again = () => restoreOne(item, () => (location.hash = `#/lanes/${id}`));
+  const choices = deleted
+    ? [bar("keep", t("lanes.restore"), again, "lanes.restore")]
+    : item.held && hold
     ? [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("favorite", t("triage.favorite_button"), keep(true), "lanes.favorite"), bar("keep", t("triage.keep"), keep(false), "lanes.keep")]
     : [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("", "Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved")), "lanes.move"), canDone ? bar("keep", "Mark done", done, "lanes.done") : null];
-  const swipes = item.held && hold ? { delete: remove, favorite: keep(true), keep: keep(false) } : { delete: remove, ...(canDone ? { keep: done } : {}) };
+  const swipes = deleted ? { keep: again } : item.held && hold ? { delete: remove, favorite: keep(true), keep: keep(false) } : { delete: remove, ...(canDone ? { keep: done } : {}) };
   // Choosing another lane stays on this item, now in that lane, and opens what the lane can do.
   const pick = (chosen) => {
     if (chosen.id === lane.id && !chosen.album) return bus.emit("item:tools", { item, place: chosen.id });
@@ -157,7 +173,7 @@ export async function showLaneItem(id, libraryId, view) {
     onDecide: (choice) => swipes[choice]?.(),
     hook: "lanes.swipe-hint",
   });
-  const places = lane.items;
+  const places = deleted ? placesOf(lane.items, item) : lane.items;
   const index = places.indexOf(item);
   const go = (offset) => () => {
     const other = places[index + offset];
@@ -176,9 +192,12 @@ export async function showLaneItem(id, libraryId, view) {
     el("div", { class: "strip-status" }),
     info ? control("info", t("triage.info"), () => openInfo(info), "lanes.info") : null,
   ]);
+  const state = el("span", { role: "status", text: statusText(model, lane, item), hook: "lanes.state" });
+  if (deleted) undone = () => view.alive() && showLaneItem(id, libraryId, view);
   const tray = [
-    el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item), hook: "lanes.state" })]),
-    hold ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
+    el("div", { class: "status" }, [state]),
+    deleted ? reasonNodes(model.lists, item, () => (state.textContent = statusText(model, lane, { mark: "unsent" }))) : null,
+    hold && !deleted ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
     reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
     action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
     ...harvest,
