@@ -353,6 +353,7 @@ __all__ = [
     "Ideogram46Profile",
     "Ideogram46ProfileError",
     "frozen_ideogram46_profile",
+    "ideogram46_policy_note",
     "ideogram46_profile_for_model",
     "ideogram46_profile_for_reference",
     "ideogram46_selected",
@@ -362,3 +363,19 @@ __all__ = [
     "validate_ideogram46_config",
     "validate_ideogram46_njr",
 ]
+
+
+def ideogram46_policy_note(profile: Ideogram46Profile, sizes: str) -> str:
+    """The words the model policy shows for this profile."""
+    loras = (
+        f"Up to {profile.max_loras} LoRAs made for Ideogram 4 or 4.6. No negative prompt, embeddings or "
+        if profile.max_loras
+        else "No negative prompt, LoRA, embeddings or "
+    )
+    return (
+        "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
+        f"{profile.steps} steps, tested sizes {sizes}, one image per job. "
+        "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
+        "ComfyUI request); a JSON caption you write yourself skips it. "
+        f"{loras}extra stages. {profile.licence}. Not yet qualified through StableNew on the GPU."
+    )
