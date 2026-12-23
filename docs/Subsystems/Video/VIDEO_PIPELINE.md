@@ -321,7 +321,7 @@ Dated reports support only their recorded identities and scopes. Links:
 - [Operator guide and proposed suffix-regeneration boundary](STORYBOARDS.md)
 - [CAM-343](../../work_packages/CAM-343_camera_control_evaluation.md)
 
-Evidence and procedure filenames, grouped under their repository-relative directory:
+Evidence and procedures:
 
 `docs/`:
 
@@ -342,7 +342,7 @@ Evidence and procedure filenames, grouped under their repository-relative direct
 `docs/research/`:
 
 `EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md`, `docs/research/MAC_JOBS_STATUS_2026-12-21.md`,
-`WAN-GHOST-CAUSE_schedule_comparison.md`.
+`docs/research/WAN-GHOST-CAUSE_schedule_comparison.md`.
 
 `docs/runbooks/`:
 
