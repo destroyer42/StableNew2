@@ -45,7 +45,8 @@ jobs:
   # always present (its check name is the branch-protection identity), but it is cheap for docs-only changes.
   required:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Usually about 6 minutes. The coverage guard runs every changed test file twice, so a wide change needs far more.
+    timeout-minutes: 45
     # actions: read is the one addition to the workflow token: the evidence lookups read run, job and artifact records.
     permissions:
       contents: read
