@@ -33,9 +33,9 @@
     "src/image_backends/forge_webui_backend.py": 1539,
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,
-    "src/queue/job_queue.py": 1602,
+    "src/queue/job_queue.py": 1601,
     "src/queue/job_repository.py": 1787,
-    "src/video/comfy_workflow_backend.py": 2112
+    "src/video/comfy_workflow_backend.py": 2110
   },
   "recorded_large_files": [
     "src/ai_assist/contracts.py",

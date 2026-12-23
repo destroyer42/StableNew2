@@ -29,6 +29,7 @@ from src.queue.dispatch_evidence import (
     refusal_envelope,
     withhold_requeue_after_progress,
 )
+from src.queue.dispatch_slot import DispatchSlot
 from src.queue.idle_batch_eligibility import (
     DEFER_HELD_HIGHER,
     DEFER_PHONE_CONFIRM,
@@ -41,9 +42,7 @@ from src.queue.idle_batch_eligibility import (
     is_low,
     sorted_tokens,
 )
-from src.queue.job_history_store import (
-    RETURN_REFUSED_CONTROL_ACTION,
-)
+from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict
@@ -84,7 +83,7 @@ class RemoveManyOutcome:
     errors: tuple[tuple[str, str], ...] = ()
 
 
-class JobQueue:
+class JobQueue(DispatchSlot):
     """Thread-safe runnable projection of one authoritative repository."""
 
     _FINAL_STATUSES = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
@@ -655,7 +654,7 @@ class JobQueue:
         with self._lock:
             if (
                 self._paused
-                or self._dispatch_fenced.is_set()
+                or self._claims_closed()
                 or self._update_hold is not None
                 or self._serial_attempt_ids
             ):
@@ -678,7 +677,7 @@ class JobQueue:
     def get_next_job(self) -> Job | None:
         """Pop the next eligible job (held jobs are skipped without losing their place)."""
         with self._transition_lock, self._lock:
-            if self._paused or self._dispatch_fenced.is_set():
+            if self._paused or self._claims_closed():
                 return None
             found = self._pop_next_eligible_locked()
             if found is None:
@@ -1046,7 +1045,7 @@ class JobQueue:
                 if require_queued and job.status != JobStatus.QUEUED:
                     return None
                 if status is JobStatus.RUNNING and job.status is JobStatus.QUEUED:
-                    if self._dispatch_fenced.is_set() or self._is_held_locked(job):
+                    if self._claims_closed() or self._is_held_locked(job):
                         return None
                 candidate = self._candidate(job)
             if stage_checkpoints is not None:
@@ -1122,7 +1121,7 @@ class JobQueue:
             if self._serial_attempt_ids:
                 refresh_serial_projection(self)
             with self._lock:
-                if self._paused or self._dispatch_fenced.is_set():
+                if self._paused or self._claims_closed():
                     return None
                 found = self._pop_next_eligible_locked()
                 if found is not None:

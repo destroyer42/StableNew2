@@ -26,9 +26,9 @@ from typing import Any
 from src.api.webui_failure_evidence import FailureAssessment, FailureCategory
 from src.controller.video_backend_hold import (
     GPU_QUARANTINED,
-    HOLD_REMEDY,
     NOT_HELD,
     TRIED,
+    hold_remedy,
     video_backend_hold_info,
 )
 from src.queue.dispatch_evidence import assess_dispatch, withhold_requeue_after_progress
@@ -194,7 +194,7 @@ def engine_hold_info(queue: Any) -> dict[str, Any] | None:
         engine = COMFY if info.get("comfy_only") else FORGE
         return {**info, "engine": engine, "remedy": BRAKE_REMEDY}
     video = video_backend_hold_info(queue)
-    return {**video, "engine": COMFY, "remedy": HOLD_REMEDY} if video is not None else None
+    return {**video, "engine": COMFY, "remedy": hold_remedy(video)} if video is not None else None
 
 
 __all__ = [
