@@ -12,6 +12,8 @@ import pytest
 
 from tools import rating_inbox
 
+pytestmark = pytest.mark.tool_nightly
+
 QUESTION = {"criterion_id": "keep", "label": "Keep it?", "type": "enum"}
 
 

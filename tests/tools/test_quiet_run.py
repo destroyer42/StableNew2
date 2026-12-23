@@ -16,6 +16,8 @@ import quiet_run as qr  # noqa: E402
 import run_pr_gate  # noqa: E402
 import run_sharded_census  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 LOCAL = {"PATH": str(Path(sys.executable).parent)}
 
 

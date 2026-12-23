@@ -16,6 +16,8 @@ import pytest
 from tools.qualification.vid170.graph import CharacterizationSpec, build_characterization_graph
 from tools.qualification.vid181 import run as harness
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_only_a_and_b_are_runnable_and_case_c_is_rejected() -> None:
     assert harness.CASES == ["A", "B"]

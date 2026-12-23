@@ -20,6 +20,7 @@ from src.controller.video_backend_hold import (
     VideoBackendHold,
     video_backend_hold_info,
 )
+from src.queue.admission_holds import GPU_PROBE_OWNER
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.video import comfy_process_manager as process_manager
@@ -161,7 +162,7 @@ def test_no_job_is_claimed_during_the_start_and_none_is_lost(comfy: Comfy) -> No
     assert claimed is not None and claimed.job_id == "forge"
 
 
-@pytest.mark.parametrize("blocker", ["running", "paused", "update"])
+@pytest.mark.parametrize("blocker", ["running", "paused", "update", "gpu_probe"])
 def test_nothing_starts_while_a_job_runs_or_the_queue_waits(comfy: Comfy, blocker: str) -> None:
     queue, hold, clock = held()
     comfy.ready.set()
@@ -170,6 +171,8 @@ def test_nothing_starts_while_a_job_runs_or_the_queue_waits(comfy: Comfy, blocke
         assert queue.claim_next_job() is not None
     elif blocker == "paused":
         queue.pause()
+    elif blocker == "gpu_probe":
+        queue.hold_admission_dispatch(reason="x", until_restart=True, owner=GPU_PROBE_OWNER)
     else:
         queue.hold_dispatch_for_update(reason="x")
 

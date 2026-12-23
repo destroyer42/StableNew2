@@ -19,6 +19,8 @@ from tools.qualification.img154b import physical as ph
 from tools.qualification.img154b import request as rq
 from tools.qualification.img154b import runtime as rt
 
+pytestmark = pytest.mark.tool_nightly
+
 CONTENT = {
     "transformer": b"transformer-bytes-" * 40,
     "text_encoder": b"encoder-bytes-" * 55,

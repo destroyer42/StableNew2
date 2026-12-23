@@ -27,6 +27,8 @@ from tools.qualification.img_bakeoff import run as run_mod
 from tools.qualification.img_bakeoff import state as state_mod
 from tools.qualification.img_bakeoff import translate as tr
 
+pytestmark = pytest.mark.tool_nightly
+
 NEGATIVE = "blur, bad anatomy, extra limbs, text, watermark"
 FLUX1_SIZES = ((1024, 1024), (896, 1152), (1152, 896), (832, 1216), (1216, 832))
 SIZES = {

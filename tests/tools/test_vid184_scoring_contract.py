@@ -4,7 +4,11 @@ checks only."""
 
 from __future__ import annotations
 
+import pytest
+
 from tools.qualification.vid184 import scoring_contract as sc
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def test_contract_hash_matches_frozen_constant() -> None:

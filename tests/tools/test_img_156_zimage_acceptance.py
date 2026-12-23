@@ -21,6 +21,8 @@ from tests.helpers.fake_webui_transport import FakeResponse, FakeWebUITransport
 from tests.tools.test_img_forge_100_acceptance_driver import canonical_context  # noqa: F401
 from tools.qualification.img154.evidence import FAULT_SOURCES, FaultSnapshot, FaultSourceSnapshot
 
+pytestmark = pytest.mark.tool_nightly
+
 
 class Runtime:
     endpoint = d.ENDPOINT

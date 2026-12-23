@@ -627,6 +627,14 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         features=_features(
             _UNSUPPORTED,
             negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_KLEIN_4B_EXPLICIT,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
@@ -636,6 +644,8 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             + (
                 "A negative prompt is applied with NAG (not yet compared). No LoRA, "
                 if profile.supports_negative_prompt
+                else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
+                if profile.max_loras
                 else "No negative prompt (it has no effect at CFG 1), LoRA, "
             )
             + "embeddings, editing or extra stages yet. Forge stays the default."

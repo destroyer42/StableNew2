@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping
 from threading import Event, Lock
 from typing import Any
 
+from src.queue.admission_holds import GPU_PROBE_OWNER, AdmissionHolds
 from src.queue.job_model import Job, JobStatus
 from src.utils.contention_lock import ContentionLock
 
@@ -21,6 +22,7 @@ class DispatchSlot:
     _jobs: dict[str, Job]
     _paused: bool
     _dispatch_fenced: Event
+    _admission: AdmissionHolds
     _update_hold: Mapping[str, Any] | None
     _gpu_quarantine: Mapping[str, Any] | None
     _serial_attempt_ids: Collection[str]
@@ -37,8 +39,8 @@ class DispatchSlot:
     def try_reserve_dispatch(self) -> bool:
         """Take the one dispatch slot for work that must not run beside a job (a held backend's re-check).
 
-        Refused while a job runs, while the slot is taken, and while the queue is paused, fenced, quarantined or held for
-        an update. Until ``release_dispatch_reservation`` no job is claimed; everything else (cancel, submit, pause)
+        Refused while a job runs, while the slot is taken, and while the queue is paused, fenced, held for an
+        update, or held for a graphics card that is lost or gives no answer. Until ``release_dispatch_reservation`` no job is claimed; everything else (cancel, submit, pause)
         works as usual. In memory only.
         """
 
@@ -48,6 +50,7 @@ class DispatchSlot:
                 or self._paused
                 or self._update_hold is not None
                 or self._gpu_quarantine is not None
+                or self._admission.info(GPU_PROBE_OWNER) is not None  # the card may be lost
                 or self._serial_attempt_ids
                 or any(job.status == JobStatus.RUNNING for job in self._jobs.values())
             ):

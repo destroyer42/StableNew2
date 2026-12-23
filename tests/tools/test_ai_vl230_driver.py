@@ -27,6 +27,8 @@ from tools.qualification.vl220.visual_argv import (
     check_visual_argv,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_gemma_pins_match_the_reviewed_pair_and_are_offline_only() -> None:
     item = candidates.find_candidate(candidates.GEMMA_CANDIDATE_ID)

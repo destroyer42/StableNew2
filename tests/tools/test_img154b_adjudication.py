@@ -14,6 +14,8 @@ from tools.qualification.img154 import evidence as ev
 from tools.qualification.img154 import manifest as mf
 from tools.qualification.img154b import adjudication as adj
 
+pytestmark = pytest.mark.tool_nightly
+
 PROMPTLESS_INFOTEXT = (
     "A ceramic teapot on a wooden table beside a window, soft daylight, studio photograph.\n"
     "Steps: 9, Sampler: Euler, Schedule type: Beta, CFG scale: 1.0, Shift: 9.0, Seed: 424254, Size: 1024x1024, "

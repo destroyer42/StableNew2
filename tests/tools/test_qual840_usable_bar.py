@@ -16,6 +16,8 @@ from tools.qualification.system840 import record, staleness
 from tools.qualification.system840.cli import main as cli_main
 from tools.qualification.system840.statuses import Status
 
+pytestmark = pytest.mark.tool_nightly
+
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
 

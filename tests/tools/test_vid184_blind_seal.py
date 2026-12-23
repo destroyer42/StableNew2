@@ -9,6 +9,8 @@ import pytest
 
 from tools.qualification.vid184.blind_seal import seal, verify_mapping_hash
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _make_source(tmp_path: Path, name: str, content: bytes) -> Path:
     path = tmp_path / name

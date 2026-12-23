@@ -36,6 +36,8 @@ from tools.qualification.img151.feasibility import (
     run_read_only,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 HASH = "a" * 64
 

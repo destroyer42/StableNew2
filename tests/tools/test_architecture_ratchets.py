@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import run_architecture_ratchets as arch  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_a_daemon_thread_is_counted_whether_it_is_a_raw_thread_or_a_registry_spawn() -> None:
     source = (

@@ -11,6 +11,7 @@ import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { firstStartPage, startGrid } from "../../core/startpictures.js";
 import { key } from "../../core/store.js";
+import { uploadSpot } from "../../core/uploads.js";
 
 const KINDS = "image,video";
 const FIXES = ["fix_face", "fix_hands", "fix_both"];
@@ -110,5 +111,5 @@ export async function showFromItem(view) {
     return say(t("create.item.unreachable"));
   }
   if (!view.alive()) return;
-  show(heading, true, note(t(page.items.length || page.next ? "create.item.pick" : "create.item.empty")), ...startGrid(KINDS, page, tile));
+  show(heading, true, note(t(page.items.length || page.next ? "create.item.pick" : "create.item.empty")), uploadSpot("start_picture", openChoices), ...startGrid(KINDS, page, tile));
 }

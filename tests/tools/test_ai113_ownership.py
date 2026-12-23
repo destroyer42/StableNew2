@@ -36,6 +36,8 @@ from tools.qualification.ai111.ownership import (  # noqa: E402
     owned_windows,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows job objects")
 
 #: The base interpreter has no venv launcher, so a clean child is exactly one process in the job.

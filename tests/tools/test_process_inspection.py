@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tools.test_helpers import process_inspection
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def _process(*, pid: int, parent_pid: int | None, cmdline: tuple[str, ...], **env: str):

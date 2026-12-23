@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "ci"))
 
 import validation_plan as vp  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 

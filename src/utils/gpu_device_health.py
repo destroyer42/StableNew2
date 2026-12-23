@@ -44,6 +44,10 @@ class HostGpuState(str, Enum):
     UNAVAILABLE = "unavailable"
 
 
+#: ``UNAVAILABLE`` for good: there is no tool to ask, so waiting for its answer would never end.
+_NO_PROBE_REASONS = frozenset({"nvidia_smi_missing", "host_probe_disabled"})
+
+
 @dataclass(frozen=True, slots=True)
 class HostGpuEvidence:
     state: HostGpuState
@@ -51,6 +55,12 @@ class HostGpuEvidence:
     reason: str
     device_count: int = 0
     source: str = "nvidia-smi"
+
+    @property
+    def probe_exists(self) -> bool:
+        """Whether this PC has a probe that could answer later (its tool is found and it is not switched off)."""
+
+        return self.reason not in _NO_PROBE_REASONS
 
     @property
     def positive_recovery(self) -> bool:

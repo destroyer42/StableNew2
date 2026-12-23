@@ -12,6 +12,8 @@ from tools.matrix.inventory import Inventory, load_inventory
 from tools.matrix.probe import MISSING, REFUSED, RUNNABLE, run_probe
 from tools.matrix.spec_loader import load_spec
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture(scope="module")
 def spec():

@@ -10,6 +10,8 @@ from tools.qualification.ai111.lfm3_contract import QWEN_FROZEN, stage_a_case_id
 from tools.qualification.ai111.plan import digest
 from tools.qualification.ai111.remote_plan import freeze_inputs, main
 
+pytestmark = pytest.mark.tool_nightly
+
 IDENTITIES = {
     "qwen_manifest_sha256": "a" * 64,
     "lfm_manifest_sha256": "b" * 64,

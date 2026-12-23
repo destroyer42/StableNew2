@@ -18,6 +18,8 @@ from tools.matrix.checks import (
 )
 from tools.matrix.spec_loader import load_spec
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _picture(path: Path, color_noise: bool = True) -> Path:
     img = Image.new("RGB", (8, 8), (10, 20, 30))

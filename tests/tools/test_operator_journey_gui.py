@@ -19,7 +19,7 @@ from tools.operator_journey.tk_driver import TkDriver, WidgetNotFound
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-pytestmark = pytest.mark.journey
+pytestmark = [pytest.mark.journey, pytest.mark.tool_nightly]
 
 
 @pytest.fixture

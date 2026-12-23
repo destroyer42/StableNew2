@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from src.image_backends import comfy_warm_reuse
-from src.image_backends.comfy_image_readiness import evaluate_floors
+from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
 from src.image_backends.comfy_klein_graphs import (
     KleinComfyGraph,
     build_t2i_graph,
@@ -23,6 +23,11 @@ from src.image_backends.comfy_klein_graphs import (
     check_klein_comfy_installation,
     graph_for_klein_comfy_profile,
     probe_klein_comfy_graph,
+)
+from src.image_backends.comfy_klein_lora import (
+    klein_comfy_lora_selection,
+    klein_lora_shape_problem,
+    selection_from_config,
 )
 from src.image_backends.comfy_klein_profile import (
     KleinComfyPlan,
@@ -35,6 +40,8 @@ from src.image_backends.comfy_klein_profile import (
     validate_klein_comfy_config,
     validate_klein_comfy_njr,
 )
+from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
+from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 
@@ -61,14 +68,55 @@ class KleinComfyLegMixin:
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         )
         validate_klein_comfy_njr(njr, list(stage_names))
-        self._klein_comfy_prompt_check(profile, str(getattr(njr, "positive_prompt", "") or ""))
+        prompt = str(getattr(njr, "positive_prompt", "") or "")
+        self._klein_comfy_prompt_check(profile, prompt)
+        problems = klein_comfy_lora_selection(
+            profile,
+            prompt,
+            declared=[(tag.name, tag.weight) for tag in getattr(njr, "lora_tags", None) or ()],
+            resolver=self._lora_resolver,  # type: ignore[attr-defined]
+            selection=selection_from_config(getattr(njr, "config", None)),
+        )[0]
+        if problems:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
 
     @staticmethod
     def _klein_comfy_prompt_check(profile: KleinComfyProfile, prompt: str) -> None:
         if not prompt.strip():
             raise KleinComfyProfileError(f"{profile.display_name} needs a prompt")
-        if "<lora:" in prompt.lower():
+        if not profile.max_loras and "<lora:" in prompt.lower():
             raise KleinComfyProfileError(f"{profile.display_name} takes no LoRA tags in its prompt")
+
+    def _klein_comfy_loras(
+        self, profile: KleinComfyProfile, request: ImageExecutionRequest
+    ) -> list[dict[str, Any]]:
+        """The job's LoRA file, checked afresh: what it says it fits, where ComfyUI finds it, and its layers."""
+
+        problems, decisions, tags = klein_comfy_lora_selection(
+            profile,
+            str(request.prompt or ""),
+            resolver=self._lora_resolver,  # type: ignore[attr-defined]
+            selection=selection_from_config(request.execution_config),
+        )
+        files: list[dict[str, Any]] = []
+        for tag, decision in zip(tags, decisions, strict=True) if not problems else ():
+            try:
+                assets = self._sdxl_assets or SdxlAssetResolver()  # type: ignore[attr-defined]
+                file = assets.resolve("lora", tag.name)
+            except SdxlAssetError as exc:
+                problems.append(str(exc).replace(", or switch the Image backend to Forge", ""))
+                continue
+            shape = klein_lora_shape_problem(file.path)
+            if shape:
+                problems.append(f"LoRA '{tag.name}' does not fit this model: {shape}")
+            files.append({**file.evidence(), "weight": tag.weight, "fit": decision.as_dict()})
+        if problems:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
+        return files
 
     def _validate_klein_comfy_request(
         self, request: ImageExecutionRequest
@@ -110,6 +158,11 @@ class KleinComfyLegMixin:
         )
 
         profile, graph, plan = self._validate_klein_comfy_request(request)
+        loras = self._klein_comfy_loras(profile, request)
+        if loras:
+            graph = graph_for_klein_comfy_profile(
+                profile, negative=str(request.negative_prompt or ""), lora=True
+            )
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         timings = JobTimings()
@@ -133,6 +186,7 @@ class KleinComfyLegMixin:
                 "sha256_verified": installation.sha256_verified,
             },
             "lease": transition.to_dict(),
+            **({"loras": loras} if loras else {}),
         }
         try:
             result = self._execute_klein_comfy_on_runtime(
@@ -170,7 +224,14 @@ class KleinComfyLegMixin:
                 paths=evidence["installation"]["paths"].values(),
             )
         evidence["object_info_reused"] = reused
-        problems = probe_klein_comfy_graph(profile, graph, info)
+        problems = list(probe_klein_comfy_graph(profile, graph, info))
+        loras: list[tuple[str, float]] = []
+        for item in evidence.get("loras", ()):
+            spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
+            if spelling is None:
+                problems.append(f"ComfyUI does not list the LoRA '{item['comfy_name']}'")
+            else:
+                loras.append((spelling, float(item["weight"])))
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
@@ -184,12 +245,15 @@ class KleinComfyLegMixin:
         name_part = _safe_component(request.image_name, "txt2img")
         prompt_graph = build_t2i_graph(
             profile,
-            prompt=str(request.prompt).strip(),
+            prompt=strip_lora_tags(request.prompt).strip()
+            if loras
+            else str(request.prompt).strip(),
             width=plan.width,
             height=plan.height,
             seed=plan.seed,
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             negative=str(request.negative_prompt or "").strip(),
+            loras=tuple(loras),
         )
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
@@ -244,7 +308,9 @@ class KleinComfyLegMixin:
             "model_profile": profile.reference(),
             "model_identity": {"files": {a.filename: a.sha256 for a in profile.assets}},
             "original_prompt": request.prompt,
-            "final_prompt": request.prompt,
+            "final_prompt": strip_lora_tags(request.prompt)
+            if evidence.get("loras")
+            else request.prompt,
             "original_negative_prompt": str(request.negative_prompt or ""),
             "final_negative_prompt": negative,
             "path": str(target),

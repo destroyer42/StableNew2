@@ -23,6 +23,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import census_shards as cs  # noqa: E402
 import census_weights as cw  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 SHARD_COUNTS = range(1, 9)
 
 

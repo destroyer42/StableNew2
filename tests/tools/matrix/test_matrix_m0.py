@@ -31,6 +31,8 @@ from tools.matrix.spec_loader import (
 )
 from tools.matrix.writer import write_catalogue
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[3]
 SHA = "a" * 40
 

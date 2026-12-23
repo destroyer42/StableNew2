@@ -26,6 +26,8 @@ from tools.qualification.cont5_identity import redraw as redraw_mod
 from tools.qualification.cont5_identity import run as run_mod
 from tools.qualification.cont5_identity import sittings as sittings_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 CASES = ("kaladin_full", "jasnah_portrait", "adolin_half", "staff_bearer")
 
 
