@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from src.help_wiki.pages import HELP_DIR, HelpEntry, HelpPage, load_pages
+from src.utils.atomic_io import atomic_write_bytes
 
 STATIC_HELP = HELP_DIR.parent / "services/review_gateway/review_gateway/static/help"
 INDEX_BEGIN = "<!-- pages:begin (python tools/help_wiki.py build) -->"
@@ -100,6 +101,6 @@ def build(root: Path = HELP_DIR, static: Path = STATIC_HELP) -> None:
         if path.name not in wanted:
             path.unlink()
     for name, text in wanted.items():
-        (static / name).write_text(text, encoding="utf-8", newline="\n")
+        atomic_write_bytes(static / name, text.encode("utf-8"))
     readme = root / "README.md"
-    readme.write_text(readme_text(_read(readme), pages), encoding="utf-8", newline="\n")
+    atomic_write_bytes(readme, readme_text(_read(readme), pages).encode("utf-8"))
