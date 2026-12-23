@@ -47,6 +47,7 @@ from src.app.phone_control.sections_recipes import (
     DESKTOP_TARGET,
     EDITOR_FEATURE,
     LABELS,
+    NEW_PICTURE_TARGETS,
     PROFILE_KEYS,
     PROFILE_TARGETS,
     forms_section,
@@ -77,6 +78,7 @@ from src.generation_profiles.recipe_order import (
 )
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.generation_profiles.video_recipes import VideoRecipe
+from src.pipeline.image_engine_choice import reuse_for_new_picture
 
 log = logging.getLogger(__name__)
 
@@ -227,8 +229,13 @@ def _item_file(context: ControlContext, item: Any) -> Path:
     return path
 
 
-def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str, Any], str]:
-    """What a picture was made with, for ``target``'s keys, and its checkpoint (the seed is the picture's own)."""
+def _picture(
+    context: ControlContext, path: Path, target: str
+) -> tuple[dict[str, Any], str, str]:
+    """What a picture was made with, for ``target``'s keys, its checkpoint and why that was not translated for ComfyUI.
+
+    The seed is the picture's own.
+    """
 
     from src.app.review_gateway_settings import SETTINGS, recorded_values
     from src.utils.reused_model import reused_model_and_vae
@@ -237,7 +244,10 @@ def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str
     values = recorded_values(target if target in SETTINGS else "another_model", payload)
     values.pop("seed", None)
     model, _vae = reused_model_and_vae(payload)
-    return values, str(model or "")
+    model, note = str(model or ""), ""
+    if target in NEW_PICTURE_TARGETS:  # rework forms work on an existing picture and keep the name
+        model, note = reuse_for_new_picture(model, payload or {})
+    return values, model, note
 
 
 def _clip(context: ControlContext, path: Path) -> dict[str, Any]:
@@ -566,7 +576,7 @@ class RecipeHandler(ControlHandler):
             spec = _descriptor_set(context, target, sent)
         keys = {s["key"] for s in spec["settings"]}
         base: dict[str, Any] = {}
-        model = ""
+        model = engine_note = ""
         if "item" in params:
             path = _item_file(context, params["item"])
             if target in CLIP_TARGETS:
@@ -576,7 +586,7 @@ class RecipeHandler(ControlHandler):
             else:
                 if path.suffix.lower() in _VIDEO_SUFFIXES:
                     raise ActionRefused("not_an_image")
-                base, model = _picture(context, path, target)
+                base, model, engine_note = _picture(context, path, target)
         if isinstance(source, GenerationProfile) and not model:
             model = source.model.display_name
         by_name = False
@@ -637,6 +647,7 @@ class RecipeHandler(ControlHandler):
                 model = (
                     existing.model.display_name
                 )  # a recipe stays with its model, whatever picture is named
+                engine_note = ""
             if not model:
                 raise ActionRefused("operation_unsupported")  # an image recipe belongs to one model
         label = LABELS[target] + ("" if clip else f" · {model_label(model)}")
@@ -653,6 +664,8 @@ class RecipeHandler(ControlHandler):
         if outcome.clamped:
             lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")
         lines.extend(warnings)
+        if engine_note:
+            lines.append(engine_note)
         lines.append(
             "Kept on the PC beside the desktop's profiles."
             if clip
