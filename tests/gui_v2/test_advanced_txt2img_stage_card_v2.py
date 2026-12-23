@@ -95,3 +95,14 @@ def test_advanced_txt2img_stage_card_hires_denoise_slider_value_updates(tk_root:
 
     label_text = value_label.cget("text")
     assert "0.70" in label_text
+
+
+@pytest.mark.gui
+def test_a_loaded_step_count_above_the_maximum_is_kept(tk_root: tk.Tk) -> None:
+    """A saved preset from an earlier maximum is shown as it is, not clamped behind the operator's back."""
+    card = AdvancedTxt2ImgStageCardV2(tk_root, controller=None)
+
+    card.load_from_config({"txt2img": {"steps": 180}})
+    tk_root.update_idletasks()
+
+    assert card.to_config_dict()["txt2img"]["steps"] == 180

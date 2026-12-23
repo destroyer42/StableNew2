@@ -42,6 +42,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
 )
+from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
@@ -80,8 +81,8 @@ def _descriptor_set(
         "steps",
         "Steps",
         "integer",
-        minimum=1,
-        maximum=150,
+        minimum=ranges.MIN_STEPS,
+        maximum=ranges.MAX_STEPS,
         step=1,
         help="More steps take longer and can add detail.",
         **({"default": current["steps"]} if "steps" in current else {}),
@@ -90,8 +91,8 @@ def _descriptor_set(
         "cfg",
         "CFG",
         "number",
-        minimum=0,
-        maximum=30,
+        minimum=ranges.MIN_CFG,
+        maximum=ranges.MAX_CFG,
         step=0.5,
         help="How closely to follow the prompt.",
         **({"default": current["cfg"]} if "cfg" in current else {}),

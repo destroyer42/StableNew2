@@ -143,10 +143,10 @@ def validate_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
             if (
                 isinstance(value, bool)
                 or not isinstance(value, int)
-                or not ranges.MIN_STEPS <= value <= ranges.MAX_STEPS
+                or not ranges.MIN_STEPS <= value <= ranges.MAX_STORED_STEPS
             ):
                 raise ProfileError(
-                    f"steps must be a whole number from {ranges.MIN_STEPS} to {ranges.MAX_STEPS}"
+                    f"steps must be a whole number from {ranges.MIN_STEPS} to {ranges.MAX_STORED_STEPS}"
                 )
             clean[key] = value
         elif key == SETTING_CFG:

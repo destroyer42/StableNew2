@@ -280,7 +280,7 @@ def test_out_of_range_values_show_the_validation_error(editor):
     state, panel = editor
     _begin(state)
     _type(panel, panel.steps_entry, "999")
-    assert "Steps must be an integer from 1 through 200." in panel.error_var.get()
+    assert "Steps must be an integer from 1 through 150." in panel.error_var.get()
 
 
 def test_recorded_seed_reset_and_discard(editor):

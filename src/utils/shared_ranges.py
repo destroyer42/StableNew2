@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from typing import Final
 
-#: Sampling steps and CFG of a picture stage.
+#: Sampling steps and CFG of a picture stage. The backends refuse more steps than this, so no form offers them.
 MIN_STEPS: Final = 1
-MAX_STEPS: Final = 200
+MAX_STEPS: Final = 150
+#: The most steps a saved recipe or startup default may hold and still load. Never raise a form to it: nothing runs
+#: above ``MAX_STEPS``.
+MAX_STORED_STEPS: Final = 200
 MIN_CFG: Final = 0.0
 MAX_CFG: Final = 30.0
 

@@ -95,7 +95,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
 
         cfg_label = ttk.Label(self.sampler_section, text="CFG", style=BODY_LABEL_STYLE)
         cfg_label.grid(row=1, column=0, sticky="w", padx=(0, 4), pady=(6, 0))
-        # CFG slider with fixed range 1.0-30.0
+        # CFG slider over the shared range
         self.cfg_slider = EnhancedSlider(
             self.sampler_section,
             from_=ranges.MIN_CFG,
