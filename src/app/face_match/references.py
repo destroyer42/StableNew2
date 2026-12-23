@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from src.conditioning.identity_unit import IDENTITY_MODALITY
+from src.assets.controlnet_identity import IDENTITY_MODALITY
 
 log = logging.getLogger(__name__)
 

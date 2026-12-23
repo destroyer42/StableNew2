@@ -52,8 +52,8 @@ from src.gui.view_contracts.review_workspace_contract import (
     selection_label_text,
     undo_rating_text,
 )
-from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_face_match_v2 import FaceMatchLine
+from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_last_decision_v2 import LastDecisionStrip, viewer_rating_status
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel

@@ -900,8 +900,12 @@ def main() -> None:
         )
     finally:
         graceful_exit(
-            app_controller, root, single_instance_lock, logging.getLogger(__name__),
-            window=window, reason="mainloop-exit",
+            app_controller,
+            root,
+            single_instance_lock,
+            logging.getLogger(__name__),
+            window=window,
+            reason="mainloop-exit",
         )
         if site_connection is not None:
             site_connection.shutdown()
