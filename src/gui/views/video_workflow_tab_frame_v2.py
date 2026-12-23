@@ -82,7 +82,7 @@ from src.gui.views.video_workflow_continue_v2 import (
 )
 from src.gui.views.video_workflow_controls_panel_v2 import WorkflowControlsPanel
 from src.gui.views.video_workflow_driver_card_v2 import DriverCard
-from src.gui.views.video_workflow_driver_host_v2 import DriverClipHost, DriverInputs
+from src.gui.views.video_workflow_driver_host_v2 import DriverClipHost, DriverInputs, job_shape
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
@@ -3407,7 +3407,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return controller
 
     def _motion_library_ports(self) -> MotionLibraryPorts:
-        return motion_library_ports(self._library_controller)
+        return motion_library_ports(self._library_controller, lambda: job_shape(self._driver_host))
 
     def _open_motion_conversion(self) -> None:
         """PR-VID-MOTION-354: the non-modal Convert Motion dialog (Blender, CPU only); queues nothing."""

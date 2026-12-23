@@ -199,14 +199,17 @@ class AutoFitDetector:
         target: FrameSize,
         mirror: bool = False,
         cancel: threading.Event | None = None,
+        known: Callable[[int], People] | None = None,
     ) -> auto_fit.AutoFit:
-        """Detect on your picture and the driver's first used frames, then fit.  Never raises for a detector."""
+        """Detect on your picture and the driver's first used frames, then fit.  Never raises for a detector.
+
+        ``known`` gives the people of a driver frame the app drew itself, so only your picture is analysed."""
 
         try:
             source = _decode(source_png)
             try:
                 found = self._people(
-                    source, driver_path, driver_frames, load_frames, driver, cancel
+                    source, driver_path, driver_frames, load_frames, driver, cancel, known
                 )
             except ProviderUnavailable:
                 return self._fit_faces(source, driver_frames, load_frames, driver, target, mirror)
@@ -228,6 +231,7 @@ class AutoFitDetector:
         load_frames: LoadFrames,
         driver: FrameSize,
         cancel: threading.Event | None,
+        known: Callable[[int], People] | None = None,
     ) -> list[People]:
         """``[your picture, driver frame, ...]``; whatever is not cached is analysed in one worker job."""
 
@@ -236,7 +240,10 @@ class AutoFitDetector:
         keys = [(oriented_digest(np.asarray(source)), 0, detector)]
         keys += [(driver_sha, int(frame), detector) for frame in driver_frames]
         sizes = [source.size] + [(driver.width, driver.height)] * len(driver_frames)
-        found = [self._read(key, size) for key, size in zip(keys, sizes, strict=True)]
+        if known is None:
+            found = [self._read(key, size) for key, size in zip(keys, sizes, strict=True)]
+        else:
+            found = [self._read(keys[0], sizes[0]), *(known(int(f)) for f in driver_frames)]
         missing = [i for i, people in enumerate(found) if people is None]
         if missing:
             wanted = [keys[i][1] for i in missing if i > 0]

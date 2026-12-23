@@ -26,6 +26,12 @@ def derivation_lines(
 ) -> tuple[str, ...]:
     """Lines for the detail pane.  ``source_present`` is ``None`` when it was not checked."""
 
+    if derivation.source_type == "movement":
+        return (
+            "READY-MADE movement: a stick figure drawn by the app, not recorded footage.",
+            f"Movement: {derivation.source_name}",
+            f"Movement SHA-256: {derivation.source_sha256}",
+        )
     if source_present is None:
         presence = ""
     elif source_present:

@@ -20,4 +20,6 @@ const trim = (value, places) => String(Number(value.toFixed(places)));
 
 export const lengthText = (movement) => (movement.seconds ? `${trim(movement.seconds, 1)} s` : "");
 export const rateText = (movement) => (movement.fps ? `${trim(movement.fps, 2)} fps` : "");
-export const originText = (movement) => (movement.harvested ? "Harvested" : "Marked good for motion");
+// A ready-made movement is a stick figure the PC draws for the job; it has no clip in the library until then.
+export const readyMade = (movement) => movement.id.startsWith("ready_");
+export const originText = (movement) => (readyMade(movement) ? "Ready-made" : movement.harvested ? "Harvested" : "Marked good for motion");
