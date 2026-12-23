@@ -25,7 +25,10 @@ from tests.phone_e2e.test_phone_replay_job import choice_catalog, put_section
 from tests.review_gateway_service.labels_file import label
 
 TOOLS = ("pose", "outlines", "depth", "face")
-MODELS = [{"id": "a" * 16, "label": "first.safetensors"}, {"id": "b" * 16, "label": "second.safetensors"}]
+MODELS = [
+    {"id": "a" * 16, "label": "first.safetensors"},
+    {"id": "b" * 16, "label": "second.safetensors"},
+]
 REVISION = "d" * 64
 WHY = "The PC has no depth ControlNet model for SDXL."
 
@@ -45,7 +48,13 @@ def form(tool: str) -> dict[str, Any]:
         "settings": [
             {"key": "tool", "label": "Tool", "kind": "fixed", "default": tool},
             {**words, "value": "a lighthouse at dusk"},
-            {"key": "checkpoint", "label": "Model", "kind": "choice", "choices": MODELS, "default": "b" * 16},
+            {
+                "key": "checkpoint",
+                "label": "Model",
+                "kind": "choice",
+                "choices": MODELS,
+                "default": "b" * 16,
+            },
             number("strength", "Strength", 2, 1.0),
             number("start", "Guide from", 1, 0.0),
             number("end", "Guide to", 1, 1.0),
@@ -55,7 +64,9 @@ def form(tool: str) -> dict[str, Any]:
 
 
 def publish(gateway: Any, *missing: str) -> None:
-    tools = [{"id": t, "available": t not in missing, "why": WHY if t in missing else ""} for t in TOOLS]
+    tools = [
+        {"id": t, "available": t not in missing, "why": WHY if t in missing else ""} for t in TOOLS
+    ]
     put_section(gateway, "use_picture", {"tools": tools, "models": MODELS})
     response = gateway.sync.put("/sync/v1/choice-catalog", json=choice_catalog(gateway))
     assert response.status_code == 200, response.text
@@ -105,7 +116,9 @@ def answer_form(phone: Any, gateway: Any, tool: str) -> None:
 
 def second_prepare(phone: Any, gateway: Any) -> dict[str, Any]:
     def found() -> bool:
-        return "positive" in asked(gateway, "prepare", phone)["action_request"]["params"]["settings"]
+        return (
+            "positive" in asked(gateway, "prepare", phone)["action_request"]["params"]["settings"]
+        )
 
     wait_for(found, what="the request with the words", page=phone)
     return asked(gateway, "prepare", phone)
@@ -176,7 +189,9 @@ def test_make_it_larger_asks_for_the_shapes(phone, gateway) -> None:
     (record,) = wait_for(shapes, what="the request for the shapes", page=phone)
     assert record["action_request"]["action"] == "aspect_ratio"
     items = [{"id": "1x1", "label": "1:1"}, {"id": "2x3", "label": "2:3"}]
-    gateway.acknowledge(record["record_id"], receipt={"choices": {"action": "aspect_ratio", "items": items}})
+    gateway.acknowledge(
+        record["record_id"], receipt={"choices": {"action": "aspect_ratio", "items": items}}
+    )
     expect(hook(phone, "core.sheet")).to_contain_text("2:3")
     shot(phone, "5-larger")
 

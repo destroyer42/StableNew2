@@ -153,7 +153,7 @@ The executor delegates generic conditioning projection to the adapter: exactly t
 existing ControlNet always-on script. Independently populated ControlNet scripts cause a refusal; unrelated scripts
 remain intact. Output classification uses metadata plus every input map's decoded identity to reject maps in generation
 slots and unknown trailing images before artifact writes. Unit evidence is recorded as `controlnet_units` and backend
-evidence as `image_backend_metadata.controlnet_conditioning`. From the phone: `docs/work_packages/PHONE-PICTURE-TOOLS_design.md`.
+evidence as `image_backend_metadata.controlnet_conditioning`.
 
 #### Identity units: a reference picture shown to an IP-Adapter family weight (CL-0, experimental)
 

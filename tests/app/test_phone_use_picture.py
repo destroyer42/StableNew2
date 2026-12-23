@@ -282,7 +282,9 @@ def test_prepare_then_queue_through_the_gateways_own_steps(desk, tmp_path, monke
         record = parse_record(raw)
         outcome = actions.handle(record, desk.image)
         for _ in range(400):
-            if outcome.outcome != "in_progress":  # the map is still being made: the sync loop asks again
+            if (
+                outcome.outcome != "in_progress"
+            ):  # the map is still being made: the sync loop asks again
                 break
             time.sleep(0.02)
             outcome = actions.handle(record, desk.image)
