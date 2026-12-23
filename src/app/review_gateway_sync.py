@@ -138,6 +138,9 @@ GRANTS_FEATURE = "device_grants"
 #: PHONE-QUEUE-TOGGLE-GATEWAY: and its queue grant, over the same route. A gateway without this feature refuses the
 #: ``queue`` member, so it is never sent one.
 QUEUE_GRANTS_FEATURE = "device_grant_queue"
+#: PHONE-NOTIFY: the gateway says how many phones get notifications and has a switch for all of them.
+PUSH_FEATURE = "push_switch"
+PUSH_READ_SECONDS = 60.0
 OUTBOX_WAIT = 25.0
 #: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
 #: many readers): the next read is then ``ACTION_FOLLOW_INTERVAL`` later, never at once.
@@ -301,6 +304,11 @@ class SyncStatus:
     #: take them (it needs its update; the changes wait and already count on this PC).
     grants_waiting: int = 0
     gateway_lacks_grants: bool = False
+    #: PHONE-NOTIFY: the phones that get notifications (``None``: not known, or the gateway is too old), whether the
+    #: gateway sends any, and a change of that it has not been told yet.
+    notified_phones: int | None = None
+    notify_allowed: bool = True
+    notify_wanted: bool | None = None
 
     @property
     def message(self) -> str:
@@ -333,6 +341,7 @@ class ReviewGatewaySync:
         #: PHONE-UPDATE-TOGGLE: set by the first health answer; until then nothing is known of the gateway's features.
         self._features_known = False
         self._gateway_lacks_grants = False
+        self._push_read_at = -PUSH_READ_SECONDS
         #: PHONE-UPLOAD: fetches and checks the phone's files on a thread of its own.
         self.uploads = UploadFetcher(ledger, self._stopped)
         self._busy = busy
@@ -461,6 +470,7 @@ class ReviewGatewaySync:
         with self._lock:
             self._settings, self._settings_loaded = settings, True
             self._status = replace(self._status, state="connecting", address=settings.address)
+            self._forget_push()
         self.sync_now()
 
     def forget(self) -> None:
@@ -469,6 +479,7 @@ class ReviewGatewaySync:
         with self._lock:
             self._settings, self._settings_loaded = None, True
             self._status = replace(self._status, state="not_configured", address="")
+            self._forget_push()
 
     def phone_address(self) -> str:
         """Where phones open the phone app (``https://host[:port]``), or "" until it is entered."""
@@ -577,6 +588,14 @@ class ReviewGatewaySync:
             self.sync_now()
         return changed
 
+    def set_notifications(self, allowed: bool) -> None:
+        """PHONE-NOTIFY: turn notifications on or off for all phones. The gateway keeps the switch: the change is sent
+        on the next cycle, and is lost if StableNew closes before the gateway could be reached."""
+
+        with self._lock:
+            self._status = replace(self._status, notify_wanted=allowed)
+        self.sync_now()
+
     def remote_update_allowed(self) -> bool | None:
         """The PC-wide "Allow remote update" switch, or ``None`` when no remote update is attached."""
 
@@ -656,6 +675,7 @@ class ReviewGatewaySync:
             if reads:
                 self._read_records(client)
             self._pull_immich(client)
+            self._sync_push(client)
             self._send_status(client)
             self._send_catalog(client)
             self._send_sections(client)
@@ -816,6 +836,37 @@ class ReviewGatewaySync:
                     break
                 settle(device_id, seq)
         self._gateway_lacks_grants = lacking
+
+    def _forget_push(self) -> None:
+        """Another gateway, or none: what the last one said is not true of it (called under ``_lock``)."""
+
+        self._push_read_at = -PUSH_READ_SECONDS
+        self._status = replace(
+            self._status, notified_phones=None, notify_allowed=True, notify_wanted=None
+        )
+
+    def _sync_push(self, client: GatewayClient) -> None:
+        """PHONE-NOTIFY: send the owner's change of the switch at once, else read the gateway's state now and then."""
+
+        wanted = self.status().notify_wanted
+        if PUSH_FEATURE not in self._gateway_features:
+            answer = None
+        elif wanted is None and self._monotonic() - self._push_read_at < PUSH_READ_SECONDS:
+            return
+        else:
+            answer = client.push_state(wanted)
+            self._push_read_at = self._monotonic()
+        with self._lock:
+            status = self._status
+            settled = (
+                answer is None or status.notify_wanted == wanted
+            )  # else changed again meanwhile
+            self._status = replace(
+                status,
+                notified_phones=answer[0] if answer else None,
+                notify_allowed=answer[1] if answer else True,
+                notify_wanted=None if settled else status.notify_wanted,
+            )
 
     def _acknowledge(
         self,

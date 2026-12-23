@@ -9768,6 +9768,54 @@
           }
         }
       }
+    },
+    "push_switch": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/push): whether phones may be sent notifications at all. The gateway keeps it and stays the authority; a phone's own subscription is kept while it is off. Answer: push_state.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "allowed"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "push_switch"
+        },
+        "allowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "push_state": {
+      "description": "Gateway to PC (GET and POST /sync/v1/push): how many paired phones asked for notifications, and whether they are sent. Never which phones.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "phones",
+        "allowed"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "push_state"
+        },
+        "phones": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "allowed": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

@@ -47,6 +47,7 @@ ROUTES = {
     "pairing_offers": "/sync/v1/pairing-offers",
     "device_revocations": "/sync/v1/device-revocations",
     "device_grants": "/sync/v1/device-grants",
+    "push": "/sync/v1/push",
     "immich_receipts": "/sync/v1/immich-receipts",
     "deploy_requests": "/sync/v1/deploy-requests",
     "deploy_status": "/sync/v1/deploy-status",
@@ -533,6 +534,26 @@ class GatewayClient:
         if answer not in ("applied", "stale", "revoked", "unknown_device"):
             raise GatewayError("invalid_gateway_response")
         return str(answer)
+
+    def push_state(self, allowed: bool | None = None) -> tuple[int, bool] | None:
+        """PHONE-NOTIFY: how many phones get notifications and whether they are sent; with ``allowed``, sets that for
+        all phones first. ``None`` from a gateway without the route, or an answer that is not one: it never stops the
+        sync."""
+
+        if allowed is None:
+            response = self._call("GET", ROUTES["push"])
+        else:
+            response = self._post(
+                "push",
+                {"schema_version": SCHEMA_VERSION, "type": "push_switch", "allowed": allowed},
+            )
+        if response.status in (404, 405, 422):
+            return None
+        reply = self._json(self._require(response, 200))
+        phones = reply.get("phones") if isinstance(reply, dict) else None
+        if type(phones) is not int or phones < 0 or not isinstance(reply.get("allowed"), bool):
+            return None
+        return phones, reply["allowed"]
 
     # -- deploy (DEPLOY-2, operator tool only; the sync worker never calls these) ----------------------------------
 

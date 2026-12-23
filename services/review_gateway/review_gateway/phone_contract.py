@@ -186,5 +186,6 @@ FEATURES = (
     "pack_settings",
     "pc_runs",
     "phone_upload",
+    "push_switch",
     "rating_thumbs",
 )

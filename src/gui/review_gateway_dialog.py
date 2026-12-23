@@ -69,6 +69,8 @@ class ReviewGatewayDialog:
         self._stage_versions: tk.StringVar | None = None
         self._pairing_scope = "review and queueing"
         self._devices: ttk.Treeview | None = None
+        self._notify: ttk.Frame | None = None
+        self._notify_on: tk.BooleanVar | None = None
         self._qr: tk.Canvas | None = None
         #: The link the canvas shows now. It holds the pairing code: never log or save it.
         self._qr_link = ""
@@ -97,6 +99,7 @@ class ReviewGatewayDialog:
                 "refusals",
                 "phone_address",
                 "qr_note",
+                "notified",
             )
         }
         self._vars["phone_address"].set(self._sync.phone_address())
@@ -204,6 +207,16 @@ class ReviewGatewayDialog:
         ttk.Button(actions, text="Revoke selected", command=self.revoke_selected).pack(
             side="left", padx=(6, 0)
         )
+        # PHONE-NOTIFY: shown once the gateway has said how many (``render``); an older one never does.
+        self._notify = ttk.Frame(pairing)
+        switch = self._notify_on = tk.BooleanVar(master=dialog, value=True)
+        ttk.Checkbutton(
+            self._notify,
+            text="Send notifications to phones",
+            variable=switch,
+            command=lambda: self._sync.set_notifications(bool(switch.get())),
+        ).pack(side="left")
+        ttk.Label(self._notify, textvariable=self._vars["notified"]).pack(side="left", padx=(12, 0))
         ttk.Button(panel, text="Close", command=self.close).pack(anchor="e", pady=(12, 0))
         self.refresh()
 
@@ -452,6 +465,7 @@ class ReviewGatewayDialog:
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
         self._vars["grants"].set(_grants_text(status))
+        self._render_notify(status)
         if status.pairing_code:
             self._vars["code"].set(
                 f"Code: {status.pairing_code}  (5 minutes, {self._pairing_scope})"
@@ -482,6 +496,28 @@ class ReviewGatewayDialog:
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+    def _render_notify(self, status: SyncStatus) -> None:
+        if self._notify is None or self._notify_on is None:
+            return
+        if status.notified_phones is None:
+            self._notify.pack_forget()
+            return
+        wanted = status.notify_wanted
+        self._notify_on.set(status.notify_allowed if wanted is None else wanted)
+        self._vars["notified"].set(_notified_text(status))
+        self._notify.pack(anchor="w", pady=(6, 0))
+
+
+def _notified_text(status: SyncStatus) -> str:
+    """PHONE-NOTIFY: how many phones asked for notifications, and whether the gateway sends them."""
+
+    phones = status.notified_phones
+    text = {0: "No phone has", 1: "1 phone has"}.get(phones or 0, f"{phones} phones have")
+    text += " notifications turned on."
+    if status.notify_wanted is not None:
+        return f"{text} The change is sent to the gateway on the next sync."
+    return text if status.notify_allowed else f"{text} None are sent while this is off."
 
 
 def _grants_text(status: SyncStatus) -> str:

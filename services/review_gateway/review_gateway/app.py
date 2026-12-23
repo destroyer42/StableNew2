@@ -72,6 +72,8 @@ class Gateway:
             self.timings,
             self.motions,
             self.uploads,
+            self.pushes,
+            self.push_key,
         )
 
     def uploader(self) -> Uploader:

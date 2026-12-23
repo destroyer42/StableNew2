@@ -23,6 +23,9 @@ from .media import is_digest
 from .motion_routes import sync_motion_routes
 from .motion_store import MotionStore
 from .phone_contract import FEATURES
+from .push_crypto import VapidKey
+from .push_routes import sync_push_routes
+from .push_store import PushStore
 from .rating_routes import sync_rating_routes
 from .rating_store import RatingStore
 from .store import Store
@@ -120,6 +123,7 @@ PAGE_LIMIT = 500
 #: ``device_grant_queue`` (PHONE-QUEUE-TOGGLE-GATEWAY): the same route carries the queue grant.
 #: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.
 #: ``pc_runs`` (PHONE-NOTIFY): ``pc_status.runs``, when the PC's last run finished.
+#: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -161,6 +165,8 @@ def build_sync_app(
     timings: TimingStore,
     motions: MotionStore | None = None,
     uploads: UploadStore | None = None,
+    pushes: PushStore | None = None,
+    push_key: VapidKey | None = None,
 ) -> Starlette:
     async def payload(request: Request, name: str) -> dict:
         body = await read_json(request)
@@ -339,6 +345,7 @@ def build_sync_app(
             Route("/sync/v1/deploy-requests", deploy_requests, methods=["POST"]),
             Route("/sync/v1/deploy-status", deploy_status, methods=["GET"]),
             Route("/sync/v1/pc-status", pc_status, methods=["PUT"]),
+            *(sync_push_routes(pushes, push_key, store, payload) if pushes and push_key else []),
             *sync_rating_routes(ratings),
             *sync_timing_routes(timings),
             *(sync_motion_routes(motions) if motions is not None else []),
