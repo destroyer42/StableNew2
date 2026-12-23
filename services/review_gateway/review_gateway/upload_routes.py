@@ -15,12 +15,15 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from .errors import GatewayError
+from .share import Share
 from .store import Device
 from .upload_store import PIECE_BYTES, UploadConflict, UploadStore, is_upload_id
 from .web import read_json, refusal
 
-#: Pieces being received at once, so at most this many MiB are held in memory.
+#: Pieces (of 1 MiB, held in memory) being received at once, and from one phone. A phone sends one at a time; the
+#: second place is for a try after a connection that broke.
 PIECES_AT_ONCE = 4
+PIECES_PER_DEVICE = 2
 PIECE_SECONDS = 60.0
 _START_BODY = 2048
 
@@ -46,7 +49,7 @@ async def _drain(request: Request) -> None:
 
 
 def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
-    receiving = 0
+    receiving = Share(PIECES_PER_DEVICE, PIECES_AT_ONCE)
 
     def answered(handler: Handler) -> Handler:
         async def route(request: Request) -> Response:
@@ -68,7 +71,6 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
         return JSONResponse(await run_in_threadpool(uploads.state, device.device_id, upload_id))
 
     async def receive(request: Request) -> Response:
-        nonlocal receiving
         device, upload_id = await session(request), _upload_id(request)
         asked = request.path_params["offset"]
         if not (asked.isascii() and asked.isdigit() and len(asked) <= 9):
@@ -86,12 +88,11 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
             await run_in_threadpool(
                 uploads.require_piece, device.device_id, upload_id, offset, size
             )
-            if receiving >= PIECES_AT_ONCE:
+            if not receiving.enter(device.device_id):
                 raise GatewayError(503, "busy")
         except GatewayError:
             await _drain(request)
             raise
-        receiving += 1
         try:
             piece = bytearray()
             async for chunk in request.stream():
@@ -104,7 +105,7 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
                 uploads.write_piece, device.device_id, upload_id, offset, piece
             )
         finally:
-            receiving -= 1
+            receiving.leave(device.device_id)
         return JSONResponse(view)
 
     async def piece(request: Request) -> Response:
