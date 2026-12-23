@@ -15,8 +15,8 @@ from src.image_backends.comfy_ideogram46_profile import (
     validate_ideogram46_njr,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_EDIT_STAGES,
     KLEIN_COMFY_PROFILE_V1,
+    KLEIN_EDIT_STAGES,
     KleinComfyProfile,
     KleinComfyProfileError,
     klein_comfy_profile_for_model,

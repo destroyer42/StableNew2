@@ -115,8 +115,8 @@ def _require_fixed_recipe(
     from src.image_backends.comfy_klein_profile import (
         KleinComfyProfile,
         resolve_klein_comfy_plan,
-        validate_klein_comfy_njr,
         validate_klein_comfy_config,
+        validate_klein_comfy_njr,
     )
     from src.image_backends.exact_model_profile import resolve_model_profile
 

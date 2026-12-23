@@ -144,7 +144,13 @@ def test_v4_is_v3_plus_editing_and_only_an_explicit_reference_reaches_it() -> No
 
 
 def test_the_edit_graphs_chain_the_references_in_order_and_are_pinned() -> None:
-    values: dict[str, Any] = dict(prompt="p", width=768, height=1024, seed=5, filename_prefix="x")
+    values: dict[str, Any] = {
+        "prompt": "p",
+        "width": 768,
+        "height": 1024,
+        "seed": 5,
+        "filename_prefix": "x",
+    }
     plain = build_t2i_graph(V4, **values)
     one = build_edit_graph(V4, **values, images=("a.png",))
     two = build_edit_graph(V4, **values, images=("a.png", "b.png"))
@@ -317,9 +323,13 @@ def test_a_second_reference_is_refused_by_a_policy_without_it() -> None:
 
 
 def test_profile_intent_takes_text_to_image_and_an_edit_on_version_4_only() -> None:
-    intent: dict[str, Any] = dict(
-        backend_id="comfyui", model_name=V4.model_name, steps=4, width=768, height=1024
-    )
+    intent: dict[str, Any] = {
+        "backend_id": "comfyui",
+        "model_name": V4.model_name,
+        "steps": 4,
+        "width": 768,
+        "height": 1024,
+    }
     assert validate_profile_intent(V4, stage_names=["txt2img"], **intent) == "txt2img"
     assert validate_profile_intent(V4, stage_names=["img2img"], **intent) == "single_reference_edit"
     with pytest.raises(KleinComfyProfileError):
