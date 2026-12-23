@@ -55,8 +55,8 @@ stop too soon. About 30 were closed, parked or left unfinished before they had a
 |---|---|---|
 | 1 | The test cannot fail: today's way already scores full marks | LORA-ID-07 and 07b, CHAR-VIEWS-TEST (12 of 12 both arms), VIDEO-09B (4 of 4 both), PromptRelay, MAGREF identity |
 | 2 | One try at the default setting | MAGREF, torch.compile, Wan-Move (only the grid arm judged), Time-to-Move, the LTX LoRA, camera words |
-| 3 | Built, then not run or not rated | ID-COLOUR, the three EXP-WAN-SETTINGS sittings, the hand follow-ups of 16 November, the Qwen downloads of 22 December |
-| 4 | A win was not used | InstantID, single-point Wan-Move, stick-figure drivers, three-pass motion, SDXL on ComfyUI |
+| 3 | Built, then not run or not rated | The hand follow-ups of 16 November, the Qwen downloads of 22 December, the camera tools of VIDEO-11 |
+| 4 | A win was not used | InstantID and its colour fix (rated 7 December, never written up), single-point Wan-Move, stick-figure drivers, three-pass motion, SDXL on ComfyUI |
 | 5 | The record says the wrong thing | "no gain at 1.0" (ran at 0.8), "none completed" (27 and 18 did) |
 
 ### The closing rule (row EXP-CLOSE-RULE)
@@ -70,28 +70,28 @@ default.
 
 | Row | What ran | Why it was not a fair test | Next angle |
 |---|---|---|---|
-| WAN-LORA-FAULT, -HARD-CASES, -RETRAIN | One training (720 steps, 28 clips at 384x512x17, low-noise expert only); ratings of 8 and 24 clips | The clips without the LoRA already kept the person; the one hard case (start from behind) had flashing and box-like clips whose cause was not examined | Find the fault; rate on hard cases; only then train both experts with full-size stills |
+| WAN-LORA-FAULT, -HARD-CASES, -RETRAIN | One training (720 steps, 28 clips at 384x512x17, low-noise expert only); ratings of 8 and 24 clips | The clips without the LoRA already kept the person. Seen 23 December: in the from-behind case the no-LoRA clips have the same box and flashing at the same seed, and a LoRA clip differs from its no-LoRA twin by only 1 to 2.5% of the pixel range | Find the fault with no LoRA; make the LoRA change the clip (both experts, higher strength); rate on hard cases; only then train again |
 | CHAR-VIEWS-RETEST | 24 clips, 12 pairs | The rule needed 3 more "yes" than an arm with 12 of 12; preference was 4 for the pack, 0 for the front, 8 either | Hard cases and two-shot storyboards; a rule that can pass |
 | FACEPASS-HARD-CASES | 4 pairs, denoise 0.3, one seed | All 8 clips were fine; the LoRA arm never ran | Clips with small or far faces and deleted clips; denoise 0.3, 0.45, 0.6; the LoRA arm |
-| INSTANTID-COLOUR-RUN, INSTANTID-USE | Won the identity screen, 12 of 12; colour too strong in 12 of 12 | The built and approved colour check has not run since 7 December; no screen can start InstantID | Run it; then the identity controls on PC and phone |
+| INSTANTID-USE | Won the identity screen, 12 of 12; colour too strong in 12 of 12 (measured) | Corrected 23 December: the colour check ran and was rated on 7 December. CFG 4.5, adapter 0.6, keypoints 0.7 ending at 0.6: colour natural 4 of 4, kept 4 of 4 (old settings 0 of 4 and 2 of 4); CFG is the cause. Never written up or used; no screen can start InstantID | Write it up, set those values, then the identity controls on PC and phone |
 | MAGREF-TWO-PEOPLE | 4 cases against A14B, identity 4 of 4 both | Untuned (30 steps, about 1,390 s a clip), mask ignored, canvas unused; its two-person test passed on one clip | Only what A14B cannot do: two people, a person and an object |
 | MOVE-SINGLE-POINT | MOVE-B and MOVE-B2, both failed | Only the grid arm was judged; single point followed in 9 of 12 and 9 of 11 and matched A14B on looks; VRAM over by 107 and 155 MiB | Judge single point; bring memory under the line; find why repeats differ |
 | VIDEO-10B-BACKGROUND | 12 clips at default clocks; followed 12 of 12 | Backgrounds damaged; four named fixes not tried; the sitting was not registered | Inpaint fill, outpainted edges, background clock, a no-drag control |
 | CAMERA-WORDS-A14B | Three prompts, one clip each, on Animate-2 | Animate-2 follows its driver; VIDEO-11 has the camera tools and never ran | VIDEO-11 with plain A14B and camera words as the control |
 | PROMPT-RELAY-LONG | 12 pairs at 81 frames, 3.0 against 3.0 | Plain prompts already did every action | Three or more actions and 161 frames, with our own node |
-| LONG-CLIP-WINDOWS | RIFLEx: loop-free 6 of 12 at 161 frames, 2 of 12 at 241 | The core context windows with `retain_first_frame` never ran | Run that arm |
+| LONG-CLIP-WINDOWS | RIFLEx on and off alike: loop-free 3 of 6 at 161 frames, 1 of 6 at 241; full loops 0 against 1 and 3 against 4; one seed | The core context windows with `retain_first_frame` never ran | Run that arm |
 | Z-IMAGE-TUNE | 803 jobs, 58% kept | The face pass ran at shift 3.5 instead of 9 (stale Forge extension); the 2048 upscale was never rerun after PR 724; Z-Detail-Slider is wrongly refused | A grid of steps, shift and sampler; the face pass again; the 2048 rerun |
 | QWEN-FAST-AND-VAE | 20 against 40 steps; 135 to 175 s a picture | The Lightning 8-step LoRA and the texture-fix VAE of 22 December are untested | Test both |
 | MODEL-RETRY-AFTER-FIX | Old failures of Klein 9B, Qwen, Z-Image and the Wan Animate prompt workflow | All were set-up faults, none after 26 November; Wan Animate failed 31 times on one launch flag | One job each from the queue |
-| IDEOGRAM-FAIR-PAIR | 4.0 nf4 against 4.6 int8: 4.0 kept 4, 4.6 kept 1, ties 3 | Model, precision and engine all differ; 10 s against 214 s; the bf16 run has no rating | Rate 4.6 bf16 against 4.0 |
+| IDEOGRAM-FAIR-PAIR | 4.0 nf4 against 4.6 int8: 4.0 kept 4, 4.6 kept 1, ties 3 | Model, precision and engine all differ; 10 s against 214 s; no full-precision run on record | Rate 4.6 at full precision against 4.0 |
 | ADETAILER-HANDS-SWEEP | 16 November: the hand pass "did not reliably repair" | Four named follow-ups never ran | Hands on against off, denoise 0.25 against 0.40, 640 against 768, fewer face steps |
 | COMFY-SDXL-SPEED | 8 pairs: ComfyUI preferred 6, Forge 2; 16.7 s against 11.6 s | One checkpoint; the gap was not looked into | Find the 5 s, as PR 1200 did for Klein |
 | BAKEOFF-CURRENT-RECIPES | 9 models, one recipe each, seed 1 | 15 of 16 neighbouring pairs overlap; recipes changed since (PRs 1196, 1198, 1243) | Rate the unsettled pairs with today's recipes |
-| COMPILE-RECOMPILE-CAUSE | A14B, 5 warm clips per arm, 41% slower | The recompile limit was hit: a fault of the run | One run that logs each recompile reason |
-| FINISH-HARD-SOURCES | One clean 624x624 clip, rated on phone copies of 1280 px | A clean clip needs no repair | Soft, flickering and dark sources at full size |
+| COMPILE-RECOMPILE-CAUSE | A14B, 5 warm clips per arm, 41% slower | The recompile limit was hit: a fault of the run. Its log names the causes: one function shared by layers of different sizes, a LoRA patch key per block, the head layer's type | One fix attempt: compile per block or without the LoRA patched in |
+| FINISH-HARD-SOURCES | One clean 624x624 clip, three pairs, three ties, rated on the phone | A clean clip needs no repair | Soft, flickering and dark sources; the enlarged ones also on the PC |
 | LTX25-LORA-FAIR | A motion LoRA at 0.8; two pairs with the same seed | One real pair, and the record says 1.0 | 0.5, 0.8 and 1.0, new seeds, a sitting |
-| AI-ASSIST-VERDICT | One pilot of 14 suggestions on 22 November | No owner rating; no count of use; the real-picture test AI-VL-242 never ran | 20 rated rewrites; count accepted suggestions |
-| LEARNING-DAILY-TEN | 653 star ratings, none since 15 December | The phone never asks for stars; it writes 4 for keep and 2 for delete | Ten pictures a day in To Rate, stars per category |
+| AI-ASSIST-VERDICT | About 23,000 lines; in the kept log of 18 to 23 December, 808 of 810 uses are picture reviews | No owner rating; no count of use; the real-picture test AI-VL-242 never ran | AI-LOOK-AGREEMENT first; 20 rated rewrites; count accepted suggestions |
+| LEARNING-DAILY-TEN | 436 real star ratings, none since 15 December | The phone never asks for stars; it wrote 12,505 fixed scores, 4 for keep and 2 for delete | Ten pictures a day in To Rate, stars per category |
 | FAVOURITES-FALL | Favourites 324 of 1,326, then 49 of 820, then 7 of 618 | The cause was not looked for | Check the button and the timing first |
 | PROMPT-TOOLS-MEASURE | The prompt optimizer and the rewrites of 19 December | No before and after test exists | Ten prompts, old against new, one sitting |
 | UNUSED-CAPS-PHONE-REACH | Canny, depth, reference maps, outpaint and InstantID have zero jobs | The phone has no control for most of them | Say per capability whether the phone can start it |
