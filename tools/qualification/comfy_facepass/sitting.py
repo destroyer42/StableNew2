@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 
 from src.utils.atomic_io import atomic_write_json
@@ -49,9 +50,7 @@ def build_sitting(
             name = f"clips/{item_id}{label}.png"
             # Re-saved from pixels, so no metadata names the engine.
             with Image.open(rows[case, engine]["output"]) as image:
-                Image.fromarray(__import__("numpy").asarray(image.convert("RGB"))).save(
-                    folder / name
-                )
+                Image.fromarray(np.asarray(image.convert("RGB"))).save(folder / name)
             clips.append({"clip_id": label, "label": label, "path": name})
         items.append({"item_id": item_id, "clips": clips})
         key[item_id] = {"case": case, "engines": dict(zip("AB", engines, strict=True))}

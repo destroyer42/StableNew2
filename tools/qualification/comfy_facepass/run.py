@@ -106,6 +106,8 @@ def job_config(plan: Mapping[str, Any], case: Mapping[str, Any], engine: str) ->
     section["adetailer_keep_character_lora"] = bool(case["lora_rule"])
     config: dict[str, Any] = {
         "adetailer": stamp_fresh_execution_mode(section),
+        # Admission and the face pass read the checkpoint here; without it a re-work is "unclassified".
+        "model": case["model"],
         "prompt_optimizer": {"enabled": False},
         "seed": case["seed"],
         "vae": case["vae"],
@@ -122,8 +124,11 @@ def build_njr(plan: Mapping[str, Any], job: Mapping[str, Any], output: Path, job
     if job["kind"] == "whole":
         from src.pipeline.cli_njr_builder import build_cli_njr
 
-        from_picture = {key: config[key] for key in ("adetailer", "seed", "vae", "backend_options")}
+        from_picture = {
+            key: config[key] for key in ("adetailer", "seed", "vae", "model", "backend_options")
+        }
         txt2img = {
+            **case["sampling"],
             "model": case["model"],
             "vae": case["vae"],
             "seed": case["seed"],
@@ -293,10 +298,12 @@ class AppEngines:
             seconds = round(time.monotonic() - started, 1)
         result = entry.result or {}
         artifacts = _artifacts(result)
-        manifest = next((a["manifest"] for a in artifacts if a.get("manifest")), None)
-        records = [result]
-        if manifest and Path(manifest).is_file():
-            records.append(json.loads(Path(manifest).read_text(encoding="utf-8")))
+        # Every stage's manifest: a whole job's first one is the picture's, not the pass's.
+        records = [result] + [
+            json.loads(Path(a["manifest"]).read_text(encoding="utf-8"))
+            for a in artifacts
+            if a.get("manifest") and Path(a["manifest"]).is_file()
+        ]
         localized = find_block(records, "adetailer_localized") or {}
         # A pass with no mask publishes nothing: the input picture is its result.
         picture = artifacts[-1]["path"] if artifacts else job["case"]["path"]

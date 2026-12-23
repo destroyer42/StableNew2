@@ -47,6 +47,7 @@ REQUIRED_SETTINGS = (
     "adetailer_hands_steps",
     "adetailer_hands_denoise",
 )
+SAMPLING_KEYS = ("sampler_name", "scheduler", "steps", "cfg_scale", "width", "height")
 _LORA = re.compile(r"<lora:([^:>]+)(?::([^:>]+))?[^>]*>", re.IGNORECASE)
 
 #: ``path -> (faces, hands, (width, height))``; a face or hand is ``(box, score)``.
@@ -99,7 +100,12 @@ def read_picture(path: Path) -> dict[str, Any] | None:
     model, vae = resolve_model_vae_fields(payload)
     stage = payload.get("stage_manifest") or {}
     config = stage.get("config") or {}
+    # A whole job makes the picture again, so it needs the settings that made it.
+    sampling = {key: config[key] for key in SAMPLING_KEYS if config.get(key) not in (None, "")}
+    if not {"sampler_name", "steps", "width", "height"} <= sampling.keys():
+        return None
     return {
+        "sampling": sampling,
         "prompt": baseline.prompt,
         "negative_prompt": baseline.negative_prompt,
         "model": model,

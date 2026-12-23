@@ -138,7 +138,9 @@ def _after(args: argparse.Namespace) -> None:
         if args.dry:
             print(f"dry: would score {folder} once the sitting is built and answered")
             return
-        raise plan_mod.PlanRefused(f"there is no key file at {args.key_file}; build the sitting first")
+        raise plan_mod.PlanRefused(
+            f"there is no key file at {args.key_file}; build the sitting first"
+        )
     result = sitting.score(plan, sitting.read_answers(folder, args.key_file), found["passed"])
     if not args.dry:
         atomic_write_json(args.root / "score.json", result, indent=1)

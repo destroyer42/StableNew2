@@ -6,7 +6,7 @@ The commands are in the docstring of `__main__.py`.
 ## Needed before a run
 
 - The two converted detector files (the app's detector check must pass), and an SDXL model registry on this PC.
-- A folder of stored pictures, and a settings file with the pass settings as the adetailer stage takes them
+- A folder of stored pictures made by txt2img alone that record their sampler, steps and size, and a settings file with the pass settings as the adetailer stage takes them
   (`enable_face_pass`, `enable_hands_pass` and at least `adetailer_steps`, `adetailer_denoise`,
   `adetailer_hands_steps`, `adetailer_hands_denoise`).
 - A Forge launch profile (`command`, `working_dir`, `env_overrides`, `endpoint`) of a Forge with the app's companion.
