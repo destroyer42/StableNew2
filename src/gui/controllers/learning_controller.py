@@ -3707,9 +3707,8 @@ class LearningController:
             return {}
 
         payload = metadata_result.payload
-        generation = payload.get("generation")
-        if not isinstance(generation, dict):
-            generation = {}
+        recorded = payload.get("generation")
+        generation: dict[str, Any] = recorded if isinstance(recorded, dict) else {}
         stage_manifest = payload.get("stage_manifest")
         if not isinstance(stage_manifest, dict):
             stage_manifest = {}
