@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from datetime import UTC, datetime, timedelta, timezone
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 from review_gateway import catalog_sections, deferred, push_events
+from review_gateway.push_sender import PushSender
 from review_gateway.store import stamp
+
+from tests.review_gateway_service.test_deleted_lane import entry, list_deleted, purge, seen_in_lists
 
 
 class Sender:
@@ -314,3 +319,47 @@ def test_the_contract_takes_runs_and_the_gateway_says_so(rig) -> None:
     }
     answer = rig.sync.put("/sync/v1/pc-status", json=status)
     assert answer.status_code < 300, answer.text
+
+
+def test_the_deleted_lane_and_its_new_copies_notify_nobody(house) -> None:
+    house.rig.pair(scopes=("review", "queue"))
+    item = purge(house.rig, "one")
+    house.look()
+
+    assert list_deleted(house.rig, entry(item, note="private words")).status_code == 200
+    assert house.look(seconds=15) == []
+    house.rig.publish("one")
+    assert house.look(seconds=15) == [] and house.look(minutes=6) == []
+    assert seen_in_lists(house.rig) == []
+
+    list_deleted(house.rig)
+    house.rig.gateway.retention()
+    assert house.look(seconds=15) == []
+
+
+def test_a_delete_note_is_in_no_notification(house) -> None:
+    messages: list[bytes] = []
+
+    class Recorder(PushSender):
+        def _send_one(self, subscription, message: bytes) -> str:
+            messages.append(message)
+            return "sent"
+
+    pushes = house.rig.gateway.pushes
+    house.rig.pair(scopes=("review", "queue"))
+    item = purge(house.rig, "one")
+    house.look()
+    list_deleted(house.rig, entry(item, note="private words"))
+    house.rig.publish("one")
+    house.loop.sender = Recorder(
+        SimpleNamespace(enrolled=lambda _device: True),
+        pushes,
+        SimpleNamespace(public=lambda: "key"),
+        house.clock,
+    )
+
+    house.task("another")  # something else to tell, while the lane and its note are here
+    house.look(seconds=15)
+
+    assert messages and all(b"private" not in message for message in messages)
+    assert "private" not in json.dumps(pushes.event_state())

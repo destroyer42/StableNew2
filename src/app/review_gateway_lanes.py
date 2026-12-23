@@ -14,15 +14,19 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 from src.app.phone_control.plan import Section, SectionSource
 from src.app.phone_control.sections import MAX_SECTION_BYTES, SectionPublisher
-from src.app.review_gateway_protocol import utc_now
+from src.app.review_gateway_deleted import DeletedCopies
+from src.app.review_gateway_protocol import scrub_text, utc_now
 from src.pipeline.reprocess_config import extract_reprocess_baseline
 from src.review.clip_review import FEATURE as CLIP_RATINGS_FEATURE
 from src.review.correction_advice import unavailable_rework
+from src.review.deleted_lane import shown_deleted
 from src.review.review_lanes import (
+    DELETED_LANE_ITEMS,
     DONE,
     FINISHED_FOR,
     LaneEntry,
@@ -30,7 +34,7 @@ from src.review.review_lanes import (
     lane_documents,
     lane_state,
 )
-from src.review.review_lists import CLIP, IMAGE, ReviewLists
+from src.review.review_lists import CLIP, DELETED_LANE, IMAGE, MAX_NOTE, ReviewLists
 from src.video.storyboard_cuts import read_job
 from src.video.storyboard_import import recorded_output_paths
 
@@ -48,6 +52,8 @@ USE_FRAME_FEATURE = "use_frame"
 ITEM_SETTINGS_FEATURE = "item_settings"
 #: CLIP-OPEN-SOURCE: the gateway takes ``start_picture`` on that control, and the list may say this PC does too.
 START_PICTURE_FEATURE = "start_picture"
+#: DELETE-OWN-LANE: the gateway takes the "Deleted" lane and ``note`` on its items.
+DELETED_FEATURE = "lane_item_note"
 #: PHONE-REDO-ENGINE: the gateway takes ``again`` on that control, and the list may say this PC does too.
 AGAIN_ENGINE_FEATURE = "clip_again_engine"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
@@ -109,9 +115,20 @@ class LedgerLaneFacts:
         #: MORE-INFO-2: this PC can read an item's job (the same repository), and the gateway takes it.
         self.item_settings = False
         self.start_picture = False
+        self.deleted_lane = False  # DELETE-OWN-LANE: the gateway takes it
+        #: The deleted items the last build listed, each with the reference the gateway knows it by.
+        self.deleted: tuple[tuple[LaneEntry, tuple[str, str]], ...] = ()
         self.again_engine = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
         self._rel_paths: dict[str, str] = {}  # by the path a job recorded
+
+    @property
+    def ledger(self) -> Any:
+        return self._ledger
+
+    @property
+    def output_root(self) -> Path:
+        return self._root
 
     def revision(self) -> Any:
         """Changes when the ledger is written in a way that can change what these facts say (``None``: this ledger
@@ -160,6 +177,15 @@ class LedgerLaneFacts:
         if row is None or self._file_digest(row) != entry.digest:
             return None
         return str(row["library_id"]), str(row["sha256"])
+
+    def in_archive(self, entries: Sequence[LaneEntry]) -> list[LaneEntry]:
+        """The deleted items to list, with their notes free of PC paths."""
+
+        found = shown_deleted(entries, self._root)
+        listed = [replace(entry, note=scrub_text(entry.note, MAX_NOTE)) for entry in found]
+        refs = [(entry, self.published(entry)) for entry in listed]
+        self.deleted = tuple((entry, ref) for entry, ref in refs if ref is not None)
+        return listed
 
     def results(self, entry: LaneEntry, job_ids: Sequence[str]) -> Iterable[tuple[str, str]]:
         found = self.published(entry)
@@ -238,6 +264,8 @@ def lane_section_sources(
 
     def review_lists_section() -> tuple[Section, ...]:
         body, truncated = lists().body()
+        if not facts.deleted_lane:
+            body["lanes"] = [lane for lane in body["lanes"] if lane["id"] != DELETED_LANE]
         if facts.clip_ratings:
             body["clip_ratings"] = True
         if facts.lane_hold:
@@ -273,6 +301,7 @@ def lane_section_sources(
             tuple(lane_ids),
             facts.lane_hold,
             facts.list_unavailable,
+            facts.deleted_lane,
             index.fingerprint(),
             revision,
         )
@@ -301,6 +330,11 @@ def lane_section_sources(
             # A gateway without the feature (older, or rolled back) refuses ``held`` and ``favorite`` on a lane item,
             # and its phone would show a held item as kept: such items are left out for it, and the flag is not sent.
             entries = [replace(entry, favorite=False) for entry in entries if not entry.held]
+        facts.deleted = ()
+        if facts.deleted_lane:
+            entries += facts.in_archive(index.deleted(2 * DELETED_LANE_ITEMS))
+        else:
+            lane_ids = [lane for lane in lane_ids if lane != DELETED_LANE]
         documents = lane_documents(
             entries,
             lane_ids=lane_ids,
@@ -324,11 +358,13 @@ class LaneSections(SectionPublisher):
     def __init__(self, sources: Sequence[SectionSource], facts: LedgerLaneFacts) -> None:
         super().__init__(sources)
         self._facts = facts
+        self._copies = DeletedCopies(facts.ledger, facts.output_root)
 
     def step(self, client: Any, now: float) -> None:
         self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
         self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
         self._facts.lane_hold = LANE_HOLD_FEATURE in client.features
+        self._facts.deleted_lane = DELETED_FEATURE in client.features
         self._facts.motion_harvest = (
             self._facts.can_harvest and MOTION_HARVEST_FEATURE in client.features
         )
@@ -343,6 +379,12 @@ class LaneSections(SectionPublisher):
             self._facts.item_settings and AGAIN_ENGINE_FEATURE in client.features
         )
         super().step(client, now)
+
+    def send_deleted_copy(self, client: Any, publisher: Any, cancel: Event) -> None:
+        """DELETE-OWN-LANE: one listed deleted item's copy, once the gateway has the lane that lists it."""
+
+        if self._facts.deleted_lane and "lanes" in self._sent:
+            self._copies.step(client, publisher, self._facts.deleted, cancel)
 
 
 def _older(done_at: str, now: datetime) -> bool:

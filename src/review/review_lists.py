@@ -48,6 +48,8 @@ CONTINUE_LANE = "continue"
 #: CLIP-REVIEW CR-4: make a clip again with changes. Like Rework it holds the Immich upload until the item leaves it.
 AGAIN_LANE = "again"
 DONE_LANE = "done"
+#: DELETE-OWN-LANE: what was deleted and is still in the archive.
+DELETED_LANE = "deleted"
 #: A lane action that is done on the desktop, and the one that names an Immich album.
 DESK_ACTION = "desk"
 ALBUM_ACTION = "album"
@@ -220,6 +222,8 @@ _LANES = (
     Lane(RATE_LANE, "Rate", MEDIA, ("rate_sitting",), 30),
     Lane(GALLERY_LANE, "Gallery", MEDIA, (ALBUM_ACTION,), 40),
     Lane(INBOX_LANE, "Later", MEDIA, (), 50),
+    # DELETE-OWN-LANE: built by the PC from what is deleted now, so nothing is ever moved into it.
+    Lane(DELETED_LANE, "Deleted", MEDIA, (), 998, system=True),
     Lane(DONE_LANE, "Finished", MEDIA, (), 999, system=True),
 )
 
@@ -295,6 +299,8 @@ class ReviewLists:
         """The lane, when it can take this media. A hidden lane still takes what a phone with older lists sends."""
 
         found = self.lane(entry)
+        if entry == DELETED_LANE:  # only a Delete puts an item there
+            return None
         return found if found and not found.retired and media in found.media else None
 
     def default_lane_for(self, media: str) -> str:

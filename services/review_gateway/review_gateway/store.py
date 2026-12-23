@@ -125,10 +125,10 @@ CREATE TABLE IF NOT EXISTS pc_status (
 );
 """
 
-_ITEMS_WITH_STATE = """
+_ITEMS_WITH_STATE = f"""
 SELECT item.*, outbox.record, outbox.status, outbox.acknowledgement
 FROM item LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
-WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL
+WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND {lane_policy.NOT_DELETED}
 """
 #: The items named by ``:keys``, a JSON list of ``[library_id, sha256]``.
 _WANTED = (
@@ -287,93 +287,28 @@ class Store:
         media = manifest["media"]
         if media["original"]["sha256"] != key[1]:
             raise GatewayError(422, "item_digest_mismatch")
-        display = dict(manifest.get("display", {}))
-        if "seed" in display:
-            display["seed"] = str(int(display["seed"]))  # beyond JavaScript's exact integers
-        batch = manifest.get("batch")
-        parent = manifest.get("parent") or {}
-        made_from = manifest.get("input") or {}
         with self.write() as db:
             row = db.execute(
                 "SELECT purged_at, parent_library_id, parent_sha256 FROM item"
                 " WHERE library_id = ? AND sha256 = ?",
                 key,
             ).fetchone()
+            if row is not None and row["purged_at"] is None and self._held_deleted(db, key):
+                return "ready", []  # DELETE-OWN-LANE: the PC asks whether the lane has its copy
             if row is not None and row["purged_at"] is not None:
-                return "purged", []
+                if not lane_policy.revive(db, key):
+                    return "purged", []
+                # DELETE-OWN-LANE: a new copy, ready once its media is here.
+                db.execute(
+                    "UPDATE item SET purged_at = NULL, ready_at = NULL"
+                    " WHERE library_id = ? AND sha256 = ?",
+                    key,
+                )
             before, left = _as_shown(db, key), _shown_in(db, [key])
-            run_id = manifest["run_id"]
-            batch_id = batch["batch_id"].lower() if batch else None
-            batch_text = json.dumps(batch) if batch else None
-            source = manifest.get("source")
-            # A rework result sits beside its original: it joins the original's batch, or its run folder group, and
-            # its review section.
-            origin = db.execute(
-                "SELECT run_id, batch_id, batch, source FROM item WHERE library_id = ? AND sha256 = ?",
-                (
-                    parent.get("library_id") or (row["parent_library_id"] if row else None),
-                    parent.get("sha256") or (row["parent_sha256"] if row else None),
-                ),
-            ).fetchone()
-            if origin is not None:
-                run_id, batch_id, batch_text = origin["run_id"], origin["batch_id"], origin["batch"]
-                source = origin["source"] or source
-            db.execute(
-                "INSERT INTO item (library_id, sha256, run_id, kind, created_at, duration_s, display,"
-                " batch_id, batch, parent_library_id, parent_sha256, source)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT (library_id, sha256) DO UPDATE SET"
-                " run_id = excluded.run_id, kind = excluded.kind, created_at = excluded.created_at,"
-                " duration_s = excluded.duration_s, display = excluded.display,"
-                " batch_id = excluded.batch_id, batch = excluded.batch,"
-                " parent_library_id = COALESCE(excluded.parent_library_id, parent_library_id),"
-                " parent_sha256 = COALESCE(excluded.parent_sha256, parent_sha256),"
-                " source = COALESCE(excluded.source, source)",
-                (
-                    *key,
-                    run_id,
-                    manifest["kind"],
-                    stamp(_instant(manifest["created_at"])),
-                    manifest.get("duration_s"),
-                    json.dumps(display),
-                    batch_id,
-                    batch_text,
-                    parent.get("library_id"),
-                    parent.get("sha256"),
-                    source,
-                ),
-            )
-            if made_from or manifest.get("input_missing"):
-                db.execute(
-                    "UPDATE item SET input_library_id = ?, input_sha256 = ?, input_missing = ?"
-                    " WHERE library_id = ? AND sha256 = ?",
-                    (
-                        made_from.get("library_id"),
-                        made_from.get("sha256"),
-                        0 if made_from else 1,
-                        *key,
-                    ),
-                )
+            # A copy for the "Deleted" lane keeps what was known of its item.
+            if row is None or not lane_policy.is_noted(db, key):
+                self._describe(db, key, manifest, row)
             db.execute("DELETE FROM item_media WHERE library_id = ? AND sha256 = ?", key)
-            if info := manifest.get(
-                "info"
-            ):  # NAME-INFO; a PC that does not send it keeps what is there
-                db.execute(
-                    "UPDATE item SET info = ? WHERE library_id = ? AND sha256 = ?",
-                    (json.dumps(info), *key),
-                )
-            if stage_group := manifest.get("stage_group"):  # REVIEW-LANES, likewise
-                db.execute(
-                    "UPDATE item SET stage_group = ?, stage_group_id = ?"
-                    " WHERE library_id = ? AND sha256 = ?",
-                    (json.dumps(stage_group), stage_group["group"], *key),
-                )
-            if clip_group := manifest.get("clip_group"):  # CLIP-REVIEW CR-3, likewise
-                db.execute(
-                    "UPDATE item SET clip_group = ?, clip_group_id = ?"
-                    " WHERE library_id = ? AND sha256 = ?",
-                    (json.dumps(clip_group), clip_group["group"], *key),
-                )
             missing: list[str] = []
             for variant, entry in media.items():
                 digest, size = entry["sha256"], int(entry["bytes"])
@@ -397,6 +332,106 @@ class Store:
             changed = left | _shown_in(db, [key]) if news else set()
         self.events.raised(*changed)
         return ("incomplete" if missing else "ready"), missing
+
+    def _held_deleted(self, db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+        """Whether the "Deleted" lane lists the item and all its media is here."""
+
+        if not lane_policy.is_deleted(db, key):
+            return False
+        digests = [
+            row["digest"]
+            for row in db.execute(
+                "SELECT digest FROM item_media WHERE library_id = ? AND sha256 = ?", key
+            )
+        ]
+        return bool(digests) and all(self.media.size(digest) is not None for digest in digests)
+
+    def _describe(
+        self,
+        db: sqlite3.Connection,
+        key: tuple[str, str],
+        manifest: dict[str, Any],
+        row: sqlite3.Row | None,
+    ) -> None:
+        """Store what the manifest says about the item beside its media. ``row``: what was held before."""
+
+        display = dict(manifest.get("display", {}))
+        if "seed" in display:
+            display["seed"] = str(int(display["seed"]))  # beyond JavaScript's exact integers
+        batch = manifest.get("batch")
+        parent = manifest.get("parent") or {}
+        made_from = manifest.get("input") or {}
+        run_id = manifest["run_id"]
+        batch_id = batch["batch_id"].lower() if batch else None
+        batch_text = json.dumps(batch) if batch else None
+        source = manifest.get("source")
+        # A rework result sits beside its original: it joins the original's batch, or its run folder group, and
+        # its review section.
+        origin = db.execute(
+            "SELECT run_id, batch_id, batch, source FROM item WHERE library_id = ? AND sha256 = ?",
+            (
+                parent.get("library_id") or (row["parent_library_id"] if row else None),
+                parent.get("sha256") or (row["parent_sha256"] if row else None),
+            ),
+        ).fetchone()
+        if origin is not None:
+            run_id, batch_id, batch_text = origin["run_id"], origin["batch_id"], origin["batch"]
+            source = origin["source"] or source
+        db.execute(
+            "INSERT INTO item (library_id, sha256, run_id, kind, created_at, duration_s, display,"
+            " batch_id, batch, parent_library_id, parent_sha256, source)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (library_id, sha256) DO UPDATE SET"
+            " run_id = excluded.run_id, kind = excluded.kind, created_at = excluded.created_at,"
+            " duration_s = excluded.duration_s, display = excluded.display,"
+            " batch_id = excluded.batch_id, batch = excluded.batch,"
+            " parent_library_id = COALESCE(excluded.parent_library_id, parent_library_id),"
+            " parent_sha256 = COALESCE(excluded.parent_sha256, parent_sha256),"
+            " source = COALESCE(excluded.source, source)",
+            (
+                *key,
+                run_id,
+                manifest["kind"],
+                stamp(_instant(manifest["created_at"])),
+                manifest.get("duration_s"),
+                json.dumps(display),
+                batch_id,
+                batch_text,
+                parent.get("library_id"),
+                parent.get("sha256"),
+                source,
+            ),
+        )
+        if made_from or manifest.get("input_missing"):
+            db.execute(
+                "UPDATE item SET input_library_id = ?, input_sha256 = ?, input_missing = ?"
+                " WHERE library_id = ? AND sha256 = ?",
+                (
+                    made_from.get("library_id"),
+                    made_from.get("sha256"),
+                    0 if made_from else 1,
+                    *key,
+                ),
+            )
+        if info := manifest.get(
+            "info"
+        ):  # NAME-INFO; a PC that does not send it keeps what is there
+            db.execute(
+                "UPDATE item SET info = ? WHERE library_id = ? AND sha256 = ?",
+                (json.dumps(info), *key),
+            )
+        if stage_group := manifest.get("stage_group"):  # REVIEW-LANES, likewise
+            db.execute(
+                "UPDATE item SET stage_group = ?, stage_group_id = ?"
+                " WHERE library_id = ? AND sha256 = ?",
+                (json.dumps(stage_group), stage_group["group"], *key),
+            )
+        if clip_group := manifest.get("clip_group"):  # CLIP-REVIEW CR-3, likewise
+            db.execute(
+                "UPDATE item SET clip_group = ?, clip_group_id = ?"
+                " WHERE library_id = ? AND sha256 = ?",
+                (json.dumps(clip_group), clip_group["group"], *key),
+            )
 
     def _mark_ready(self, db: sqlite3.Connection, key: tuple[str, str]) -> None:
         db.execute(
@@ -878,6 +913,8 @@ class Store:
             if decision["verdict"] == "delete":
                 deferred.cancel_for_delete(db, key, record["created_at"])
                 changed.add("actions")
+            elif decision["verdict"] == "keep":
+                lane_policy.not_deleted(db, [key])  # restored: an ordinary item again, at once
             self._reconcile_upload(db, key)
         self.outbox_added.notify()
         self.events.raised(*changed)
@@ -1106,6 +1143,11 @@ class Store:
             if section["name"] == "review_lists" and changed:
                 for key in lane_policy.unsettled(db):
                     self._reconcile_upload(db, key)
+            moved = []
+            if section["name"].partition("/")[0] == "lanes" and changed:
+                moved = lane_policy.note_deleted(db)
+            topics = _shown_in(db, moved)
+        self.events.raised(*topics)
         if changed:
             name = section["name"]
             self.events.raised("queue" if name == "queue" else f"catalog/{name}")
@@ -1617,6 +1659,8 @@ class Store:
                 if now - _instant(since) >= window:
                     expired.append((row["library_id"], row["sha256"]))
             expired += [key for key in self._stale_undecided(db, now) if key not in pins]
+            left = lane_policy.left_deleted(db)
+            expired += [key for key in left if key not in expired]
             # An original stays while a result made from it is still to be judged beside it.
             wanted = {
                 library_id
@@ -1633,6 +1677,7 @@ class Store:
                 [(stamp(now), *key) for key in expired],
             )
             lane_policy.forget_pins(db, expired)
+            lane_policy.not_deleted(db, expired)
             size = _cached_bytes(db)
             # If this stops before the commit, the same items are simply purged again next time.
             removed = self._release(db, expired)

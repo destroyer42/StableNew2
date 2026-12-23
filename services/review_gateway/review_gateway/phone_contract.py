@@ -197,6 +197,7 @@ FEATURES = (
     "face_match",
     "start_picture",
     "clip_again_engine",
+    "lane_item_note",
     "pack_fit",
     "pack_settings",
     "pack_words",

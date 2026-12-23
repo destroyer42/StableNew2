@@ -515,6 +515,9 @@ class RecordApplier:
         if found.row is not None and found.identity == IDENTITY_DIGEST:
             metadata = found.row["metadata"]
         choices, note = self._choices(record, path)
+        # DELETE-OWN-LANE: a Delete that says nothing about the note keeps the saved one; an empty note clears it.
+        if not decision.note_sent and metadata.get("review_disposition") == "discard":
+            note = str(metadata.get(REVIEW_REASON_NOTE) or "")
         said = (sorted(choices.reasons), note, decision.pair.role if decision.pair else "")
         review = _clip_ratings(decision, path)
         rated = review is None or says_what_is_current(
@@ -526,7 +529,7 @@ class RecordApplier:
         if not job and media_of(path.name) == IMAGE:
             job = image_source_job(archived)
         batch = metadata.get(REVIEW_BATCH)
-        return self._write(record, path, "discard", source_job_id=job, batch=batch)
+        return self._write(record, path, "discard", source_job_id=job, batch=batch, note=note)
 
     def _write(
         self,
@@ -536,12 +539,14 @@ class RecordApplier:
         *,
         source_job_id: str | None = None,
         batch: Any = None,
+        note: str | None = None,
     ) -> str:
         decision = record.decision
         assert decision is not None
         if source_job_id is None:
             source_job_id = image_source_job(path) if media_of(path.name) == IMAGE else ""
-        choices, note = self._choices(record, path)
+        choices, sent_note = self._choices(record, path)
+        note = sent_note if note is None else note
         evidence = build_disposition_with_prior_settings(
             self._records_path,
             image_path=path,

@@ -49,6 +49,7 @@ from src.app.review_gateway_details import DETAILS as DETAILS
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
+from src.review.stage_groups import PairRef as PairRef
 from src.utils import shared_ranges as ranges
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
@@ -314,14 +315,6 @@ class ItemRef:
 
 
 @dataclass(frozen=True)
-class PairRef:
-    """REVIEW-LANES: the stage group a decision belongs to (16 hex) and the member's part in it."""
-
-    group: str
-    role: str
-
-
-@dataclass(frozen=True)
 class Decision:
     verdict: str
     favorite: bool
@@ -334,6 +327,8 @@ class Decision:
     pair: PairRef | None = None
     #: CLIP-REVIEW: how a finished clip was rated.
     clip_review: ClipReview | None = None
+    #: DELETE-OWN-LANE: the decision says something about the note (an empty one clears the saved note).
+    note_sent: bool = False
 
 
 @dataclass(frozen=True)
@@ -528,6 +523,7 @@ def _decision(value: Any) -> Decision:
         _text(body["lists_revision"], SHA256) if "lists_revision" in body else "",
         pair,
         clip_review,
+        "note" in body,
     )
 
 

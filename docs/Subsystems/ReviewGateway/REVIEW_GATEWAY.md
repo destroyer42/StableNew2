@@ -1581,12 +1581,9 @@ once a minute and after a phone act. A change made on the desktop therefore reac
 
 ## 32. A lane without a decision (LANE-FREE)
 
-Owner, 2026-11-30 (CLIP-REVIEW OD-C9): a lane can be chosen for any image or clip, decided or not, without a Keep,
-Delete or Favourite first. This changes REVIEW-LANES' rule that a lane rides on a Keep.
+CLIP-REVIEW OD-C9: a lane can be chosen for any image or clip, decided or not.
 
-**Why it was needed.** After a decision the review screen advanced, and the lane chips under the picture belonged to the
-picture just decided while the screen showed the next one. Giving a rated picture another lane meant rating it again.
-Now the lane chips under a picture are that picture's.
+The lane chips under a picture are that picture's.
 
 **One authority.** No new store. A lane without a decision is verdict `hold` on the ordinary decision record, with a
 `lane` and nothing that judges the item (no favourite, tags, reasons, note, pair or clip ratings: 422
@@ -1604,16 +1601,14 @@ the row as held; a held item stays *waiting* (or *started* once a job runs from 
 | kept or favourite | `keep` again, same favourite, reasons, note, tags and pair | Moves; the verdict does not change |
 | deleted | nothing | "Deleted: Keep it to give it a lane" |
 
-- A `hold` on an item already decided is refused: 409 `already_decided` at the gateway, and the PC refuses with
-  `already_decided` when its evidence already holds a Keep or Delete for those bytes. A decision never turns back into
-  "not decided".
-- Keep or Favourite on an item that is in a lane leaves it in that lane. In Rework the Immich upload still waits until it
-  leaves the lane, and the phone says so; choose Gallery to send it now.
-- A Favourite stays one when it moves, from the phone or the desktop Lanes list. The `lanes` section says
-  `favorite: true` on such an item (only to a gateway listing `lane_hold`). Before this, a move dropped it.
+- A `hold` on an item already decided is refused with `already_decided` (409 at the gateway; the PC checks its own
+  evidence).
+- Keep or Favourite leaves an item in its lane. In Rework the Immich upload still waits until it leaves the lane;
+  Gallery sends it now.
+- A Favourite stays one when it moves. The `lanes` section says `favorite: true` on it (only to a gateway listing
+  `lane_hold`).
 - Delete takes it out of its lane.
-- Undo, the offline outbox and receipts work as for any decision. Each lane tap is its own record, so Undo takes back
-  the last one.
+- Each lane tap is its own record, so Undo takes back the last one.
 
 **The phone** (only while the lists say `lane_hold`).
 - Triage: the first thin line under the picture is the lanes of the item on screen, with that lane's tools button (such
@@ -1635,18 +1630,27 @@ upload, and ages on the undecided retention clock (0: kept for ever).
 **Wire** (additive): decision `verdict: "hold"`, reason code `already_decided`, `review_lists.lane_hold: true`, lane
 item `held: true` and `favorite: true`.
 
-**Order of deployment.** Either side may go first. The gateway lists the health feature `lane_hold`; the PC puts
-`lane_hold: true` in the lists only for such a gateway, and the phone shows the free lane chips only when the lists say
-it. With an older PC or gateway the phone behaves as before. A gateway without the feature is not sent held lane items.
+**Order of deployment.** Either side may go first. The PC puts `lane_hold: true` in the lists, and sends held lane
+items, only to a gateway listing the health feature `lane_hold`; the phone shows the free lane chips only then.
 
 **Limits.**
 - After the Undo window a held item cannot go back to the to-review stream; it can be moved or decided.
-- Choosing a lane replaces the row about the previous decision.
 - A decided item's pressed chip follows this phone's own record first, so a move made on the desktop can show late.
 - Undo on the desktop's Review tab, after deciding an item that was held, clears its lane with the decision.
 
-**Staging.** `seed` publishes `lane_hold` and marks two fixture lane items held (one Rework, one Later). Staging has no
-PC, so a choice made there stays pending.
+**Staging.** `seed` publishes `lane_hold` and two held items; a choice made there stays pending (no PC).
+
+### The Deleted lane (DELETE-OWN-LANE, first half)
+
+The PC lists the newest 60 deleted items (`DELETED_LANE_ITEMS`) in a system lane `deleted`, newest first, each with its
+reasons and `note`. **Phone and desktop don't show it yet** and never offer it as a move.
+
+- **Wire** (additive): lane item `note`, sent like the lane only to a gateway listing `lane_item_note`: deploy it first.
+- **Notes.** A later Delete without `note` keeps the saved one; `""` clears it. Never in a log or notification.
+- **Copies.** The PC sends one again from the archive a cycle, while no job runs. The gateway keeps it only while the
+  lane lists it, outside runs, counts and rating tasks. A Keep restores the item.
+- **Limits.** Set-aside stage versions are not listed; items never sent are only counted; clip copies have no phone-sized
+  version; an item deleted only on the PC can show as undecided once out of the newest 60.
 
 ## 33. Wan2.2 helper LoRAs in the clip sheets (PHONE-HELPERS)
 

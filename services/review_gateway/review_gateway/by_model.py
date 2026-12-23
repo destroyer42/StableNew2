@@ -20,6 +20,7 @@ from starlette.routing import Route
 
 from . import stage_groups
 from .errors import GatewayError
+from .lane_policy import NOT_DELETED
 from .listing import _after, _cursor
 from .store import _ITEMS_WITH_STATE, _OLDEST_FIRST, _WANTED, Store, _outcome
 
@@ -32,11 +33,11 @@ _KINDS = {"image": "('image')", "image,video": "('image', 'video')"}
 # As ``src/utils/checkpoint_identity.py`` (the gateway runs without ``src``); a test holds the two together.
 _EXTENSIONS = (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".gguf")
 
-_SHOWABLE = """
+_SHOWABLE = f"""
 SELECT item.library_id, item.sha256, item.created_at, item.stage_group_id,
     json_extract(item.display, '$.model') AS model, outbox.record, outbox.status, outbox.acknowledgement
 FROM item LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
-WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL
+WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND {NOT_DELETED}
     AND EXISTS (SELECT 1 FROM item_media WHERE item_media.library_id = item.library_id
         AND item_media.sha256 = item.sha256 AND item_media.variant = 'thumb_320')
 """
