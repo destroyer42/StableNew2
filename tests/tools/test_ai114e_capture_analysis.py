@@ -40,7 +40,10 @@ from tools.qualification.ai111 import capture_control as control  # noqa: E402
 from tools.qualification.ai111.ownership import ChannelEvent  # noqa: E402
 
 # The synthetic traces spell Windows drive-letter paths and the analyzer normalises them with Windows rules.
-pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+pytestmark = [
+    pytest.mark.skipif(os.name != "nt", reason="Windows path semantics"),
+    pytest.mark.tool_nightly,
+]
 
 ALLOWED_READ = "C:\\ai\\root\\input.txt"
 ALLOWED_WRITE = "C:\\ai\\root\\work\\out.bin"

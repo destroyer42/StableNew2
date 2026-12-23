@@ -28,6 +28,8 @@ from tools.qualification.cnet_sdxl import plan as plan_mod
 from tools.qualification.cnet_sdxl import references, verdict
 from tools.qualification.cnet_sdxl import run as run_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 _SDXL = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
 FAMILY = {"family_lookup": lambda _name: _SDXL, "header_probe": lambda _name: _SDXL}
 

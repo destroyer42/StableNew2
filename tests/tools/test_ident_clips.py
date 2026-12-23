@@ -30,6 +30,8 @@ from tools.qualification.ident_screen import clips_inbox as inbox_mod
 from tools.qualification.ident_screen import clips_plan as plan_mod
 from tools.qualification.ident_screen import clips_rating as rating_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 SIZE = (768, 1024)
 CLIP_SIZE = (544, 720)
 

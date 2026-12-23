@@ -17,6 +17,8 @@ from tools.qualification.zimage_img2img import __main__ as cli
 from tools.qualification.zimage_img2img import plan, sittings
 from tools.qualification.zimage_img2img.plan import Study, init_study
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture(autouse=True)
 def _forge(monkeypatch):

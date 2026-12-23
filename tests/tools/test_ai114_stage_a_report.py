@@ -18,6 +18,8 @@ from tools.qualification.ai111.baselines import ARMS  # noqa: E402
 from tools.qualification.ai111.corpus import corpus_digest  # noqa: E402
 from tools.qualification.ai111.scoring import summarize_arm  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 PLAN = plan_module.frozen_plan()
 CASES = report.rederive_cases(PLAN)
 BY_ID = {c.case_id: c for c in CASES}

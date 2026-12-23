@@ -17,6 +17,8 @@ from tools.qualification.ident_score import __main__ as cli
 from tools.qualification.ident_score import models
 from tools.qualification.ident_score import score as core
 
+pytestmark = pytest.mark.tool_nightly
+
 A = np.array([1.0, 0.0, 0.0])
 B = np.array([0.0, 1.0, 0.0])
 

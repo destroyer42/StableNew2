@@ -31,6 +31,8 @@ from tools.qualification.cnet_pose import run as run_mod
 from tools.qualification.cnet_pose import score as score_mod
 from tools.qualification.cnet_pose import verdict
 
+pytestmark = pytest.mark.tool_nightly
+
 _SDXL = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
 FAMILY = {"family_lookup": lambda _name: _SDXL, "header_probe": lambda _name: _SDXL}
 MODEL = "thibaud_xl_openpose"

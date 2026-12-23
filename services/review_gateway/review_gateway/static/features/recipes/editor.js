@@ -275,7 +275,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
         : null,
       place,
       extras?.node,
-      editing ? el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }) : null,
+      editing ? el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }) : null,
     ].filter(Boolean),
   );
   show(title, true, body);

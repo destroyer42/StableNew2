@@ -15,6 +15,8 @@ from src.assets.flux_variant import VARIANT_FLUX1_DEV, VARIANT_FLUX1_SCHNELL, VA
 from src.image_backends import forge_flux1_profile
 from tools.acceptance import image_model_smoke as smoke
 
+pytestmark = pytest.mark.tool_nightly
+
 DEV_ROW = {
     "name": "flux1-dev-Q4_K_S",
     "file": "flux1-dev-Q4_K_S.gguf",

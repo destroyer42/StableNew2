@@ -34,6 +34,8 @@ from tools.qualification.vl220.visual_argv import (
     check_visual_argv,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 GIB = 1024**3
 
 

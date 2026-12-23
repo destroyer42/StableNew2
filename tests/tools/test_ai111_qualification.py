@@ -39,6 +39,8 @@ from tools.qualification.ai111.stats import (  # noqa: E402
     wilson_interval,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 PLAN = plan_module.frozen_plan()
 CASES = build_corpus(PLAN["corpus"]["seed"], PLAN["corpus"]["counts"])
 BY_ID = {c.case_id: c for c in CASES}

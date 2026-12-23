@@ -14,8 +14,8 @@ const LOOK_MS = 500;
 const LOOKS = 90; // 45 s
 const tidy = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 
-function words(label, value) {
-  const input = el("textarea", { "aria-label": label, class: "recipe-words", rows: "2", maxlength: String(MAX_TEXT), placeholder: "Nothing added", autocomplete: "off" });
+function words(label, value, hook) {
+  const input = el("textarea", { "aria-label": label, hook, class: "recipe-words", rows: "2", maxlength: String(MAX_TEXT), placeholder: "Nothing added", autocomplete: "off" });
   input.value = value;
   return { input, node: el("div", { class: "setting" }, [el("span", { class: "setting-name", text: label }), input]) };
 }
@@ -41,15 +41,16 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
     return { node: el("section", { class: "recipe-extras" }, [title, el("p", { class: "muted", text })]), changed: () => false };
   }
   const model = body.models[held.model];
-  const place = el("div", { class: "recipe-ask" });
-  const problem = el("p", { class: "error", role: "alert" });
-  const positive = words("Added to the prompt", held.positive);
-  const negative = words("Added to the negative prompt", held.negative);
+  const place = el("div", { class: "recipe-ask", hook: "recipes.extras_ask" });
+  const problem = el("p", { class: "error", role: "alert", hook: "recipes.extras_problem" });
+  const positive = words("Added to the prompt", held.positive, "recipes.extras_positive");
+  const negative = words("Added to the negative prompt", held.negative, "recipes.extras_negative");
   const rows = el("div", { class: "recipe-loras" });
   const picked = held.loras.map((lora) => ({ ...lora }));
   const more = el("button", {
     type: "button",
     text: "Add a LoRA",
+    hook: "recipes.extras_add",
     onclick: () => {
       picked.push({ name: "", strength: 1 });
       draw();
@@ -58,10 +59,10 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
 
   function row(lora, at) {
     const names = lora.name && !model.loras.includes(lora.name) ? [lora.name, ...model.loras] : model.loras;
-    const name = el("select", { "aria-label": `LoRA ${at + 1}` }, ["", ...names].map((value) => el("option", { value, text: value || "Pick a LoRA" })));
+    const name = el("select", { "aria-label": `LoRA ${at + 1}`, hook: "recipes.extras_lora" }, ["", ...names].map((value) => el("option", { value, text: value || "Pick a LoRA" })));
     name.value = lora.name;
     name.addEventListener("change", () => (lora.name = name.value));
-    const strength = el("input", { type: "number", inputmode: "decimal", step: "0.05", min: "-5", max: "5", "aria-label": `Strength of LoRA ${at + 1}`, value: String(lora.strength) });
+    const strength = el("input", { type: "number", inputmode: "decimal", step: "0.05", min: "-5", max: "5", "aria-label": `Strength of LoRA ${at + 1}`, hook: "recipes.extras_strength", value: String(lora.strength) });
     strength.addEventListener("input", () => (lora.strength = strength.value.trim() === "" ? NaN : Number(strength.value)));
     const drop = el("button", {
       type: "button",
@@ -113,6 +114,7 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
   const favorite = el("button", {
     type: "button",
     text: held.favorite ? "Stop using as favorite" : "Make it the favorite",
+    hook: "recipes.extras_favorite",
     onclick: () => {
       if (changed()) problem.textContent = "Save the text and LoRAs first, or put them back.";
       else ask({ favorite: !held.favorite }, held.favorite ? "Stop using as favorite" : "Make it the favorite");
@@ -125,6 +127,7 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
       title,
       el("p", {
         class: "muted",
+        hook: "recipes.extras_about",
         text: held.favorite
           ? "This is the model's favorite recipe: what is here is added whenever the model runs."
           : "Not the model's favorite. Only the favorite recipe adds its text and LoRAs.",

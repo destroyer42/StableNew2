@@ -154,7 +154,7 @@ export async function showRecipe(params, view) {
     ...values.map(([key]) => el("p", { class: "recipe-value", text: valuesLine(recipe.target, { [key]: recipe.values[key] }) })),
     values.length ? null : el("p", { class: "muted", text: "It holds no settings." }),
     may ? extrasPart(recipe)?.node : null,
-    el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
+    el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
     may
       ? el("div", { class: "tools" }, [
           el("button", { type: "button", class: "grow", text: "Rename", onclick: () => renamer(recipe, place) }),

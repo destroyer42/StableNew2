@@ -21,6 +21,8 @@ from tools.operator_journey.golden.media import inspect_image, inspect_video, sh
 from tools.operator_journey.golden.suite import EXIT_CODES, summary_markdown, write_run_evidence
 from tools.operator_journey.tk_driver import ActionTrace, TkDriver, WidgetNotFound
 
+pytestmark = pytest.mark.tool_nightly
+
 # --- media validation (14-15 artifact and media checks) ------------------------------------------------------------
 
 

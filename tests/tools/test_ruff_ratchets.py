@@ -6,10 +6,14 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import run_ruff_ratchets as ratchets  # noqa: E402
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def test_parse_unformatted_reads_ruff_output_and_normalizes_windows_paths() -> None:

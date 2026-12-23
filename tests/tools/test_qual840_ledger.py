@@ -24,6 +24,8 @@ from tools.qualification.system840.ledger import (
 )
 from tools.qualification.system840.statuses import STATUS_DEFINITIONS, Status
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture(scope="module")
 def ledger() -> Ledger:

@@ -203,6 +203,7 @@ def run_shard(
     extra_pytest_args: Sequence[str] = (),
     skip: Sequence[str] = (),
     only: Sequence[str] | None = None,
+    nightly: Sequence[str] = (),
 ) -> int:
     """Run ordinary pytest for one shard's whole files; always write xml, manifest and a result record.
 
@@ -214,7 +215,12 @@ def run_shard(
     check_index(shard_count, index)
     out_dir.mkdir(parents=True, exist_ok=True)
     skipped = sorted(set(skip))
-    active = [f for f in _scoped(active_test_files(root), only) if f not in set(skipped)]
+    left = sorted(set(nightly))
+    out = {*skipped, *left}
+    active = [f for f in _scoped(active_test_files(root), only) if f not in out]
+    if left:
+        sys.stdout.write(f"{len(left)} tool test files left_to_nightly\n")
+        sys.stdout.flush()
     if skipped:
         sys.stdout.write(f"{len(skipped)} harness test files skipped_by_policy\n")
         sys.stdout.flush()
@@ -234,6 +240,7 @@ def run_shard(
                 "timing_digest": plan.timing_digest,
                 "predicted_seconds": round(plan.predicted_ms[index] / 1000, 1),
                 "skipped_by_policy": skipped,
+                "left_to_nightly": left,
                 "scope": "full" if only is None else "affected",
             },
             indent=1,
@@ -276,6 +283,15 @@ def run_shard(
 
 
 EMPTY_JUNIT = '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" tests="0" time="0"/></testsuites>\n'
+
+
+def nightly_list(plan_path: Path | None) -> list[str]:
+    """``nightly_skip`` of a ``validation_plan.py`` plan; no plan means every test runs."""
+
+    if plan_path is None:
+        return []
+    data = json.loads(plan_path.read_text(encoding="utf-8"))
+    return sorted(normalize_path(path) for path in data.get("nightly_skip", []))
 
 
 def skip_list(plan_path: Path | None) -> list[str]:
@@ -346,6 +362,7 @@ def verify_results(
     skip_baseline: Path | None = None,
     ffmpeg_lane: Path | None = None,
     only: Sequence[str] | None = None,
+    nightly: Sequence[str] = (),
 ) -> tuple[list[str], dict[str, Any]]:
     """Aggregate gate. Returns (problems, evidence). ``problems`` empty means the census is complete and consistent.
 
@@ -369,7 +386,17 @@ def verify_results(
         refused = sorted(set(skipped) - set(harness_policy.skippable(all_files, root=root)))
         if refused:
             problems.append(f"skipped_by_policy names files the policy may not skip: {refused[:5]}")
-    active_files = [f for f in all_files if f not in set(skipped)]
+    left = sorted(set(nightly))
+    if left:
+        import nightly_policy  # imports this module, so not at the top
+
+        # Checked against the whole census: a pull request's selection does not hold the files left out.
+        census = sorted(active) if active is not None else active_test_files(root)
+        unmarked = nightly_policy.refused(left, census, root=root)
+        if unmarked:
+            problems.append(f"left_to_nightly names files that must run: {unmarked[:5]}")
+    out = {*skipped, *left}
+    active_files = [f for f in all_files if f not in out]
     try:
         plan = build_plan(shard_count, root=root, active=active_files, timings=timings)
     except (TimingsError, ValueError) as exc:
@@ -414,6 +441,8 @@ def verify_results(
             problems.append(f"shard {index}: pytest exited with {result.get('exit_code')}")
         if manifest.get("skipped_by_policy", []) != skipped:
             problems.append(f"shard {index}: skipped_by_policy differs from the validation plan")
+        if manifest.get("left_to_nightly", []) != left:
+            problems.append(f"shard {index}: left_to_nightly differs from the validation plan")
         if manifest.get("scope", "full") != scope:
             problems.append(
                 f"shard {index}: ran scope {manifest.get('scope')}, the plan says {scope}"
@@ -434,8 +463,9 @@ def verify_results(
         "timing_digest": plan.timing_digest,
         "unmeasured_files": list(plan.unmeasured),
         # A selection leaves most timing records unused; that does not make them stale.
-        "stale_timing_records": [f for f in plan.stale if only is None and f not in set(skipped)],
+        "stale_timing_records": [f for f in plan.stale if only is None and f not in out],
         "skipped_by_policy": skipped,
+        "left_to_nightly": left,
         "predicted_seconds": [round(ms / 1000, 1) for ms in plan.predicted_ms],
     }
     if xmls:
@@ -515,6 +545,17 @@ def render_aggregate(
             "",
             "</details>",
         ]
+    left = evidence.get("left_to_nightly") or []
+    if left:
+        lines += [
+            "",
+            f"<details><summary>left_to_nightly: {len(left)} tool test files not run here and not counted as passed "
+            "(the nightly and manual runs run them)</summary>",
+            "",
+            *(f"- {path}" for path in left),
+            "",
+            "</details>",
+        ]
     lines += ["", "**Census completeness gate:** " + ("PASS" if not problems else "FAIL")]
     lines += [f"- {p}" for p in problems]
     if summary:
@@ -572,9 +613,13 @@ def refresh_timings(
             )
         if manifest.get("scope", "full") != "full":
             problems.append(f"shard {index}: ran a pull request's selection, not the whole census")
+        if manifest.get("left_to_nightly"):
+            problems.append(
+                f"shard {index}: tool tests were left_to_nightly; use a run of the whole census (nightly or manual)"
+            )
         if manifest.get("skipped_by_policy"):
             problems.append(
-                f"shard {index}: harness tests were skipped_by_policy; use a run of the whole census (a push to main)"
+                f"shard {index}: harness tests were skipped_by_policy; use a run of the whole census (nightly or manual)"
             )
         in_a_manifest.update(normalize_path(f) for f in manifest.get("files", ()))
         for file, millis in file_milliseconds(xml_path).items():
@@ -759,6 +804,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             extra_pytest_args=args.pytest_args,
             skip=skip_list(args.skip_harness),
             only=only,
+            nightly=nightly_list(args.plan),
         )
     if args.command == "simulate":
         sys.stdout.write(render_simulation(simulate(args.max_shards)))
@@ -797,6 +843,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         skip_baseline=args.skip_baseline,
         ffmpeg_lane=args.ffmpeg_lane,
         only=only,
+        nightly=nightly_list(args.plan),
     )
     title = "Sharded full census"
     if only is not None:

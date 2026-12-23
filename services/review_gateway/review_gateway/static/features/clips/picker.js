@@ -5,6 +5,7 @@ import { el, show } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { firstStartPage, startGrid } from "../../core/startpictures.js";
+import { uploadSpot } from "../../core/uploads.js";
 import { openClipSheet } from "./sheets.js";
 
 const note = (text) => el("p", { class: "muted", text });
@@ -34,6 +35,7 @@ export async function showClipLab(view) {
     "Clip lab",
     true,
     note(pictures.items.length || pictures.next ? "Pick a picture to make a clip from." : "There are no pictures to start from yet."),
+    uploadSpot("start_picture", (item) => openClipSheet(item, "make_video")),
     ...startGrid("image", pictures, tile),
   );
 }

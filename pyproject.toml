@@ -137,6 +137,7 @@ markers = [
     "gp10: golden-path step 10",
     "gp11: golden-path step 11",
     "gui: tests that require or validate a GUI surface",
+    "tool_nightly: tests of a one-off tool or the CI tooling; nightly, and on pull requests that can reach them",
     "integration: cross-subsystem integration coverage",
     "journey: high-level product journey coverage",
     "slow: long-running coverage excluded from fast feedback",

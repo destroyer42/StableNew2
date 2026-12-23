@@ -28,6 +28,8 @@ from tools.qualification.ident_screen import run as run_mod
 from tools.qualification.ident_screen import sittings as sittings_mod
 from tools.qualification.ident_screen import verdict as verdict_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 BASE_DIGEST = "c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc"
 PLAN_DIGEST = "3b143c8edb122a3e8b6cffdb37324785960edb1e7861618fd42c2056396b896b"
 

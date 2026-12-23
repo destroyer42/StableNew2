@@ -12,6 +12,8 @@ from tests.app.test_review_gateway_ratings import AppTransport
 from tests.review_gateway_service.conftest import SECRET, FakeClock, Rig
 from tools import gate_report
 
+pytestmark = pytest.mark.tool_nightly
+
 EASTERN = timezone(timedelta(hours=-5))
 
 

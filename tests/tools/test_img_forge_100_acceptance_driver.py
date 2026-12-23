@@ -33,6 +33,8 @@ from src.utils.config import ConfigManager
 from tests.helpers.fake_webui_transport import FakeWebUITransport
 from tools.acceptance import img_forge_100_acceptance as driver
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DRIVER_SOURCE = REPO_ROOT / "tools" / "acceptance" / "img_forge_100_acceptance.py"
 INTENT = json.loads(driver.DEFAULT_INTENT.read_text(encoding="utf-8"))

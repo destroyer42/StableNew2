@@ -11,6 +11,8 @@ from src.assets import AssetRegistry
 from tests.assets.checkpoint_fixtures import checkpoint
 from tools.diagnose_asset_registry_cache import diagnose, main
 
+pytestmark = pytest.mark.tool_nightly
+
 META = {"modelspec.architecture": "stable-diffusion-xl-v1-base"}
 
 

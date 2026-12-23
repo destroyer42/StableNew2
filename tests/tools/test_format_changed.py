@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import format_changed as fc  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 OLD = "def a( x ):\n    return  x\n\n\ndef b( y ):\n    return  y\n"
 
 

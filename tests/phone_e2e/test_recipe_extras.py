@@ -56,7 +56,7 @@ def summarised(phone, gateway, record: dict[str, Any], *lines: str) -> None:
     shown = recipe_summary(gateway, "recipe_extras", "Recipe text and LoRAs", *lines)
     gateway.acknowledge(record["record_id"], receipt={"action_summary": shown})
     for line in lines:
-        expect(phone.get_by_text(line)).to_be_visible()
+        expect(hook(phone, "recipes.extras_ask")).to_contain_text(line)
 
 
 def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone, gateway) -> None:
@@ -66,17 +66,18 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
     recipes_screen(phone, gateway, 1)
     phone.locator(".recipe-row").click()
     part = phone.locator(".recipe-extras")
-    words = part.get_by_label("Added to the prompt", exact=True)
+    words = hook(part, "recipes.extras_positive")
     expect(words).to_have_value("golden light")
-    expect(part.get_by_text("Not the model's favorite.", exact=False)).to_be_visible()
+    expect(hook(part, "recipes.extras_about")).to_contain_text("Not the model's favorite.")
 
     words.fill("soft rain")
-    part.get_by_role("button", name="Add a LoRA").click()
-    part.get_by_label("LoRA 2", exact=True).select_option("soft")
-    part.get_by_label("Strength of LoRA 2").fill("9")
+    hook(part, "recipes.extras_add").click()
+    hook(part, "recipes.extras_lora").nth(1).select_option("soft")
+    hook(part, "recipes.extras_strength").nth(1).fill("9")
     hook(part, "flow.check").click()
-    expect(part.get_by_text("A LoRA's strength is a number from -5 to 5.")).to_be_visible()
-    part.get_by_label("Strength of LoRA 2").fill("-0.5")
+    problem = hook(part, "recipes.extras_problem")
+    expect(problem).to_have_text("A LoRA's strength is a number from -5 to 5.")
+    hook(part, "recipes.extras_strength").nth(1).fill("-0.5")
     assert packs.fits_the_width(phone)
     hook(part, "flow.check").click()
     prepared = control(phone, gateway, "prepare")
@@ -93,11 +94,11 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
     publish_extras(gateway, revision=2, **changed)
     publish_editor(gateway, [{**DESK, "revision": 2}])
     applied(gateway, confirmed, 2, False)
-    expect(phone.get_by_text("Revision 2", exact=False)).to_be_visible()  # drawn again
+    expect(hook(phone, "recipes.revision")).to_contain_text("Revision 2")  # drawn again
     expect(words).to_have_value("soft rain")
 
     # The favorite changes no revision; the screen still waits for the PC's new list.
-    part.get_by_role("button", name="Make it the favorite").click()
+    hook(part, "recipes.extras_favorite").click()
     asked = control(phone, gateway, "prepare")
     assert asked["control_request"]["params"] == {
         "step": "prepare",
@@ -109,14 +110,14 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
     confirmed = control(phone, gateway, "confirm")
     publish_extras(gateway, revision=2, favorite=True, **changed)
     applied(gateway, confirmed, 2, True)
-    expect(part.get_by_role("button", name="Stop using as favorite")).to_be_visible()
+    expect(hook(part, "recipes.extras_favorite")).to_have_text("Stop using as favorite")
 
     # A pack run starts with the PC's switch and can turn it off for itself.
     phone.evaluate(f"location.hash = '#/create/pack/{packs.PACK}'")
     switch = hook(phone, "create.extras")
     expect(switch).to_be_checked()
     switch.uncheck()
-    phone.get_by_label("Row 1", exact=True).check()
+    hook(phone, "create.row_tick").first.check()
     hook(phone, "create.go").click()
     run = control(phone, gateway, "prepare")["control_request"]
     assert run["control"] == "run_pack" and run["params"]["recipe_extras"] is False
@@ -127,7 +128,7 @@ def test_an_older_pc_shows_neither_the_part_nor_the_switch(phone, gateway) -> No
     packs.publish_pack(gateway)
     recipes_screen(phone, gateway, 1)
     phone.locator(".recipe-row").click()
-    expect(phone.get_by_text("Revision 1", exact=False)).to_be_visible()
+    expect(hook(phone, "recipes.revision")).to_contain_text("Revision 1")
     expect(phone.locator(".recipe-extras")).to_have_count(0)
     phone.evaluate(f"location.hash = '#/create/pack/{packs.PACK}'")
     expect(phone.locator(".pack-row")).to_have_count(3)

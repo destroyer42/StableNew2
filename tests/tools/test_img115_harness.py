@@ -16,6 +16,8 @@ import tools.qualification.img115.run as run_module
 from tools.qualification.img115 import api, spec
 from tools.qualification.img115.runtime import OwnedForge, assert_isolated, build_layout
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 RUNTIME_SRC = (REPO / "tools" / "qualification" / "img115" / "runtime.py").read_text(encoding="utf-8")
 ALL_SRC = "".join(p.read_text(encoding="utf-8") for p in (REPO / "tools" / "qualification" / "img115").glob("*.py"))
