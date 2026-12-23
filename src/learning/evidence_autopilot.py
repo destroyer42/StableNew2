@@ -19,6 +19,8 @@ from src.learning.model_capabilities import project_learning_capabilities
 
 GENERATOR = "evidence-autopilot/1"
 PLAN_CONTRACT = "qualification_proposal_plan/1"
+#: Blocks every checkpoint alike, so the catalog window says it once, above its table.
+SUBSEED_BLOCK_REASON = "Qualification needs a fixed common seed cohort without subseed variation."
 VARIABLES = (
     ("cfg_scale", "cfg_scale"),
     ("steps", "steps"),
@@ -353,9 +355,7 @@ class EvidenceProposalPlanner:
                         "Source describes a sampler/scheduler recipe together; an independent one-factor mapping is unverified."
                     )
                 if baseline["txt2img"].get("subseed_strength", 0):
-                    reasons.append(
-                        "Qualification needs a fixed common seed cohort without subseed variation."
-                    )
+                    reasons.append(SUBSEED_BLOCK_REASON)
                 raw = context.baseline.get("txt2img") or {}
                 if raw.get("loras") or raw.get("lora_strengths"):
                     reasons.append(

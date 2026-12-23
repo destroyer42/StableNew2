@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.gui.views import model_evidence_rows as evidence_rows
 from src.gui.views import model_evidence_window as evidence_window
 from src.gui.views.experiment_design_panel import ExperimentDesignPanel
 from src.learning import study_catalog
@@ -290,18 +291,18 @@ def test_preview_staleness_still_follows_the_design_signature_and_study_type(des
 
 def test_the_catalog_details_block_lists_what_this_model_can_test():
     target = SimpleNamespace(policy=policy(SDXL), identity=SimpleNamespace(display_name=SDXL))
-    lines = evidence_window._can_test_lines(target, None)
+    lines = evidence_rows._can_test_lines(target, None)
     text = "\n".join(lines)
     assert "Does this model work here:" in text and "Compatibility Probe: available" in text
     unsupported = SimpleNamespace(
         policy=policy("sd1"), identity=SimpleNamespace(display_name="sd1")
     )
-    refusal = "\n".join(evidence_window._can_test_lines(unsupported, None))
+    refusal = "\n".join(evidence_rows._can_test_lines(unsupported, None))
     assert (
         "Prompt Slot: not available - Only SDXL checkpoints can be used for Prompt Slot" in refusal
     )
     broken = SimpleNamespace(policy=None, identity=SimpleNamespace(display_name="x"))
-    assert evidence_window._can_test_lines(broken, None)[0].startswith("Not available yet")
+    assert evidence_rows._can_test_lines(broken, None)[0].startswith("Not available yet")
 
 
 def test_the_catalog_details_pane_renders_the_block_beside_the_existing_assessment():
