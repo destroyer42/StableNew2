@@ -99,9 +99,7 @@ def test_reasons_are_one_tap_and_the_item_keeps_its_place(phone, gateway) -> Non
     }
 
     hook(phone, "lanes.next").click()  # the next one without a reason, though this one has one now
-    wait_for(
-        lambda: phone.url.endswith(refs["c"]["library_id"]), what="the next item", page=phone
-    )
+    wait_for(lambda: phone.url.endswith(refs["c"]["library_id"]), what="the next item", page=phone)
     hook(phone, "lanes.close").click()
     expect(group(phone, 0)).to_have_count(1)
     expect(group(phone, 1)).to_have_count(2)

@@ -344,6 +344,13 @@ metadata on the current decision; nothing here queues anything, rewrites a file 
   evidence, `StoryboardSubmissionService.create_from_clip`, then the item is done and the Storyboard tab shows it)
   and Harvest Motion… (Harvest lane: the existing window; a saved motion window makes the item done). The desktop
   reads no phone ledger, so a Gallery upload or a decided rework result shows as done on the phone only.
+- **Discard because** (under the decision buttons): one button per image Delete reason; a click discards the image with
+  that reason, asks nothing and leaves out the **Why?** row. Other is not there, because it needs a note.
+- **Deleted lane** (last in the lane filter; `src/gui/views/review_reasons_v2.py`, `src/review/review_desk_deleted.py`):
+  what is discarded now and still in the archive (`deleted_lane.shown_deleted`, read on the worker), "No reason yet"
+  first, then "With a reason". Reasons… gives or changes the reasons and the note (one more Discard row; an untouched
+  note is kept, an emptied one is cleared), Restore puts the file back and retains it in the default lane, Open file
+  shows the archived copy. Nothing can be moved into this lane.
 - **Lists window.** "Review reasons and lanes…" (Settings, and **Lists…** beside the lane filter;
   `src/gui/views/review_lists_window_v2.py` over the Tk-free `src/review/review_lists_editor.py`): Delete reasons,
   Keep reasons and Lanes with Image and Clip columns, Add, Rename, Hide, Retire, Move up and down, Delete (a built-in

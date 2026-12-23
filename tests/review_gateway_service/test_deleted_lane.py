@@ -158,7 +158,9 @@ def test_a_copy_outlives_its_items_move_from_one_page_to_another(lane_rig) -> No
     lane_rig.publish("moving")
     lane_rig.publish("other")
 
-    list_deleted(lane_rig, entry(other), pages=2)  # page 2 is still the old one: "moving" is on neither
+    list_deleted(
+        lane_rig, entry(other), pages=2
+    )  # page 2 is still the old one: "moving" is on neither
     lane_rig.gateway.retention()
     second_page(lane_rig, entry(moving))
     lane_rig.clock.advance(days=30)

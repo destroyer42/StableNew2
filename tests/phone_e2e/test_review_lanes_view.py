@@ -25,7 +25,7 @@ from tests.phone_e2e.harness import (
     wait_for,
 )
 from tests.phone_e2e.sizes import PHONE, SIZES, viewport
-from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists, sent
+from tests.phone_e2e.test_review_lanes_triage import publish_lists, sent
 
 REVISION = "cd" * 32
 

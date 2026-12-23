@@ -59,6 +59,7 @@ from src.gui.views.review_last_decision_v2 import (
     build_viewer_rating,
 )
 from src.gui.views.review_provenance_v2 import ProvenanceArea
+from src.gui.views.review_reasons_v2 import save_discard_reasons
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -93,7 +94,7 @@ from src.review.effective_prompt import (
     redact_view,
 )
 from src.review.improvement_evidence import ImprovementPair
-from src.review.review_desk_lanes import delete_metadata, keep_metadata
+from src.review.review_desk_lanes import keep_metadata
 from src.review.review_evidence import (
     DISPOSITION_HOLD,
     REVIEW_LANE,
@@ -412,6 +413,7 @@ class ReviewTabFrame(ttk.Frame):
                 main_window=lambda: getattr(self.app_controller, "main_window", None),
                 repository=self._review_repository,
                 storyboards=lambda: storyboards_of(self.app_controller),
+                output_root=lambda: self._output_root(),
             ),
         )
 
@@ -687,6 +689,9 @@ class ReviewTabFrame(ttk.Frame):
         self.reason_row = self._lanes.build_reason_row(holder, self._save_reasons)
         self.reason_row.grid(row=1, column=0, sticky="ew", pady=(4, 0))
         self.reason_row.grid_remove()
+        self.quick_reasons = self._lanes.build_quick_reasons(
+            holder, 2, lambda reason: self._decide_current("discard", reason=reason)
+        )
         bar.add(self.restore_button, shown=False)
         self._decision_tooltips = {
             "retain": attach_tooltip(self.retain_button, ""),
@@ -2805,6 +2810,7 @@ class ReviewTabFrame(ttk.Frame):
             button.configure(state="normal" if enabled else "disabled")
             self._decision_tooltips[disposition].text = reason
         self.hold_menu_button.configure(state=str(self.hold_button.cget("state")))
+        self.quick_reasons.set_enabled(str(self.discard_button.cget("state")) == "normal")
         archived = key is not None and session.state_of(key) is ItemState.ARCHIVED
         self._decision_bar.set_shown(self.restore_button, archived)
         restorable = archived and connected and session.decide_state(key, "restore").enabled
@@ -2912,7 +2918,9 @@ class ReviewTabFrame(ttk.Frame):
 
     # -- decisions -------------------------------------------------------------------------------------------
 
-    def _decide_current(self, disposition: str, *, lane: LaneChoice | None = None) -> bool:
+    def _decide_current(
+        self, disposition: str, *, lane: LaneChoice | None = None, reason: str = ""
+    ) -> bool:
         key = self._current_key()
         if key is None:
             return False
@@ -2927,7 +2935,7 @@ class ReviewTabFrame(ttk.Frame):
         if disposition == DISPOSITION_HOLD and lane is None and held is not None:
             self._advance_after_decision(key)  # it already waits in its lane: nothing to record
             return True
-        metadata = self._lanes.lane_metadata(disposition, item, lane, held)
+        metadata = self._lanes.lane_metadata(disposition, item, lane, held, reason)
         self.reason_row.dismiss()  # the reasons row belongs to the decision just before this one
         if len(targets) > 1:
             began = self._session.decide_many(targets, disposition, metadata=metadata)
@@ -2938,7 +2946,7 @@ class ReviewTabFrame(ttk.Frame):
             if not self._session.decide(key, disposition, metadata=metadata):
                 return False
             self._undo_order.append("decision")
-        if disposition == "discard" and item is not None:
+        if disposition == "discard" and item is not None and not reason:
             title = item.name if len(targets) == 1 else f"{len(targets)} images"
             self.reason_row.show(targets, title, self._lanes.lists, "image")
         self._lanes.refresh_soon()
@@ -2948,17 +2956,9 @@ class ReviewTabFrame(ttk.Frame):
     def _save_reasons(self, keys: list[str], reasons: list[str], note: str) -> None:
         """REVIEW-LANES 6.1: the reasons chosen after a Discard go on one more Discard row per image."""
 
-        item = next((found for key in keys if (found := self._session.item(key))), None)
-        if item is None:
-            return
         self._bind_writer()
-        began = self._session.add_reasons(
-            keys, delete_metadata(self._lanes.lists, item.path, reasons=reasons, note=note)
-        )
         self._feedback_status_var.set(
-            f"Reasons saved for {began} discarded image(s)."
-            if began
-            else "No reasons were saved: the image is no longer discarded."
+            save_discard_reasons(self._session, self._lanes.lists, keys, reasons, note)
         )
         self._lanes.refresh_soon()
 

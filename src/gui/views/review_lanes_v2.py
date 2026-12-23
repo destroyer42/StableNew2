@@ -7,7 +7,8 @@
   done) and Harvest Motion… (the existing window; a saved window makes the item done).
 * **Lane ▾** beside Retain keeps the image into a chosen lane; plain Retain goes to the default lane.
 * **Hold in ▾** beside Hold puts an image that stays undecided into a chosen lane; plain Hold uses Later.
-* **Why?** after Discard: the Delete reasons as chips, plus Other with a note; it can be dismissed.
+* **Why?** after Discard: the Delete reasons as chips, plus Other with a note; it can be dismissed. The reasons beside
+  the decision discard and say why in one click, and the **Deleted** lane takes them later (``review_reasons_v2``).
 
 Every decision is a disposition row through the one writer (``save_disposition``). Nothing here queues anything and
 no file is rewritten. Blocking reads and writes run on the tab's worker; results come back on the Tk thread.
@@ -26,6 +27,7 @@ from typing import Any
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
 from src.gui.view_contracts.review_workspace_contract import NOT_DECIDED, ReviewItem
+from src.gui.views.review_reasons_v2 import DeletedLaneTools, QuickReasons, ReasonRow
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.review.review_desk_lanes import (
     HARVEST_LANE,
@@ -35,10 +37,10 @@ from src.review.review_desk_lanes import (
     DeskLanes,
     LanesSeen,
     action_label,
+    delete_metadata,
     keep_metadata,
     listed_lanes,
     offered_lanes,
-    offered_reasons,
     read_desk_lanes,
     read_desk_lanes_if_changed,
     save_lane_move,
@@ -48,7 +50,7 @@ from src.review.review_lanes import STARTED
 from src.review.review_lists import (
     ALBUM_ACTION,
     CLIP,
-    DELETE,
+    DELETED_LANE,
     DONE_LANE,
     IMAGE,
     INBOX_LANE,
@@ -59,7 +61,6 @@ from src.review.review_lists import (
 )
 
 ALL_LANES = "All lanes"
-OTHER_REASON = "other"
 _REFRESH_DELAY_MS = 1500
 _STATE_TEXT = {STARTED: "started", "waiting": "waiting", "done": "done"}
 
@@ -76,6 +77,7 @@ class LanePorts:
     main_window: Callable[[], Any]
     repository: Callable[[], Any]
     storyboards: Callable[[], Any]
+    output_root: Callable[[], Path]
 
 
 @dataclass(frozen=True)
@@ -94,91 +96,12 @@ def storyboards_of(app_controller: Any) -> Any:
     return getter().storyboards
 
 
-class ReasonRow(ttk.Frame):
-    """ "Why?" after Discard: optional chips for the discarded image(s); Save adds them, × dismisses."""
+def read_after(records: Path | None, output_root: Path) -> DeskLanes:
+    """The lanes once something was written (blocking)."""
 
-    def __init__(
-        self, master: tk.Misc, *, on_save: Callable[[list[str], list[str], str], None]
-    ) -> None:
-        super().__init__(master, style="Panel.TFrame")
-        self._on_save = on_save
-        self.targets: list[str] = []
-        self.vars: dict[str, tk.BooleanVar] = {}
-        self.note_var = tk.StringVar()
-        self.title_var = tk.StringVar()
-        ttk.Label(self, textvariable=self.title_var, style="Dark.TLabel").grid(
-            row=0, column=0, sticky="w"
-        )
-        self.chips = FlowRow(self, style="Panel.TFrame", gap=4)
-        self.chips.grid(row=1, column=0, sticky="ew")
-        self.columnconfigure(0, weight=1)
-        self.note_entry = ttk.Entry(self, textvariable=self.note_var, width=48)
-        actions = ttk.Frame(self, style="Panel.TFrame")
-        actions.grid(row=3, column=0, sticky="w", pady=(4, 0))
-        self.save_button = ttk.Button(
-            actions, text="Save reasons", style="Dark.TButton", command=self.save
-        )
-        self.save_button.pack(side="left")
-        attach_tooltip(
-            self.save_button,
-            "Adds the reasons to the discard (Learning reads them). The file stays in the archive; nothing else "
-            "changes.",
-        )
-        self.dismiss_button = ttk.Button(
-            actions, text="×", style="Dark.TButton", width=3, command=self.dismiss
-        )
-        self.dismiss_button.pack(side="left", padx=(4, 0))
-
-    def show(self, keys: Sequence[str], title: str, lists: ReviewLists, media: str) -> None:
-        self.targets = list(keys)
-        self.title_var.set(f"{title} discarded. Why? (optional)")
-        self.chips.destroy()
-        self.chips = FlowRow(self, style="Panel.TFrame", gap=4)
-        self.chips.grid(row=1, column=0, sticky="ew")
-        self.vars = {}
-        self.note_var.set("")
-        self.note_entry.grid_remove()
-        for reason in offered_reasons(lists, verdict=DELETE, media=media):
-            var = tk.BooleanVar(value=False)
-            self.vars[reason.id] = var
-            self.chips.add(
-                ttk.Checkbutton(
-                    self.chips,
-                    text=reason.label,
-                    variable=var,
-                    command=self._sync_note,
-                    style="Toolbutton",
-                )
-            )
-        self.grid()
-
-    def _sync_note(self) -> None:
-        other = self.vars.get(OTHER_REASON)
-        if other is not None and other.get():
-            self.note_entry.grid(row=2, column=0, sticky="w", pady=(4, 0))
-        else:
-            self.note_entry.grid_remove()
-
-    def chosen(self) -> list[str]:
-        return [reason for reason, var in self.vars.items() if var.get()]
-
-    def save(self) -> None:
-        reasons = self.chosen()
-        if not reasons:
-            self.dismiss()
-            return
-        note = self.note_var.get() if OTHER_REASON in reasons else ""
-        targets = self.targets
-        self.dismiss()
-        self._on_save(targets, reasons, note)
-
-    def dismiss(self) -> None:
-        self.targets = []
-        self.grid_remove()
-
-    @property
-    def shown(self) -> bool:
-        return bool(self.winfo_manager())
+    if records is None:
+        return DeskLanes(available=False)
+    return read_desk_lanes(records, output_root=output_root)
 
 
 class ReviewLaneTools:
@@ -206,6 +129,7 @@ class ReviewLaneTools:
         self.lane_var = tk.StringVar(value=ALL_LANES)
         self.lane_status_var = tk.StringVar(value="")
         self.reason_row: ReasonRow | None = None
+        self.quick_reasons: QuickReasons | None = None
         self._build_bar(header, row)
         self._build_panel(header, row + 1)
 
@@ -315,6 +239,7 @@ class ReviewLaneTools:
         ):
             actions.add(widget)
             attach_tooltip(widget, tip)
+        self.deleted = DeletedLaneTools(self, panel, actions)
         actions.add(self.refresh_button)
         panel.grid_remove()
 
@@ -361,13 +286,16 @@ class ReviewLaneTools:
         item: ReviewItem | None,
         lane: LaneChoice | None,
         held: Mapping[str, Any] | None,
+        reason: str = "",
     ) -> dict[str, Any] | None:
-        """The lane a decision's row names, or ``None`` to leave it to the default.
+        """The lane a decision's row names, or ``None`` to leave it to the default; for a Discard, its reason.
 
         Plain Hold uses Later (the default lane when the lists do not offer it). Plain Retain of a held image keeps
         the lane it waits in, as the phone's Keep does.
         """
 
+        if disposition == "discard" and reason and item is not None:
+            return delete_metadata(self.lists, item.path, reasons=[reason])
         if disposition == "retain" and lane is None and held is not None:
             return {REVIEW_LANE: dict(held)}
         if disposition == DISPOSITION_HOLD and lane is None:
@@ -389,6 +317,16 @@ class ReviewLaneTools:
         row = ReasonRow(parent, on_save=on_save)
         self.reason_row = row
         return row
+
+    def build_quick_reasons(
+        self, parent: tk.Misc, row: int, on_reason: Callable[[str], object]
+    ) -> QuickReasons:
+        """The Delete reasons beside the decision: one click discards the image and says why."""
+
+        self.quick_reasons = QuickReasons(parent, on_reason)
+        self.quick_reasons.fill(self.lists)
+        self.quick_reasons.grid(row=row, column=0, sticky="ew", pady=(4, 0))
+        return self.quick_reasons
 
     # -- menus -------------------------------------------------------------------------------------------------------
 
@@ -468,7 +406,7 @@ class ReviewLaneTools:
     def refresh(self) -> None:
         """Read the lists and the lanes on the worker, then show them."""
 
-        records = self._ports.records_path()
+        records, root = self._ports.records_path(), self._ports.output_root()
         self._reads += 1
         seen = self._seen
 
@@ -481,7 +419,7 @@ class ReviewLaneTools:
                     DeskLanes(available=False, error="Learning evidence is not connected."),
                     None,
                 )
-            lanes, taken = read_desk_lanes_if_changed(records, seen)
+            lanes, taken = read_desk_lanes_if_changed(records, seen, output_root=root)
             return lists, lanes, taken
 
         def failed(error: Exception) -> None:
@@ -506,6 +444,8 @@ class ReviewLaneTools:
             return  # nothing changed: the filter and the lane view are not rebuilt (the lane tree can be 500 rows)
         self._shown = True
         self.lists, self.lanes = lists, lanes
+        if self.quick_reasons is not None:
+            self.quick_reasons.fill(lists)
         chosen = self.current_lane()
         self._choices = [""]
         values = [ALL_LANES]
@@ -514,6 +454,10 @@ class ReviewLaneTools:
             values.append(f"{lane.label} ({lanes.count(lane.id)})")
         self._choices.append(DONE_LANE)
         values.append(f"Finished ({len(lanes.finished)})")
+        self._choices.append(
+            DELETED_LANE
+        )  # to look at and to empty; never a place to move something to
+        values.append(f"{self.lane_label(DELETED_LANE)} ({lanes.count(DELETED_LANE)})")
         self.lane_box.configure(values=values)
         index = self._choices.index(chosen) if chosen in self._choices else 0
         self.lane_var.set(values[index])
@@ -548,6 +492,13 @@ class ReviewLaneTools:
             "Finished (last 7 days)" if lane_id == DONE_LANE else (lane.label if lane else lane_id)
         )
         items = self.lanes.items(lane_id)
+        self.deleted.show(lane_id == DELETED_LANE)
+        if lane_id == DELETED_LANE:
+            self.panel.configure(text=f"{label}: {len(items)} item(s)")
+            self.deleted.list_items(items)
+            self.panel.grid()
+            self._sync_buttons()
+            return
         shown = items[:MAX_LISTED]
         more = f", newest {len(shown)} listed" if len(shown) < len(items) else ""
         self.panel.configure(text=f"{label}: {len(items)} item(s){more}")
@@ -601,6 +552,7 @@ class ReviewLaneTools:
         ):
             button.configure(state="normal" if enabled else "disabled")
         self.move_button.configure(state="normal" if items else "disabled")
+        self.deleted.sync(items)
 
     # -- actions -----------------------------------------------------------------------------------------------------
 
@@ -648,6 +600,7 @@ class ReviewLaneTools:
             self._ports.batch_of_job(),
             self._ports.records_path(),
         )
+        root = self._ports.output_root()
         repository = self._ports.repository()
         chosen = list(items)
 
@@ -663,8 +616,7 @@ class ReviewLaneTools:
                     batch_of_job=batch_of_job,
                     repository=repository,
                 )
-            lanes = read_desk_lanes(records) if records is not None else DeskLanes(available=False)
-            return len(chosen), lists, lanes
+            return len(chosen), lists, read_after(records, root)
 
         def done(result: tuple[int, ReviewLists, DeskLanes]) -> None:
             count, new_lists, lanes = result
@@ -696,6 +648,7 @@ class ReviewLaneTools:
             self._ports.say("Learning evidence is not connected, so the lane cannot change.")
             return False
         lists, records = self.lists, self._ports.records_path()
+        root = self._ports.output_root()
 
         def work() -> tuple[str, DeskLanes]:
             from src.video.storyboard_import import resolve_published_clip
@@ -707,8 +660,7 @@ class ReviewLaneTools:
                 )
             tree = service.create_from_clip(known.job_id, f"Storyboard {known.job_id[:8]}")
             save_lane_move(writer, item, lists, lane_id=DONE_LANE, repository=repository)
-            lanes = read_desk_lanes(records) if records is not None else DeskLanes(available=False)
-            return str(tree.storyboard_id), lanes
+            return str(tree.storyboard_id), read_after(records, root)
 
         def done(result: tuple[str, DeskLanes]) -> None:
             storyboard_id, lanes = result
