@@ -16,6 +16,8 @@ from PIL import Image
 from tools.qualification.img_bakeoff import analyze, blind, rank_fit, variety
 from tools.qualification.img_bakeoff import state as state_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 DIGEST = "d" * 64
 #: Best first: the order every synthetic screen is ranked in. ``delta`` is blocked on every NSFW job.
 NAMES = ("alpha", "beta", "gamma", "delta")

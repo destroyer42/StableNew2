@@ -20,6 +20,14 @@ LockPersonality=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+# The calls a service needs, less those that only root or a tuning tool makes. A refused call fails with EPERM.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# No core file: it would hold the phones' data and the sync secret.
+LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target

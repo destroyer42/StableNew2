@@ -19,6 +19,8 @@ sys.path.insert(0, str(ROOT))
 
 from tools.operator_journey.workspace import AccessSpy, OperatorWorkspace  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 MANIFESTS = ("managed_ai_runtime.json", "ai_model_registry.json")
 # Runtime identity manifests read by production code (Comfy launch-flag preflight, the Forge image backend).
 RUNTIME_MANIFESTS = ("managed_comfy_runtime.json", "managed_forge_runtime.json")

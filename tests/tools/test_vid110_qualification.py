@@ -21,6 +21,8 @@ from tools.qualification.vid110.workflows import (
     validate_graph,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC = GenerationSpec(prompt="the person waves", width=480, height=832, length=49)
 

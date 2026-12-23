@@ -27,6 +27,8 @@ from tools.qualification.img154 import probes
 from tools.qualification.img154 import report as rep
 from tools.qualification.img154.core import GIB, MIB, Observation
 
+pytestmark = pytest.mark.tool_nightly
+
 PACKAGE = Path(mf.__file__).parent
 MODULES = tuple(sorted(p.stem for p in PACKAGE.rglob("*.py") if p.name != "__init__.py"))
 

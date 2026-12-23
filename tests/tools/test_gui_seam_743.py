@@ -40,6 +40,8 @@ from tools.qualification.gui_seam_743.inject import (
     production_defaults,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 ALL = [*MATRIX, PumpConfig("H", 10, 64, 8.0)]
 
 

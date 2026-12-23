@@ -7,10 +7,14 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import usage_ledger as ul  # noqa: E402
+
+pytestmark = pytest.mark.tool_nightly
 
 LINE = (
     "Claude sonnet-5-5: 42 responses, fresh input 1.2k, cache read 3.5M, cache write 100.0k, "

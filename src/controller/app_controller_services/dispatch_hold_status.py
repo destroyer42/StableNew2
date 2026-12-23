@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
+GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
 ADMISSION_HINT = (
     "released once a fresh check passes: by itself with auto-run on, otherwise on Send Job"
 )
@@ -43,16 +44,24 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         )
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
-    held_comfy = int(summary.get("held_comfy") or 0)
+    held_probe = int(summary.get("held_gpu_probe") or 0)
+    if held_probe > 0:
+        reason = (summary.get("gpu_probe_hold") or {}).get("reason") or "no reason given"
+        parts.append(f"{held_probe} held because {reason} ({GPU_PROBE_HINT})")
+        held_admission = (
+            0  # it covers every GPU job; a hold underneath shows once the card has answered
+        )
+    held_comfy = int(summary.get("held_comfy") or 0) if held_admission > 0 else 0
     if held_comfy > 0:
         reason = (summary.get("comfy_hold") or {}).get("reason") or "no reason given"
         parts.append(f"{held_comfy} held because ComfyUI is failing - {reason} ({COMFY_HINT})")
     if held_admission > held_comfy:
-        reason = (summary.get("admission_hold") or {}).get("reason") or "no reason given"
-        parts.append(
-            f"{held_admission - held_comfy} held because the image runtime refused new work - "
-            f"{reason} ({ADMISSION_HINT})"
-        )
+        hold = summary.get("admission_hold") or {}
+        reason = hold.get("reason") or "no reason given"
+        cause, hint = "the image runtime refused new work", ADMISSION_HINT
+        if hold.get("until_restart") and hold.get("webui_only"):
+            cause, hint = "Forge keeps failing", COMFY_HINT
+        parts.append(f"{held_admission - held_comfy} held because {cause} - {reason} ({hint})")
     if held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"

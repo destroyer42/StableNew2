@@ -8,6 +8,8 @@ import pytest
 
 from tools.qualification.vid184s import arms
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _arm(outcome: str = "COMPLETED", *, commit_peak: float = 57.0, **kw: Any) -> dict[str, Any]:
     return {"outcome": outcome, "peaks": {"commit_peak_percent": commit_peak}, **kw}

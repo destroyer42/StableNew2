@@ -33,6 +33,8 @@ from tools.qualification.vid_cand382.verify import (
     wall_by_arm,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 BASE = datetime(2026, 11, 26, 9, 0, 0)
 
 

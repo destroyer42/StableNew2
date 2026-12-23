@@ -66,6 +66,8 @@ from tools.qualification.vl220.visual_argv import (
     inspect_image,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "tools" / "qualification" / "vl220"
 OLD_PLAN_DIGEST = "23df6fa436f4e4292b4421e5155ee232729ea1b4942ff8b6807b50dbc755880e"

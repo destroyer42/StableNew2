@@ -27,6 +27,8 @@ from tools.operator_journey.golden.session import GoldenRun, RunConfig, run_jour
 from tools.operator_journey.observe import SubmissionObserver
 from tools.operator_journey.tk_driver import ActionTrace, JourneyTimeout, TkDriver, WidgetNotFound
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLOOR_REASON = "available RAM 5.3 GB is below the plan floor"
 #: What a real monitor trips on now: lost telemetry or the timeout (owner rule 2026-11-28: resource numbers never trip).

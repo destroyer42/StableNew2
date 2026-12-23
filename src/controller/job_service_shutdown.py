@@ -38,6 +38,9 @@ def request_shutdown(service: JobService) -> None:
     close = getattr(getattr(service, "webui_outage", None), "close", None)
     if callable(close):
         close(0.0)  # no held-backend re-check may start ComfyUI from here on; never waits
+    close_gpu = getattr(getattr(service, "gpu_loss", None), "close", None)
+    if callable(close_gpu):
+        close_gpu()  # ends the probe hold's re-check timer; never waits
     request = getattr(service.runner, "request_shutdown", None)
     if callable(request):
         request()
@@ -73,11 +76,16 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
     commits without waiting for the backend; the runner's own settlement makes the same idempotent transition.
     """
 
-    def signal_runner() -> None:
-        try:
-            service.runner.cancel_current(return_to_queue=return_to_queue)
+    def signal_runner(job_id: str | None = None) -> None:
+        """Name the job, so a signal that arrives late cannot stop the next one."""
+        cancel: Any = service.runner.cancel_current
+        if job_id is not None and "job_id" in inspect.signature(cancel).parameters:
+            cancel(return_to_queue=return_to_queue, job_id=job_id)
+            return
+        try:  # a runner that cannot name a job
+            cancel(return_to_queue=return_to_queue)
         except TypeError:
-            service.runner.cancel_current()
+            cancel()
 
     shutting_down = is_shutting_down(service)
     running = service._find_running_job()  # noqa: SLF001
@@ -94,8 +102,8 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
             service.cleanup_external_processes(running.job_id, reason="app_close")
     elif running and not return_to_queue:
         service.cancel_job(running.job_id, reason="cancel_requested")
-    if not shutting_down:
-        signal_runner()
+    if running and not shutting_down:
+        signal_runner(running.job_id)
     return running
 
 

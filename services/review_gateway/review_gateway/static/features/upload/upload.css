@@ -1,0 +1,4 @@
+/* PHONE-UPLOAD: the panel that sends a file, on its page and in a form. */
+.upload-panel progress { width: 100%; accent-color: var(--accent); }
+.upload-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.upload-panel [hidden] { display: none; }

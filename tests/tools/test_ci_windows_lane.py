@@ -16,6 +16,8 @@ import census_weights  # noqa: E402
 import run_collection_gate as gate  # noqa: E402
 import run_windows_lane as lane  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
 

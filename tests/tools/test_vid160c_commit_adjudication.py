@@ -31,7 +31,10 @@ from tools.qualification.vid160c.telemetry import (
     CommitAwareResourceSampler,
 )
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only ctypes structures")
+pytestmark = [
+    pytest.mark.skipif(sys.platform != "win32", reason="Windows-only ctypes structures"),
+    pytest.mark.tool_nightly,
+]
 
 
 # --- Windows commit-metric conversion -------------------------------------------------------------

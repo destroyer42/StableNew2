@@ -17,7 +17,7 @@ from typing import Any
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
-from src.controller.video_backend_hold import HOLD_REMEDY, video_backend_hold_info
+from src.controller.engine_failure_brake import engine_hold_info
 from src.gui.view_contracts.job_summary_contract import (
     estimate_job,
     format_estimate,
@@ -188,7 +188,7 @@ def _held(queue: Any, *, runtime: bool = False, video: bool = False) -> str:
         # It is also the line for the video backend hold, until the gateway lists queue_video_hold (``video``): that
         # one is no GPU fault, and the phone can release it ("Try again"). Any other until-restart hold stays "gpu".
         if (queue.admission_hold_info() or {}).get("until_restart"):
-            return "video" if video and video_backend_hold_info(queue) is not None else "gpu"
+            return "video" if video and engine_hold_info(queue) is not None else "gpu"
         return "runtime" if runtime else "gpu"
     # BUG-FORGE-WAIT: only while a waiting job needs Forge. Video and Comfy jobs run through the hold, and an empty
     # queue waits for nothing.
@@ -319,7 +319,8 @@ def queue_section(
         hold = queue.admission_hold_info() or {}
         reason = str(hold.get("reason") or "")
         if body["held"] == "video":
-            reason = f"{reason}. {HOLD_REMEDY}"
+            shown = engine_hold_info(queue) or {}
+            reason = f"{shown.get('reason') or reason}. {shown.get('remedy') or ''}"
         body["held_reason"] = _words(reason, _REASON_LIMIT)
     if inbox and (controls := inbox_controls(app)) is not None:
         found = inbox_batches(controls)

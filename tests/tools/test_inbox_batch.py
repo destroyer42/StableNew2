@@ -16,6 +16,8 @@ from tests.tools.test_eval_suite_acceptance import _suite
 from tools.acceptance import eval_suite_acceptance as headless
 from tools.acceptance import inbox_batch
 
+pytestmark = pytest.mark.tool_nightly
+
 DIGEST = "sha256:" + "b" * 64
 
 

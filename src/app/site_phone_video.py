@@ -122,6 +122,20 @@ def _phone_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str],
 phone_specs = _phone_specs
 
 
+def phone_end_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str], WorkflowSpec]:
+    """PHONE-END-PICTURE: the start and end image workflows, whose one extra required input is the end picture."""
+
+    return {
+        spec.registry_key: spec
+        for spec in registry.list_specs_for_backend("comfy")
+        if "end_anchor" in spec.required_input_names
+        and set(spec.required_input_names) <= _PHONE_INPUTS | {"end_anchor"}
+        and _PHONE_INPUTS | {"negative_prompt"} <= set(spec.declared_input_names)
+        and spec.backend_defaults.get("source_preparation")
+        and frame_count_policy(spec) is not None
+    }
+
+
 def phone_file_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str], WorkflowSpec]:
     """VIDEO-10A-PHONE-2: the versions a phone can fill once it also picks the engine's video files (the 1.12.0
     Time-to-Move drag video and mask). Their extra required inputs are all operator controls: the files come from
@@ -171,13 +185,14 @@ def build_phone_clip(
     *,
     registry: DefaultWorkflowRegistryPort | None = None,
     batch: dict[str, Any] | None = None,
+    end_digest: str | None = None,
 ) -> tuple[Any, Callable[[], None]]:
     """``(the built job, its re-check before admission)`` for the Video Workflow ``form`` on ``source``.
 
     The prepared source is frozen under ``root`` as the desktop does; nothing is queued. With ``digest`` the source is
     the picture the phone named (already re-hashed), and the job records it as its parent; without it, a re-run's
-    source is the one its finished job recorded and the form carries that lineage. Refusals are closed
-    ``SiteOutputError`` codes.
+    source is the one its finished job recorded and the form carries that lineage. ``end_digest`` is the re-hashed
+    end picture's (the form's ``end_anchor_path``). Refusals are closed ``SiteOutputError`` codes.
     """
 
     builder = VideoWorkflowNjrBuilder(
@@ -194,7 +209,13 @@ def build_phone_clip(
                 spec.backend_defaults["source_preparation"], *dimensions
             )
             _unlinked_destination(root, prepared_source_destination(root, named, target))
+            if end_digest is not None:
+                _unlinked_destination(root, prepared_source_destination(root, end_digest, target))
         frozen = builder.freeze_inputs(source, form)
+        if end_digest is not None:
+            if not frozen.end_frame or frozen.end_frame["original_sha256"] != end_digest:
+                raise SiteOutputError("source_changed")
+            inside(root, Path(frozen.end_frame["prepared_path"]))
         if digest is not None and frozen.source_sha256 != digest:
             raise SiteOutputError("source_changed")
         inside(root, Path(frozen.prepared_source_path))
@@ -209,6 +230,9 @@ def build_phone_clip(
         if digest is not None:
             inside(root, Path(frozen.source_image_path))
         inside(root, Path(frozen.prepared_source_path))
+        if end_digest is not None and frozen.end_frame:
+            for side in ("original", "prepared"):
+                inside(root, Path(frozen.end_frame[f"{side}_path"]))
         builder.verify_unchanged(frozen)
 
     return built, require_current

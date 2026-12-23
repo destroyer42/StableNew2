@@ -9,6 +9,8 @@ import pytest
 
 from tools.diagnostics import queue_history_contention_bench as bench
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_bench_drains_a_tiny_copy_shaped_database(tmp_path: Path, capsys):
     db = tmp_path / "bench.sqlite3"

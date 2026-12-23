@@ -53,6 +53,8 @@ from tools.qualification.ai111.final_plan import (
 from tools.qualification.ai111.plan import digest, frozen_plan
 from tools.qualification.ai111.scoring import summarize_arm
 
+pytestmark = pytest.mark.tool_nightly
+
 # Independent literal copies, so editing lfm3_contract.py alone cannot silently move any of these.
 GOLDEN_CONTRACT_SHA256 = "41e65d6769cd4090dc0e8f978014c97e82fd23c3351261f3ff276efd8a129f60"
 # Measured from the S0 download of llama-b11960-bin-win-cpu-x64.zip (hashed in memory, never extracted).

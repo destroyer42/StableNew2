@@ -25,6 +25,8 @@ from tests.tools.ai114e_support import (  # noqa: E402
 )
 from tools.qualification.ai111 import capture_control as control  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 REAL_QUERY = """
 Name:                 StableNewCap-20261025T190000Z-0a1b2c3d-network
 Status:               Running

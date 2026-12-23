@@ -22,6 +22,8 @@ from tools.qualification.vid_cand_ltx25 import __main__ as cli
 from tools.qualification.vid_cand_ltx25 import plan as design
 from tools.qualification.vid_cand_ltx25 import threeway
 
+pytestmark = pytest.mark.tool_nightly
+
 ARMS = ("a14b_base", "hy15_8step", "ltx25_distilled")
 
 

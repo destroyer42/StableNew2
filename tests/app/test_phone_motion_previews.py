@@ -373,7 +373,7 @@ class Env:
         self.client = GatewayClient(self.transport, SECRET)
         if features:
             self.client.health()
-        self.rig.pair(scopes=("review", "queue"))
+        self.device = self.rig.pair(scopes=("review", "queue"))
 
     def _make(self, source: Path, folder: Path, sha: str, *, cancel: Any = None) -> PhonePreview:
         """The real preview paths and caps with stub bytes: no FFmpeg for the sync tests."""
@@ -586,6 +586,17 @@ def test_a_refused_upload_does_not_stop_the_cycle(env: Env, monkeypatch) -> None
     )
 
 
+def test_a_tagged_movement_passes_the_gateway_and_is_read_back(env: Env) -> None:
+    plain = env.clip("plain")
+    tagged = env.clip("drawn", tags=["ttm-mask", "ttm-drag", "walking"])
+
+    env.step()
+
+    shown = {item["id"]: item for item in env.shown()}
+    assert shown[tagged]["tags"] == ["ttm-drag", "ttm-mask"]
+    assert "tags" not in shown[plain]  # what a PC from before the tags sends
+
+
 def test_the_publisher_only_sends_to_a_gateway_that_lists_the_feature(env: Env) -> None:
     sent: list[str] = []
 
@@ -610,6 +621,10 @@ def test_a_sync_cycle_sends_the_movements_through_the_worker(env: Env, tmp_path:
         return bytes(byte ^ 0x5A for byte in data)
 
     ledger = SyncLedger(tmp_path / "state" / "ledger.sqlite3")
+    # The phone is one this PC paired: the worker revokes any other.
+    ledger.add_offer("offer-1", ("review", "queue"), "Pixel", "2099-01-01T00:00:00Z", "")
+    ledger.mark_offer_sent("offer-1")
+    assert ledger.bind_device(env.device, "offer-1", "Pixel", "2026-12-21T10:00:00Z")
     worker = ReviewGatewaySync(
         settings_store=GatewaySettingsStore(tmp_path / "settings.bin", protect=xor, unprotect=xor),
         ledger=ledger,

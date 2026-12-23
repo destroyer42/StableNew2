@@ -21,6 +21,8 @@ from tests.tools.test_img153_feasibility import (
 from tools.qualification.img151.feasibility import GIB
 from tools.qualification.img153 import feasibility as f
 
+pytestmark = pytest.mark.tool_nightly
+
 DIGESTS = {
     "transformer": "59610861d46ae8d5d1d371ab7b2532ce64c0835052b395551a8550fa0e3eb3cf",
     "text_encoder": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",

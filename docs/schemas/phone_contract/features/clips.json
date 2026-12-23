@@ -5,7 +5,8 @@
     "clip_batch",
     "batch_clips",
     "clip_motion",
-    "clip_ltx_lora"
+    "clip_ltx_lora",
+    "clip_end_picture"
   ],
   "actions": {
     "make_video": {

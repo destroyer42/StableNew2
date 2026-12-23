@@ -5,6 +5,7 @@ import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { SECTION_NAME } from "./contract.js";
 import { el } from "./dom.js";
+import { LABELS, t } from "./labels.js";
 import { pace } from "./live.js";
 import { readSetting, writeSetting } from "./settings.js";
 import { REASONS } from "./text.js";
@@ -94,6 +95,7 @@ const OTHER_LABELS = {
   item_settings: "Full settings", // MORE-INFO-2
   follow_motion: "Follow a movement",
   replay_job: "Run again", // PHONE-RERUN
+  file_upload: t("upload.title"),
 };
 
 // PHONE-MOTION: the PC sends only a code for a harvest it refuses, since its own words can name PC paths.
@@ -167,7 +169,11 @@ export function unavailableText({ family, actions }) {
   return `Greyed: ${model} can't ${what} yet.`;
 }
 
+// PHONE-UPLOAD: why a file was not taken, by the code the page, the gateway or the PC gave.
+export const uploadRefusal = (code) => LABELS.upload.refused[code] || LABELS.upload.refused.other;
+
 export function refusalText(answer) {
+  if (answer.control === "file_upload") return uploadRefusal(answer.receipt?.result?.file_upload?.code || answer.reason_code);
   // A PC from before RG-140 slice 2 knows only the first four actions: it refuses the others as invalid.
   if (answer.reason_code === "invalid_record" && SLICE_TWO.has(answer.action)) {
     return "The PC does not offer this action yet. Update it and try again.";

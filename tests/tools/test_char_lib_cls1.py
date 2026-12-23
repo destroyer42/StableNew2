@@ -33,6 +33,8 @@ from tools.qualification.char_lib_cls1 import poses, sittings, verdict
 from tools.qualification.char_lib_cls1 import retry as retry_mod
 from tools.qualification.char_lib_cls1 import run as run_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "work_packages" / "CHAR-LIB_character_library_design.md"
 PLAN_DIGEST = "c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc"

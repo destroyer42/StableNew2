@@ -28,7 +28,7 @@ from tests.tools.test_operator_journey_gui import (
     _require_display as _require_tk_display,
 )
 
-pytestmark = pytest.mark.journey
+pytestmark = [pytest.mark.journey, pytest.mark.tool_nightly]
 
 _DESKTOP_LANE = os.environ.get("STABLENEW_DESKTOP_LANE") == "1"
 

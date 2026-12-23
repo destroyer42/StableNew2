@@ -17,6 +17,8 @@ from tools.qualification.wan_move import run as run_mod
 from tools.qualification.wan_move import setup_task
 from tools.qualification.wan_move import sitting as sitting_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _picture(path: Path, seed: int, size: tuple[int, int] = (640, 448)) -> None:
     rng = random.Random(seed)

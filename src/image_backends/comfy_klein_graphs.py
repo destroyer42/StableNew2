@@ -12,6 +12,9 @@ Graph 1.1.0 (KLEIN-COMFY-2) adds a negative prompt. ``NAGuidance`` patches the m
 and the negative half of one batch, so it does nothing behind ``BasicGuider``, which has no negative half. The graph
 therefore uses ``CFGGuider`` at CFG 1: the node turns off ComfyUI's skip of the negative branch at CFG 1, and CFG 1 itself
 adds nothing. Without a negative text the 1.0.0 graph is sent unchanged.
+
+Graph 1.2.0 (COMFY-KLEIN-EDIT) puts one ``LoraLoaderModelOnly`` between the model and both its users, the guider and the
+schedule. Without a LoRA the 1.0.0 graph is sent unchanged.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from src.image_backends.comfy_image_readiness import (
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1,
     KLEIN_COMFY_PROFILE_V2,
+    KLEIN_COMFY_PROFILE_V3,
     KleinComfyProfile,
     KleinComfyProfileError,
 )
@@ -61,6 +65,7 @@ NAG_NODE_CLASSES: tuple[str, ...] = (
     "NAGuidance",
     "CFGGuider",
 )
+LORA_NODE_CLASSES: tuple[str, ...] = (*T2I_NODE_CLASSES, "LoraLoaderModelOnly")
 
 
 def _n(kind: str, **inputs: Any) -> dict[str, Any]:
@@ -76,8 +81,12 @@ def build_t2i_graph(
     seed: int,
     filename_prefix: str,
     negative: str = "",
+    loras: tuple[tuple[str, float], ...] = (),
 ) -> dict[str, dict[str, Any]]:
-    """The picture graph: the prompt goes to the text encoder as it is. A negative text adds its encode and NAG."""
+    """The picture graph: the prompt goes to the text encoder as it is. A negative text adds its encode and NAG.
+
+    ``loras`` are ``(name as ComfyUI lists it, strength)``; the profile says how many it takes.
+    """
 
     graph = {
         "1": _n("UNETLoader", unet_name=profile.diffusion_model.filename, weight_dtype="default"),
@@ -122,6 +131,20 @@ def build_t2i_graph(
             negative=["14", 0],
             cfg=profile.cfg_scale,
         )
+    if loras:
+        if len(loras) > profile.max_loras:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} v{profile.version} takes at most {profile.max_loras} LoRAs"
+            )
+        ((lora_name, strength),) = loras
+        graph["16"] = _n(
+            "LoraLoaderModelOnly",
+            model=["1", 0],
+            lora_name=lora_name,
+            strength_model=float(strength),
+        )
+        for user in ("6", "10"):
+            graph[user]["inputs"]["model"] = ["16", 0]
     return graph
 
 
@@ -147,7 +170,12 @@ class KleinComfyGraph:
         }
 
 
-def template_sha256(profile: KleinComfyProfile, *, negative: str = "") -> str:
+def template_sha256(
+    profile: KleinComfyProfile,
+    *,
+    negative: str = "",
+    loras: tuple[tuple[str, float], ...] = (),
+) -> str:
     return canonical_sha256(
         build_t2i_graph(
             profile,
@@ -157,6 +185,7 @@ def template_sha256(profile: KleinComfyProfile, *, negative: str = "") -> str:
             seed=0,
             filename_prefix="x",
             negative=negative,
+            loras=loras,
         )
     )
 
@@ -180,16 +209,31 @@ KLEIN_COMFY_T2I_NAG = KleinComfyGraph(
 )
 
 
-def graph_for_klein_comfy_profile(
-    profile: KleinComfyProfile, *, negative: str = ""
-) -> KleinComfyGraph:
-    """The frozen graph a job really sends: the NAG graph only when its profile has NAG and there is a negative text."""
+#: The graph of a job with a LoRA; the hash is of the template with the LoRA ``x`` at strength 1.
+KLEIN_COMFY_T2I_LORA = KleinComfyGraph(
+    KLEIN_COMFY_PROFILE_V3.graph_id,
+    KLEIN_COMFY_PROFILE_V3.graph_version,
+    LORA_NODE_CLASSES,
+    "39dbeec287d2cfb82c4a93dfed693370f8c613db421bc07f2537005639db5682",
+)
 
-    versions = {KLEIN_COMFY_T2I.version, KLEIN_COMFY_T2I_NAG.version}
+
+def graph_for_klein_comfy_profile(
+    profile: KleinComfyProfile, *, negative: str = "", lora: bool = False
+) -> KleinComfyGraph:
+    """The frozen graph a job really sends: the NAG or LoRA graph only when its profile has it and the job uses it."""
+
+    versions = {g.version for g in (KLEIN_COMFY_T2I, KLEIN_COMFY_T2I_NAG, KLEIN_COMFY_T2I_LORA)}
     if profile.graph_id != KLEIN_COMFY_T2I.graph_id or profile.graph_version not in versions:
         raise KleinComfyProfileError(
             f"No frozen graph for {profile.display_name} v{profile.version}"
         )
+    if lora:
+        if not profile.max_loras or negative.strip():
+            raise KleinComfyProfileError(
+                f"{profile.display_name} v{profile.version} has no graph for this LoRA job"
+            )
+        return KLEIN_COMFY_T2I_LORA
     if not negative.strip():
         return KLEIN_COMFY_T2I
     if profile.nag is None:
@@ -253,7 +297,9 @@ def check_klein_comfy_installation(
 
 __all__ = [
     "KLEIN_COMFY_T2I",
+    "KLEIN_COMFY_T2I_LORA",
     "KLEIN_COMFY_T2I_NAG",
+    "LORA_NODE_CLASSES",
     "NAG_NODE_CLASSES",
     "SAVE_NODE_ID",
     "T2I_NODE_CLASSES",
