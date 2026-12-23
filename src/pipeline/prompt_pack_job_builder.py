@@ -29,6 +29,7 @@ from src.image_backends.model_policy import (
 from src.pipeline import adetailer_character_lora, config_contract_v26
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
+from src.pipeline.batch_extras_fit import ExtrasFit
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
@@ -104,7 +105,7 @@ from src.training.lora_manager import LoRAManager
 from src.training.style_lora_manager import StyleLoRAManager
 from src.utils.config import ConfigManager
 from src.utils.embedding_prompt_utils import render_embedding_invocation
-from src.utils.prompt_pack_utils import pack_json_path
+from src.utils.prompt_pack_utils import pack_json_path, path_fingerprint
 
 _logger = logging.getLogger(__name__)
 
@@ -232,6 +233,7 @@ class PromptPackNormalizedJobBuilder:
         self._lora_selection_policy = lora_selection_policy
         self._recipe_extras: RecipeExtrasLookup | None = None
         self._selection_review = selection_review
+        self._extras_fit: ExtrasFit | None = None
         self._pack_rows_cache: dict[tuple[Any, ...], list[PackRow]] = {}
         self._pack_metadata_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._pack_config_cache: dict[tuple[Any, ...], dict[str, Any] | None] = {}
@@ -242,10 +244,11 @@ class PromptPackNormalizedJobBuilder:
         entries: Iterable[PackJobEntry],
         *,
         recipe_extras: RecipeExtrasLookup | None = None,
+        extras_fit: ExtrasFit | None = None,
     ) -> list[NormalizedJobRecord]:
-        """Compile the entries; ``recipe_extras`` adds what each model's saved recipe holds (absent: nothing)."""
+        """Compile the entries; ``extras_fit`` leaves out what a model cannot use, ``recipe_extras`` adds its recipe's."""
 
-        self._recipe_extras = recipe_extras
+        self._recipe_extras, self._extras_fit = recipe_extras, extras_fit
         # Convert to list to avoid consuming iterator and to enable length check
         entries_list = copy.deepcopy(list(entries))
         review = self._selection_review
@@ -520,6 +523,11 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
+        if self._extras_fit is not None:  # before anything a model recipe adds
+            target = evidence.policy_for_job(
+                self._selected_model_name(source_config), source_config
+            )
+            intent = self._extras_fit.apply(intent, target, evidence.lora_evidence)
         intent = add_to_entry(
             self._recipe_extras,
             entry.pack_id,
@@ -604,6 +612,8 @@ class PromptPackNormalizedJobBuilder:
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
+        if self._extras_fit is not None:
+            self._extras_fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
         record_metadata = after_adaptation(record_metadata, adapted.intent)
         prompt_resolution, adaptation_plan = (
             self._prompt_resolver.render_intent(adapted.intent),
@@ -1392,16 +1402,6 @@ class PromptPackNormalizedJobBuilder:
         path = pack_json_path(pack_id, self._packs_dir)
         return path if path.exists() else None
 
-    @staticmethod
-    def _path_fingerprint(path: Path | None) -> tuple[Any, ...]:
-        if path is None:
-            return ("missing",)
-        try:
-            stat = path.stat()
-            return (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
-        except Exception:
-            return (str(path), "missing")
-
     def _application_defaults_key(self) -> tuple[Any, ...]:
         """Changes when the saved application defaults change, so a cached resolution never outlives them."""
         key = getattr(self._config_manager, "application_defaults_key", None)
@@ -1409,7 +1409,7 @@ class PromptPackNormalizedJobBuilder:
 
     def _pack_source_fingerprint(self, pack_id: str) -> tuple[Any, ...]:
         json_path = self._resolve_pack_json_path(pack_id)
-        return (self._path_fingerprint(json_path),)
+        return (path_fingerprint(json_path),)
 
     @staticmethod
     def _runtime_params_cache_key(runtime_params: dict[str, Any]) -> str:
@@ -1419,7 +1419,7 @@ class PromptPackNormalizedJobBuilder:
             return repr(runtime_params)
 
     def _load_pack_metadata_cached(self, pack_path: Path) -> dict[str, Any]:
-        cache_key = (self._path_fingerprint(pack_path),)
+        cache_key = (path_fingerprint(pack_path),)
         cached = self._pack_metadata_cache.get(cache_key)
         if cached is not None:
             return copy.deepcopy(cached)
@@ -1437,7 +1437,7 @@ class PromptPackNormalizedJobBuilder:
         if not path:
             _logger.warning("Pack file not found for '%s'", pack_id)
             return []
-        cache_key = (self._path_fingerprint(path),)
+        cache_key = (path_fingerprint(path),)
         cached = self._pack_rows_cache.get(cache_key)
         if cached is not None:
             return list(cached)
@@ -1452,7 +1452,7 @@ class PromptPackNormalizedJobBuilder:
 
     def _load_pack_config(self, pack_id: str) -> dict[str, Any] | None:
         config_path = self._resolve_pack_json_path(pack_id)
-        cache_key = (pack_id, self._path_fingerprint(config_path))
+        cache_key = (pack_id, path_fingerprint(config_path))
         if cache_key in self._pack_config_cache:
             cached = self._pack_config_cache[cache_key]
             return copy.deepcopy(cached) if isinstance(cached, dict) else cached

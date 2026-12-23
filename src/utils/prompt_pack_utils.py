@@ -15,6 +15,17 @@ logger = logging.getLogger(__name__)
 _SLOT_NAME_NORMALIZER = re.compile(r"[^a-z0-9]+")
 
 
+def path_fingerprint(path: Path | None) -> tuple[Any, ...]:
+    """A cache key that changes when the file is replaced, edited or removed."""
+    if path is None:
+        return ("missing",)
+    try:
+        stat = path.stat()
+        return (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    except Exception:
+        return (str(path), "missing")
+
+
 def load_pack_metadata(pack_path: Path | str) -> dict[str, Any]:
     """
     Load metadata from an exact native PromptPack JSON path.
