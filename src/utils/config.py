@@ -849,6 +849,8 @@ class ConfigManager:
             "video_frame_cleanup_confirmed": False,
             "eval_plans_dir": "",
             "model_dir": str(Path("models")),
+            # USER-DATA-BACKUP: a folder outside this PC for the newest daily copy; empty is off.
+            "user_data_off_pc_dir": "",
             "prompt_optimizer": dict(DEFAULT_PROMPT_OPTIMIZER_SETTINGS),
         }
 
