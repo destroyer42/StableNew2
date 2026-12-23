@@ -344,7 +344,7 @@ decision; nothing here queues anything or adds a store.
 - **Deleted lane** (last in the filter; `src/gui/views/review_reasons_v2.py`, `src/review/review_desk_deleted.py`): what
   is discarded and still in the archive, "No reason yet" first. Reasons… gives or changes reasons and note (an untouched
   note is kept, an emptied one cleared), Restore puts the file back and retains it in the default lane, Open file shows
-  the archived copy. Nothing can be moved into it.
+  the archived copy. Never a move target.
 - **Lists window.** "Review reasons and lanes…" (Settings, and **Lists…** beside the lane filter;
   `src/gui/views/review_lists_window_v2.py` over the Tk-free `src/review/review_lists_editor.py`): Delete reasons,
   Keep reasons and Lanes with Image and Clip columns, Add, Rename, Hide, Retire, Move up and down, Delete (a built-in
