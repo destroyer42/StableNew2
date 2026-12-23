@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.app.review_gateway_action_input import ActionInput as ActionInput
 from src.app.review_gateway_contract import ACTIONS as ACTIONS
 from src.app.review_gateway_contract import BATCH_ACTIONS as BATCH_ACTIONS
 from src.app.review_gateway_contract import CHOICE_ACTIONS as CHOICE_ACTIONS
@@ -360,35 +361,6 @@ class ActionRequest:
     batch: tuple[str, int, int] | None = None
     #: PHONE-PICTURE-TOOLS slice 2: what was painted over the picture (``src/pipeline/drawn_strokes.py``).
     drawing: Mapping[str, Any] | None = None
-
-
-@dataclass(frozen=True)
-class ActionInput:
-    """What a prepare chose: an option id, the owner's words and changed settings. A confirm reuses the prepare's."""
-
-    choice: str = ""
-    text: str = ""
-    settings: tuple[tuple[str, Any], ...] = ()
-    settings_version: int | None = None
-    recipe: tuple[str, int] | None = None
-    variants: tuple[str, tuple[Any, ...]] | None = None
-    suggestion: str = ""
-    batch: tuple[str, int, int] | None = None
-    drawing: Mapping[str, Any] | None = None
-
-    @classmethod
-    def of(cls, request: Any) -> ActionInput:
-        return cls(
-            getattr(request, "choice", ""),
-            getattr(request, "text", "").strip(),
-            request.settings,
-            request.settings_version,
-            request.recipe,
-            getattr(request, "variants", None),
-            request.suggestion,
-            getattr(request, "batch", None),
-            getattr(request, "drawing", None),
-        )
 
 
 @dataclass(frozen=True)
