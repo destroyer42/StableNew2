@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import re
+import tkinter as tk
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -62,6 +63,7 @@ LIMITS = {"text": 4000, "negative": 2000}
 MAX_ENTRIES = 2000
 BUILD_SECONDS = 60.0
 _PARAMS = frozenset({"row", "family", "text", "negative", "use_basic"})
+_SCREEN_ERRORS = (AttributeError, OSError, RuntimeError, TypeError, ValueError, tk.TclError)
 _RECEIPT = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
@@ -390,7 +392,7 @@ class PackWordsHandler(ControlHandler):
             saved = getattr(state, "pack_file_saved", None)
             if callable(saved):  # a Preview made from the old words must not stay current
                 saved(path, packs_dir=getattr(app, "_packs_dir", None) or path.parent)
-        except Exception as error:  # noqa: BLE001 - the pack is saved; only the PC's screen is behind
+        except _SCREEN_ERRORS as error:  # the pack is saved; only the PC's screen is behind
             log.warning("The PC's view of a saved pack is out of date (%s)", type(error).__name__)
         return digest
 
