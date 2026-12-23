@@ -1,4 +1,4 @@
-"""AUDIT-14: a hung shutdown ends the process by default, and only after the job repository is closed.
+"""AUDIT-14: a hung shutdown ends the process by default, and only after the job repository has had its bounded time to close.
 
 The first half drives ``watch_shutdown`` with a fake clock and fake threads. The second half uses the real
 ``shutdown_app`` path over a real queue stack with a worker that ignores cancellation. ``os._exit`` is always a fake.
@@ -193,7 +193,7 @@ def test_an_incomplete_shutdown_that_holds_nothing_open_ends_by_itself(
     assert watched.watch() == ["drain"]
 
 
-def test_a_repository_that_will_not_close_keeps_the_process_running(
+def test_a_close_that_raises_still_ends_in_the_exit(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     watched = Watched(
@@ -203,9 +203,21 @@ def test_a_repository_that_will_not_close_keeps_the_process_running(
     )
 
     with caplog.at_level(logging.ERROR):
-        assert watched.watch() == ["stacks:MainThread,stuck"]
+        assert watched.watch() == ["stacks:MainThread,stuck", "drain", "comfy", "webui", "exit:1"]
 
-    assert "NOT closed" in caplog.text
+    assert "NOT closed before the forced exit: the close failed (OperationalError)" in caplog.text
+
+
+def test_a_close_step_that_cannot_start_still_ends_in_the_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_thread(_run, *, phase: str):
+        raise RuntimeError("can't start new thread")
+
+    watched = Watched(monkeypatch, workers=(FakeWorker("stuck"),))
+    watched.controller._thread_registry.spawn_shutdown_step = no_thread
+
+    assert watched.watch() == ["stacks:MainThread,stuck", "exit:1"]
 
 
 @pytest.mark.parametrize(("delay", "waited"), [("0.1", 16.0), ("60", 60.0)])
@@ -304,3 +316,81 @@ def test_a_job_whose_worker_returned_stays_re_queued(
 
     assert exits == [(1, True)]
     assert hung.status("A") is JobStatus.QUEUED
+
+
+@pytest.fixture
+def held_lock(hung: Harness):
+    """Another thread holds the repository lock, inside a write it has not committed, until ``release`` is set."""
+    held, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with hung.repository.transaction() as connection:
+            connection.execute("UPDATE jobs SET priority = 99 WHERE job_id = 'B'")
+            held.set()
+            release.wait(30.0)
+            raise RuntimeError("the process ended here")
+
+    holder = threading.Thread(target=hold, name="lock-holder", daemon=True)
+    holder.start()
+    assert held.wait(5.0)
+    yield release
+    release.set()
+    holder.join(5.0)
+
+
+def _watch_with_a_limit(built: Harness) -> bool:
+    """Whether ``watch_shutdown`` came back; it runs aside, so a wait without a limit fails instead of hanging."""
+    watching = threading.Thread(
+        target=coordinator.watch_shutdown, args=(built.controller,), daemon=True
+    )
+    watching.start()
+    watching.join(10.0)
+    return not watching.is_alive()
+
+
+def test_a_repository_lock_that_is_never_released_does_not_stop_the_exit(
+    hung: Harness,
+    held_lock: threading.Event,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    exits = _record_exit(monkeypatch, hung)
+    monkeypatch.setattr(coordinator, "FORCED_EXIT_LOCK_SECONDS", 0.05, raising=False)
+
+    with caplog.at_level(logging.ERROR):
+        assert _watch_with_a_limit(hung), "the forced exit waited for the lock without a limit"
+
+    assert exits == [(1, False)]
+    assert "NOT closed before the forced exit: its lock was still held" in caplog.text
+
+
+def test_a_lock_that_comes_free_within_the_limit_still_closes_normally(
+    hung: Harness, held_lock: threading.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exits = _record_exit(monkeypatch, hung)
+    threading.Timer(0.1, held_lock.set).start()
+
+    assert _watch_with_a_limit(hung)
+
+    assert exits == [(1, True)]
+    assert hung.status("A") is JobStatus.RUNNING  # found as interrupted at the next start
+
+
+def test_a_close_that_hangs_with_the_lock_does_not_stop_the_exit(
+    hung: Harness, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    exits = _record_exit(monkeypatch, hung)
+    monkeypatch.setattr(coordinator, "FORCED_EXIT_LOCK_SECONDS", 0.05, raising=False)
+    monkeypatch.setattr(coordinator, "FORCED_EXIT_CLOSE_SECONDS", 0.05, raising=False)
+    release = threading.Event()
+    monkeypatch.setattr(
+        hung.repository, "close_leaving_interrupted", lambda _job: release.wait(30.0)
+    )
+    try:
+        with caplog.at_level(logging.ERROR):
+            assert _watch_with_a_limit(hung), "the forced exit waited for the close without a limit"
+    finally:
+        release.set()
+
+    assert exits == [(1, False)]
+    assert "NOT closed before the forced exit: the close did not finish" in caplog.text

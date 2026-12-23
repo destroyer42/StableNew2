@@ -13,6 +13,7 @@ from typing import Any
 
 from src.config.app_config import is_debug_shutdown_inspector_enabled
 from src.controller.job_service_shutdown import stop_with_timeout
+from src.queue.repository_forced_close import close_within
 from src.services.persistence_worker import active_persistence_thread, shutdown_persistence_worker
 from src.utils.debug_shutdown_inspector import log_shutdown_state
 from src.utils.gpu_survivor_telemetry import stop_gpu_session_telemetry
@@ -24,6 +25,10 @@ logger = logging.getLogger(__name__)
 SHUTDOWN_BUDGET_SECONDS = 14.0
 REPOSITORY_FINALIZE_FLOOR_SECONDS = 1.0  # granted even when an earlier step spent the budget
 QUEUE_QUIESCE_TIMEOUT_SECONDS = 10.0
+FORCED_EXIT_LOCK_SECONDS = 10.0  # for whatever holds the job repository's lock to let go of it
+FORCED_EXIT_CLOSE_SECONDS = (
+    15.0  # then, for a close that has the lock (SQLite itself waits up to 10 s)
+)
 FORCED_EXIT_DRAIN_SECONDS = 5.0  # queued file writes, which atexit would wait for without a limit
 FORCED_EXIT_RELEASE_SECONDS = 10.0  # then, to stop what StableNew launched
 
@@ -160,14 +165,18 @@ def stuck_threads(job_service: Any) -> list[tuple[threading.Thread, str]]:
     return stuck
 
 
-def close_repository_for_forced_exit(job_service: Any) -> bool:
-    """Close the job repository before the process is ended; ``False`` keeps the process running.
+def close_repository_for_forced_exit(controller: Any) -> bool:
+    """Close the job repository before the process is ended, for a limited time; the exit follows either way.
 
     The close path re-queued the running job as soon as it cancelled it. A worker still inside that job at the
     deadline makes this no normal close: the job is left as a crash leaves it, so the next start records it as
-    interrupted and does not run it again by itself. A worker holding the repository lock makes this wait, so the
-    process is never ended before the database is closed.
+    interrupted and does not run it again by itself.
+
+    The close runs on its own thread, so neither a held lock nor a close that hangs can keep the process alive. A
+    close that got the lock has ``FORCED_EXIT_CLOSE_SECONDS`` to finish what it writes. Without the close the database
+    is left as a crash leaves it, and a job that was already re-queued stays queued.
     """
+    job_service = controller.job_service
     store = getattr(job_service, "history_store", None)
     if store is None:
         return True
@@ -180,15 +189,34 @@ def close_repository_for_forced_exit(job_service: Any) -> bool:
         and bool(queue_workers(job_service))
     )
     logger.error("[shutdown] Closing the job repository before the forced exit")
-    try:
-        if hung:
-            logger.error("[shutdown] Job %s never stopped: left interrupted", requeued_id)
-            store.close_leaving_interrupted(requeued)
+    if hung:
+        logger.error("[shutdown] Job %s never stopped: to be left interrupted", requeued_id)
+    problem = [f"the close did not finish within {FORCED_EXIT_CLOSE_SECONDS:.0f}s"]
+
+    def close() -> None:
+        try:
+            closed = close_within(
+                store,
+                lock_timeout=FORCED_EXIT_LOCK_SECONDS,
+                interrupted=requeued if hung else None,
+            )
+        except Exception as exc:
+            logger.exception("[shutdown] Closing the job repository failed")
+            problem[0] = f"the close failed ({type(exc).__name__})"
         else:
-            (getattr(store, "close", None) or store.shutdown)()
-    except Exception:
-        logger.exception("[shutdown] Job repository NOT closed: the process is left running")
+            problem[0] = (
+                "" if closed else f"its lock was still held after {FORCED_EXIT_LOCK_SECONDS:.0f}s"
+            )
+
+    worker = controller._thread_registry.spawn_shutdown_step(close, phase="forced-repository")
+    worker.join(FORCED_EXIT_LOCK_SECONDS + FORCED_EXIT_CLOSE_SECONDS)
+    if problem[0]:
+        logger.error(
+            "[shutdown] Job repository NOT closed before the forced exit: %s; the process ends anyway",
+            problem[0],
+        )
         return False
+    logger.error("[shutdown] Job repository closed before the forced exit")
     return True
 
 
@@ -222,6 +250,7 @@ def watch_shutdown(controller: Any) -> None:
     """Watch the shutdown deadline; a worker still stuck at it ends the process.
 
     The order is fixed: log the stacks, close the job repository, stop what StableNew launched, ``os._exit``.
+    Each step has a time limit and none can prevent the exit: a process left behind keeps the single-instance lock.
     ``STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG=0`` only reports the hang.
     """
     hard_exit = os.environ.get("STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG") != "0"
@@ -247,14 +276,20 @@ def watch_shutdown(controller: Any) -> None:
     if not returned:
         stuck.insert(0, (threading.main_thread(), "application shutdown"))
     log_worker_stacks(stuck, phase="watchdog")
-    if not hard_exit or not close_repository_for_forced_exit(controller.job_service):
+    if not hard_exit:
         return
     try:
-        release_before_forced_exit(controller)
-    except Exception:
-        logger.exception("[shutdown] Cleanup before the forced exit failed")
-    logger.error("Hard exit forced due to shutdown hang.")
-    os._exit(1)
+        for name, step in (
+            ("Closing the job repository", close_repository_for_forced_exit),
+            ("Cleanup", release_before_forced_exit),
+        ):
+            try:
+                step(controller)
+            except Exception:
+                logger.exception("[shutdown] %s before the forced exit failed", name)
+        logger.error("Hard exit forced due to shutdown hang.")
+    finally:
+        os._exit(1)
 
 
 def shutdown_app(controller: Any, reason: str) -> ShutdownOutcome:
