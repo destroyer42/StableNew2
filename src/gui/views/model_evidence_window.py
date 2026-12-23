@@ -118,6 +118,8 @@ SHARED_BLOCK_TEXT = (
     "Every experiment is blocked by one Learning setting: the variation seed strength is not 0, so the seed "
     "cohort is not fixed. The rows below show only their own reasons."
 )
+
+
 class ModelEvidenceWindow(tk.Toplevel):
     def __init__(self, owner: Any) -> None:
         super().__init__(owner)
