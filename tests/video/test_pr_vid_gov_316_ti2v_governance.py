@@ -143,6 +143,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan22_i2v_a14b_svi", "1.2.0"),
             ("wan22_i2v_a14b_svi", "1.3.0"),  # LIM-VIDEO full-picture sizes
             ("wan22_ti2v_5b_i2v_v1", "1.5.0"),  # LIM-LONG 121-frame clips
+            ("wan22_ti2v_5b_i2v_v1", "1.9.0"),  # VIDEO-ADAPT-130: direct-video graph experiment
             *(
                 (wid, ver)
                 for wid in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID)
@@ -182,8 +183,8 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         }
     )
     assert (
-        len(states) == 89
-    )  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
+        len(states) == 90
+    )  # VIDEO-ADAPT-130: direct video; MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -212,8 +213,8 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         DRIVE_COPY,
     ]
     assert (
-        len(registry.list_offerable_specs("comfy")) == 89
-    )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move; ANIMATE2-FRAMES-OUT: two
+        len(registry.list_offerable_specs("comfy")) == 90
+    )  # VIDEO-ADAPT-130: direct video; MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move; ANIMATE2-FRAMES-OUT: two
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

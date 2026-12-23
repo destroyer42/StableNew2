@@ -736,6 +736,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_ti2v_5b_i2v_720p_v1@1.2.0": "f15c40e887e45f44f607689a4271b3181325e9f3c13760bb3ce0587f76ba0d84",
         "wan22_ti2v_5b_i2v_v1@1.7.0": "da20eba80422b823e409764f93d5a30e9516b5e975bd456e6bac374ede230c48",
         "wan22_ti2v_5b_i2v_v1@1.8.0": "f178e2614fb3c53558f02dc392457560011ee19f2be95659f43796253896a8da",
+        # VIDEO-ADAPT-130: direct-video graph experiment (a new version; no older one changed).
+        "wan22_ti2v_5b_i2v_v1@1.9.0": "813789be7883603b4a08f644e92bd45fb70659d43d5050627922a369b78a266e",
         "wan_animate2_drive_continue_i2v_v1@1.2.0": "228711e9b90c3287c7b8960c83e3876e33b90e097f2eaa4ce278ec476c5b7501",
         "wan_animate2_drive_continue_i2v_v1@1.3.0": "c462f66e40c7b43c5380da683e3abc695c4dde6c6baca83b136c14bec6f43535",
         "wan_animate2_drive_i2v_v1@1.6.0": "26852d8f6bc4a64b6212a82eecf0f1826662a613e6d0fca17f21ae616facf217",
