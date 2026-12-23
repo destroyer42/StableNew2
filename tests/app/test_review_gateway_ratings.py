@@ -745,8 +745,86 @@ def test_a_sync_cycle_publishes_registered_sets(env: Env, tmp_path: Path) -> Non
     worker.run_cycle()
 
     assert worker.status().state == "idle"
+    assert (worker.status().ratings_waiting, worker.status().ratings_applied_at) == (0, "")
     env.phone()
     assert [task["task_id"] for task in env.tasks()] == ["demo-pairs"]
+
+
+def test_the_pc_counts_the_sets_waiting_and_says_when_one_was_applied(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.register_pairs()
+    env.step()
+    assert (env.ratings.waiting, env.ratings.last_applied_at) == (0, "")
+    env.phone()
+    env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
+
+    # Fetched but not written: it still waits, here and on the phone.
+    def locked(*_args: Any) -> None:
+        raise PermissionError("open in another program")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(review_gateway_ratings, "apply_answers", locked)
+        env.step()
+    assert (env.ratings.waiting, env.ratings.last_applied_at) == (1, "")
+    [task] = env.tasks()
+    assert (task["state"], task["received"]) == ("submitted", False)
+
+    env.step()
+    assert env.ratings.waiting == 0
+    applied = env.ratings.last_applied_at
+    assert applied
+    [task] = env.tasks()
+    assert (task["state"], task["received"]) == ("done", True)
+
+    restarted = RatingTaskSync(env.folder, env.ledger)
+    restarted.step(env.client, busy=False, cancel=Event())
+    assert restarted.last_applied_at == applied
+
+
+def test_a_set_stays_waiting_until_the_gateway_took_the_acknowledgement(env: Env) -> None:
+    from src.app.review_gateway_client import GatewayError
+
+    env.register_pairs()
+    env.step()
+    env.phone()
+    env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
+    env.transport.fail.add("/sync/v1/rating-acknowledgements")
+    with pytest.raises(GatewayError):
+        env.step()
+    assert env.ratings.waiting == 1
+    assert [task["received"] for task in env.tasks()] == [False]
+    env.step()
+    assert env.ratings.waiting == 0
+    assert [task["received"] for task in env.tasks()] == [True]
+
+
+@pytest.mark.parametrize("total", [None, True, -1, "2", 0])
+def test_a_missing_or_impossible_total_is_not_known(
+    env: Env, monkeypatch: pytest.MonkeyPatch, total: Any
+) -> None:
+    """An older gateway sends no total; 0 beside a waiting set cannot be right. The sets are applied all the same."""
+
+    env.register_pairs()
+    env.step()
+    env.phone()
+    env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
+    send = env.transport.request
+
+    def older(method: str, path: str, **given: Any) -> Response:
+        reply = send(method, path, **given)
+        if path != "/sync/v1/rating-submissions":
+            return reply
+        page = json.loads(reply.data)
+        page.pop("pending_total")
+        if total is not None:
+            page["pending_total"] = total
+        return Response(reply.status, json.dumps(page).encode())
+
+    monkeypatch.setattr(env.transport, "request", older)
+    env.step()
+    assert env.ratings.waiting is None
+    assert [task["state"] for task in env.tasks()] == ["done"]
 
 
 def test_the_app_composes_the_rating_folder_beside_the_ledger(tmp_path: Path) -> None:

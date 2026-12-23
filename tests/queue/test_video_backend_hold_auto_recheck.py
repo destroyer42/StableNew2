@@ -60,7 +60,7 @@ def build(answers: list[bool | Exception]):
     clock = FakeClock()
     calls: list[int] = []
 
-    def start() -> bool:
+    def start(_token: object) -> bool:
         calls.append(1)
         answer = answers.pop(0) if answers else False
         if isinstance(answer, Exception):

@@ -87,12 +87,14 @@ def test_1_3_0_is_the_1_2_0_graph_with_only_launch_and_disclosure_differences() 
 
 def test_only_the_driving_video_workflow_gained_a_speed_revision() -> None:
     # LIM-LONG added 1.4.0 after it (the same graph and launch with a 121-frame length envelope), and ANIM-LONG 1.5.0.
-    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-5:] == [
+    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-7:] == [
         WAN_ANIMATE2_SPEED_VERSION,
         "1.4.0",
         "1.5.0",
         "1.6.0",  # VIDEO-01: v0.48.2 copy of 1.4.0
         "1.7.0",  # VIDEO-01-HELPERS: v0.48.2 copy of 1.5.0
+        "1.8.0",  # ANIMATE2-FRAMES-OUT: 1.6.0 saving its frames
+        "1.9.0",  # ANIMATE2-FRAMES-OUT: 1.7.0 saving its frames
     ]
     # Prompt mode's only later revision is LIMITS-VIDEO's longer length; it gained no launch profile.
     assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-4:] == [
@@ -155,6 +157,8 @@ def test_the_profile_resolves_from_immutable_identity_and_only_for_the_speed_rev
             # VIDEO-01: each ComfyUI v0.48.2 copy launches as the version it copies.
             (WAN_ANIMATE2_DRIVE_ID, "1.6.0"),
             (WAN_ANIMATE2_DRIVE_ID, "1.7.0"),
+            (WAN_ANIMATE2_DRIVE_ID, "1.8.0"),  # ANIMATE2-FRAMES-OUT: the same launch
+            (WAN_ANIMATE2_DRIVE_ID, "1.9.0"),
             ("wan_animate2_drive_continue_i2v_v1", "1.2.0"),
             ("wan_animate2_drive_continue_i2v_v1", "1.3.0"),
             (WAN_A14B_CK_LAUNCH_ID, "1.2.0"),

@@ -19,7 +19,7 @@ TYPES = {
     ".png": "image/png",
 }
 #: Served at their own fixed addresses, not under the version.
-WORKER_FILES = ("sw.js", "sw-media.js", "sw-downloads.js", "sw-outbox.js")
+WORKER_FILES = ("sw.js", "sw-media.js", "sw-downloads.js", "sw-outbox.js", "sw-push.js")
 FIXED = {"index.html", "manifest.webmanifest", *WORKER_FILES}
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -76,6 +76,8 @@ def test_every_page_file_is_listed_and_served_with_the_listed_bytes(rig) -> None
         "/sw-downloads.js",
         "/s/{v}/sw-outbox.js",
         "/sw-outbox.js",
+        "/s/{v}/sw-push.js",
+        "/sw-push.js",
         "/s/{v}/manifest.webmanifest",
         "/s/{v}/core",
         "/s/{v}/core/",
@@ -170,13 +172,16 @@ def test_the_version_changes_exactly_when_a_published_byte_or_the_template_does(
         {"sw-media.js": b" and its pictures"},
         {"sw-downloads.js": b", its downloads"},
         {"sw-outbox.js": b" and its sending"},
+        {"sw-push.js": b", its notices"},
     ):
         tree(root, change)
         seen.add(load_static(root).version)
-    assert len(seen) == 9
+    assert len(seen) == 10
     site = load_static(root)
     assert list(site.files) == ["core/main.js", "features/a/a.css"]
-    assert site.worker == b"worker and its pictures, its downloads and its sending"  # one script
+    assert (
+        site.worker == b"worker and its pictures, its downloads and its sending, its notices"
+    )  # one script
     assert site.manifest == f'{{"icons": "/s/{site.version}/a.png"}}'.encode()
 
 

@@ -54,6 +54,7 @@ REHEARSAL_IMAGE_EDIT_INPUTS: dict[str, Any] = {
 def synthetic_target(
     key: str, base_url: str, model_name: str, source: Path | None
 ) -> dict[str, Any]:
+    from tools.operator_journey.golden.catalogue import picker_version
     from tools.operator_journey.golden.frozen import journey_inputs
 
     runtime = {
@@ -76,7 +77,10 @@ def synthetic_target(
     if key == "video":
         return {
             "runtime": runtime,
-            "workflow": {"id": "wan22_ti2v_5b_i2v_v1", "version": "1.3.0"},
+            "workflow": {
+                "id": "wan22_ti2v_5b_i2v_v1",
+                "version": picker_version("wan22_ti2v_5b_i2v_v1"),
+            },
             "source_assets": [{"path": str(source), "sha256": None}],
             "settings": {"frames": 17, "width": 480, "height": 832, "seed": 7001},
             "inputs": journey_inputs("video"),

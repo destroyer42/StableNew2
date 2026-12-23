@@ -3,11 +3,77 @@
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
 from tools.operator_journey.golden.session import GoldenRun, JourneyAbort
 from tools.operator_journey.tk_driver import JourneyTimeout, iter_widgets
+
+
+def choose_source_image(run: GoldenRun, tab: Any, image: Path) -> None:
+    """Pick the source picture with the Source card's own button and wait until the tab shows it."""
+
+    run.answer_file(str(image))
+    run.driver.invoke(tab.change_source_button, label="Source image: Change")
+    run.driver.wait_until(
+        lambda: Path(tab.source_image_var.get()).resolve() == image.resolve(),
+        timeout=10,
+        description="the chosen source image is shown",
+    )
+
+
+def open_motion_library(run: GoldenRun) -> Any:
+    """Open the Motion Library's own tab and return its panel."""
+
+    run.driver.select_tab(run.window.center_notebook, "Motion Library")
+    run.driver.pump(0.3)
+    library = run.window.motion_library_tab.panel
+    if not library.winfo_viewable():
+        # The page reads the library the first time it is shown; a hidden window is never shown.
+        run.driver.invoke(library.refresh_button, label="Motion Library: Refresh")
+    return library
+
+
+def library_clip(library: Any, name: str) -> str | None:
+    """The asset id of the first listed clip whose name contains ``name``."""
+
+    for asset_id in library.clip_grid.ids():
+        if name in library.clip_grid.name_of(asset_id):
+            return str(asset_id)
+    return None
+
+
+def select_library_clip(run: GoldenRun, library: Any, asset_id: str, *, label: str) -> None:
+    """Click a clip's tile (a hidden window has no pointer target, so the tile's own handler is called)."""
+
+    tile = library.clip_grid.tile(asset_id)
+    if tile is None:
+        raise JourneyAbort(f"{label}: clip {asset_id!r} is not listed")
+    if tile.winfo_viewable():
+        run.driver.click(tile, label=label)
+        return
+    library.clip_grid.select(asset_id)
+    run.driver.trace.record("select_library_clip", label=label, asset_id=asset_id)
+    run.driver.pump(0.1)
+
+
+def accept_import_options(run: GoldenRun, *, label: str) -> None:
+    """Press Import in the library's "Import as" dialog once it opens.
+
+    Call this before clicking the import button: that dialog is modal, so the click does not return while it is up."""
+
+    def attempt(remaining: int) -> None:
+        for widget in iter_widgets(run.root):
+            if isinstance(widget, tk.Toplevel) and widget.title().startswith("Import "):
+                button = run.driver.find_button(widget, "Import")
+                run.driver.trace.record("invoke", label=label)
+                button.invoke()  # type: ignore[attr-defined]
+                return
+        if remaining:
+            run.root.after(50, attempt, remaining - 1)
+
+    run.root.after(50, attempt, 600)
 
 
 def set_toggle(run: GoldenRun, parent: tk.Misc, text: str, wanted: bool) -> None:

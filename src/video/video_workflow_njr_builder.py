@@ -108,6 +108,7 @@ from src.video.wan_helper_loras import (
     check_sequence_helpers,
     resolve_helper_loras,
 )
+from src.video.workflow_catalog_animate2_frames import form_with_frames_version
 from src.video.workflow_controls import resolve_operator_controls
 from src.video.workflow_frame_count import (
     approximate_seconds,
@@ -387,6 +388,7 @@ class VideoWorkflowNjrBuilder:
         )
 
     def spec_for(self, form_data: Mapping[str, Any]) -> Any:
+        form_data = form_with_frames_version(form_data)
         workflow_id = str(form_data.get("workflow_id") or "").strip()
         workflow_version = str(form_data.get("workflow_version") or "").strip() or None
         return self._workflow_registry.get(workflow_id, workflow_version)
@@ -403,6 +405,7 @@ class VideoWorkflowNjrBuilder:
     def validate_form_data(
         self, form_data: Mapping[str, Any], *, prompt_per_segment: bool = False
     ) -> tuple[bool, str | None]:
+        form_data = form_with_frames_version(form_data)
         workflow_id = str(form_data.get("workflow_id") or "").strip()
         if not workflow_id:
             return False, "Please select a video workflow."
@@ -891,6 +894,7 @@ class VideoWorkflowNjrBuilder:
         job/artifact ids) are additive provenance supplied by a multi-source submission; omitted,
         the job is exactly what it always was."""
 
+        form_data = form_with_frames_version(form_data)
         # A sequence plan was frozen by ``freeze_sequence_plan``, which already refused any segment
         # without its own (or an inherited) prompt, so the form-level prompt is not required again.
         self._require_valid(

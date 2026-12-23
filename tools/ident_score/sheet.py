@@ -8,7 +8,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from tools.qualification.ident_score.score import CROP_PX
+from tools.ident_score.score import CROP_PX
 
 COLUMNS = 6
 _CAPTION_PX = 44

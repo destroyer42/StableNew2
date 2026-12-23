@@ -83,6 +83,31 @@ def scan_face_models(folders: Iterable[Path]) -> list[InstalledAsset]:
     return [InstalledAsset("adetailer", name) for name in names]
 
 
+def controlnet_folder(webui_root: Path | None) -> Path | None:
+    """The web UI's own ControlNet folder, where the app looks for a unit's model."""
+
+    from src.config.webui_root import resolve_webui_root
+
+    root = resolve_webui_root(webui_root)
+    return None if root is None else Path(root) / "models" / "ControlNet"
+
+
+def scan_controlnet_models(folder: Path | None, modality: str = "canny") -> list[InstalledAsset]:
+    """The ControlNet files the app would admit for ``modality``: a documented model whose header proves SDXL and whose
+    name fits one file.  Headers only; the registry's cache does not hold this proof."""
+
+    from src.assets.controlnet_identity import model_problem
+    from src.assets.controlnet_structure import list_controlnet_models, name_key
+
+    models = list_controlnet_models(folder)
+    keys = [name_key(m.name) for m in models]
+    return [
+        InstalledAsset(f"controlnet_{modality}", m.name, "sdxl")
+        for m, key in zip(models, keys, strict=True)
+        if keys.count(key) == 1 and not model_problem(modality, m.name, m.evidence.status)
+    ]
+
+
 def scan_comfy_folders(folders: Mapping[str, Sequence[Path]]) -> frozenset[tuple[str, str]]:
     return frozenset(
         (kind, path.relative_to(root).as_posix().lower())
@@ -109,10 +134,11 @@ def load_inventory(
     model_roots: Iterable[Path] = (),
     comfy_kinds: Sequence[str] | None = None,
     face_folders: Iterable[Path] = (),
+    controlnet_root: Path | None = None,
 ) -> Inventory:
     """Read-only: the registry's cached snapshot (never ``refresh``) plus bare file names under ``model_roots`` and, when
     ``comfy_kinds`` names folder kinds, in the managed ComfyUI's model folders.  ``face_folders`` are searched for
-    ADetailer face models."""
+    ADetailer face models, ``controlnet_root`` for SDXL Canny ControlNet models."""
 
     notes: list[str] = []
     assets: list[InstalledAsset] = []
@@ -134,6 +160,7 @@ def load_inventory(
     else:
         notes.append("no asset registry cache given: image checkpoints and LoRAs count as absent")
     assets += scan_face_models(face_folders)
+    assets += scan_controlnet_models(controlnet_root)
     files = scan_filenames(Path(r) for r in model_roots)
     comfy: frozenset[tuple[str, str]] | None = None
     if comfy_kinds is not None:

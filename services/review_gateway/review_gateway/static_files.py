@@ -33,7 +33,9 @@ WORKER_MEDIA = "sw-media.js"
 WORKER_OUTBOX = "sw-outbox.js"
 #: PHONE-UX-24: the runs the owner downloaded to review with no signal.
 WORKER_DOWNLOADS = "sw-downloads.js"
-WORKER_PARTS = (WORKER_MEDIA, WORKER_DOWNLOADS, WORKER_OUTBOX)
+#: PHONE-NOTIFY: the words of a notification and the screen a tap opens.
+WORKER_PUSH = "sw-push.js"
+WORKER_PARTS = (WORKER_MEDIA, WORKER_DOWNLOADS, WORKER_OUTBOX, WORKER_PUSH)
 VERSION_MARK = "{{V}}"
 FEATURES_MARK = "{{FEATURES}}"
 #: PHONE-UX-25: what the core needs of each feature before its code is loaded (``describe_features``).

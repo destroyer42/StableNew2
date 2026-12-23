@@ -59,6 +59,8 @@ class ModelRecipe:
     #: Every value the recipe holds for the model, also those equal to the Pipeline tab's. Empty for a family-wide
     #: size default, which is not a recipe.
     values: Mapping[str, Any] = field(default_factory=dict)
+    #: The model family a recipe written for this very file names ("" for a family-wide profile or none).
+    family: str = ""
 
     @property
     def applies(self) -> bool:
@@ -122,13 +124,14 @@ def resolve_recipe(context: RecipeContext, model: str, previous_family: str | No
     label = f"{_KIND_LABELS.get(profile.kind, profile.kind)}: {profile.name}"
     changes = {key: value for key, value in plan.changes.items() if key in _OVERRIDE_FIELD}
     values: dict[str, Any] = {}
+    family = "" if profile.model.kind == IDENTITY_FAMILY else str(profile.model.family or "")
     if not (profile.kind == KIND_RESEARCH and profile.model.kind == IDENTITY_FAMILY):
         values = {
             note.key: note.new
             for note in plan.notes
             if note.status in (NOTE_APPLIED, NOTE_UNCHANGED) and note.key in _OVERRIDE_FIELD
         }
-    return ModelRecipe(model, profile.ref.to_dict(), label, changes, values=values)
+    return ModelRecipe(model, profile.ref.to_dict(), label, changes, values=values, family=family)
 
 
 def model_facts(context: RecipeContext | None, model: str, recipe: ModelRecipe) -> ModelFacts:

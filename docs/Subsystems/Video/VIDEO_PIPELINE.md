@@ -241,11 +241,11 @@ value, not promotion-ready. Identity never guaranteed. Operator physical harness
 
 ## 7. Movie Clips and assembly
 
-Queued CPU, list order preserved. Worker compiler freezes hashes/EXIF/probe/durations/audio/target <=4096/fps/transition/
-encoder into movie_assembly.v1. Handler rehashes run/retry/replay, stages RGB, bounded contained cancellable FFmpeg
-(30 s/output second, 900 s..4 h), publishes after success; cancel cleans partials. Images-as-frames or slideshow exact
-holds/playback/fitting/padding/rate. Crossfade subtracts transition, >half shortest refuses, zero concat. Music pad/trim/
-fade AAC, clip audio discarded. No individual video trims/audio passthrough/assembly interpolation; guide owns operations.
+Queued CPU, order kept. Compiler freezes hashes/EXIF/probes/audio/target<=4096/fps/transition/encoder into
+movie_assembly.v1. Handler rehashes run/retry/replay, stages RGB, runs bounded cancellable FFmpeg (30 s/output s,
+900 s..4 h), publishes on success, cleans partials. Image frames or slideshow holds/fit/pad. Crossfade subtracts
+transition (>half shortest refuses). Music pad/trim/0-200%/fade. Clip sound optional (slideshow): picture-length, silence
+if none, crossfaded, limited mix. No per-clip trims/interpolation.
 
 ### 7.1 Sequences and Storyboard takes
 

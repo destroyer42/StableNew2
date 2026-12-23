@@ -82,6 +82,7 @@ const OTHER_LABELS = {
   rerun_clip: "Again with changes",
   clip_batch: "Make clips",
   run_pack: "Run pack",
+  pack_words_save: "Save words", // PMF-5
   recipe_save: "Save recipe",
   recipe_delete: "Delete recipe",
   recipe_order: "Order recipes",

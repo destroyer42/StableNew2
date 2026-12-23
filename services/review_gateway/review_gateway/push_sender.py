@@ -99,12 +99,14 @@ class PushSender:
         self.transport = transport
 
     def send(self, code: str) -> dict[str, int]:
-        """Tell every subscribed phone ``code``. Returns how it went; a push is never repeated."""
+        """Tell every subscribed phone ``code``. Returns how it went; a push is never repeated.
+
+        Nothing is sent, now or later, while the PC's switch for all phones is off."""
 
         message = CODES[code]
         counts: Counter[str] = Counter()
         waiting = self.subscriptions.subscriptions()
-        if not waiting:
+        if not waiting or not self.subscriptions.allowed():
             return {}
         try:
             public = self.key.public()

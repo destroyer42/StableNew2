@@ -10,6 +10,8 @@ import stat
 
 import pytest
 from review_gateway import push_crypto, push_sender, push_store
+from review_gateway.contract import SCHEMA_VERSION
+from review_gateway.phone_contract import FEATURES
 from review_gateway.push_crypto import (
     PushUnavailable,
     VapidKey,
@@ -62,6 +64,7 @@ def service(rig, monkeypatch) -> Service:
     monkeypatch.setattr(push_sender, "encrypt", lambda message, _key, _auth: b"sealed:" + message)
     rig.gateway.push_key = FakeKey()
     rig.phone = rig.new_phone()
+    rig.sync = rig.client(rig.gateway.sync_app(), headers=rig.auth())
     rig.pair()
     return Service()
 
@@ -76,7 +79,12 @@ def put(rig, body: dict | None = None):
 
 def test_a_phone_turns_notifications_on_replaces_and_off(rig, service) -> None:
     state = rig.phone.get("/api/push").json()
-    assert state == {"available": True, "public_key": "public-one", "subscribed": False}
+    assert state == {
+        "available": True,
+        "public_key": "public-one",
+        "subscribed": False,
+        "allowed": True,
+    }
 
     assert put(rig, {**subscription(), "expirationTime": None}).json() == {"state": "stored"}
     assert put(rig).json() == {"state": "unchanged"}
@@ -274,7 +282,12 @@ def test_without_the_package_push_is_unavailable_and_the_rest_works(rig, service
     put(rig)
     rig.gateway.push_key.public = missing
     state = rig.phone.get("/api/push").json()
-    assert state == {"available": False, "public_key": None, "subscribed": False}
+    assert state == {
+        "available": False,
+        "public_key": None,
+        "subscribed": False,
+        "allowed": True,
+    }
     assert put(rig).status_code == 503
     assert rig.gateway.push_sender(service).send("needs_you") == {"unavailable": 1}
     assert len(rig.gateway.pushes.subscriptions()) == 1
@@ -383,3 +396,56 @@ def test_the_key_is_made_once_and_signs_for_the_push_service(tmp_path) -> None:
     point.verify(der, signed.encode(), ec.ECDSA(hashes.SHA256()))
     secret = (tmp_path / "key").read_text()
     assert secret not in repr(key) and secret not in token
+
+
+# -- the PC's side: how many phones, and one switch for all of them ---------------------------------------------------
+
+
+def switch(rig, allowed: object) -> object:
+    return rig.sync.post(
+        "/sync/v1/push",
+        json={"schema_version": SCHEMA_VERSION, "type": "push_switch", "allowed": allowed},
+    )
+
+
+def pc_view(rig) -> tuple[int, bool]:
+    body = rig.sync.get("/sync/v1/push").json()
+    rig.gateway.contract.validate("push_state", body)
+    return body["phones"], body["allowed"]
+
+
+def test_the_pc_turns_notifications_off_for_all_phones_and_on_again(rig, service) -> None:
+    assert "push_switch" in FEATURES
+    assert pc_view(rig) == (0, True)
+    put(rig)
+    assert pc_view(rig) == (1, True)
+    sender = rig.gateway.push_sender(service)
+
+    assert switch(rig, False).json()["allowed"] is False
+    assert pc_view(rig) == (1, False)
+    assert sender.send("needs_you") == {} and service.sent == []
+    state = rig.phone.get("/api/push").json()
+    assert (state["subscribed"], state["allowed"]) == (True, False)
+    # It is kept in the file, not in the process.
+    assert push_store.PushStore(rig.gateway.pushes.database, rig.clock).allowed() is False
+
+    assert switch(rig, True).json()["allowed"] is True
+    assert sender.send("needs_you") == {"sent": 1}  # the phone did not have to ask again
+
+
+def test_the_pc_counts_only_phones_a_push_would_reach(rig, service) -> None:
+    put(rig)
+    rig.gateway.push_key.public = lambda: "public-two"  # made with another key: never delivered
+    assert pc_view(rig) == (0, True)
+    put(rig)
+    assert pc_view(rig) == (1, True)
+    device = rig.gateway.pushes.subscriptions()[0][0].device_id
+    rig.gateway.store.revoke_device(device)
+    assert pc_view(rig) == (0, True)
+
+
+def test_the_switch_takes_only_its_own_payload_and_only_from_the_pc(rig, service) -> None:
+    assert switch(rig, "no").status_code == 422
+    assert rig.phone.post("/sync/v1/push", json={}).status_code in (401, 403, 404, 405)
+    assert rig.phone.get("/sync/v1/push").status_code in (401, 403, 404, 405)
+    assert pc_view(rig) == (0, True)

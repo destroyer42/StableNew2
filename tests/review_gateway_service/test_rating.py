@@ -303,6 +303,55 @@ def test_a_refused_submission_reopens_the_task_with_its_answers(rig: Rig) -> Non
     assert submit(rig, key="z" * 16).json()["state"] == "submitted"
 
 
+def test_a_set_is_received_only_once_the_pc_says_applied(rig: Rig) -> None:
+    samples.publish(rig, samples.pair_task())
+    paired(rig)
+
+    def where() -> tuple[str, bool]:
+        [task] = listed(rig)["tasks"]
+        assert detail(rig, "demo-pairs")["received"] is task["received"]
+        return task["state"], task["received"]
+
+    assert where() == ("open", False)
+    finish_pairs(rig)
+    assert where() == ("partly", False)
+    first = submit(rig).json()["submission_id"]
+    assert pending(rig)  # the PC reads it, and may still fail to write it
+    assert where() == ("submitted", False)
+    refusal = samples.acknowledgement(first, "refused", reason_code="already_rated")
+    rig.sync.post("/sync/v1/rating-acknowledgements", json=refusal)
+    assert where() == ("refused", False)
+    second = submit(rig, key="z" * 16).json()["submission_id"]
+    assert where() == ("submitted", False)
+    rig.sync.post("/sync/v1/rating-acknowledgements", json=samples.acknowledgement(second))
+    assert where() == ("done", True)
+
+
+def test_a_set_rated_on_the_pc_is_done_but_not_received(rig: Rig) -> None:
+    samples.publish(rig, samples.pair_task())
+    paired(rig)
+    finish_pairs(rig)
+    submit(rig)
+    rig.sync.post("/sync/v1/rating-tasks", json=samples.pair_task(state="done"))
+    [task] = listed(rig)["tasks"]
+    assert (task["state"], task["received"]) == ("done", False)
+
+
+def test_the_page_for_the_pc_counts_every_waiting_submission(rig: Rig, monkeypatch) -> None:
+    from review_gateway import rating_store
+
+    monkeypatch.setattr(rating_store, "SUBMISSION_PAGE", 1)
+    paired(rig)
+    for number, task_id in enumerate(("demo-one", "demo-two")):
+        samples.publish(rig, samples.pair_task(task_id))
+        finish_pairs(rig, task_id)
+        submit(rig, task_id, key=str(number) * 16)
+
+    page = rig.sync.get("/sync/v1/rating-submissions").json()
+    Contract(SCHEMA_PATH).validate("rating_submission_page", page)
+    assert (len(page["submissions"]), page["pending_total"]) == (1, 2)
+
+
 def test_an_unknown_submission_cannot_be_acknowledged(rig: Rig) -> None:
     response = rig.sync.post("/sync/v1/rating-acknowledgements", json=samples.acknowledgement())
     assert response.status_code == 404

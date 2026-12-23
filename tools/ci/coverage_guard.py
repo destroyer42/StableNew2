@@ -42,7 +42,7 @@ import census_shards  # noqa: E402
 import check_controller_surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SEARCH_BUDGET_S = 600  # the ``required`` job has 20 minutes in total
+SEARCH_BUDGET_S = 600  # the ``required`` job has 45 minutes in total
 _DECLARED = re.compile(r"^Coverage-Drop:\s*(\S+)\s+(?:--\s*)?(\S.*)$", re.MULTILINE)
 
 

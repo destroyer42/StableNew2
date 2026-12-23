@@ -58,6 +58,7 @@ from src.gui.views.review_last_decision_v2 import (
     LastDecisionStrip,
     build_viewer_rating,
 )
+from src.gui.views.review_provenance_v2 import ProvenanceArea
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -588,36 +589,14 @@ class ReviewTabFrame(ttk.Frame):
         self.meta_label.grid(row=4, column=0, sticky="ew")
         bind_wraplength(self.meta_label)
 
-        provenance_box = ttk.LabelFrame(
+        provenance = ProvenanceArea(
             right,
-            text="Prompts and provenance",
-            style="Dark.TLabelframe",
-            padding=8,
+            self._prior_review_summary_var,
+            lambda: getattr(self.app_controller, "face_match", None),
+            row=5,
         )
-        provenance_box.grid(row=5, column=0, sticky="ew", pady=(8, 0))
-        provenance_box.columnconfigure(0, weight=1)
-        self.provenance_text = tk.Text(
-            provenance_box,
-            height=8,
-            bg=TOKENS.colors.surface_tertiary,
-            fg=TOKENS.colors.text_muted,
-            insertbackground=TOKENS.colors.text_muted,
-            wrap="word",
-            borderwidth=1,
-            relief="solid",
-        )
-        style_text_widget(self.provenance_text, elevated=True)
-        self.provenance_text.configure(fg=TOKENS.colors.text_muted)
-        self.provenance_text.grid(row=0, column=0, sticky="ew")
+        self.face_match_line, self.provenance_text = provenance.face_match, provenance.text
         self._set_readonly_text(self.provenance_text, "Select an image to see its prompts.")
-        prior_review_label = ttk.Label(
-            provenance_box,
-            textvariable=self._prior_review_summary_var,
-            style="Dark.TLabel",
-            justify="left",
-        )
-        prior_review_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
-        bind_wraplength(prior_review_label)
 
         self._build_rating_details(right, row=6)
         self._build_feedback_area(right, row=7)
@@ -1356,6 +1335,7 @@ class ReviewTabFrame(ttk.Frame):
         self._selected_base_prompt = ""
         self._selected_base_negative_prompt = ""
         self._selected_image_path = None
+        self.face_match_line.show(None)
         self._selected_image_sha256 = ""
         self._provenance_view = None
         self._baseline_note_var.set("")
@@ -1714,6 +1694,7 @@ class ReviewTabFrame(ttk.Frame):
         if self._show_archived_image(path):
             return
         self._selected_image_path = path
+        self.face_match_line.show(path)
         self._selected_image_sha256 = ""
         self._reset_rating_controls()
         if self._rating_status_shown:
@@ -1762,6 +1743,7 @@ class ReviewTabFrame(ttk.Frame):
         ):
             return False
         self._selected_image_path = path
+        self.face_match_line.show(path)
         self._selected_image_sha256 = facts.digest
         self._reset_rating_controls()
         self._image_ready = False

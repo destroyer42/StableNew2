@@ -31,7 +31,7 @@ def test_census_shards_bound_wall_time_with_a_job_deadline_and_a_per_test_timeou
     shards = _ci_section("  full-suite-shard:", "  full-suite:")
     match = re.search(r"^    timeout-minutes: (\d+)$", shards, flags=re.MULTILINE)
     assert match is not None
-    assert 5 < int(match.group(1)) <= 30
+    assert 5 < int(match.group(1)) <= 40
     assert "--timeout=300" in " ".join(_census_shards_module().PYTEST_ARGS)
 
 

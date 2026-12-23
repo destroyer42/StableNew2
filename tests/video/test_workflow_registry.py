@@ -144,6 +144,8 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan_animate2_drive_i2v_v1", "1.5.0"),  # ANIM-LONG: the pose cache
         ("wan_animate2_drive_i2v_v1", "1.6.0"),  # VIDEO-01: v0.48.2
         ("wan_animate2_drive_i2v_v1", "1.7.0"),  # VIDEO-01-HELPERS: v0.48.2
+        ("wan_animate2_drive_i2v_v1", "1.8.0"),  # ANIMATE2-FRAMES-OUT
+        ("wan_animate2_drive_i2v_v1", "1.9.0"),  # ANIMATE2-FRAMES-OUT
         ("wan_animate2_prompt_i2v_v1", "1.0.0"),
         ("wan_animate2_prompt_i2v_v1", "1.1.0"),
         ("wan_animate2_prompt_i2v_v1", "1.2.0"),

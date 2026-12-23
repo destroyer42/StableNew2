@@ -2598,27 +2598,27 @@ the live gateway, a real replay on the GPU.
 
 ## 59. Helper LoRAs on Continue, and global prompts on a pack run (PHONE-HELPER-GLOBALS)
 
-**Continue's helpers.** The sheet offers each helper slot as "As it was", none, or a LoRA with strengths. An explicit **none** now means no helpers: `ContinueRequest.helper_loras` is `None` (the root clip's), `()` (none) or the slots, and the Storyboard form drops the root's helpers for `()`. Desktop Continue and Branch follow it.
+**Continue's helpers.** Each helper slot is "As it was", none, or a LoRA with strengths. `ContinueRequest.helper_loras` is `None` (the root clip's), `()` (none; the Storyboard form drops the root's) or the slots. Desktop Continue and Branch follow it.
 
-**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, each defaulting to the desktop's value (long text clipped to 80 characters). The run already reached `overlay_current_policy` via `compile_pack`. A sent value now applies to **this run only**: laid over the desktop's current policy and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, and a value equal to the published default is not sent, so it follows the desktop's at the PC.
+**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, defaulting to the desktop's (clipped to 80 characters). A sent value applies to **this run only**: laid over the desktop's current policy (`overlay_current_policy`) and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, as does the published default.
 
-**Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. Gateway and phone render what the PC publishes, so an older one of either runs as before; an older page shows no text default. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.
+**Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. An older gateway or phone runs as before. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.
 
 ## 60. About this engine, and Align offers (PHONE-ENGINE)
 
-On Make a clip, **About this engine ▸** opens a sheet over it (what was typed is kept) with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, the warnings, the length, and the last 10 finished or failed clips. Ratings are each category as good of rated (partly); none reads "No ratings yet." No single score, no images.
+On Make a clip, **About this engine ▸** opens a sheet over it with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, warnings, length, the last 10 finished or failed clips, and ratings per category as good of rated (partly), or "No ratings yet." No single score.
 
-**Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own reading (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results are the latest 500 completed or failed jobs from `JobRepository.list_recent_jobs`, matched to an engine by `job_facts(...).workflow`; ratings are the Clip Review records (`read_clip_reviews`), joined by job id and tallied by `build_clip_review_report`. An unreadable source gives empty results.
+**Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results: the latest 500 completed or failed jobs (`JobRepository.list_recent_jobs`), matched by `job_facts(...).workflow`; ratings: the Clip Review records (`read_clip_reviews`) by job id, tallied by `build_clip_review_report`. An unreadable source gives empty results.
 
-**Align.** Only the Follow engine offers it (`FollowEngine.aligns`). **Align to my picture ▸** (needs a picture) opens Follow a movement through `follow:open`, where Align Motion is already on; no new line-up path. Without the section nothing shows. **Needs a gateway redeploy** (new section name and feature). **Tests:** `test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.
+**Align.** Only the Follow engine offers it (`FollowEngine.aligns`). **Align to my picture ▸** (needs a picture) opens Follow a movement (`follow:open`), Align Motion already on. Without the section nothing shows. **Needs a gateway redeploy.** **Tests:** `test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.
 
 ## 61. Idle-GPU batches on the phone (IG-5)
 
-The Queue tab shows **Idle-GPU batches (N)** above Waiting: label, "Why: <reason>", state, counts, **Hold** or **Resume** where the PC says it applies, and a banner when Hold all batches is on. No Cancel or Approve (IG-9). Mechanics: [IDLE-GPU-100](../../work_packages/IDLE-GPU-100_idle_batch_inbox.md) section 4.
+The Queue tab shows **Idle-GPU batches (N)** above Waiting: label, "Why: <reason>", state, counts, **Hold** or **Resume** where it applies, and a banner under Hold all batches. No Cancel or Approve (IG-9). Mechanics: [IDLE-GPU-100](../../work_packages/IDLE-GPU-100_idle_batch_inbox.md) section 4.
 
-**Wire.** Queue section `batches` (at most 20; no path, no prompt) and `hold_all_batches`, from the desktop Queue panel's snapshot, sent only to a gateway listing feature `queue_inbox`; none with the inbox off. `queue_op` `hold` and `resume` take `target: {batch: <inbox id>}` (up to 64 of `a-z0-9._-`; `cancel` keeps the strict id), prepare then confirm with no sheet; refusals use the existing codes. A finished rating batch registers a To Rate sitting titled with the batch, "Why: <reason, one line, no PC path>" first (`rating_sitting.py`; answers under `rating_tasks/inbox_answers`).
+**Wire.** Queue section `batches` (at most 20; no path, no prompt) and `hold_all_batches`, from the desktop panel's snapshot (gateway feature `queue_inbox`); none with the inbox off. `queue_op` `hold` and `resume` take `target: {batch: <inbox id>}` (up to 64 of `a-z0-9._-`; `cancel` keeps the strict id), prepare then confirm with no sheet. A finished rating batch registers a To Rate sitting titled with the batch, "Why: <reason, one line, no PC path>" first (`rating_sitting.py`; answers under `rating_tasks/inbox_answers`).
 
-**Compatibility.** An older PC sends no `batches` and the phone shows nothing; an older gateway gets none and accepts all the PC sent. **Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`, `test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`. **Not verified:** a live batch, a phone.
+**Compatibility.** An older PC or gateway: none shown. **Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`, `test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`. **Not verified:** a live batch, a phone.
 
 ## 62. Full settings on More info (MORE-INFO-2)
 
@@ -2657,3 +2657,11 @@ unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publis
 id (8), size, code. **PC:** a thread fetches and checks; the applier files (`phone_uploads/`, Motion Library)
 and answers. Tests: `test_phone_uploads.py`, `test_phone_file_upload.py`. **Not built:** page. **Not verified:** phone,
 live.
+
+## 67. LoRAs for a picture from a list (PHONE-LORA-PICKER)
+
+A pack row's edit sheet and a picture's Edit prompt list the prompt's LoRAs and **Add a LoRA** (`core/lorapicker.js`). A
+pick is written into the prompt as `<lora:name:weight>`; no new parameter. **PC** (`picture_loras.py`): the
+`picture_loras` section is `menu_loras` per checkpoint. `run_pack` and `prompt_edit` refuse an added or changed tag
+that is gone or unfit (`setting_invalid`, `settings.hint`). **Needs a gateway redeploy, then the PC.** Tests:
+`test_phone_picture_loras.py`, `phone_e2e/test_lora_picker.py`. **Not verified:** a phone, live.

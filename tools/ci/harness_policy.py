@@ -56,6 +56,8 @@ def run_all_reason(changed: Iterable[str]) -> str:
     """Why no harness test may be skipped for these (non-documentation) paths; empty when the graph can answer."""
 
     for path in changed:
+        if affected_tests.is_covered(path):
+            continue  # its tests are named, see ``unreached``
         top, slash, _ = path.partition("/")
         name = path.rpartition("/")[2]
         if (
@@ -224,9 +226,14 @@ def unreached(changed: Iterable[str], tests: Sequence[str], *, root: Path = ROOT
     closures = {test: graph.closure(test) for test in tests}
     reachable = set().union(*closures.values())
     touched = set(changed)
+    covering = set().union(*(affected_tests.covering_tests(p, tests) for p in changed))
     tops = {p.partition("/")[0] for p in changed}
     packages = tuple(sorted({_qualification_package(p) for p in changed} - {""}))
-    data_folders = {p.rpartition("/")[0] for p in changed if not p.endswith(".py")}
+    data_folders = {
+        p.rpartition("/")[0]
+        for p in changed
+        if not p.endswith(".py") and not affected_tests.is_covered(p)
+    }
     names = {p.rpartition("/")[2] for p in changed} - {"__init__.py"}
     modules = {name for name in names if name.endswith(".py")}
     # A data file may be named by any code that loads it. A module is imported, except where a harness or a test builds
@@ -253,5 +260,7 @@ def unreached(changed: Iterable[str], tests: Sequence[str], *, root: Path = ROOT
     return [
         test
         for test in tests
-        if not reached(closures[test]) and not tops.intersection(SOURCE_SCANS.get(test, ()))
+        if test not in covering
+        and not reached(closures[test])
+        and not tops.intersection(SOURCE_SCANS.get(test, ()))
     ]

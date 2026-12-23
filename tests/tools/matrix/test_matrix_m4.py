@@ -69,7 +69,9 @@ def test_every_video_cell_is_compiled_or_says_why(spec, built):
             continue
         item = intents[r.cell]
         assert {"job", "refusal", "needs_intent"} & set(item), r.cell
-        if r.feature in ("i2v", "lora", "smooth", "seedvr2"):
+        if r.cell == "wan_animate2.seedvr2":
+            assert "driving video" in item["needs_intent"]  # its frames version is a driven one
+        elif r.feature in ("i2v", "lora", "smooth", "seedvr2"):
             assert "needs_intent" not in item, r.cell
     lines = video_lines(spec, results, list(intents.values()))
     assert len(lines) == len(video) and all(line.split(": ", 1)[1] for line in lines)
@@ -89,7 +91,9 @@ def test_families_that_cannot_say_why_in_the_products_words(built):
     by_cell = {r.cell: r for r in results}
     assert by_cell["wan22_5b.lora"].outcome == REFUSED
     assert "helper LoRA" in by_cell["wan22_5b.lora"].reason
-    assert by_cell["wan_animate2.seedvr2"].outcome == REFUSED  # it saves no frames
+    # ANIMATE2-FRAMES-OUT: a version saves frames, so the pair is possible; the matrix still has no driving video.
+    assert by_cell["wan_animate2.seedvr2"].outcome != REFUSED
+    assert by_cell["wan_animate2.seedvr2"].workflow_id == "wan_animate2_drive_i2v_v1"
     assert by_cell["ltx25.smooth"].outcome == NEEDS_OWNER
     assert "needs_intent" in intents["wan22_a14b.flf"]
 

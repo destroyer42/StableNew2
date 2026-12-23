@@ -14,6 +14,7 @@ from src.controller.pipeline_controller_services.history_handoff_service import 
 )
 from src.queue.batch_membership import BatchKey, BatchKind, replay_origin_of
 from src.queue.batch_projection import snapshot_metadata
+from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import JobStatus
 from tests.helpers.batch_ops_201 import (
     admit,
@@ -251,7 +252,9 @@ def test_nothing_is_replayed_automatically_and_restart_does_not_bypass_the_ackno
 ):
     source = image_file(tmp_path / "r.png")
     admit(stack, [review_njr("run", "rev", source=source, source_count=1)])
-    stack.queue.claim_next_job()  # RUNNING when the application "exits"
+    running = stack.queue.claim_next_job()  # RUNNING when the application "exits"
+    # Sent to a backend that may live on: it may have made something, so it never runs again by itself.
+    JobDispatchRecorder(stack.queue, running).sent(owned=False)
     submit_calls = []
     real = stack.service.submit_njrs
     stack.service.submit_njrs = lambda *a, **k: submit_calls.append(a) or real(*a, **k)

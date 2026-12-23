@@ -480,13 +480,10 @@
       "src/gui/log_trace_panel_v2.py": {
         "BLE001": 2
       },
-      "src/gui/main_window.py": {
-        "BLE001": 3
-      },
       "src/gui/main_window_v2.py": {
-        "BLE001": 97,
+        "BLE001": 96,
         "C901": 3,
-        "S110": 65,
+        "S110": 64,
         "S112": 1
       },
       "src/gui/model_comparison_readiness.py": {
@@ -784,7 +781,7 @@
         "C901": 1
       },
       "src/pipeline/prompt_pack_job_builder.py": {
-        "BLE001": 5
+        "BLE001": 4
       },
       "src/pipeline/replay_engine.py": {
         "BLE001": 1

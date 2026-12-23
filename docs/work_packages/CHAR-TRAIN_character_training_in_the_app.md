@@ -39,7 +39,7 @@ It builds on CHAR-LIB (`CHAR-LIB_character_library_design.md`, sections 4.1 and 
 | Character record (CHAR-LIB CL-1) | Approved 2026-12-06, not built |
 | Record storage | `src/generation_profiles/video_recipes.py` over `store.py`: numbered revisions, refuse on a changed revision, archive, restore |
 | Data-set planner (`tools/qualification/lora_dataset`) | Plan, caption check, cull, export, verify. Mix is 20/50/30 and 4 pictures are held out; section 5 changes both |
-| Face score (`tools/qualification/ident_score`) | Works as a sort. Calibrated for front and three-quarter views; there is no usable cut for side views |
+| Face score (`tools/ident_score`) | Works as a sort. Calibrated for front and three-quarter views; there is no usable cut for side views |
 | Still rendering | The tested recipe is a Klein edit on a separate ComfyUI started by a script. The app's own Klein edit goes through Forge |
 | Ratings | `register_rating_task` and the To Rate sync work. An answer that changes a character's step is new |
 | Trainers | sd-scripts for SDXL stills: installed, not yet run. musubi-tuner for Wan clips: passed a small trial with the app closed |

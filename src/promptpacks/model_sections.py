@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import logging
 import shutil
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -50,6 +50,16 @@ KNOWN_FAMILIES: frozenset[str] = frozenset(
         FAMILY_QWEN_IMAGE,
     }
 )
+#: Their names on the PC and the phone, in the order the editors list them.
+FAMILY_NAMES: dict[str, str] = {
+    FAMILY_SDXL: "SDXL",
+    FAMILY_Z_IMAGE: "Z-Image",
+    FAMILY_FLUX2_KLEIN: "FLUX.2 Klein",
+    FAMILY_FLUX1: "FLUX.1",
+    FAMILY_FLUX: "FLUX (other)",
+    FAMILY_IDEOGRAM4: "Ideogram 4",
+    FAMILY_QWEN_IMAGE: "Qwen-Image",
+}
 #: The parts one row section may hold. Anything else in a section is kept in the file and not compiled.
 SECTION_PARTS: tuple[str, ...] = (
     "text",
@@ -92,6 +102,13 @@ def written_for(document: Mapping[str, Any]) -> str:
     value = pack_data.get(WRITTEN_FOR_FIELD) if isinstance(pack_data, Mapping) else None
     family = str(value or "").strip()
     return family if family in KNOWN_FAMILIES else FAMILY_SDXL
+
+
+def may_have_section(family: str, basic: str, used: Collection[str] = ()) -> bool:
+    """Whether an editor (the PC's or the phone's) offers own words for ``family``: a known family, but not the one the
+    basic wording is for, nor the refused generic one, unless a row already has a section for it."""
+
+    return family in KNOWN_FAMILIES and (family in used or family not in (basic, FAMILY_FLUX))
 
 
 def document_has_sections(document: Mapping[str, Any]) -> bool:
@@ -239,7 +256,7 @@ def backup_before_first_section(
         return None
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, target)
-    logger.info("PromptPack %s backed up to %s before its first model section", path.name, target)
+    logger.info("A PromptPack was backed up before its first model section")
     return target
 
 
@@ -256,6 +273,7 @@ def restore_before_sections(pack_path: str | Path) -> Path:
 
 __all__ = [
     "BACKUP_FOLDER_SUFFIX",
+    "FAMILY_NAMES",
     "FAMILY_Z_IMAGE",
     "KNOWN_FAMILIES",
     "SECTIONS_FIELD",
@@ -266,6 +284,7 @@ __all__ = [
     "backup_before_first_section",
     "backup_path_for",
     "document_has_sections",
+    "may_have_section",
     "merge_settings",
     "model_settings_for",
     "normalize_row_sections",

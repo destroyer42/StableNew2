@@ -7,7 +7,10 @@ ComfyUI 0.38.0 (copied here, because CI has neither ComfyUI nor torch); every cl
 from __future__ import annotations
 
 import copy
+import functools
+import hashlib
 import importlib.util
+import io
 import json
 import math
 from pathlib import Path
@@ -518,12 +521,42 @@ class _Client:
     def download_view(self, filename, target, **_kwargs):
         target.parent.mkdir(parents=True, exist_ok=True)
         if filename.endswith(".png"):
-            Image.new("RGB", (480, 832), (90, 90, 90)).save(target)
+            target.write_bytes(_png((90, 90, 90)))
         else:
             target.write_bytes(filename.encode())
 
     def free_memory(self):
         pass
+
+
+@functools.cache
+def _png(colour: tuple[int, int, int]) -> bytes:  # every file is still its own copy on disk
+    buffer = io.BytesIO()
+    Image.new("RGB", (480, 832), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+_SHIFTS: dict[tuple, tuple] = {}
+
+
+def _search_each_picture_once(monkeypatch) -> None:
+    """The fake frames are a few flat pictures, so the shift search of the head paste sees the same input again and
+    again. The real search answers each distinct input once."""
+
+    search = redraw_mod.best_shift
+
+    def remembered(base, edited, ring, **limits):
+        arrays = tuple(
+            (a.shape, a.dtype.str, hashlib.sha256(a.tobytes()).digest())
+            for a in (base, edited, ring)
+        )
+        key = (search, arrays, tuple(sorted(limits.items())))
+        if key not in _SHIFTS:
+            _SHIFTS[key] = search(base, edited, ring, **limits)
+        difference, shift, offset = _SHIFTS[key]
+        return difference, shift, offset.copy()
+
+    monkeypatch.setattr(redraw_mod, "best_shift", remembered)
 
 
 class _Runtime:
@@ -564,11 +597,12 @@ class _World:
                     self._input(name)
             self._input(graphs_mod.name_of(step.case, "handoff"))
         monkeypatch.setattr(graphs_mod, "graph_problems", lambda graph, info: [])
+        _search_each_picture_once(monkeypatch)
 
     def _input(self, name):
         path = self.layout.inputs / name
         if name.endswith(".png"):
-            Image.new("RGB", (480, 832), (len(name), 0, 0)).save(path)
+            path.write_bytes(_png((len(name), 0, 0)))
         else:
             path.write_bytes(name.encode())
 

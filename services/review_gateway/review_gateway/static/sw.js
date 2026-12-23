@@ -5,7 +5,8 @@
 // pictures, and sw-downloads.js the runs the owner downloaded, with their clips (asked for with "?saved").
 // Whatever none of them names (/api/, /rating-media/, originals, other video, anything else) is left alone: no
 // respondWith, so the browser fetches as if there were no worker, and none of it is ever put in a cache. The worker
-// reads no cookie. sw-outbox.js, added last, sends what waits on the phone when the app is closed (PHONE-UX-23).
+// reads no cookie. sw-outbox.js sends what waits on the phone when the app is closed (PHONE-UX-23), and
+// sw-push.js, added last, shows the notifications (PHONE-NOTIFY).
 
 const SHELL = `rg-shell-${VERSION}`;
 const PREFIX = `/s/${VERSION}/`;

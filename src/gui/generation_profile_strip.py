@@ -97,6 +97,18 @@ class GenerationProfileStrip(ttk.Frame):
             (self.restore_button, self.save_button, self.update_button, self.favorite_button)
         ):
             button.grid(row=0, column=column, padx=(0, 4))
+        self.extras_button = ttk.Button(
+            buttons, text="Text and LoRAs...", command=self.edit_recipe_extras
+        )
+        self.extras_button.grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=(4, 0))
+        self.extras_var = tk.BooleanVar(master=self, value=True)
+        self.extras_check = ttk.Checkbutton(
+            buttons,
+            text="Add recipe text and LoRAs to new jobs",
+            variable=self.extras_var,
+            command=self._extras_switched,
+        )
+        self.extras_check.grid(row=1, column=1, columnspan=3, sticky="w", pady=(4, 0))
         self.evidence_label = ttk.Label(
             self.detail_frame,
             text="",
@@ -214,6 +226,7 @@ class GenerationProfileStrip(ttk.Frame):
             text="Remove favorite" if view.favorite else "Favorite for this model"
         )
         self.favorite_button.state(["!disabled"] if view.can_favorite else ["disabled"])
+        self.extras_button.state(["!disabled"] if view.can_favorite else ["disabled"])
 
     def toggle_details(self) -> None:
         self._details_open = not self._details_open
@@ -259,6 +272,33 @@ class GenerationProfileStrip(ttk.Frame):
         self.refresh()
         if not ok:
             logger.info("custom profile not saved: %s", message)
+
+    def _extras_switched(self) -> None:
+        controller = self._controller()
+        if controller is not None:
+            controller.set_recipe_extras_enabled(bool(self.extras_var.get()))
+
+    def edit_recipe_extras(self) -> None:
+        """Open the editor for the text and LoRAs the selected recipe adds."""
+
+        controller = self._controller()
+        edit = controller.recipe_edit() if controller is not None else None
+        if controller is None or edit is None:
+            self.message_label.configure(text="Select a profile first.")
+            return
+        from src.config.app_config import STABLENEW_WEBUI_ROOT
+        from src.gui.views.recipe_extras_dialog import RecipeExtrasDialog
+
+        ref = controller.state().selected
+
+        def save(name: str, extras: Any) -> tuple[bool, str]:
+            ok, message = controller.on_save_recipe_extras(edit, ref, name, extras)
+            if ok:
+                self.message_label.configure(text=message)
+                self.refresh()
+            return ok, message
+
+        RecipeExtrasDialog(self, edit, save, webui_root=STABLENEW_WEBUI_ROOT or None)
 
     def toggle_favorite(self) -> None:
         controller = self._controller()

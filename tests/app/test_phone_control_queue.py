@@ -535,6 +535,18 @@ def test_the_section_shows_running_waiting_and_finished_with_no_prompt(env):
     assert "private prompt" not in json.dumps(body)
 
 
+def test_a_job_put_back_after_a_crash_says_so(env):
+    env.add("one", "two")
+    env.jobs.job_queue.get_job(
+        "one"
+    ).execution_metadata.last_control_action = "requeued_after_crash"
+
+    first, second = body_of(env)["queued"]
+
+    assert first["detail"].startswith("put back after a crash")
+    assert "crash" not in second["detail"]
+
+
 def test_a_cancelled_job_the_runner_still_holds_is_stopping(env):
     env.add("one", "two")
     env.start()

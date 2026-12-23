@@ -580,7 +580,7 @@ def test_runbook_does_not_recommend_the_whitespace_split_command_environment_ove
             assert "not** the recommended path" in squashed and "split it on whitespace" in squashed
             assert "leave it unset" in squashed
             assert "do not paste the verifier's output into it" in squashed
-    source = ROOT / "src" / "video" / "comfy_process_manager.py"
+    source = ROOT / "src" / "video" / "comfy_start_control.py"
     assert 'os.environ.get("STABLENEW_COMFY_COMMAND", "").split()' in source.read_text(encoding="utf-8")
     for other in ("STABLENEW_COMFY_WORKDIR", "STABLENEW_COMFY_BASE_URL"):
         assert other not in text  # one supported configuration path, not a mix of authorities
@@ -590,7 +590,10 @@ def test_runbook_does_not_recommend_the_whitespace_split_command_environment_ove
 
 
 def test_comfy_lifecycle_never_kills_by_name_or_adopts_an_unowned_process() -> None:
-    source = (ROOT / "src" / "video" / "comfy_process_manager.py").read_text(encoding="utf-8")
+    source = "".join(
+        (ROOT / "src" / "video" / name).read_text(encoding="utf-8")
+        for name in ("comfy_process_manager.py", "comfy_start_control.py")
+    )
 
     for forbidden in ("taskkill", "process_iter", "pkill", "killall", "psutil", "name ==", ".name()"):
         assert forbidden not in source, forbidden

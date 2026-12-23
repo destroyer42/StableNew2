@@ -16,7 +16,7 @@ from src.prompting.pack_model_settings import settings_fit
 
 log = logging.getLogger(__name__)
 
-_READ_ERRORS = (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, RuntimeError)
+READ_ERRORS = (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, RuntimeError)
 
 
 def resources_of(context: Any) -> Mapping[str, Any]:
@@ -24,7 +24,7 @@ def resources_of(context: Any) -> Mapping[str, Any]:
 
     try:
         return dict(context.host.gateway_resources())
-    except _READ_ERRORS as error:
+    except READ_ERRORS as error:
         log.debug("No backend lists for the pack settings (%s)", type(error).__name__)
         return {}
 
@@ -36,7 +36,7 @@ def not_applied(model_name: str, values: Mapping[str, Any]) -> tuple[str, ...]:
 
     try:
         model_policy = _resolve(model_name)
-    except _READ_ERRORS:
+    except READ_ERRORS:
         return ()
     return settings_fit(model_policy, list(values)).hidden
 
@@ -86,7 +86,7 @@ def _family_of(resources: Mapping[str, Any]) -> dict[str, str]:
             continue
         try:
             family = str(_resolve(name).family or "")
-        except _READ_ERRORS:
+        except READ_ERRORS:
             continue
         if family and family != FAMILY_UNKNOWN:
             found[choice] = family
@@ -102,7 +102,7 @@ def model_families(context: Any) -> list[tuple[str, Any, str]]:
         return []
     try:
         return family_policies(_checkpoints(context), _resolve)
-    except _READ_ERRORS as error:
+    except READ_ERRORS as error:
         log.debug("No model families for the pack settings (%s)", type(error).__name__)
         return []
 

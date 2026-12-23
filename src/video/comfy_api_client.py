@@ -17,6 +17,7 @@ from src.api.http_transport import (
     HttpTransportError,
     RequestPolicy,
 )
+from src.utils.dispatch_marks import note_output, note_sent, same_endpoint
 from src.video.comfy_progress import ComfyProgressStream
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,19 @@ def _upload_stream(path: Path, expected_sha256: str | None) -> Iterator[IO[bytes
                 raise ValueError(f"Workflow input SHA-256 changed before upload: {path}")
             frozen.seek(0)
             yield frozen
+
+
+def _comfy_dies_with_the_app(base_url: str) -> bool:
+    """True only for a live, contained ComfyUI StableNew launched that serves exactly this address."""
+    from src.video.comfy_process_manager import get_global_comfy_process_manager
+
+    manager = get_global_comfy_process_manager()
+    return (
+        manager is not None
+        and manager.is_running()
+        and manager.contained
+        and same_endpoint(manager.configured_base_url, base_url)
+    )
 
 
 class ComfyApiClient:
@@ -100,11 +114,15 @@ class ComfyApiClient:
     ) -> dict[str, Any]:
         normalized_prompt_id = str(prompt_id or "").strip()
         path = f"/history/{normalized_prompt_id}" if normalized_prompt_id else "/history"
-        return self._get_json(path, timeout=timeout)
+        payload = self._get_json(path, timeout=timeout)
+        if normalized_prompt_id and payload:
+            note_output()  # ComfyUI lists a prompt only once it has ended
+        return payload
 
     def queue_prompt(self, payload: dict[str, Any], *, timeout: float = 30.0) -> dict[str, Any]:
         """Start a generation.  Not idempotent: never retried (see the class docstring)."""
 
+        note_sent(lambda: _comfy_dies_with_the_app(self.base_url))
         return self._transport.request_json(
             "POST",
             "/prompt",

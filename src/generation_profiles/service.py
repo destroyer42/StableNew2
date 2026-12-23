@@ -38,6 +38,7 @@ from src.generation_profiles.contract import (
     ProfileError,
     ProfileRef,
 )
+from src.generation_profiles.extras import RecipeExtras
 from src.generation_profiles.identity import (
     MATCH_EXACT,
     IdentityMatch,
@@ -435,6 +436,7 @@ class GenerationProfileService:
         provenance: Mapping[str, Any] | None = None,
         select: bool = True,
         expected_revision: int | None = None,
+        extras: RecipeExtras | None = None,
     ) -> GenerationProfile:
         """Save the working Base Generation values as a Custom profile (new, or the next revision of ``update_ref``).
 
@@ -472,6 +474,7 @@ class GenerationProfileService:
             provenance=provenance,
             expected_revision=expected_revision,
             must_exist=update_ref is not None,
+            extras=extras,
         )
         if select:
             self._selected[resolved.identity.key] = profile.ref
@@ -515,6 +518,18 @@ class GenerationProfileService:
                 ref.kind, ref.profile_id, ref.revision if ref.kind == KIND_RESEARCH else None
             )
         self._store.set_favorite(identity.key, ref)
+
+    def recipe_in_use(self, model_name: str) -> GenerationProfile | None:
+        """The Custom recipe whose extras every job of this model gets: its favorite, on the PC, phone and in a batch."""
+
+        identity = self.resolve(model_name).identity
+        favorite = self._store.favorite_for(identity.key)
+        if favorite is None or favorite.kind != KIND_CUSTOM:
+            return None
+        profile = self.get(favorite, identity)
+        if profile is None or not _profile_match(profile, identity).applies:
+            return None
+        return profile
 
     # ------------------------------------------------------------------ startup defaults
 

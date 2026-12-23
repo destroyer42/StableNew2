@@ -17,6 +17,7 @@ import pytest
 
 from src.controller.job_execution_controller import JobExecutionController
 from src.queue.dispatch_evidence import NEVER_INVOKED
+from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, RetryAttempt, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
@@ -477,13 +478,13 @@ def test_the_execution_controller_leaves_a_claimed_job_alone(stack):
 
 
 def test_a_running_job_is_never_replayed_by_a_restart(tmp_path):
-    """Guard: a job RUNNING when the process died is FAILED / action-required and is not runnable again."""
+    """Guard: a job whose request may still run in an external backend is FAILED / action-required after a crash."""
 
     path = tmp_path / "jobs.sqlite3"
     first = JobRepository(path)
     queue = JobQueue(repository=first)
     queue.submit(make_queue_job(JOB))
-    queue.claim_next_job()
+    JobDispatchRecorder(queue, queue.claim_next_job()).sent(owned=False)
     first.close()
 
     second = JobRepository(path)

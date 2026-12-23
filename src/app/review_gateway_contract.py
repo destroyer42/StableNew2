@@ -130,6 +130,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "recipe",
             "assist",
             "row_units",
+            "recipe_extras",
         }
     ),
     "recipe_save": frozenset(
@@ -213,12 +214,25 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "time_s",
         }
     ),
-    "item_settings": frozenset(),
+    "item_settings": frozenset(
+        {
+            "start_picture",
+        }
+    ),
     "pose_set": frozenset(
         {
             "bodies",
             "angles",
             "size",
+        }
+    ),
+    "pack_words_save": frozenset(
+        {
+            "row",
+            "family",
+            "text",
+            "negative",
+            "use_basic",
         }
     ),
     "file_upload": frozenset(
@@ -228,6 +242,15 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "media_type",
             "size",
             "sha256",
+        }
+    ),
+    "recipe_extras": frozenset(
+        {
+            "revision",
+            "positive",
+            "negative",
+            "loras",
+            "favorite",
         }
     ),
 }
@@ -311,9 +334,19 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "pack_words_save": frozenset(
+        {
+            "pack",
+        }
+    ),
     "file_upload": frozenset(
         {
             "",
+        }
+    ),
+    "recipe_extras": frozenset(
+        {
+            "recipe",
         }
     ),
 }
@@ -336,6 +369,12 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
         }
     ),
     "pose_set": frozenset(
+        {
+            "prepare",
+            "confirm",
+        }
+    ),
+    "pack_words_save": frozenset(
         {
             "prepare",
             "confirm",
@@ -387,7 +426,12 @@ SECTION_NAME = re.compile(
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
     r"|characters"
+    r"|face_match"
     r"|pack_fit"
     r"|pack_settings"
+    r"|pack_sections"
+    r"|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|uploads"
+    r"|picture_loras"
+    r"|recipe_extras"
 )

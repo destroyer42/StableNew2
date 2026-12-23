@@ -145,6 +145,8 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
         "1.5.0",
         "1.6.0",  # VIDEO-01: the picker version since COMFY-0482-PICKER
         "1.7.0",  # VIDEO-01-HELPERS: the v0.48.2 pose-cache copy
+        "1.8.0",  # ANIMATE2-FRAMES-OUT: 1.6.0 that saves frames
+        "1.9.0",  # ANIMATE2-FRAMES-OUT: 1.7.0 that saves frames
     ]
     listed = {
         record["workflow_id"]: record["workflow_version"]

@@ -16,11 +16,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def requeue_for_app_close(self: JobQueue, job_id: str) -> Job | None:
-    """Requeue local work whole; detach marked attempts without changing their row."""
+def requeue_for_app_close(
+    self: JobQueue, job_id: str, *, worker_returned: bool = False
+) -> Job | None:
+    """Requeue local work whole; detach marked attempts without changing their row.
+
+    ``worker_returned`` is the job's own worker settling it. Until that call the row says ``closing``: when the process
+    ends without it, the worker hung, and the next start counts the job as interrupted (``interrupted_recovery``).
+    """
     with self._repository.defer_emissions(), self._transition_lock:
         if owns_serial_attempt(self._repository, job_id):
             return None  # detach: keep durable ownership, no cancellation or whole-job replay
+        if worker_returned:
+            _worker_came_back(self, job_id)
         with self._lock:
             job = self._running_locked(job_id)
             if job is None:
@@ -38,6 +46,8 @@ def requeue_for_app_close(self: JobQueue, job_id: str) -> Job | None:
         candidate.execution_metadata.last_control_action = APP_CLOSE_REQUEUE_CONTROL_ACTION
         candidate.execution_metadata.return_to_queue_count += 1
         candidate.execution_metadata.stage_checkpoints = []
+        if candidate.execution_metadata.interrupt is not None:
+            candidate.execution_metadata.interrupt.closing = not worker_returned
         try:
             self._commit_transition(
                 job,
@@ -58,3 +68,13 @@ def requeue_for_app_close(self: JobQueue, job_id: str) -> Job | None:
     self._notify_status(job, JobStatus.QUEUED)
     self._notify_state_listeners()
     return job
+
+
+def _worker_came_back(self: JobQueue, job_id: str) -> None:
+    """The close had already put the job back; its worker did not hang after all, so this was a normal close."""
+    job = self._jobs.get(job_id)
+    marks = job.execution_metadata.interrupt if job is not None else None
+    if job is None or marks is None or not marks.closing or job.status is not JobStatus.QUEUED:
+        return
+    marks.closing = False
+    self._repository.persist_runtime_state(job)

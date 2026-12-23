@@ -435,10 +435,9 @@ class PreviewPanelV2(ttk.Frame):
         try:
             from src.gui_v2.adaptation_notice import (
                 compact_adaptation_notice,
+                job_notice,
                 manifest_from_effective_configuration,
-                preview_warning_notice,
             )
-            from src.pipeline.policy_warnings import pending_warnings
 
             metadata = getattr(job, "extra_metadata", {}) or {}
             manifest = metadata.get("prompt_adaptation") or manifest_from_effective_configuration(
@@ -446,7 +445,7 @@ class PreviewPanelV2(ttk.Frame):
             )
             lines = (
                 compact_adaptation_notice(manifest),
-                preview_warning_notice(pending_warnings(job)),
+                job_notice(job),
             )
             return "\n".join(line for line in lines if line)
         except Exception:

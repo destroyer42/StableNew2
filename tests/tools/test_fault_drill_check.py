@@ -32,13 +32,16 @@ def _database(path: Path, *statements: str) -> Path:
     return path
 
 
-def _jobs(path: Path, status: str = "failed", updated: datetime = START) -> Path:
+def _jobs(
+    path: Path, status: str = "failed", updated: datetime = START, metadata: str = "{}"
+) -> Path:
     envelope = json.dumps({"error_type": drill.INTERRUPTED})
     stamp = updated.astimezone(UTC).replace(tzinfo=None).isoformat()
     return _database(
         path,
-        "CREATE TABLE jobs (job_id TEXT, status TEXT, updated_at TEXT, error_envelope TEXT)",
-        f"INSERT INTO jobs VALUES ('j1', '{status}', '{stamp}', '{envelope}')",
+        "CREATE TABLE jobs (job_id TEXT, status TEXT, updated_at TEXT, error_envelope TEXT, "
+        "execution_metadata TEXT)",
+        f"INSERT INTO jobs VALUES ('j1', '{status}', '{stamp}', '{envelope}', '{metadata}')",
     )
 
 
@@ -49,6 +52,19 @@ def _jobs(path: Path, status: str = "failed", updated: datetime = START) -> Path
 def test_app_killed(tmp_path: Path, status: str, age: int, expected: str) -> None:
     copy = _jobs(tmp_path / "jobs.sqlite3", status, START + timedelta(seconds=age))
     assert drill.check_app_killed(START, copy).status == expected
+
+
+def test_app_killed_accepts_a_job_that_was_put_back(tmp_path: Path) -> None:
+    path = tmp_path / "jobs.sqlite3"
+    copy = _jobs(path, "queued", metadata=json.dumps({"interrupt": {"interruptions": 1}}))
+    with sqlite3.connect(copy) as connection:
+        connection.execute("UPDATE jobs SET error_envelope = NULL")
+    connection.close()
+    result = drill.check_app_killed(START, copy)
+    assert (result.status, result.detail) == (
+        "PASS",
+        "0 job(s) failed as interrupted, 1 put back",
+    )
 
 
 @pytest.mark.parametrize(

@@ -691,7 +691,7 @@ def run_trial(
             if clip.smoke:
                 peaks = row["peaks"]
                 if row["status"] == "completed" and (
-                    peaks["vram_used_mib"] <= 0 or peaks["samples"] < 2
+                    not peaks["vram_used_mib"] or peaks["samples"] < 2
                 ):
                     raise RunStopped(
                         "the smoke clip reports no real VRAM figure; the sampler is broken and the run stops"

@@ -32,6 +32,7 @@ CAPS = {
     "sw-media.js": 300,
     "sw-downloads.js": 300,
     "sw-outbox.js": 300,
+    "sw-push.js": 300,
 }
 OVERSIZED: dict[str, int] = {}
 

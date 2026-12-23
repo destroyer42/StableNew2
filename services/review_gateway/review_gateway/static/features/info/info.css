@@ -1,5 +1,5 @@
 /* NAME-INFO: what "More info" lists. The panel itself (.info) is core/core.css's: triage and compare use it too. */
-.moreinfo a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); }
+.open-item { display: inline-flex; align-items: center; min-height: 44px; margin-right: 1rem; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; }
 .moreinfo h2 { font-size: var(--text-m); margin: var(--s2) 0 var(--s1); }
 /* MORE-INFO-2: the full prompt and settings, each prompt with Copy. */
 .moreinfo h3 { font-size: var(--text-s); margin: var(--s2) 0 var(--s1); }

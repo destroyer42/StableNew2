@@ -290,6 +290,8 @@ class UnifiedJobSummary:
     facts: JobFacts | None = None
     #: When the job began running (the queue's naive-UTC clock); ``None`` until it has. The queue chip's elapsed time.
     started_at: datetime | None = None
+    #: Plain words the queue adds about this job ("put back after a crash"); "" for most jobs.
+    queue_note: str = ""
 
     @staticmethod
     def _truncate(value: str) -> str:

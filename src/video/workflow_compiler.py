@@ -84,12 +84,28 @@ def _render_template_value(template: Any, context: dict[str, Any]) -> Any:
     return _normalize_value(template)
 
 
+_TEXT_FIELDS = ("prompt", "negative_prompt")
+
+
+def _require_text_prompts(spec: WorkflowSpec, request: VideoExecutionRequest) -> None:
+    """Prompt fields must be text; ``None`` still counts as missing."""
+
+    for name in _TEXT_FIELDS:
+        value = getattr(request, name)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(
+                f"Workflow '{spec.workflow_id}' was not queued: its {name.replace('_', ' ')} must be text, "
+                f"not {type(value).__name__}"
+            )
+
+
 class WorkflowCompiler:
     def compile(
         self,
         spec: WorkflowSpec,
         request: VideoExecutionRequest,
     ) -> CompiledWorkflowRequest:
+        _require_text_prompts(spec, request)
         compiled_inputs: dict[str, Any] = {}
         backend_inputs: dict[str, Any] = {}
 

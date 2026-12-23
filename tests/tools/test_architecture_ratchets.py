@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,24 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import run_architecture_ratchets as arch  # noqa: E402
 
 pytestmark = pytest.mark.tool_nightly
+
+
+@pytest.fixture(scope="module")
+def each_file_scanned_once() -> Iterator[None]:
+    """``collect`` parses all of ``src``. A file's counts depend only on its name and text, so the collects here
+    share them; a probe file a test adds is new text and is scanned."""
+
+    scan = arch.scan_source
+    seen: dict[tuple[str, str], dict[str, int]] = {}
+
+    def remembered(relative: str, source: str) -> dict[str, int]:
+        if (relative, source) not in seen:
+            seen[relative, source] = scan(relative, source)
+        return dict(seen[relative, source])
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(arch, "scan_source", remembered)
+        yield
 
 
 def test_a_daemon_thread_is_counted_whether_it_is_a_raw_thread_or_a_registry_spawn() -> None:
@@ -85,6 +104,7 @@ def test_a_new_violation_in_a_clean_file_is_a_regression() -> None:
     )
 
 
+@pytest.mark.usefixtures("each_file_scanned_once")
 def test_the_checked_in_baseline_is_current_well_formed_and_refers_to_real_files() -> None:
     baseline = arch.load_baseline()
     assert baseline and all((ROOT / path).is_file() for path in baseline)
@@ -92,6 +112,7 @@ def test_the_checked_in_baseline_is_current_well_formed_and_refers_to_real_files
     assert arch.compare(arch.collect(), baseline) == []  # the repository satisfies its own ratchet
 
 
+@pytest.mark.usefixtures("each_file_scanned_once")
 def test_end_to_end_a_new_daemon_thread_in_a_clean_module_fails_the_real_check() -> None:
     probe = ROOT / "src" / "_p1_5b_probe_thread.py"
     probe.write_text(
@@ -150,6 +171,7 @@ def test_ai_assist_relative_imports_that_leave_the_package_are_counted() -> None
     }
 
 
+@pytest.mark.usefixtures("each_file_scanned_once")
 def test_the_ai_assist_rule_applies_only_to_ai_assist_and_the_package_is_clean() -> None:
     assert arch.scan_source("src/services/x.py", "from src.queue.job_queue import JobQueue\n") == {}
     assert not [
@@ -202,6 +224,7 @@ def test_atomic_io_and_the_allowlist_are_exempt_and_every_allowlist_entry_has_a_
         assert arch.scan_source(path, source) == {}
 
 
+@pytest.mark.usefixtures("each_file_scanned_once")
 def test_end_to_end_a_new_non_atomic_write_in_a_clean_module_fails_the_real_check() -> None:
     probe = ROOT / "src" / "_store_atomic_913_probe.py"
     probe.write_text(
@@ -269,6 +292,7 @@ def test_broad_handlers_are_ratcheted_in_both_directions() -> None:
     assert problems[1].startswith("broad_excepts IMPROVED: src/a.py") and "--update" in problems[1]
 
 
+@pytest.mark.usefixtures("each_file_scanned_once")
 def test_end_to_end_a_new_broad_handler_in_a_clean_module_fails_the_real_check() -> None:
     probe = ROOT / "src" / "_audit_03_probe_except.py"
     probe.write_text(

@@ -434,3 +434,14 @@ body:has(.selectbar) #view { padding-bottom: calc(var(--s8) + var(--tabs) + env(
   .triage:not(.item-screen) { overflow-y: auto; }
   .triage:not(.item-screen) > .stage { flex: 1 0 12rem; }
 }
+
+/* PHONE-LORA-PICKER (core/lorapicker.js): the LoRAs in a prompt, each with its weight, and the list to add one from. */
+.lora-picker { margin: var(--s2) 0; }
+.lora-chosen { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.lora-chosen p { margin: 0 0 var(--s1); overflow-wrap: anywhere; }
+.lora-weight { display: flex; gap: var(--s2); align-items: center; }
+.lora-weight input { flex: 1 1 4rem; min-width: 0; width: 4rem; text-align: center; }
+.lora-weight .lora-remove { margin-left: auto; }
+.lora-find { width: 100%; box-sizing: border-box; padding: var(--s2); }
+.lora-list { display: flex; flex-direction: column; gap: var(--s1); max-height: 45vh; overflow-y: auto; margin-top: var(--s2); }
+.lora-list button { flex: none; width: 100%; text-align: left; overflow-wrap: anywhere; }

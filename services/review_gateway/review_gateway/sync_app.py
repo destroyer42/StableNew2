@@ -23,6 +23,9 @@ from .media import is_digest
 from .motion_routes import sync_motion_routes
 from .motion_store import MotionStore
 from .phone_contract import FEATURES
+from .push_crypto import VapidKey
+from .push_routes import sync_push_routes
+from .push_store import PushStore
 from .rating_routes import sync_rating_routes
 from .rating_store import RatingStore
 from .store import Store
@@ -68,6 +71,8 @@ PAGE_LIMIT = 500
 #: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 #: ``recipe_editor`` (RECIPES-2): the ``recipe_order`` control, ``recipe_save``'s ``revision`` and ``copy_of``, the
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
+#: ``recipe_extras`` (MODEL-RECIPE-EXTRAS-PHONE): the ``recipe_extras`` control and section, and ``run_pack``'s
+#: ``recipe_extras`` switch and its result's ``why``.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
@@ -108,6 +113,7 @@ PAGE_LIMIT = 500
 #: ``pack_variations`` (PHONE-PACK-VARIATIONS): ``run_pack``'s ``row_slots``, ``result.assist.variations`` and the
 #: ``pack/<id>`` section's ``slots`` and ``plain_variations`` members.
 #: ``ai_looks`` (SR200-7): the ``ai_looks`` section (what the PC's AI saw in a picture; the phone only shows it).
+#: ``face_match`` (REFPACK-FACE-SCREEN): the ``face_match`` section (a word and a number the phone only shows).
 #: ``clip_motion`` (PHONE-BATCH-MOTION): ``clip_batch``'s ``item_motion`` (a motion line for each picture) and the
 #: ``engines`` section's ``batch.item_motion``.
 #: ``assist_retry`` (PHONE-AI-RETRY): the ``assist`` control's ``retry``, ``result.assist.retry`` and the reason
@@ -116,10 +122,14 @@ PAGE_LIMIT = 500
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
+#: ``pack_words`` (PMF-5): the ``pack_words_save`` control and the ``pack_sections`` and ``pack_words`` sections (a
+#: pack's own words for a model family, read and saved from the phone).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
 #: ``device_grant_queue`` (PHONE-QUEUE-TOGGLE-GATEWAY): the same route carries the queue grant.
 #: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.
 #: ``pc_runs`` (PHONE-NOTIFY): ``pc_status.runs``, when the PC's last run finished.
+#: ``picture_loras`` (PHONE-LORA-PICKER): the ``picture_loras`` section (the LoRAs that fit each checkpoint).
+#: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -161,6 +171,8 @@ def build_sync_app(
     timings: TimingStore,
     motions: MotionStore | None = None,
     uploads: UploadStore | None = None,
+    pushes: PushStore | None = None,
+    push_key: VapidKey | None = None,
 ) -> Starlette:
     async def payload(request: Request, name: str) -> dict:
         body = await read_json(request)
@@ -339,6 +351,7 @@ def build_sync_app(
             Route("/sync/v1/deploy-requests", deploy_requests, methods=["POST"]),
             Route("/sync/v1/deploy-status", deploy_status, methods=["GET"]),
             Route("/sync/v1/pc-status", pc_status, methods=["PUT"]),
+            *(sync_push_routes(pushes, push_key, store, payload) if pushes and push_key else []),
             *sync_rating_routes(ratings),
             *sync_timing_routes(timings),
             *(sync_motion_routes(motions) if motions is not None else []),

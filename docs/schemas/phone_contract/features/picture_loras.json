@@ -1,0 +1,128 @@
+{
+  "about": "PHONE-LORA-PICKER: the LoRAs that fit each checkpoint, for the picture forms' LoRA list.",
+  "gateway_features": [
+    "picture_loras"
+  ],
+  "sections": {
+    "picture_loras": {}
+  },
+  "definitions": {
+    "section_body_picture_loras": {
+      "description": "PHONE-LORA-PICKER: the LoRAs a phone may pick for a picture, as the PC picker's own menu lists them. loras are plain names (no path); a group's fits are places in it, its note says what is left out and why, and minimum and maximum bound the weight. checkpoints name their group by the Checkpoint choice id of run_pack and by file name. not_listed counts the files left out of loras. The phone writes a pick into the prompt as a <lora:name:weight> tag; the PC checks it again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "loras",
+        "not_listed",
+        "step",
+        "default",
+        "checkpoints",
+        "groups"
+      ],
+      "properties": {
+        "loras": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\\\/<>:\"]*$"
+          }
+        },
+        "not_listed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "default": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        "checkpoints": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "group"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "group": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 199
+              }
+            }
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "family",
+              "minimum",
+              "maximum",
+              "fits",
+              "note"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "family": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "minimum": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "maximum": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "fits": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4999
+                }
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

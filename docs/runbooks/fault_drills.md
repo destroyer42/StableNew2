@@ -21,8 +21,9 @@ New-Item -ItemType Directory -Force $Drill
 3. Start StableNew, look at History, close it normally.
 4. Run `Copy-Item "$Main\state\jobs.sqlite3*" $Drill -Force`.
 
-- See: the job failed as interrupted; it does not run again by itself.
-- Evidence: the copy has it `failed`, `INTERRUPTED_RESTART_ACTION_REQUIRED`.
+- See: with no picture made yet and Forge started by StableNew, the row says "put back after a crash" and the job runs
+  again. With a picture made, or a Forge you started, it failed as interrupted and does not run by itself.
+- Evidence: the copy counts its interruption, or has it `failed`, `INTERRUPTED_RESTART_ACTION_REQUIRED`.
 - Put back: nothing; **Replay Job** if wanted.
 
 ## D2 backend-stopped

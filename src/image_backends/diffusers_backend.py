@@ -64,7 +64,8 @@ from src.services.runtime_transition_service import (
     RuntimeTransitionCoordinator,
     RuntimeTransitionError,
 )
-from src.utils.managed_process import ProcessOutcome, run_bounded
+from src.utils.dispatch_marks import note_output, note_sent
+from src.utils.managed_process import ProcessOutcome, containment_required, run_bounded
 from src.utils.memory_warnings import append_memory_warning
 
 logger = logging.getLogger(__name__)
@@ -442,6 +443,9 @@ class DiffusersImageBackend:
             lambda event: self._emit_progress(pipeline, request, event),
             self._clock,
         )
+        note_sent(
+            containment_required
+        )  # then ``run_bounded`` starts the child contained or not at all
         outcome = self._runner(
             [self._interpreter, "-I", str(WORKER_PATH), str(job_dir)],
             timeout_seconds=profile.residency.timeout_seconds(plan.preset.steps, len(plan.seeds)),
@@ -452,6 +456,7 @@ class DiffusersImageBackend:
             record_ownership=True,
             keep_output_tail=True,
         )
+        note_output()
         if outcome.cancelled:
             from src.controller.runtime_state import CancellationError
 

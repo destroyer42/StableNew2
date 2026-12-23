@@ -77,14 +77,14 @@ def _text(path: Path, job_id: str) -> str:
         )
 
 
-@pytest.fixture
-def database(tmp_path: Path) -> Path:
+@pytest.fixture(scope="module")
+def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Full copies, the build that stored only the optimizer record, and today's rows, in one file.
 
     The row ids have a gap (``gone`` was deleted), so a compaction that renumbers rows cannot pass.
     """
 
-    path = tmp_path / "state" / "jobs.sqlite3"
+    path = tmp_path_factory.mktemp("template") / "jobs.sqlite3"
     repository = JobRepository(path)
     queue = JobQueue(repository=repository)
     _complete(queue, "gone", {"variants": ["x" * 200_000]})
@@ -107,6 +107,17 @@ def database(tmp_path: Path) -> Path:
         ("INSERT INTO experiment_snapshots VALUES ('abc', '{\"plan\": 1}', 'then')", ()),
         ("INSERT INTO repository_metadata VALUES ('setting', 'kept')", ()),
     )
+    assert [item.name for item in path.parent.iterdir()] == ["jobs.sqlite3"]
+    return path
+
+
+@pytest.fixture
+def database(template: Path, tmp_path: Path) -> Path:
+    """This test's own copy of ``template``, which nothing writes to."""
+
+    path = tmp_path / "state" / "jobs.sqlite3"
+    path.parent.mkdir()
+    shutil.copyfile(template, path)
     return path
 
 

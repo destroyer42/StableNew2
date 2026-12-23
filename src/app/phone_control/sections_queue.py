@@ -25,6 +25,7 @@ from src.gui.view_contracts.job_summary_contract import (
 )
 from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
+from src.queue.interrupt_marks import crash_note
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.after_clip import step_warnings_of
@@ -275,6 +276,8 @@ def queue_section(
     for job in waiting[:QUEUED_SHOWN]:
         record = _live_record(job)
         row = {**_entry(job.job_id, record), "priority": JobPriority(job.priority).name.lower()}
+        if note := crash_note(job):  # first, so that a long detail cannot cut it off
+            row["detail"] = _words(" · ".join(filter(None, (note, row["detail"]))), _DETAIL_LIMIT)
         if order:
             # The PC Queue row's own words: "time unknown" without history, never a guess.
             row["time"] = _words(format_estimate(estimate_job(stats, record)), _TIME_LIMIT)

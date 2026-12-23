@@ -164,6 +164,10 @@ class FakeGateway:
         self.grants: list[dict[str, Any]] = []
         self.offers_grants = True
         self.grant_answer = "applied"
+        #: PHONE-NOTIFY: how many phones get notifications, and the switch changes the PC sent; ``None``: no route.
+        self.push_phones: int | None = None
+        self.push_allowed = True
+        self.push_changes: list[bool] = []
         self.immich_page: dict[str, Any] | None = None
         self.immich_pages: dict[str, dict[str, Any]] = {}  # by the cursor asked for
         self.calls: list[tuple[str, str]] = []
@@ -285,6 +289,20 @@ class FakeGateway:
             validate_def(grant, "device_grant")
             self.grants.append(grant)
             return Response(200, json.dumps({"status": self.grant_answer}).encode())
+        if route == "/sync/v1/push" and self.push_phones is not None:
+            if method == "POST":
+                change = json.loads(data or b"")
+                validate_def(change, "push_switch")
+                self.push_allowed = change["allowed"]
+                self.push_changes.append(change["allowed"])
+            push = {
+                "schema_version": "stablenew.review-gateway-sync.v1",
+                "type": "push_state",
+                "phones": self.push_phones,
+                "allowed": self.push_allowed,
+            }
+            validate_def(push, "push_state")
+            return Response(200, json.dumps(push).encode())
         if route == "/sync/v1/device-revocations" and method == "POST":
             revocation = json.loads(data or b"")
             validate_def(revocation, "device_revocation")

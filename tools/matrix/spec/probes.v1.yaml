@@ -1,6 +1,6 @@
 # MATRIX-M0 spec v1. Edit by hand; bump `version` when a rule changes. Schema: probes.schema.json
 spec: matrix.probes
-version: 2
+version: 3
 owner_decisions:
 - id: ltx25_owner_decision
   status: open
@@ -144,6 +144,62 @@ probes:
   needs_asset_kind: upscaler
   ledger_ids:
   - IMG-Q2.upscale
+- id: sdxl.inpaint
+  family: sdxl
+  feature: inpaint
+  intent: &inpaint_intent
+    mode: img2img
+    needs: source_picture and mask
+  checks: &inpaint_checks
+  - output_exists
+  - metadata_matches_intent
+  - outside_mask_unchanged
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.outpaint
+  family: sdxl
+  feature: outpaint
+  intent: &outpaint_intent
+    mode: img2img
+    needs: source_picture
+  checks: &outpaint_checks
+  - output_exists
+  - metadata_matches_intent
+  - outpaint_size
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.controlnet
+  family: sdxl
+  feature: controlnet
+  intent: &controlnet_intent
+    mode: txt2img
+    controlnet: one SDXL Canny unit over a generated map
+  checks: &controlnet_checks
+  - output_exists
+  - metadata_matches_intent
+  - controlnet_recorded
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: flux1.txt2img
   family: flux1
   feature: txt2img
@@ -247,6 +303,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: flux1.inpaint
+  family: flux1
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.outpaint
+  family: flux1
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.controlnet
+  family: flux1
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: z_image.txt2img
   family: z_image
   feature: txt2img
@@ -352,6 +449,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: z_image.inpaint
+  family: z_image
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.outpaint
+  family: z_image
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.controlnet
+  family: z_image
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: ideogram4.txt2img
   family: ideogram4
   feature: txt2img
@@ -457,6 +595,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: ideogram4.inpaint
+  family: ideogram4
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.outpaint
+  family: ideogram4
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.controlnet
+  family: ideogram4
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: ideogram46.txt2img
   family: ideogram46
   feature: txt2img
@@ -560,6 +739,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: ideogram46.inpaint
+  family: ideogram46
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.outpaint
+  family: ideogram46
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.controlnet
+  family: ideogram46
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: flux2_klein.txt2img
   family: flux2_klein
   feature: txt2img
@@ -665,6 +885,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: flux2_klein.inpaint
+  family: flux2_klein
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.outpaint
+  family: flux2_klein
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.controlnet
+  family: flux2_klein
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: qwen_image.txt2img
   family: qwen_image
   feature: txt2img
@@ -770,6 +1031,47 @@ probes:
   needs_owner_when:
   - ledger_hold
   needs_asset_kind: upscaler
+- id: qwen_image.inpaint
+  family: qwen_image
+  feature: inpaint
+  intent: *inpaint_intent
+  checks: *inpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.outpaint
+  family: qwen_image
+  feature: outpaint
+  intent: *outpaint_intent
+  checks: *outpaint_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.controlnet
+  family: qwen_image
+  feature: controlnet
+  intent: *controlnet_intent
+  checks: *controlnet_checks
+  refused_when:
+  - profile_refusal
+  - edit_refused
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: controlnet_canny
 - id: wan22_a14b.i2v
   family: wan22_a14b
   feature: i2v

@@ -18,6 +18,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.image_backends.comfy_klein_edit import MODE_TWO_REFERENCE_EDIT
 from src.image_backends.forge_klein_profile import (
     EDIT_STAGE_CHAIN,
     KLEIN_EDIT_METADATA_KEY,
@@ -59,6 +60,8 @@ class OperationRequest:
     single_reference_edit: bool = False
     #: The img2img carries a mask or a canvas extension (Review's mask and outpaint editors), not a plain re-work.
     masked: bool = False
+    #: The explicit edit names a second reference picture (never one of the input pictures).
+    two_reference_edit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +106,7 @@ def _modes_text(policy: ModelPolicy) -> str:
     labels = {
         MODE_TXT2IMG: "txt2img",
         MODE_SINGLE_REFERENCE_EDIT: "explicit single-reference edit (img2img)",
+        MODE_TWO_REFERENCE_EDIT: "the same edit with a second reference picture",
         "adetailer": "txt2img followed by ADetailer, or ADetailer alone on one existing picture",
         "img2img": "img2img on one existing picture (a re-work), with or without ADetailer after it",
         "masked_edit": "masked inpaint and outpaint of one existing picture",
@@ -158,7 +162,13 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
                 )
             )
     elif stages == EDIT_STAGE_CHAIN and MODE_SINGLE_REFERENCE_EDIT in policy.modes:
-        if request.single_reference_edit:
+        if request.two_reference_edit and MODE_TWO_REFERENCE_EDIT not in policy.modes:
+            problems.append(
+                OperationProblem(
+                    MODE_NOT_REQUESTED, "it cannot use a second reference picture in an edit"
+                )
+            )
+        elif request.single_reference_edit or request.two_reference_edit:
             expected_inputs = 1
         else:
             problems.append(
@@ -220,6 +230,10 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
 def explicit_single_reference_edit(metadata: Mapping[str, Any] | None) -> bool:
     """Whether Review froze an explicit single-reference edit for *every* source item of this job's metadata."""
 
+    return _explicit_edit(metadata, MODE_SINGLE_REFERENCE_EDIT)
+
+
+def _explicit_edit(metadata: Mapping[str, Any] | None, mode: str) -> bool:
     reprocess = (metadata or {}).get("reprocess")
     items = reprocess.get("source_items") if isinstance(reprocess, Mapping) else None
     if not isinstance(items, Iterable) or isinstance(items, (str, bytes, Mapping)):
@@ -230,8 +244,7 @@ def explicit_single_reference_edit(metadata: Mapping[str, Any] | None) -> bool:
         if isinstance(item, Mapping) and isinstance(item.get("metadata"), Mapping)
     ]
     return bool(found) and all(
-        isinstance(entry, Mapping) and entry.get("mode") == MODE_SINGLE_REFERENCE_EDIT
-        for entry in found
+        isinstance(entry, Mapping) and entry.get("mode") == mode for entry in found
     )
 
 
@@ -257,6 +270,7 @@ def request_from_njr(njr: Any, metadata: Mapping[str, Any] | None = None) -> Ope
         input_image_count=len(getattr(njr, "input_image_paths", ()) or ()),
         single_reference_edit=explicit_single_reference_edit(metadata),
         masked=_njr_is_masked(njr),
+        two_reference_edit=_explicit_edit(metadata, MODE_TWO_REFERENCE_EDIT),
     )
 
 

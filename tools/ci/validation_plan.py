@@ -286,7 +286,9 @@ def _path_lanes(executable: list[str], root: Path) -> dict[str, bool]:
         elif path.startswith(GATEWAY_TREE):
             # Gateway code: the journeys run it, and the FFmpeg-guarded tests import it.
             lanes.update(phone_e2e=True, ffmpeg_lane=True)
-        elif path.startswith(("src/", "tools/")):
+        elif path.startswith(".claude/hooks/"):
+            pass  # session hooks: neither lane's tests run or read them
+        elif path.startswith(("src/", "tools/", "comfy_nodes/")):
             lanes["ffmpeg_lane"] = True  # the gateway never imports src: no browser lane
         elif path.startswith(GATEWAY_SERVICE_TESTS) and path.endswith(".json"):
             pass  # a baseline only that directory's own tests read (no module imports it); the census runs it

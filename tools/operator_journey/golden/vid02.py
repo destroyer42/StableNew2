@@ -23,6 +23,13 @@ from pathlib import Path
 from typing import Any
 
 from tools.operator_journey.golden import blender_gate
+from tools.operator_journey.golden.gui import (
+    accept_import_options,
+    choose_source_image,
+    library_clip,
+    open_motion_library,
+    select_library_clip,
+)
 from tools.operator_journey.golden.media import inspect_video, sha256_file
 from tools.operator_journey.golden.session import (
     GoldenRun,
@@ -204,18 +211,12 @@ def _inspect_conversion(
     }
 
 
-def _row_of(panel: Any, text: str) -> str | None:
-    for row in panel.tree.get_children():
-        if text in " ".join(str(v) for v in panel.tree.item(row, "values")):
-            return str(row)
-    return None
-
-
 def _use_as_driving_video(
     run: GoldenRun, tab: Any, panel: Any, row: str, *, phase: str, expected_sha256: str, label: str
 ) -> None:
     d = run.driver
-    d.select_tree_row(panel.tree, row, label=f"Motion Library row ({label})")
+    open_motion_library(run)
+    select_library_clip(run, panel, row, label=f"Motion Library clip ({label})")
     d.wait_until(
         lambda: not panel.use_button.instate(["disabled"]),
         timeout=15,
@@ -310,7 +311,7 @@ def run_vid02(
         if tab.current_task() != "follow_clip":
             d.invoke(tab.task_selector.buttons["follow_clip"], label="Make: Follow a driving clip")
             d.pump(0.5)
-        panel = tab.motion_library_panel
+        panel = open_motion_library(run)
 
         # 1. Choose the library folder (a test-owned directory), then Lane A: Batch Convert Motion.
         run.answer_file(str(library_root))
@@ -458,23 +459,22 @@ def run_vid02(
         )
 
         # 2. Lane B: import the pre-rendered clip (clearly a stand-in for a conversion's output, never lane A's evidence).
-        known_rows = set(panel.tree.get_children())
+        known_rows = set(panel.clip_grid.ids())
         run.answer_file(str(clip))
+        accept_import_options(run, label="Import options: Import")
         d.invoke(panel.import_file_button, label="Motion Library: Import video...")
         d.wait_until(
-            lambda: _row_of(panel, CLIP_NAME) is not None,
+            lambda: library_clip(panel, CLIP_NAME) is not None,
             timeout=60,
             description="the library lists the imported clip",
             evidence=lambda: panel.status_var.get(),
         )
         d.pump(0.8)
         run.snap("library_imported")
-        rows = list(panel.tree.get_children())
-        row_values = [tuple(str(v) for v in panel.tree.item(i, "values")) for i in rows]
+        rows = list(panel.clip_grid.ids())
+        row_values = [(panel.clip_grid.name_of(i), i) for i in rows]
         ev.observe("library_rows", row_values)
-        lane_b_rows = [
-            r for r in rows if CLIP_NAME in " ".join(str(v) for v in panel.tree.item(r, "values"))
-        ]
+        lane_b_rows = [r for r in rows if CLIP_NAME in panel.clip_grid.name_of(r)]
         run.check("library_lane_b", "clip_is_listed_once", len(lane_b_rows) == 1, f"{row_values}")
         run.check(
             "library_lane_b",
@@ -501,9 +501,9 @@ def run_vid02(
         if tab.current_task() != "follow_clip":
             d.invoke(tab.task_selector.buttons["follow_clip"], label="Make: Follow a driving clip")
             d.pump(0.5)
-        panel = tab.motion_library_panel
+        panel = open_motion_library(run)
         d.wait_until(
-            lambda: bool(lane_b_id) and panel.tree.exists(lane_b_id),
+            lambda: bool(lane_b_id) and lane_b_id in panel.clip_grid.ids(),
             timeout=30,
             description="the reopened library lists the clip",
             evidence=lambda: panel.status_var.get(),
@@ -512,29 +512,24 @@ def run_vid02(
         run.check(
             "library_lane_b",
             "asset_identity_survives_restart",
-            panel.tree.exists(lane_b_id),
-            f"{list(panel.tree.get_children())}",
+            lane_b_id in panel.clip_grid.ids(),
+            f"{list(panel.clip_grid.ids())}",
         )
         if converted_ids:
             run.check(
                 "library_lane_a",
                 "converted_assets_survive_restart",
-                all(panel.tree.exists(asset_id) for asset_id in converted_ids),
-                f"{converted_ids} vs {list(panel.tree.get_children())}",
+                set(converted_ids) <= set(panel.clip_grid.ids()),
+                f"{converted_ids} vs {list(panel.clip_grid.ids())}",
             )
 
         # 4. Use as Driving Video: the workflow receives the library clip, with its identity.
-        run.answer_file(str(source_image))
-        d.invoke(d.find_button(tab, "Change…"), label="Source image Browse")
-        d.wait_until(
-            lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
-            timeout=10,
-            description="the source image is shown",
-        )
+        d.select_tab(w.center_notebook, "Video Workflow - Adv")
+        choose_source_image(run, tab, source_image)
         if not tab.advanced_section.is_expanded():
             # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-            # the "Advanced" section.
-            d.invoke(tab.advanced_section.toggle_button, label="Advanced")
+            # the Advanced section.
+            d.invoke(tab.advanced_section.toggle_button, label="Settings: Advanced")
             d.pump(0.5)
         fun = next((v for v in tab.workflow_combo.cget("values") if "Fun Control" in str(v)), None)
         if fun is None:
@@ -742,10 +737,11 @@ def _convert_sample(
             f"{item['asset_sha256']} / {item['asset_derivation_source_sha256']}",
         )
     d.wait_until(
-        lambda: all(panel.tree.exists(str(i["asset_id"])) for i in inspected) and bool(inspected),
+        lambda: bool(inspected)
+        and {str(i["asset_id"]) for i in inspected} <= set(panel.clip_grid.ids()),
         timeout=30,
         description="the library lists the converted clips",
-        evidence=lambda: list(panel.tree.get_children()),
+        evidence=lambda: list(panel.clip_grid.ids()),
     )
     run.check(
         "conversion",
@@ -757,8 +753,8 @@ def _convert_sample(
         "library_lane_a",
         "library_lists_each_converted_clip",
         len(inspected) == len(sample)
-        and all(panel.tree.exists(str(i["asset_id"])) for i in inspected),
-        f"{list(panel.tree.get_children())}",
+        and {str(i["asset_id"]) for i in inspected} <= set(panel.clip_grid.ids()),
+        f"{list(panel.clip_grid.ids())}",
     )
     return inspected
 
