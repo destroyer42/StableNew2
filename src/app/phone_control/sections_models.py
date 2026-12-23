@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -46,6 +47,15 @@ log = logging.getLogger(__name__)
 
 FEATURE: Final = "model_pages"
 SECTION: Final = "model_pages"
+_UNREADABLE: Final = (
+    OSError,
+    sqlite3.Error,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    RuntimeError,
+)
 READING: Final = "reading"
 READY: Final = "ready"
 FAILED: Final = "failed"
@@ -406,7 +416,7 @@ class ModelPagesSource:
             self._sections = self._worker.run(_KEY, self._work)
         except StillWorking:
             pass
-        except Exception as error:  # noqa: BLE001 - the last good pages stay; with none the phone is told
+        except _UNREADABLE as error:  # the last good pages stay; with none the phone is told
             log.warning("The model pages could not be read (%s)", type(error).__name__)
             if not self._sections[-1].body["copy"]:
                 self._sections = _waiting(FAILED)
