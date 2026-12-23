@@ -14,6 +14,7 @@ from typing import Any
 from src.app.batch_inbox import schema as s
 from src.app.batch_inbox.paths import is_device_name, resolve_source_path
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
+from src.assets.lora_library import imported_helpers
 from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.learning.sitting_outcomes import OutcomeNotRecorded, check_supports
 
@@ -116,7 +117,7 @@ def _eval_suite_run(value: dict[str, Any], roots: _Roots) -> s.EvalSuiteRunInten
 
 def _helper_slot(slot: Any, where: str) -> dict[str, Any]:
     item = _object(slot, where, s.LORA_HELPER_KEYS)
-    known = [helper.helper_id for helper in WAN_HELPER_LORAS]
+    known = [helper.helper_id for helper in (*WAN_HELPER_LORAS, *imported_helpers())]
     helper = _choice(item["helper"], f"{where}.helper", known)
     checked: dict[str, Any] = {"helper": helper}
     for half in ("high", "low"):
@@ -133,7 +134,7 @@ def _helper_slot(slot: Any, where: str) -> dict[str, Any]:
 
 
 def _loras(value: Any) -> tuple[dict[str, Any], ...]:
-    """Pinned Wan helper slots (``helper``, ``high``, ``low``).
+    """Wan helper slots, built-in or imported (``helper``, ``high``, ``low``).
 
     The builder repeats these checks and adds the workflow's own (does it take helpers): this refuses a malformed
     list before any planning.
