@@ -264,7 +264,8 @@ class EngineSettingsDialog(ttk.Frame):
             paths_frame,
             text=(
                 "A network share, external drive or synced folder that also gets the newest daily copy of your "
-                "own data. Anyone who can open that folder can read the copy. Empty: no off-PC copy."
+                "own data, the Motion Library (not the files of linked clips) and the newest two job database "
+                "backups. Anyone who can open that folder can read them. Empty: no off-PC copy."
             ),
             style="Muted.TLabel",
             wraplength=420,
