@@ -98,7 +98,15 @@ def start(
 
 
 def open_clips(phone, count: int) -> None:
-    phone.locator("[data-segment='clip']").click()  # Review home's filter: Clips
+    # The tap redraws Review home. When every item is a clip the old button already says the same count, so wait for the
+    # redrawn filter: the tap marks the one it lands on, and the new one has no mark.
+    phone.evaluate(
+        """() => document.addEventListener("click", (event) => {
+            event.target.closest("[data-hook='inbox.review-filter']").dataset.tapped = "1";
+        }, { capture: true, once: true })"""
+    )
+    hook(phone, "inbox.review-filter").locator("[data-segment='clip']").click()  # Clips
+    expect(hook(phone, "inbox.review-filter")).not_to_have_attribute("data-tapped", "1")
     expect(hook(phone, "inbox.review-all")).to_contain_text(f"({count})")
     hook(phone, "inbox.review-all").click()
     expect(phone.locator("#title")).to_have_text("To review: Movie clips")
