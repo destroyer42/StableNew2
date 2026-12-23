@@ -17,7 +17,10 @@ from src.app.phone_control.characters import character_starts_section
 from src.controller import video_workflow_controller as workflow_controller
 from src.generation_profiles.characters import CharacterShelf, start_picture
 from src.generation_profiles.store import GenerationProfileStore
-from src.gui.view_contracts.motion_library_contract import MotionLibrarySession, motion_library_ports
+from src.gui.view_contracts.motion_library_contract import (
+    MotionLibrarySession,
+    motion_library_ports,
+)
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.video.follow_clip import follow_engine, source_orientation
 from src.video.motion_library import ready_made
@@ -120,9 +123,7 @@ def test_the_drawn_clip_has_the_jobs_size_and_length_and_says_where_it_is_from(e
     _pick_on_pc(env, WAVE, identity, 2.0)
 
     long, short = sorted(_drawn(env), key=lambda asset: -asset.frame_count)
-    size, frames = ready_made.drawing_for_job(
-        engine.record, source_orientation(env.image), None
-    )
+    size, frames = ready_made.drawing_for_job(engine.record, source_orientation(env.image), None)
     assert (long.width, long.height) == size and long.frame_count == frames == FRAMES
     assert short.frame_count < long.frame_count and (short.width, short.height) == size
     assert long.locator.mode == LOCATOR_MANAGED

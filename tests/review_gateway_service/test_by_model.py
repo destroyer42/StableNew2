@@ -227,6 +227,9 @@ def test_a_picture_is_found_by_its_digest(rig) -> None:
     assert [entry["sha256"] for entry in found_it["items"]] == [wanted["sha256"]]
     rig.pair()
     ask = {"kinds": "image", "sha256": wanted["sha256"]}
-    assert rig.phone.get("/api/start-pictures", params=ask).json()["items"][0]["sha256"] == wanted["sha256"]
+    assert (
+        rig.phone.get("/api/start-pictures", params=ask).json()["items"][0]["sha256"]
+        == wanted["sha256"]
+    )
     assert rig.phone.get("/api/start-pictures", params={**ask, "sha256": "x"}).status_code == 422
     assert by_model.picture_with(rig.gateway.store, "0" * 64) == {"items": [], "next": None}
