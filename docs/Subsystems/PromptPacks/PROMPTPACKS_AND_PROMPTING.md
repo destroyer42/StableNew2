@@ -169,6 +169,10 @@ and Queue live in `src/controller/app_controller_services/pack_model_batch_servi
   Turbo, Hyper, DMD, LCM): saved recipe, else StableNew's own settings for it, else left out and named; no Pipeline,
   pack or variation-seed settings. Ordinary SDXL: override ticked = Pipeline tab; else saved recipe if its box is
   ticked; else as Add to Job [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
+- **LoRAs and embeddings per model** (`src/pipeline/batch_extras_fit.py`). In a batch with a model outside the SDXL
+  family, the compiler leaves out what a model cannot use: for SDXL what is known to belong elsewhere, for another
+  family everything not known to fit. The plan names it per model, and the batch metadata keeps it
+  (`extras_left_out`). An SDXL-only batch is unchanged [V: `tests/controller/test_pack_model_batch_extras.py`].
 - **Counting.** Jobs and images are counted from the compiled records. Images per NJR is `images_per_prompt`, since
   `loop_count` is already one NJR per run [V]. A cell that cannot compile is listed with its reason, and the rest
   still queue. A Klein checkpoint that needs a LoRA selection review is one example: the batch has no selection

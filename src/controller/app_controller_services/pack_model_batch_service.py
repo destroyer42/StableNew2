@@ -40,11 +40,18 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     SOURCE_PACK,
     SOURCE_PIPELINE,
     SOURCE_RECIPE,
+    ModelFacts,
     ModelSettings,
     decide_settings,
 )
 from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy_warnings import shown_model_warnings
+from src.pipeline.batch_extras_fit import (
+    EmbeddingFamilies,
+    ExtrasFit,
+    describe_left_out,
+    needs_extras_fit,
+)
 from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
@@ -57,7 +64,8 @@ BATCH_SCHEMA = "stablenew.batch.v1"
 #: Above this many images the summary adds a size line (warn, don't block: Queue stays enabled).
 LARGE_BATCH_IMAGES = 500
 
-CompileEntries = Callable[[list[PackJobEntry]], list[Any]]
+#: Called with the entries, and with ``extras_fit`` when the batch holds a model outside the SDXL family.
+CompileEntries = Callable[..., list[Any]]
 
 
 @dataclass(frozen=True)
@@ -125,6 +133,8 @@ class BatchCell:
     settings: ModelSettings | None = None
     #: Why Queue would refuse a compiled job, once per refused job. The cell's other jobs are still queued.
     refused: tuple[str, ...] = ()
+    #: The pack's LoRAs and embeddings this model cannot use: ``(kind, name) -> reason``.
+    left_out: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
     @property
     def jobs(self) -> int:
@@ -188,6 +198,19 @@ class BatchPlan:
         carried = dict.fromkeys(_record_words(record) for cell in cells for record in cell.records)
         return f"{source}: {'; '.join(carried)}" if carried else source
 
+    def _left_out_lines(self) -> list[str]:
+        """One line per model: the packs' LoRAs and embeddings its jobs do not carry."""
+
+        lines: list[str] = []
+        for model in self.request.models:
+            found: dict[tuple[str, str], str] = {}
+            for cell in self.cells:
+                if cell.model == model and cell.records:
+                    found = {**cell.left_out, **found}
+            if found:
+                lines.append(f"  {model}: {describe_left_out(found)}")
+        return ["LoRAs and embeddings left out:", *lines] if lines else []
+
     def summary_lines(self) -> list[str]:
         request = self.request
         lines = [
@@ -214,6 +237,7 @@ class BatchPlan:
             lines.append("Saved recipes are off for ordinary SDXL models.")
         lines.append("Settings per model:")
         lines.extend(f"  {model}: {self._settings_words(model)}" for model in request.models)
+        lines.extend(self._left_out_lines())
         lines.append("")
         for cell in self.cells:
             label = f"{cell.pack_name} / {cell.model}"
@@ -348,6 +372,14 @@ def cell_stage_flags(base: BatchBase, request: BatchRequest) -> dict[str, bool]:
     return flags
 
 
+def _known_family(facts: ModelFacts, recipe: ModelRecipe | None) -> str:
+    """The model's family; where no evidence names it, the one a recipe for this very file does."""
+
+    if facts.family == "unknown" and recipe is not None and recipe.family:
+        return recipe.family
+    return facts.family
+
+
 def compile_cells(
     request: BatchRequest,
     base: BatchBase,
@@ -361,14 +393,16 @@ def compile_cells(
     flags = cell_stage_flags(base, request)
     randomizer = dict(base.randomizer_metadata)
     override = getattr(base.draft_config, "stage_overrides", None) is not None
-    choices = {
-        model: decide_settings(
-            model_facts(base.recipe_context, model, recipes.get(model) or ModelRecipe(model)),
-            use_recipes=request.use_recipes,
-            override=override,
-        )
+    facts = {
+        model: model_facts(base.recipe_context, model, recipes.get(model) or ModelRecipe(model))
         for model in request.models
     }
+    choices = {
+        model: decide_settings(known, use_recipes=request.use_recipes, override=override)
+        for model, known in facts.items()
+    }
+    families = {model: _known_family(known, recipes.get(model)) for model, known in facts.items()}
+    embeddings = EmbeddingFamilies() if needs_extras_fit(families.values()) else None
     cells: list[BatchCell] = []
     for source in sources:
         for model in request.models:
@@ -403,7 +437,14 @@ def compile_cells(
                 if not entries:
                     cells.append(replace(cell, problem="The pack has no prompts."))
                     continue
-                compiled = tuple(compile_entries(entries))
+                fit = None
+                if embeddings is not None:
+                    fit = ExtrasFit(families[model], facts[model].flux_variant, embeddings)
+                compiled = tuple(
+                    compile_entries(entries)
+                    if fit is None
+                    else compile_entries(entries, extras_fit=fit)
+                )
                 records, refused = admitted(compiled)
             except Exception as exc:  # noqa: BLE001 - one cell's refusal is shown and the rest still plan
                 log.info("[batch] %s / %s did not compile: %s", source.pack_id, model, exc)
@@ -415,6 +456,7 @@ def compile_cells(
                     records=records,
                     problem="" if compiled else "It compiled no jobs.",
                     refused=refused,
+                    left_out=dict(fit.left_out) if fit is not None else {},
                 )
             )
     return tuple(cells)
@@ -488,6 +530,10 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
     stamped: list[Any] = []
     for cell in queueable:
         recipe = plan.recipes.get(cell.model)
+        left_out = [
+            {"kind": kind, "name": name, "reason": reason}
+            for (kind, name), reason in cell.left_out.items()
+        ]
         for record in cell.records:
             metadata = dict(record.extra_metadata or {})
             metadata[BATCH_METADATA_KEY] = {
@@ -504,6 +550,7 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
                     else None,
                     "settings_source": cell.settings.source if cell.settings else "",
                     "model_settings": dict(cell.settings.values) if cell.settings else {},
+                    **({"extras_left_out": left_out} if left_out else {}),
                 },
                 "settings": "model_recipes" if plan.request.use_recipes else "pipeline_tab",
                 "cells": len(queueable),
@@ -586,7 +633,9 @@ def batch_compiler(app: Any) -> CompileEntries:
         packs_dir=pipeline._config_manager.packs_dir,
         lora_selection_policy=True,
     )
-    return lambda entries: builder.build_jobs(overlay_current_policy(pipeline, entries))
+    return lambda entries, **options: builder.build_jobs(
+        overlay_current_policy(pipeline, entries), **options
+    )
 
 
 def plan_batch(app: Any, request: BatchRequest, base: BatchBase) -> BatchPlan:

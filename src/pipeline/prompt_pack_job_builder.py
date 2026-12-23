@@ -27,6 +27,7 @@ from src.image_backends.model_policy import (
     normalize_profile_owned_values,
 )
 from src.pipeline import adetailer_character_lora, config_contract_v26
+from src.pipeline.batch_extras_fit import ExtrasFit
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.compile_evidence import CompileEvidence
@@ -229,12 +230,18 @@ class PromptPackNormalizedJobBuilder:
         self._lora_resolver = lora_resolver
         self._lora_selection_policy = lora_selection_policy
         self._selection_review = selection_review
+        self._extras_fit: ExtrasFit | None = None
         self._pack_rows_cache: dict[tuple[Any, ...], list[PackRow]] = {}
         self._pack_metadata_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._pack_config_cache: dict[tuple[Any, ...], dict[str, Any] | None] = {}
         self._resolved_config_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
 
-    def build_jobs(self, entries: Iterable[PackJobEntry]) -> list[NormalizedJobRecord]:
+    def build_jobs(
+        self, entries: Iterable[PackJobEntry], *, extras_fit: ExtrasFit | None = None
+    ) -> list[NormalizedJobRecord]:
+        """Compile the entries; ``extras_fit`` leaves out LoRAs and embeddings the model cannot use (absent: nothing)."""
+
+        self._extras_fit = extras_fit
         # Convert to list to avoid consuming iterator and to enable length check
         entries_list = copy.deepcopy(list(entries))
         review = self._selection_review
@@ -509,6 +516,13 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
+        if (
+            self._extras_fit is not None
+        ):  # the pack's own; whatever a model recipe adds comes after this
+            target = evidence.policy_for_job(
+                self._selected_model_name(source_config), source_config
+            )
+            intent = self._extras_fit.apply(intent, target, evidence.lora_evidence)
         if section_family and (row_parts or family_settings):
             # Which section was used, never its words; the effective words are already the record's prompt.
             record_metadata["pack_model_section"] = {
@@ -585,6 +599,8 @@ class PromptPackNormalizedJobBuilder:
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
+        if self._extras_fit is not None:
+            self._extras_fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
         prompt_resolution, adaptation_plan = (
             self._prompt_resolver.render_intent(adapted.intent),
             adapted.plan,
