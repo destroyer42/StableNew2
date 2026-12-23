@@ -48,7 +48,7 @@ OUTPAINT_SIDE = 128
 MAP_SIZE = 1024
 MASK_BLOCK = {"denoise": 0.75, "blur": 4, "padding": 32}
 OUTPAINT_BLOCK = {
-    **{side: OUTPAINT_SIDE for side in ("left", "right", "top", "bottom")},
+    **dict.fromkeys(("left", "right", "top", "bottom"), OUTPAINT_SIDE),
     "denoise": 0.85,
     "blur": 8,
 }
