@@ -1,0 +1,19 @@
+{
+  "schema": "stablenew.face-pass-detectors.v1",
+  "purpose": "The CPU detectors of the ComfyUI face and hand pass: Forge's two detector files converted once to ONNX by tools/runtime/convert_face_detectors.py. Never committed (AGPL-3.0), never downloaded, never converted by the app.",
+  "placement": "models/StableNewAux/face-pass-detectors",
+  "placement_is_relative_to": "the configured WebUI folder (src/config/webui_root.py)",
+  "conversion": {"ultralytics": "8.3.253", "onnx": "1.23.1", "opset": 17, "dynamic": true, "simplify": false, "nms": false},
+  "detectors": {
+    "face_yolov8n.pt": {
+      "source_sha256": "70b640f8f60b1cf0dcc72f30caf3da9495eb2fb6509da48c53374ad6806e6a9c",
+      "converted_name": "face_yolov8n.onnx",
+      "converted_sha256": "58252d037bd66c5e11688364f12f1f6172007bc040570adc3a62d15f40fb97f1"
+    },
+    "hand_yolov8n.pt": {
+      "source_sha256": "3991202eb69e9ddcb3b9ba80cdeb41e734ffaf844403d6c9f47d515cd88c6f29",
+      "converted_name": "hand_yolov8n.onnx",
+      "converted_sha256": "5b952a87da21b8af02ecdf3ebed5b0e5bc4c8e9d47255e47e2948472c1f8bf1a"
+    }
+  }
+}

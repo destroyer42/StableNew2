@@ -53,6 +53,7 @@ from src.pipeline.klein_edit_reprocess import prepare_klein_edit_item
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
 from tests.helpers.comfy_image_fakes import FakeComfyClient, Pipeline, Token, system_stats
+from tests.helpers.klein_comfy_files import install_klein_files
 from tests.image_backends.test_comfy_klein_profile import make_backend, object_info
 
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
@@ -251,7 +252,9 @@ def test_a_lora_an_empty_prompt_or_a_missing_file_is_refused(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize("two", [False, True])
-def test_the_built_job_passes_every_queue_check(tmp_path: Path, two: bool) -> None:
+def test_the_built_job_passes_every_queue_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, two: bool
+) -> None:
     source = picture(tmp_path / "a.png")
     second = picture(tmp_path / "b.png", (1024, 1024)) if two else None
     (njr,) = build(tmp_path, item(source, comfy(second)))
@@ -263,6 +266,7 @@ def test_the_built_job_passes_every_queue_check(tmp_path: Path, two: bool) -> No
     ]  # one output: the second is not an input picture
     require_njr_operation(njr)
     validate_profile_njr(njr)
+    install_klein_files(monkeypatch, tmp_path / "comfy")
     require_image_admission(njr)
 
 

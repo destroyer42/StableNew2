@@ -118,8 +118,12 @@ IMPORT_TO_DISTRIBUTION = {
     "facelib": "codeformer",
     "spandrel_extra_arches": "spandrel-extra-arches",
 }
-#: Provided transitively by a declared tool (documented here so a new entry needs a conscious decision).
-TRANSITIVE = {"packaging": "installed with onnxruntime"}
+#: Provided transitively by a declared tool or by a managed runtime (documented here so a new entry needs a conscious decision).
+TRANSITIVE = {
+    "packaging": "installed with onnxruntime",
+    # tools/runtime/convert_face_detectors.py runs once with the managed Forge interpreter, never in the app or CI.
+    "ultralytics": "part of the managed Forge environment",
+}
 LOCAL_ROOTS = {"src", "tools", "scripts", "tests", "__future__"}
 
 

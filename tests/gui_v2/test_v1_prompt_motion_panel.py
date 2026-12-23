@@ -212,3 +212,20 @@ def test_saved_state_keeps_preset_and_phrase_and_a_submission_does_not(env):
     assert tab.motion_intent_panel.preset_var.get() == "Gesture"
     assert tab.motion_intent_panel.phrase_var.get() == saved["motion_phrase"]
     assert _frames(tab) == 49
+
+
+def test_pasted_sdxl_syntax_is_not_sent_to_the_video_model(env):
+    tab = env.tab
+    pasted = "(a woman on a balcony:1.2), at dusk <lora:style:0.8>"
+    tab.prompt_text.delete("1.0", "end")
+    tab.prompt_text.insert("1.0", pasted)
+    tab.negative_prompt_text.delete("1.0", "end")
+    tab.negative_prompt_text.insert("1.0", "(blurry:1.3), embedding:badhands")
+    drive(tab).refresh_composed()
+    sent = "a woman on a balcony, at dusk"
+    assert tab.motion_intent_panel.composed_var.get() == f"Sends: {sent}"
+    njr = _queue(env)
+    assert njr.positive_prompt == sent and njr.negative_prompt == "blurry"
+    # The box, and the form that is saved with the window, keep what was typed.
+    assert tab.get_video_workflow_state()["prompt"] == pasted
+    assert tab.prompt_text.get("1.0", "end").strip() == pasted

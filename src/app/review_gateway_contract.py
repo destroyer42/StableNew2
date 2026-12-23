@@ -452,5 +452,6 @@ SECTION_NAME = re.compile(
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
+    r"|step_choices"
     r"|use_picture"
 )

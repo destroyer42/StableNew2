@@ -899,8 +899,8 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
 def _sdxl_policy(evidence: str) -> ModelPolicy:
     """Existing StableNew behavior for an SDXL-family checkpoint: nothing narrowed, nothing newly claimed qualified.
 
-    ``comfyui`` is allowed for txt2img (PR-IMG-COMFY-381): the backend itself refuses hires fix, refiner, ADetailer,
-    img2img, upscale and ControlNet there with guidance to switch to Forge (never a silent fallback)."""
+    ``comfyui`` is allowed for txt2img and img2img: the backend itself refuses hires fix, refiner, ADetailer,
+    upscale and ControlNet there with guidance to switch to Forge (never a silent fallback)."""
 
     return ModelPolicy(
         policy_id=POLICY_ID_SDXL,

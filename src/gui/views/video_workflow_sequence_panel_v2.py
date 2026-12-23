@@ -22,6 +22,7 @@ from src.gui.view_contracts.video_sequence_contract import (
 )
 from src.gui.views.clip_row_recipes_v2 import ShotRecipeSupport, shot_bar
 from src.gui.views.storyboard_panel_actions import StoryboardPanelActions
+from src.video.scene_prompt_clean import typed_video_words
 from src.video.sequence_shots import MAX_SHOTS, MIN_SHOTS, ShotDraft
 from src.video.storyboard import StoryboardDraft
 from src.video.storyboard_readiness import readiness, record_images
@@ -271,7 +272,7 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         choices = self._frame_counts()
         return [
             ShotDraft(
-                prompt=row.prompt_var.get().strip(),
+                prompt=typed_video_words(row.prompt_var.get()),
                 frame_count=choices.get(
                     row.length_var.get(),
                     self._last_frame_counts.get(

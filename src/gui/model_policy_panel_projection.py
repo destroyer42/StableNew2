@@ -38,6 +38,7 @@ from src.image_backends.model_policy import (
     RegistryFamilyLookup,
     resolve_model_policy,
 )
+from src.image_backends.qwen_step_choices import step_choices_for_profile
 from src.prompting.pack_model_settings import CONTROLS, settings_fit
 
 logger = logging.getLogger(__name__)
@@ -169,6 +170,13 @@ class ModelPolicyPanelProjection:
         )
         self.last_projection = projection
         key = projection.policy.policy_id
+        choices = step_choices_for_profile(key)
+        # A model with step choices starts on its own default, not on the number another model left in the box.
+        start = (
+            bool(choices)
+            and self._policy_key not in (None, key)
+            and key not in self._constrained_drafts
+        )
         if projection.constrained:
             if not self._constrained:
                 self._remember_working_values(self._policy_key or _INITIAL)
@@ -178,6 +186,8 @@ class ModelPolicyPanelProjection:
                 for name, value in self._constrained_drafts.get(key, {}).items():
                     getattr(panel, name).set(value)
             self._apply_constrained(projection)
+            if start and getattr(panel, "steps_var", None) is not None:
+                panel.steps_var.set(choices[0][0])
         elif self._constrained:
             if self._policy_key is not None:
                 self._constrained_drafts[self._policy_key] = self._snapshot()
@@ -186,6 +196,9 @@ class ModelPolicyPanelProjection:
         show_fit = getattr(panel, "show_settings_fit", None)
         if callable(show_fit):  # PMF-2: the same reading of the policy as the phone's run settings
             show_fit(settings_fit(projection.policy, list(CONTROLS)))
+        show_choices = getattr(panel, "show_step_choices", None)
+        if callable(show_choices):
+            show_choices(choices)
         if self._lora_sink is not None:
             try:
                 # An unconstrained model clears every annotation: the picker looks exactly as before.
