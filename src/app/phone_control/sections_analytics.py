@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
+from src.analytics import catalogue_refresh
 from src.analytics import catalogue_view as cv
 from src.analytics import model_catalogue as mc
 from src.app.phone_control.plan import Section, SectionSource
@@ -57,11 +58,11 @@ def _bar(bar: cv.BarRow) -> Row:
     return [*drawn, figure, details, bar.model_id, bar.find]
 
 
-def page_lists(doc: dict[str, Any]) -> Iterator[tuple[str, list[Row]]]:
+def page_lists(doc: dict[str, Any], note: str = "") -> Iterator[tuple[str, list[Row]]]:
     """The whole page as ``(name, rows)``."""
 
     words = {
-        "status": cv.status_text(doc),
+        "status": f"{cv.status_text(doc)} {note}".strip(),
         "bars": cv.BARS_NOTE,
         "key": cv.matrix_key(),
         "tests": cv.TESTS_NOTE,
@@ -101,10 +102,10 @@ def _unreadable(message: str) -> tuple[Section, ...]:
     return (Section(SECTION, {"copy": "", "pages": 0, "message": message}),)
 
 
-def paged(doc: dict[str, Any], limit: int) -> tuple[Section, ...]:
+def paged(doc: dict[str, Any], limit: int, note: str = "") -> tuple[Section, ...]:
     """The pages and their head, each body at most ``limit`` bytes."""
 
-    lists = [(name, [_plain(row) for row in rows]) for name, rows in page_lists(doc)]
+    lists = [(name, [_plain(row) for row in rows]) for name, rows in page_lists(doc, note)]
     copy = hashlib.sha256(json.dumps(lists).encode()).hexdigest()[:16]
     pages: list[list[dict[str, Any]]] = [[]]
     room = 128  # the body around the lists, and the name and brackets of one list
@@ -135,14 +136,16 @@ def paged(doc: dict[str, Any], limit: int) -> tuple[Section, ...]:
 
 def build(limit: int, path: Path | None = None) -> tuple[Section, ...]:
     source = path if path is not None else mc.default_catalogue_path()
+    # The phone's page follows the source folder too, without the PC's tab ever being opened.
+    note = catalogue_refresh.refresh_if_stale(source) if path is None else ""
 
     def load() -> tuple[Section, ...]:
         result = mc.load_catalogue(source)
         if result.doc is None:
-            return _unreadable(_MESSAGES.get(result.status, _BROKEN))
-        return paged(result.doc, limit)
+            return _unreadable(f"{_MESSAGES.get(result.status, _BROKEN)} {note}".strip())
+        return paged(result.doc, limit, note)
 
-    return _FILES.read(source, load, limit)
+    return _FILES.read(source, load, (limit, note))
 
 
 def section_sources(limit: int) -> tuple[SectionSource, ...]:

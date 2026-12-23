@@ -6,7 +6,8 @@ file's block is (``batch_inbox.image_edits``) and builds a plain txt2img job. A 
 reference. A request without ``positive`` is answered ``prompt_required`` with the filled-in form and makes no map.
 
 A map takes seconds, so it is made in one background slot and the request waits (``StillWorking``). It is kept by picture
-digest and kind, because the confirm step compiles again. Design: ``docs/work_packages/PHONE-PICTURE-TOOLS_design.md``.
+digest and kind, because the confirm step compiles again. ``part`` (paint over a part and change it) needs no map and is
+Review's masked edit instead: ``paint_part``. Design: ``docs/work_packages/PHONE-PICTURE-TOOLS_design.md``.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from collections.abc import Mapping
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import picture_loras, prompt_edit
+from src.app.phone_control import paint_part, picture_loras, prompt_edit
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
@@ -74,9 +75,7 @@ _WHY = {
 }
 
 
-def _refuse(detail: str, why: str) -> ActionRefused:
-    words = " ".join(why.replace("/", " ").replace(chr(92), " ").split())
-    return ActionRefused(detail, result={"why": words[:300]})
+_refuse = paint_part.refuse
 
 
 def _registry() -> Any:
@@ -185,6 +184,11 @@ class UsePictureHandler(ControlHandler):
                 build_every=120.0,
                 feature=FEATURE,
             ),
+            SectionSource(
+                lambda: (paint_part.section(context),) if context.host is not None else (),
+                build_every=120.0,
+                feature=paint_part.FEATURE,
+            ),
         )
 
     # -- the request ----------------------------------------------------------------------------------------------
@@ -206,7 +210,12 @@ class UsePictureHandler(ControlHandler):
             raise ActionRefused("not_an_image")
         asked = dict(options.settings)
         tool = asked.pop("tool", None)
-        if tool not in TOOLS:
+        if tool == paint_part.TOOL:
+            try:
+                return paint_part.compile_part(context, path, digest, asked, options)
+            except SettingError as error:
+                raise ActionRefused(error.code) from error
+        if tool not in TOOLS or options.drawing is not None:
             raise ActionRefused("setting_invalid")
         if problem := tool_problem(tool):
             raise _refuse("operation_unsupported", problem)

@@ -12,6 +12,7 @@ from tests.phone_e2e.harness import hook, label, pair
 
 #: What can be tapped or typed in and is under 44px either way, by hook. Half a pixel is rounding.
 TOO_SMALL = """(root) => [...document.querySelectorAll(`${root} button, ${root} a, ${root} input`)]
+  .filter((node) => !node.hidden)
   .map((node) => [node.dataset.hook, node.getBoundingClientRect()])
   .filter(([, box]) => box.width < 43.5 || box.height < 43.5)
   .map(([name, box]) => `${name} ${box.width}x${box.height}`)"""

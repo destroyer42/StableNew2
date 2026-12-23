@@ -24,7 +24,7 @@ function takeAction({ why, item, action }) {
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await refreshSection("use_picture");
+  if (canQueue()) await Promise.all([refreshSection("use_picture"), refreshSection("paint_part")]);
 }
 
 export default {

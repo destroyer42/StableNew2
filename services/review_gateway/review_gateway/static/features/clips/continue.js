@@ -125,10 +125,12 @@ export function continueSheet(item, frame) {
   const endNote = el("p", { class: "muted", text: t("clips.end_engine_note") });
   const endRow = el("div", { hook: "clips.continue-end" }, [field(t("clips.end_from_continue"), ending, endNote), end.node]);
   let driven = false; // a motion-driven take ends where its movement does
+  const noEffect = el("div", {}, [negativeNote([item])]); // follows the end engine once one is picked
   const fitEnd = () => {
     endRow.hidden = !ends.length || driven;
     endNote.hidden = !ending.value;
     end.show(!endRow.hidden && Boolean(ending.value));
+    noEffect.replaceChildren(...[negativeNote([item], endRow.hidden ? "" : ending.value)].filter(Boolean));
     if (helpers.node) helpers.node.hidden = Boolean(ending.value) && !endRow.hidden;
   };
   const kind = kindPicker((motion) => {
@@ -138,7 +140,7 @@ export function continueSheet(item, frame) {
   ending.addEventListener("change", fitEnd);
   let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
-  const more = el("div", {}, [words.prompt.node, words.negative.node, negativeNote([item]), field("Start from", start.node, seen?.picture)]);
+  const more = el("div", {}, [words.prompt.node, words.negative.node, noEffect, field("Start from", start.node, seen?.picture)]);
   more.hidden = true;
   // The PC's words once it answered; null while asking or when it could not say, false for an older PC.
   let own = null;

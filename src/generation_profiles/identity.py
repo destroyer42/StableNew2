@@ -224,6 +224,10 @@ class ModelIdentityResolver:
         verify = getattr(self._sha_lookup, "verifies_turbo", None)
         return bool(verify and verify(identity, served_models=served_models))
 
+    def file_sha256(self, model_name: str) -> str | None:
+        """The one verified byte identity this name stands for (``None``: unknown, or two different files)."""
+        return self._safe_sha(model_name)
+
     def _safe_sha(self, name: str) -> str | None:
         try:
             value = self._sha_lookup(name)

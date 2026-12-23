@@ -144,3 +144,19 @@ def test_without_an_observer_the_result_is_unchanged() -> None:
 
     assert job is not None
     assert RESULT_KEY not in (job.result.get("metadata") or {})
+
+
+def test_a_bound_commit_is_recorded_on_the_job_result() -> None:
+    job_queue = JobQueue()
+    runner = SingleNodeJobRunner(
+        job_queue=job_queue, run_callable=lambda job: {"success": True}, poll_interval=0.01
+    )
+    runner.set_app_commit("a1b2c3d4e5")
+    runner.start()
+    try:
+        job_queue.submit(make_queue_job("commit-1"))
+        job = _wait(job_queue, "commit-1", JobStatus.COMPLETED)
+    finally:
+        runner.stop()
+
+    assert job is not None and job.result["metadata"]["app_commit"] == "a1b2c3d4e5"

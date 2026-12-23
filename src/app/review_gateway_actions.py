@@ -741,7 +741,14 @@ class GatewayActions:
             stored = {"choice": options.choice, "text": options.text}
             if options.settings:
                 stored["settings"] = dict(options.settings)
-            for name in ("settings_version", "recipe", "variants", "suggestion", "batch"):
+            for name in (
+                "settings_version",
+                "recipe",
+                "variants",
+                "suggestion",
+                "batch",
+                "drawing",
+            ):
                 value = getattr(options, name)
                 if value:
                     stored[name] = value

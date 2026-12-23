@@ -93,6 +93,8 @@ class Decision:
     lane: str = ""
     #: REVIEW-LANES: the other images this unit covers (a stage pair's members, decided together).
     members: tuple[str, ...] = ()
+    #: When the decision row was written, as stored ("" when the row has no time).
+    decided_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -265,6 +267,7 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
             batch=batches.get(digest),
             reasons=decision_reasons(metadata),
             lane=decision_lane(metadata) if disposition == "retain" else "",
+            decided_at=str(row.get("timestamp") or ""),
         )
         if group:
             order = pair.get("order")
@@ -298,6 +301,7 @@ def _stage_unit(members: list[tuple[int, Decision]], set_aside: list[str]) -> De
         reasons=reasons,
         lane=chosen.lane if kept else "",
         members=(*covered, *set_aside),
+        decided_at=max(decision.decided_at for decision in ordered),
     )
 
 

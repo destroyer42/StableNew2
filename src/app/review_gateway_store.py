@@ -997,6 +997,7 @@ class SyncLedger:
             (variants[0], tuple(variants[1])) if variants else None,
             str(stored.get("suggestion") or ""),
             (batch[0], batch[1], batch[2]) if (batch := stored.get("batch")) else None,
+            stored.get("drawing"),
         )
 
     @staticmethod

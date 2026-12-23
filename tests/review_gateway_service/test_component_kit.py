@@ -14,6 +14,7 @@ COMPONENTS = {
     "card",
     "chip",
     "decisionbar",
+    "draw",
     "empty",
     "row",
     "segmented",

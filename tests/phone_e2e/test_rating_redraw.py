@@ -86,3 +86,32 @@ def test_a_tap_while_the_list_is_still_loading_is_kept(phone, gateway) -> None:
     phone.context.unroute("**/api/rating/tasks")
     answers = saved(gateway, phone, "demo-one")
     assert [(a["item_id"], len(a["values"])) for a in answers] == [("p01", 2)]
+
+
+SUBMIT = "**/api/rating/tasks/*/submit"
+
+
+def test_a_screen_opened_while_a_sitting_is_being_submitted_stays(phone, gateway) -> None:
+    for task_id in ("demo-one", "demo-two"):
+        publish(gateway, pair_task(task_id))
+    pair(phone, gateway)
+
+    go(phone, "#/rate/demo-one/0")
+    expect(hook(phone, "rating.position")).to_have_text("1 of 2")
+    tap_a(phone)
+    hook(phone, "rating.next").click()
+    expect(hook(phone, "rating.position")).to_have_text("2 of 2")
+    tap_a(phone)
+
+    held: list[Any] = []
+    phone.context.route(SUBMIT, lambda route: held.append(route))
+    phone.locator("#rt-submit").click()
+    hook(phone, "rating.submit-confirm").click()
+    wait_for(lambda: held, what="the submission to be sent", page=phone)
+    go(phone, "#/rate/demo-two/1")
+    expect(hook(phone, "rating.position")).to_have_text("2 of 2")
+
+    held[0].continue_()
+    expect(phone.locator("#toast")).to_contain_text("Submitted")
+    expect(hook(phone, "rating.position")).to_have_text("2 of 2")
+    assert phone.evaluate("location.hash") == "#/rate/demo-two/1"

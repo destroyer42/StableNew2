@@ -307,6 +307,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "pack_fit",
             "pack_settings",
             "pack_words",
+            "paint_part",
             "pc_runs",
             "phone_upload",
             "picture_loras",

@@ -906,6 +906,11 @@ def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
         if callable(bind):
             # Observation only: peak VRAM/RAM is recorded on each job's result, never acted on.
             bind(ResourcePeakObserver())
+        record_commit = getattr(runner, "set_app_commit", None)
+        if callable(record_commit):
+            from src.app.batch_inbox.outcome import app_commit
+
+            record_commit(app_commit(Path(__file__).resolve().parents[2]))
         service.start()
         from src.controller.app_controller_services.batch_inbox_actions import (
             BatchInboxPanelCommands,

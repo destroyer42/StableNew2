@@ -109,6 +109,7 @@ SECTION_NAME = re.compile(
     r"|pack_settings"
     r"|pack_sections"
     r"|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?"
+    r"|paint_part"
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
@@ -138,6 +139,7 @@ CONTROL_SECTIONS = (
     "characters",
     "face_match",
     "face_models",
+    "paint_part",
     "recipe_extras",
     "use_picture",
 )
@@ -213,6 +215,7 @@ FEATURES = (
     "pack_fit",
     "pack_settings",
     "pack_words",
+    "paint_part",
     "pc_runs",
     "phone_upload",
     "picture_loras",

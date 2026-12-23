@@ -252,7 +252,7 @@ def test_the_section_says_what_this_pc_can_do(desk):
     (desk.folder / f"{WEIGHTS['depth']}.safetensors").unlink()
     desk.faces.clear()
 
-    (source,) = desk.handler.section_sources(desk.context)
+    source, _part = desk.handler.section_sources(desk.context)
     ((section,),) = (source.build(),)
 
     assert (source.feature, section.name) == ("use_picture", "use_picture")
