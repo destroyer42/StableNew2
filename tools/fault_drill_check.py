@@ -34,7 +34,7 @@ SHUTDOWN_RESULT = "[shutdown] result="
 WATCHDOG_DEADLINE = "[shutdown] Watchdog deadline after"
 CLOSING_REPOSITORY = "[shutdown] Closing the job repository before the forced exit"
 HARD_EXIT = "Hard exit forced due to shutdown hang."
-LEFT_RUNNING = "[shutdown] Job repository NOT closed: the process is left running"
+NOT_CLOSED = "[shutdown] Job repository NOT closed before the forced exit"
 SYNC_OFFLINE = "Review gateway sync paused: offline"  # src/app/review_gateway_sync.py
 
 
@@ -134,9 +134,9 @@ def check_close_hung(start: datetime, records: Sequence[Record]) -> Result:
     closing_logged = watchdog = incomplete = False
     for record in _since(records, start):
         message = record.message
-        if LEFT_RUNNING in message:
+        if NOT_CLOSED in message:
             return Result(
-                name, "FAIL", "the job database was not closed; the process was left running"
+                name, "FAIL", "the job database was not closed before the process was ended"
             )
         if SHUTDOWN_COMPLETE in message:
             return Result(name, "PASS", "the close completed inside its budget")

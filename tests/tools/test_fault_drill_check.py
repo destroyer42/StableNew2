@@ -70,7 +70,7 @@ def test_backend_stopped(tmp_path: Path, messages: tuple[str, ...], expected: st
             (f"{drill.SHUTDOWN_RESULT}INCOMPLETE", drill.CLOSING_REPOSITORY, drill.HARD_EXIT),
             "PASS",
         ),
-        ((drill.WATCHDOG_DEADLINE, drill.LEFT_RUNNING), "FAIL"),
+        ((drill.WATCHDOG_DEADLINE, drill.NOT_CLOSED), "FAIL"),
         ((drill.WATCHDOG_DEADLINE, drill.SHUTDOWN_COMPLETE.replace("COMPLETE", "IN")), "FAIL"),
         ((f"{drill.SHUTDOWN_RESULT}INCOMPLETE",), "LOOK"),
         ((), "FAIL"),
@@ -144,7 +144,7 @@ def test_missing_evidence_file_is_a_failure(tmp_path: Path, capsys) -> None:
                 drill.WATCHDOG_DEADLINE,
                 drill.CLOSING_REPOSITORY,
                 drill.HARD_EXIT,
-                drill.LEFT_RUNNING,
+                drill.NOT_CLOSED,
             ],
         ),
         (
