@@ -16,8 +16,14 @@ from typing import Any
 from src.image_backends.forge_klein_profile import KleinProfileError
 
 IMG2IMG = "img2img"
-#: The stage chains the SDXL leg runs.
-SDXL_COMFY_CHAINS = (("txt2img",), (IMG2IMG,), ("txt2img", IMG2IMG))
+ADETAILER = "adetailer"
+_PICTURE_CHAINS = (("txt2img",), (IMG2IMG,), ("txt2img", IMG2IMG))
+#: The stage chains the SDXL leg runs: a picture chain, the face pass after one, or the face pass on an existing picture.
+SDXL_COMFY_CHAINS = (
+    *_PICTURE_CHAINS,
+    (ADETAILER,),
+    *((*chain, ADETAILER) for chain in _PICTURE_CHAINS),
+)
 
 
 class SdxlImg2ImgError(KleinProfileError):
@@ -64,7 +70,7 @@ def img2img_problems(settings: Mapping[str, Any]) -> list[str]:
 
 
 def runs_sdxl_img2img(backend_options: Any, model_name: Any, stages: Iterable[str]) -> bool:
-    """An SDXL-leg chain with img2img, the exception to ComfyUI's text-to-image-only stage list.
+    """An SDXL-leg chain with img2img or the face pass, the exception to ComfyUI's text-to-image-only stage list.
 
     The model's family is not checked here: ``validate_sdxl_comfy_njr`` refuses a checkpoint that is not SDXL.
     """
@@ -77,7 +83,7 @@ def runs_sdxl_img2img(backend_options: Any, model_name: Any, stages: Iterable[st
 
     names = tuple(stages)
     return (
-        IMG2IMG in names
+        not {IMG2IMG, ADETAILER}.isdisjoint(names)
         and names in SDXL_COMFY_CHAINS
         and resolve_image_backend_id(backend_options) == COMFY_IMAGE_BACKEND_ID
         and is_sdxl_comfy_selection(backend_options, model_name)
@@ -101,8 +107,8 @@ class InputPicture:
         return {"sha256": self.sha256, "width": self.width, "height": self.height}
 
 
-def inspect_input_picture(path: Any, size: tuple[Any, ...]) -> InputPicture:
-    """Refuse a picture the two engines would read differently: another size, transparency or a rotation tag."""
+def inspect_input_picture(path: Any, size: tuple[Any, ...] | None) -> InputPicture:
+    """Refuse a picture the two engines would read differently: transparency, a rotation tag, or not ``size`` when given."""
 
     from PIL import Image
 
@@ -119,7 +125,7 @@ def inspect_input_picture(path: Any, size: tuple[Any, ...]) -> InputPicture:
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
         raise SdxlImg2ImgError(f"The input picture {source.name} cannot be read: {exc}") from exc
     problem = ""
-    if (width, height) != tuple(size):
+    if size is not None and (width, height) != tuple(size):
         wanted = "x".join(str(side) for side in size)
         problem = f"is {width}x{height}, but the img2img stage asks for {wanted}"
     elif rotated:
@@ -130,7 +136,7 @@ def inspect_input_picture(path: Any, size: tuple[Any, ...]) -> InputPicture:
         problem = "is not an 8-bit picture"
     if problem:
         raise SdxlImg2ImgError(
-            f"SDXL img2img on the ComfyUI image backend cannot use the input picture {source.name}: it {problem}"
+            f"SDXL on the ComfyUI image backend cannot use the input picture {source.name}: it {problem}"
         )
     return InputPicture(source, hashlib.sha256(data).hexdigest(), width, height)
 
@@ -153,6 +159,7 @@ def upload_input_picture(client: Any, picture: InputPicture, temp_root: str | No
 
 
 __all__ = [
+    "ADETAILER",
     "IMG2IMG",
     "SDXL_COMFY_CHAINS",
     "InputPicture",

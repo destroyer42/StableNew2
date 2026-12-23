@@ -20,6 +20,7 @@ from typing import Any
 from src.image_backends import (
     ImageBackendRegistry,
     build_default_image_backend_registry,
+    model_policy,
     resolve_image_backend_id,
 )
 from src.image_backends.comfy_ideogram46_edit import (
@@ -30,10 +31,13 @@ from src.image_backends.comfy_ideogram46_edit import (
 )
 from src.image_backends.comfy_klein_edit import runs_klein_edit
 from src.image_backends.comfy_sdxl_img2img import (
+    ADETAILER,
+    IMG2IMG,
     inspect_input_picture,
     runs_sdxl_img2img,
     stage_settings,
 )
+from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
 
@@ -72,7 +76,11 @@ def require_image_plan(
     dispatched = names[names.index(start_stage) :] if start_stage in names else names
     if "adetailer" in dispatched:
         model = select_model("adetailer", stage_config(njr, "adetailer"), njr=njr)
-        policy = resolve_model_policy(model)
+        # ComfyUI runs only a checkpoint the registry knows as SDXL; without a lookup every checkpoint is "unclassified".
+        comfy = backend_id == COMFY_IMAGE_BACKEND_ID
+        policy = resolve_model_policy(
+            model, family_lookup=model_policy.RegistryFamilyLookup() if comfy else None
+        )
         if "adetailer" not in policy.stages or backend_id not in policy.allowed_backends:
             raise ValueError(
                 f"ADetailer cannot run with {policy.display_name} on {backend_id}. "
@@ -174,17 +182,25 @@ def _require_fixed_recipe(
 def _require_sdxl_img2img(
     record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
 ) -> None:
-    """Queue twin of the ComfyUI SDXL img2img checks: its settings, and an existing input picture's size and form."""
+    """Queue twin of the ComfyUI SDXL img2img and face pass checks: settings, detector files, an existing input picture."""
 
+    from src.image_backends.comfy_face_pass import require_detector_files
     from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_njr
 
     options = thaw_json(getattr(record, "backend_options", None) or {})
     if not runs_sdxl_img2img(options, getattr(record, "base_model", None), stage_names):
         return
     validate_sdxl_comfy_njr(record, list(stage_names))
-    settings = stage_settings(stage_config(record, "img2img"))
-    size = tuple(settings.get(key) or getattr(record, key, None) for key in ("width", "height"))
+    if ADETAILER in stage_names:
+        require_detector_files(stage_settings(stage_config(record, ADETAILER)))
+    # The face pass works at the picture's own size, so only img2img asks for one.
+    settings = stage_settings(stage_config(record, IMG2IMG)) if IMG2IMG in stage_names else None
     for path in getattr(record, "input_image_paths", None) or ():
+        size = None
+        if settings is not None:
+            size = tuple(
+                settings.get(key) or getattr(record, key, None) for key in ("width", "height")
+            )
         inspect_input_picture(path, size)
 
 

@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from src.image_backends import comfy_warm_reuse
+from src.image_backends.comfy_face_pass_leg import FacePassLegMixin, sdxl_warm_key
 from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
 from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
@@ -83,6 +84,7 @@ from src.image_backends.comfy_qwen_image_profile import (
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_sdxl_img2img import (
+    ADETAILER,
     IMG2IMG,
     InputPicture,
     img2img_negative,
@@ -126,6 +128,8 @@ logger = logging.getLogger(__name__)
 REQUIRED_LAUNCH_FLAGS: tuple[str, ...] = ("--disable-pinned-memory",)
 HISTORY_POLL_SECONDS = 0.1  # the poll gap is added to every picture; a /history read is cheap
 LIVENESS_REPORT_SECONDS = 5.0
+#: How long ComfyUI waits for the next stage of the same job (saving, and detection on the processor, come between).
+STAGE_HOLD_SECONDS = 120.0
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
 
@@ -178,7 +182,7 @@ def _sdxl_graph(plan: SdxlComfyPlan) -> ComfySdxlGraph:
     return SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
 
 
-class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
+class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -223,6 +227,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         self._rng = rng
         self._temp_root = temp_root
         self._poll_seconds = max(0.0, poll_seconds)
+        #: The hold armed for a later stage of the running job, not by the keep-warm setting.
+        self._job_hold = False
 
     # -- admission ---------------------------------------------------------------------------------------------
 
@@ -356,7 +362,14 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if is_klein_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_klein_comfy(pipeline, request)
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
-            return self._execute_sdxl(pipeline, request)
+            leg = self._execute_face_pass if request.stage_name == ADETAILER else self._execute_sdxl
+            try:
+                return leg(pipeline, request)
+            except BaseException:
+                # A failed face pass never leaves the ComfyUI of the stage before it running.
+                self._job_hold = self._job_hold or request.stage_name == ADETAILER
+                self.end_job()
+                raise
         profile, graph, plan = self._validate_request(request)
         loras = self._qwen_loras(profile, request)
         if _cancelled(request.cancel_token):
@@ -561,7 +574,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         checkpoint, loras, vae = resolver.resolve_all(
             plan.checkpoint, [item.name for item in plan.loras], plan.vae
         )
-        warm_key = (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
+        warm_key = sdxl_warm_key(self.backend_id)
         claim, transition = self._claim_and_prepare(warm_key)
         evidence: dict[str, Any] = {
             "assets": {
@@ -588,7 +601,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
-        return self._hold_after_success(result, claim, warm_key)
+        return self._hold_after_success(result, claim, warm_key, request)
 
     # -- warm hold (PR-IMG-COMFY-382; the SDXL and Klein paths) -----------------------------------------------------
 
@@ -613,17 +626,33 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         return claim, transition
 
     def _hold_after_success(
-        self, result: ImageExecutionResult, claim: WarmHoldClaim, key: tuple[str, ...]
+        self,
+        result: ImageExecutionResult,
+        claim: WarmHoldClaim,
+        key: tuple[str, ...],
+        request: ImageExecutionRequest | None = None,
     ) -> ImageExecutionResult:
         """Keep the runtime warm for the next job with this key (or release it), and record what happened."""
 
-        release = self._hold_owned_runtime(key) or self._release_owned_runtime()
+        chain = tuple(request.stage_chain or ()) if request is not None else ()
+        # A later stage of this job uses the same ComfyUI, so it stays up even when keep-warm is off.
+        more = bool(chain) and request is not None and request.stage_name in chain[:-1]
+        release = self._hold_owned_runtime(key, STAGE_HOLD_SECONDS if more else 0.0)
+        self._job_hold = more and release is not None and self._keep_warm_grace() <= 0
+        release = release or self._release_owned_runtime()
         result.backend_metadata["runtime_release"] = dict(release)
         result.diagnostic_payload["runtime_release"] = dict(release)
         if claim.status != "none":
             result.backend_metadata["runtime_reuse"] = claim.to_dict()
             result.diagnostic_payload["runtime_reuse"] = claim.to_dict()
         return result
+
+    def end_job(self) -> None:
+        """The job is over (or a stage failed): release a ComfyUI that was held only for the job's next stage."""
+
+        if self._job_hold:
+            self._job_hold = False
+            self._warm_hold.end(reason="the job that kept ComfyUI up between its stages ended")
 
     def _keep_warm_grace(self) -> float:
         value = self._keep_warm_seconds
@@ -654,10 +683,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             logger.info("ComfyUI image warm-hold claim for %s: %s", key[1], claim.to_dict())
         return claim
 
-    def _hold_owned_runtime(self, key: tuple[str, ...]) -> dict[str, Any] | None:
+    def _hold_owned_runtime(
+        self, key: tuple[str, ...], at_least: float = 0.0
+    ) -> dict[str, Any] | None:
         """Arm the warm hold for the owned process that just served a job; ``None`` means release as usual."""
 
-        seconds = self._keep_warm_grace()
+        seconds = max(self._keep_warm_grace(), at_least)
         if seconds <= 0:
             return None
         pid = self._owned_running_pid()

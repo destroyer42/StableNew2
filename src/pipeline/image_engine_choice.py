@@ -22,6 +22,7 @@ from typing import Any, NamedTuple
 from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
 from src.image_backends.comfy_klein_profile import klein_comfy_twin
+from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
@@ -353,6 +354,13 @@ def followup_engine(
     engine = resolve_image_backend_id(backend_options)
     missing = _missing_stages(engine, stages)
     if not missing or runs_comfy_edit(backend_options, stages):
+        return None
+    if (
+        named
+        and tuple(stages) == (ADETAILER,)
+        and runs_sdxl_img2img(backend_options, model, stages)
+    ):
+        # Only when the operator chose ComfyUI for this job; the job's own admission checks its settings.
         return None
     words = {
         **_ENGINE_WORDS,
