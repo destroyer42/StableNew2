@@ -24,6 +24,7 @@ from src.gui.layout_v2 import configure_grid_columns
 from src.gui.model_policy_panel_projection import ModelPolicyPanelProjection
 from src.gui.model_readiness_presenter import ModelReadinessPresenter
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
+from src.gui.steps_choice import StepsChoice
 from src.gui.theme_v2 import BODY_LABEL_STYLE, MUTED_LABEL_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import (
     COMPACT_HINT_WRAPLENGTH,
@@ -32,7 +33,6 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     SECONDARY_CONTROL_MIN_WIDTH,
     get_two_pair_form_column_specs,
 )
-from src.gui.steps_choice import StepsChoice
 from src.gui_v2.model_policy_projection import ModelControlProjection
 from src.image_backends.model_policy import CONTROL_VAE, ControlMode
 from src.prompting.pack_model_settings import SettingsFit, fixed_text

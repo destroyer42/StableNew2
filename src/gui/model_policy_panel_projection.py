@@ -19,7 +19,6 @@ import logging
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
-from src.image_backends.qwen_step_choices import step_choices_for_profile
 from src.gui_v2.model_policy_projection import (
     ModelControlProjection,
     project_model_controls,
@@ -39,6 +38,7 @@ from src.image_backends.model_policy import (
     RegistryFamilyLookup,
     resolve_model_policy,
 )
+from src.image_backends.qwen_step_choices import step_choices_for_profile
 from src.prompting.pack_model_settings import CONTROLS, settings_fit
 
 logger = logging.getLogger(__name__)
