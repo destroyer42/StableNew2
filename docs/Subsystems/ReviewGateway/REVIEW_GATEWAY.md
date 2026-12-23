@@ -649,6 +649,17 @@ Rules:
    item index beside the registration (each item's SHA-256 and library id). A picture whose bytes changed refuses the
    submission (`clip_changed`); a second submission with other scores is `already_rated`.
 
+**Where a set is.** `rating_submission_page` carries an optional `pending_total` (an older gateway sends none). The phone
+says "saved on this phone only", "on its way" or "sent, the PC has it" (only once the PC's acknowledgement is `applied`;
+the phone's rating reply carries `received`), and how many sets are on their way; the PC's phone window shows how many
+sets wait at the gateway and when the last was applied.
+
+**Daily ten** (`src/learning/daily_ten.py`): once a day the PC offers up to 10 unrated, never-offered pictures (no clips) from the last 14 days as one scores
+sitting, in To Rate and in the Learning tab's "Today's Ten" window; none while the last is unanswered, a job runs or the
+switch is off. Answers become ordinary review ratings, and the first rating of an item stands, on phone or PC.
+**Submitting part of a set:** with gateway feature `rating_partial` a scores set may be submitted with items left out, and
+an item can be marked as rated on the PC (an older gateway wants every item answered).
+
 **Eval outputs are not review items.** The publisher skips anything under `video_eval` and any output whose run manifest
 names a job an eval's `run.json` lists; clips published earlier are withdrawn by the one-time withdrawal of 3.0 (run once
 more for this rule).
@@ -875,232 +886,226 @@ resend, wait for the PC's answer, draw its summary (no job line when `queue_posi
 
 ## 15. The Queue tab and `queue_op` (PHONE-CONTROL P8)
 
-Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 5.3; owner decision Q8). Hermetic and
-headless-browser tests only; not tried on a phone.
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 5.3; Q8).
 
 **The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
-(`closing`, `gpu`, `backend`, `update` or empty), `running` (`stopping`, `started_at`, `stage`: video
-phase, step, ETA, chain position), the first 50 waiting jobs in claim order with `queued_total`, and the last 20 finished or failed. A job is its
-id, a label (pack and row, or kind), a detail (stages and checkpoint file name), whether the phone queued it and, while
-waiting, its priority. No path and no prompt text. It is looked at every sync cycle while a phone has asked the gateway
-for something in the last ten minutes, else once a minute, and sent on change. A cancelled job the runner still
-holds is `stopping`, as on the desktop.
+(`closing`, `gpu`, `backend`, `update` or empty), `running` (`stopping`, `started_at`, `stage`), the first 50 waiting
+jobs in claim order with `queued_total`, and the last 20 finished or failed. A job has id, label, detail (stages and
+checkpoint file name), phone-queued flag and, while waiting, priority. No path, no prompt text. Read every cycle while a
+phone has asked the gateway for something in the last ten minutes, else once a minute; sent on change. A cancelled job
+the runner still holds is `stopping`.
 
-**`queue_op`** (`src/app/phone_control/queue_ops.py`; prepare and confirm only):
+**`queue_op`** (`queue_ops.py`; prepare and confirm only):
 
 | `op` | `target` | What the PC calls |
 |---|---|---|
-| `cancel` (running) | `{job}` | `AppController.on_cancel_current_job` (the top-bar Stop); the prepare answers `result.queue_op.ask` |
+| `cancel` (running) | `{job}` | `AppController.on_cancel_current_job` (top-bar Stop); prepare answers `result.queue_op.ask` |
 | `cancel` (waiting) | `{job}` | `job_service_queue_batch.remove_queued_jobs`, which never touches a started job |
-| `run_next` | `{job}` | `AppController.move_queue_job_to_front`: the front of the job's own priority |
+| `run_next` | `{job}` | `AppController.move_queue_job_to_front`: front of the job's own priority |
 | `retry` (failed only) | `{job}` | a Replay, admitted through `admit_phone_records` into `JobService.submit_njrs` |
 | `pause`, `resume` | `{}` | `AppController.on_pause_queue_v2`, `on_resume_queue_v2` |
 
-Controller calls run on the GUI thread; one it does not take within 8 s is withdrawn (`app_busy`). The summary's
-identity holds the state the operation depends on, so a waiting job that started before the confirm gets a new summary
-(`summary_changed`) instead of being stopped unasked. Refusals use existing codes: `choice_unavailable` (the job is not
-there), `no_change`, `operation_unsupported`, `provenance_unverified`, `app_busy`, `app_shutting_down`.
+Controller calls run on the GUI thread; one not taken within 8 s is withdrawn (`app_busy`). The summary's identity
+holds the state the operation depends on, so a waiting job that started before the confirm gets a new summary
+(`summary_changed`) instead of being stopped unasked. Refusals: `choice_unavailable` (job not there), `no_change`,
+`operation_unsupported`, `provenance_unverified`, `app_busy`, `app_shutting_down`. `run_next` is not a priority change
+(the queue has none): the job stays behind higher-priority work.
 
-**`run_next` is not a priority change.** The design says "raise to HIGH"; the queue has no operation that changes a
-queued job's priority, so this moves the job to the front of its priority, behind any higher-priority work.
+**The phone** (`static/features/queue/`, `#/queue`) reads every five seconds while open and shows waiting jobs
+(`queue.rows`) 20 at a time. Cancelling the running job, and any operation with a warning, shows the PC's summary first;
+the others confirm themselves. Buttons are off while one operation is asked and while the PC is away. Queue operations
+are not saved in the outbox.
 
-**The phone** (`static/features/queue/`) takes over `#/queue`, reads the section every five seconds while the tab is
-open, shows waiting jobs 20 at a time, and then renders `queue.rows` (the waiting list). Cancelling the running job, and
-any operation with a warning, shows the PC's summary first; the others confirm themselves. Buttons are off while one
-operation is being asked and while the PC is away. Queue operations are not saved in the outbox.
-
-**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until the PC is
-updated the tab says the queue has not been sent. A PC updated first has its `queue` section refused by the older
-gateway and tries again; nothing else changes.
+**Rollout.** Gateway first (page and schema), then restart the PC app; an older gateway refuses a newer PC's `queue`
+section and it retries.
 
 ## 16. Prompt editing from the phone (PHONE-CONTROL P2)
 
-Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, Q1). Tested hermetically and in a headless browser.
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, Q1).
 
 **Modes.** `params.settings.mode` is `regenerate` or `rework`; without it the PC takes the first the picture allows.
-**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the recorded final seed when the recipe's was random); offered only for what that compiler can vary and what History proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace, not put into compare. Regenerate where not offered refuses `recipe_not_variable`.
+**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the
+recorded final seed when the recipe's was random); offered only for what that compiler can vary and History proves made
+the file, else `recipe_not_variable`. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace,
+not put into compare.
 
-**Settings.** `positive` (≤ 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150), `cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt equal to the recorded one (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses `prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this model". File tags: section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
+**Settings.** `positive` (≤ 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150), `cfg`
+(0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt equal to the
+recorded one (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses
+`prompt_required`; an empty `negative` leaves none; a negative the model does not take shows "set by this model". File
+tags: section 12's rule. Settings on `prompt_tweak` and `more_like_this` are refused.
 
-**What the editor starts from.** A prepare's `receipt.settings` carries the recorded prompts (longer than a descriptor's `default` may be) as extra descriptor members (no schema change): `mode.default`, `mode.choices`, `mode.help` (why Regenerate is not one), `positive.value`, `negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are cut to their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values: `prompt_edit` (Regenerate) and `prompt_edit_rework`.
+**Editor start.** A prepare's `receipt.settings` carries the recorded prompts (may be longer than a descriptor's
+`default`) as extra descriptor members, no schema change: `mode.default`, `mode.choices`, `mode.help`, `positive.value`,
+`negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are cut to
+their last part; a prompt's `\(` escapes stay. The `settings` section has the same sets without values: `prompt_edit`
+(Regenerate) and `prompt_edit_rework`.
 
-**Summary and provenance.** `changes` shows the prompt diff by comma-separated terms ("Prompt: + in the snow", "Prompt golden hour → removed") and each changed setting. The job records `phone_settings` and `phone_control` with the mode and new prompts, replacing an earlier phone job's on the source.
+**Summary and provenance.** `changes` shows the prompt diff by comma-separated terms and each changed setting. The job
+records `phone_settings` and `phone_control` with mode and new prompts, replacing an earlier phone job's.
 
-**Phone** (`features/prompt/`). **Edit prompt** under a picture, for a phone that may queue. "Check the changes" shows the summary; only **Queue** admits. PC away: the editor opens from the `settings` section and the prompts last read for that picture (kept for 30, dropped on revoke), or with empty boxes that keep the picture's own, and saves a `queue` step in the same outbox.
+**Phone** (`features/prompt/`): **Edit prompt**, for a phone that may queue; "Check the changes" shows the summary and
+only **Queue** admits. PC away: it opens from the `settings` section and the prompts last read for that picture (kept
+for 30, dropped on revoke), or with empty boxes that keep the picture's own, and saves a `queue` step in the outbox.
 
 ## 17. Reasons, lanes and their sections (REVIEW-LANES LANES-A)
 
-Contract and PC authority only: **no phone screen sends or shows any of it yet, and `lane_op` is refused.** What the
-gateway does with a lane (the upload hold, Gallery albums and the retention pin, LANES-B) is in sections 4 and 5. Tested hermetically; not deployed. Design:
+Contract and PC authority; the phone screens are sections 19, 24 and 25. What the gateway does with a lane (upload hold,
+Gallery albums, retention pin) is in sections 4 and 5. Design:
 [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md).
 
-**Decision members** (`$defs/decision`, all optional): `reasons` (up to 8 ids), `note` (up to 200 characters), `lane`
-`{id, action?, album? {id} | {name}}`, `lists_revision` and `pair` `{group, role}`. `POST /api/decisions` passes on only
-those the phone sent. The gateway checks shape only; `lane` with `delete` and `pair.role: superseded` with `keep` are
-422 `invalid_record`, and the PC refuses both again.
+**Decision members** (`$defs/decision`, all optional): `reasons` (≤ 8 ids), `note` (≤ 200 characters), `lane`
+`{id, action?, album? {id} | {name}}`, `lists_revision`, `pair` `{group, role}`. `POST /api/decisions` passes on only
+those sent. The gateway checks shape only; `lane` with `delete` and `pair.role: superseded` with `keep` are 422
+`invalid_record`, and the PC refuses both again.
 
 **The PC** (`src/review/review_lists.py`) drops a reason that is unknown, retired or wrong for the media (and a Keep
 reason on a Delete) and records it; a Delete reason on a Keep stays. An unknown, retired or wrong lane becomes the
-default lane (Gallery). Older phones' `tags` are mapped (`needs_fix` on a Keep is the Rework lane). The disposition row
-gains `review_reasons`, `review_reason_note` (control characters and paths removed), `review_lane`
-`{id, action, album}`, `review_lists_revision`, `review_reasons_dropped`, `review_lane_dropped`,
-`review_album_dropped` and `review_pair`, only where there is something to say. A move is another Keep. A repeated
-Delete of archived bytes appends a row when its reasons, note or pair role differ from the current one.
+default (Gallery). Older phones' `tags` are mapped (`needs_fix` on a Keep is the Rework lane). The disposition row gains
+`review_reasons`, `review_reason_note` (control characters and paths removed), `review_lane` `{id, action, album}`,
+`review_lists_revision`, `review_reasons_dropped`, `review_lane_dropped`, `review_album_dropped` and `review_pair`, only
+when there is something to say. A move is another Keep. A repeated Delete of archived bytes appends a row when reasons,
+note or pair role differ.
 
-**Lane index** (`src/review/review_lanes.py`): `review_lane*` tables in the sync ledger file, replayed from the
-evidence (the authority) and never a queue. State is derived: **started** when a job was admitted from the item since it
-entered the lane (or a rating sitting lists it); **done** when a result of it was decided since then (Rework, Make
-clip, Continue), Immich has it (Gallery, in its album when it named one), its sitting was submitted (Rate), or it was
-marked done.
+**Lane index** (`src/review/review_lanes.py`): `review_lane*` tables in the sync ledger file, replayed from the evidence
+(the authority), never a queue. **Started**: a job was admitted from the item since it entered the lane, or a rating
+sitting lists it. **Done**: a result of it was decided since (Rework, Make clip, Continue), Immich has it (Gallery, in
+its named album), its sitting was submitted (Rate), or it was marked done.
 
-**Sections** (published only to a gateway that lists `catalog_sections` and `review_lanes`): `review_lists` (the merged
-defaults and the owner's `%LOCALAPPDATA%\StableNew\Settings\review_lists.json`) and `lanes`. `lanes` holds every lane's
-`count` (waiting plus started), `waiting`, `started`, `done_7d`, `pages` and its first items, and `not_on_phone`; the
-rest are in `lanes/{id}/{page}` for pages 2 up to `pages` (a higher page the gateway still holds is stale). Items are
-`{library_id, sha256, media, state, since, action?, reasons?, album?}`. A phone needs the `queue` grant to read any
-section, so a review-only phone sees no lists.
+**Sections** (only to a gateway listing `catalog_sections` and `review_lanes`): `review_lists` (merged defaults and
+`%LOCALAPPDATA%\StableNew\Settings\review_lists.json`) and `lanes`: per lane `count` (waiting plus started), `waiting`,
+`started`, `done_7d`, `pages`, first items, and `not_on_phone`; pages 2 to `pages` are `lanes/{id}/{page}` (a higher
+page the gateway holds is stale). Items are `{library_id, sha256, media, state, since, action?, reasons?, album?}`.
+Sections need the `queue` grant, so a review-only phone sees no lists.
 
-**Rate these N (LANES-F).** `control: "lane_op"` with target `{lane, items: 1..50}` and `op: "rate_sitting"`
-(`src/app/phone_control/lane_ops.py`). It takes prepare and confirm, or a `queue` step that waits for the PC. The PC
-re-hashes every item (`source_changed`, `choice_unavailable` for one it did not publish) and refuses a lane that does not
-offer `rate_sitting` (`choice_unavailable`). It then registers one RG-170 `scores` sitting (section 9) named
-`lane-rate-<receipt id>` over the items, with the PC's criteria (Overall required; Face, Hands, Composition and Prompt
-match optional; 1 to 5). The receipt's `result.lane_op` is `{task_id, item_count}`. Nothing is queued and no file is
-changed. The lane index notes the sitting, so its items show as started, and as done once it is submitted.
-`fix_all_summary` stays reserved (`operation_unsupported`).
+**Rate these N (LANES-F).** `control: "lane_op"`, target `{lane, items: 1..50}`, `op: "rate_sitting"`
+(`src/app/phone_control/lane_ops.py`); prepare and confirm, or a `queue` step. The PC re-hashes every item
+(`source_changed`; `choice_unavailable` for one it did not publish), refuses a lane that does not offer `rate_sitting`
+(`choice_unavailable`) and registers one RG-170 `scores` sitting (section 9) `lane-rate-<receipt id>` (Overall required;
+Face, Hands, Composition and Prompt match optional; 1 to 5). `result.lane_op` is `{task_id, item_count}`. Nothing is
+queued or changed; items show started, then done once submitted. `fix_all_summary` is reserved
+(`operation_unsupported`).
 
-**Stage groups (LANES-H).** A job that runs txt2img → ADetailer (→ upscale) writes one image per stage for each picture;
-those images are one group, the last stage the final (`src/review/stage_groups.py`). The phone reviews them together
-(LANES-I, section 24).
+**Stage groups (LANES-H).** A txt2img → ADetailer (→ upscale) job writes one image per stage per picture; those are one
+group, the last stage the final (`src/review/stage_groups.py`). Phone view: section 24.
 
 - **PC.** The manifest carries `stage_group` `{group, order, of, role, stage_path}` to a gateway listing
-  `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the name of the chain's first image,
-  so each picture of a `batch_size` job is its own group and no id leaves the PC. The place comes from the image's
-  embedded metadata and the job's NJR snapshot, never the file name. A single-stage job, an unmatched chain and a job
-  that failed or was stopped make no group. An earlier version waits while its job runs. Items published before are
-  labelled once through `item-sources` (entries may carry `stage_group`); nothing is published again.
-- **"Final only".** Phone review → "Earlier stage versions" on the desktop (default "Pair them with the final"). With
-  Final only, earlier versions are not published (ledger state `earlier_version`) and the undecided ones already sent
-  are withdrawn once through the withdrawals route (not a decision; decided ones stay). Turning it back publishes the
-  held-back ones; withdrawn ones stay purged on the gateway.
-- **Gateway.** Only `?groups=1` on `GET /api/runs`, `GET /api/runs/{run_id}` and (LANES-I) `GET /api/sections` groups;
-  the sections' counts then count a group once, to review while any member is. An entry is then the latest-stage
-  member's item plus `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each
-  with its own `state`, `decision` and `stage_group`); a group with one member present is a plain item. An ungrouped
-  result shown beside its original (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The
-  stream lists an entry while any stage member is undecided or refused; the run list counts a group once (kept when any
-  member is kept, deleted when all are) and shows its final as the cover. Without `groups=1` nothing changes.
+  `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the chain's first image name, so each
+  picture of a `batch_size` job is its own group and no id leaves the PC. The place comes from embedded metadata and the
+  job's NJR snapshot, never the file name. A single-stage job, unmatched chain, or failed or stopped job makes no group.
+  An earlier version waits while its job runs. Items published before are labelled once through `item-sources` (entries
+  may carry `stage_group`); nothing is republished.
+- **"Final only"** (Phone review → "Earlier stage versions"; default "Pair them with the final"): earlier versions are
+  not published (ledger state `earlier_version`) and undecided ones already sent are withdrawn once through the
+  withdrawals route (not a decision; decided ones stay). Turning it back publishes the held-back ones; withdrawn ones
+  stay purged on the gateway.
+- **Gateway.** Only `?groups=1` on `GET /api/runs`, `GET /api/runs/{run_id}` and `GET /api/sections` groups; section
+  counts then count a group once, to review while any member is. An entry is the latest-stage member's item plus
+  `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each with `state`,
+  `decision`, `stage_group`); a one-member group is a plain item. An ungrouped result shown beside its original
+  (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The stream lists an entry while any stage
+  member is undecided or refused; the run list counts a group once (kept when any member is kept, deleted when all are)
+  and its final is the cover. Without `groups=1` nothing changes.
 - **Decisions.** One ordinary record per member with `pair` `{group, role}`; `superseded` (set aside) is a Delete only.
-  The PC applies it as any Delete (archive move) and its row's `review_pair` gains `stage`, `order`, `of`,
-  `stage_path` and, when another member's current decision is already a Keep, `chosen` (that file's SHA-256). Send
-  the Keep before the set-aside Deletes so `chosen` is filled.
-- **Learning** (design section 7): a group decided together is one unit, kept when any member is kept and deleted only
-  by Neither; a set-aside version is never a dislike (LEARN-JOIN, the recommendation engine's soft scores and the
-  Operator site's native review skip it). `src/learning/stage_picks.py` counts "which version you kept" per stage path
-  and ADetailer profile (read-only; not shown in a window yet).
+  The PC applies it as any Delete (archive move); `review_pair` gains `stage`, `order`, `of`, `stage_path` and, when
+  another member's current decision is a Keep, `chosen` (its SHA-256). Send the Keep before the set-aside Deletes so
+  `chosen` is filled.
+- **Learning** (design section 7): a group decided together is one unit, kept when any member is kept, deleted only by
+  Neither; a set-aside version is never a dislike (LEARN-JOIN, recommendation soft scores and the Operator site's native
+  review skip it). `src/learning/stage_picks.py` counts which version was kept per stage path and ADetailer profile
+  (read-only, no window yet).
 
-**Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
-A gateway without `review_lanes` gets neither section. The phone page is unchanged.
+**Rollout.** Additive; `schema_version` unchanged. Gateway first, then the PC; a gateway without `review_lanes` gets
+neither section.
 
 ## 18. Clip lab (PHONE-CONTROL P4)
 
-Built and tested hermetically and in a headless browser; not deployed, not tried on a phone, no clip made on the GPU.
-Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W5, owner decisions Q5 and Q6.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W5, Q5, Q6.
 
 **Engines section** (`engines`, `src/app/phone_control/sections_engines.py`): the Prompt-only motion engines of the
-shared Make-mode table (`src/video/make_modes.py`) that the phone can fill, the recommended one first. Each entry is
-`{id, label, approved, experimental, needs_show_experimental, recommended, attest: {version, text} | null, warnings,
-length: {min_s, max_s, default_s, default_frames, fps, presets_s, presets_frames}, supports, motion_presets}`. Driving
-video, end-image and retired engines are not offered. A gateway without this definition answers 422 and the PC tries
-again later; the phone then keeps today's screens.
+shared Make-mode table (`src/video/make_modes.py`) the phone can fill, recommended first: `{id, label, approved,
+experimental, needs_show_experimental, recommended, attest: {version, text} | null, warnings, length: {min_s, max_s,
+default_s, default_frames, fps, presets_s, presets_frames}, supports, motion_presets}`. Driving-video, end-image and
+retired engines are not offered. A gateway without this definition answers 422; the PC retries and the phone keeps
+today's screens.
 
 **Settings** (shared keys, `settings_version` 1):
 
 | Action | Keys | Compiled as |
 |---|---|---|
-| `make_video` | `workflow_id`, `duration_seconds`, `preset`, `motion`, `prompt`, `seed`, `smooth` | The Video Workflow tab's Prompt-only form, from the same suggestion, preset and motion-intent functions; equal values give the desktop's job (`tests/gui_v2/test_phone_clip_parity.py`). With no setting and no variant, the action is what it was. |
-| `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
-| `continue_clip` | `prompt`, `negative`, `motion`, `frame`, `frame_s`, `duration_seconds` (section 34) | V1-6's continuation. Without a length it is the source clip's own; with one, the engine's nearest legal one. Words not sent and helper LoRAs are the clip's (CONT-1). Still never left waiting. |
+| `make_video` | `workflow_id`, `duration_seconds`, `preset`, `motion`, `prompt`, `seed`, `smooth` | The desktop's Video Workflow Prompt-only form; equal values give its job (`tests/gui_v2/test_phone_clip_parity.py`). With no setting and no variant, the plain action. |
+| `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` = the clip's own) | V1's re-run with tweaks on the clip's job; the new job names it as parent. |
+| `continue_clip` | `prompt`, `negative`, `motion`, `frame`, `frame_s`, `duration_seconds` (section 34) | V1-6's continuation. No length = the source's; with one, the engine's nearest legal. Unsent words and helper LoRAs are the clip's (CONT-1). Never left waiting. |
 
-A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as on the desktop. A re-run of a driving-video clip is offered only where the desktop would
-reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
+A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28). A driving-video clip
+re-run is offered only where the desktop would reuse the prepared driver, else `operation_unsupported`.
 
-**Variants** (`make_video`, `rerun_clip`): one key, 2 to 4 values. Compiled together, one seed (unless the seed is
-what varies), admitted by one `submit_njrs` call. Two that would run the same clip are `no_change`. Each job carries a
-named `stablenew.batch.v1` descriptor (`Clip variants: <what varies>`), so History's batch tools see one Video
-Workflow batch and the inbox shows one group: the publisher now reads a clip's batch from its run manifest. The varied
-value is the first of the job's recorded phone settings, which More info and the compare view show.
+**Variants** (`make_video`, `rerun_clip`): one key, 2 to 4 values, compiled together with one seed (unless seed varies)
+and one `submit_njrs` call; two that would run the same clip are `no_change`. Each job carries a `stablenew.batch.v1`
+descriptor (`Clip variants: <what varies>`), so History sees one Video Workflow batch and the inbox one group (the
+publisher reads a clip's batch from its run manifest). The varied value is the first recorded phone setting, shown in
+More info and compare.
 
-**LTX-2.5.** No tick: the licence is accepted once (`VIDEO_PIPELINE.md` 1.1.1) and `engines[].attest` is null. A
-`licence_attestation` from an older page is dropped. The offline form never offers an engine that needs "Show
-experimental".
+**LTX-2.5.** No tick: the licence is accepted once (`VIDEO_PIPELINE.md` 1.1.1) and `engines[].attest` is null; an older
+page's `licence_attestation` is dropped. The offline form never offers a "Show experimental" engine.
 
-**Phone** (`static/features/clips/`): Create > **Clip lab** (pick a picture), the sheets behind **Make video**,
-**Continue clip** and **Again with changes**, and the variants compare (side by side or flip, Keep or Delete each,
-Keep all). Everything stays as before until the PC has published `engines`. With the PC away, Make video and Again
-with changes use the RG-160 waiting sheet.
-
-**Not built:** **Rate blind** on a variants group (design W5, Q5 "blind optional"). The closed `control` list has no
-member for it, and a blind sitting also needs the group's clips kept out of the inbox.
+**Phone** (`static/features/clips/`): Create > **Clip lab**, the **Make video**, **Continue clip** and **Again with
+changes** sheets, and variants compare (side by side or flip, Keep or Delete each, Keep all). Unchanged until the PC
+publishes `engines`. PC away: Make video and Again with changes use the RG-160 waiting sheet. **Rate blind** on a
+variants group is not built.
 
 ## 19. Triage chips, rescue and batch select on the phone (REVIEW-LANES LANES-C)
 
-**Not checked on a phone or staging** (headless Chromium, loopback gateway). Design:
-[REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) §3.1–3.4, 3.6.
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) §3.1–3.4, 3.6.
 
-**When it shows.** Only with the PC's `review_lists` section (needs the `queue` grant, a gateway listing `review_lanes`
-and a PC with LANES-A). Without it: six reason tags above the choices, decisions carry `tags` only. The phone asks
-on the Review home and on opening triage, at most once a minute, never waiting.
+**When it shows.** Only with the PC's `review_lists` section (`queue` grant, gateway listing `review_lanes`, PC with
+LANES-A). Without it: six reason tags above the choices; decisions carry `tags` only. The phone asks on Review home and
+opening triage, at most once a minute, never waiting.
 
-**The chip row.** After Keep, Delete or ★ (swipe or tap) the stream moves on; the row shows that item's chips.
-It is **two thin full-width lines** under the picture: thumbnail, verdict and lane, the lane's workflow
-button (**Fix ▸**, **Make video ▸**, **Continue ▸**) and ×; then the chips, scrolling sideways. The band stays when
-empty, so the picture never moves and keeps three quarters of the height under the header at
-375 x 812 and 412 x 915 (owner, 2026-11-29; design 3.1a). In a compare it lies over the bottom of the pictures. One
-group shows at a time:
+**The chip row.** After Keep, Delete or ★ the stream moves on and the row shows that item's chips: **two thin
+full-width lines** under the picture (thumbnail, verdict, lane, the lane's button **Fix ▸** / **Make video ▸** /
+**Continue ▸**, ×; then chips scrolling sideways). The band stays when empty, so the picture never moves and keeps three
+quarters of the height under the header at 375 x 812 and 412 x 915 (owner rule; design 3.1a); in a compare it lies over
+the bottom. One group at a time:
 
-- after a Delete: a typed-reason line (≤200 characters; kept as `other` with its `note`), then the media's Delete
+- after a Delete: a typed-reason line (≤ 200 characters; kept as `other` with its `note`), then the media's Delete
   reasons, several at once;
-- after a Keep: the media's lanes, one at a time; with none chosen the PC's default lane (Gallery) applies; **Gallery ▾**
-  opens the album picker; **Why? +** swaps in the Keep reasons (**‹ Lanes** swaps back);
+- after a Keep: the media's lanes, one at a time (none chosen: default Gallery); **Gallery ▾** opens the album picker;
+  **Why? +** swaps in Keep reasons (**‹ Lanes** back);
 - a hidden, retired or system entry (`done`) is not offered.
 
-The row stays until the next decision, Undo, × or leaving Review; at the end of a run, over the grid.
+The row stays until the next decision, Undo, × or leaving Review; at run end, over the grid.
 
-**Item actions are in their workflow** (owner, 2026-11-29), none under the picture. **Rework**
-opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Add words, Edit
-prompt); **Make clip** one with Make video; a clip's **Continue** one with Continue clip and Again with changes. The
-sheet shows the just-decided item it acts on; the row's ▸ reopens it; a rescue only parks the item. Without the lists the band is the six tags, then **Rework ▸** and **Make clip ▸** (a clip:
-**Continue ▸**) for the item on screen. The sheets render the `item.tools` slot with `place` (`rework`, `clip` or
-`continue`); a compare or a lane's item renders it without one and keeps the whole row. Delete, Favorite and Keep are
-the bottom row, Undo a thin strip under them.
+**Item actions are in their workflow** (owner rule), none under the picture. **Rework** opens the Rework sheet (Fix face,
+Fix hands, Fix both, More like this, Another model, Aspect ratio, Add words, Edit prompt); **Make clip** one with Make
+video; a clip's **Continue** one with Continue clip and Again with changes. The sheet shows the just-decided item; the
+row's ▸ reopens it; a rescue only parks the item. Without lists the band is the six tags, then **Rework ▸** and **Make
+clip ▸** (a clip: **Continue ▸**). Sheets render the `item.tools` slot with `place` (`rework`, `clip`, `continue`); a
+compare or lane item renders it without one and keeps the whole row. Delete, Favorite and Keep are the bottom row, Undo
+a thin strip under them.
 
-**The held record.** While held for Undo, a chip or typed letter changes that record (`amendHeld`,
-`core/outbox.js`): same idempotency key, nothing extra sent; the hold restarts, never beyond 30 s from the decision.
-Later it sends a new decision, also held: the gateway replaces the first if the PC has not fetched it, else
-the PC applies a re-decision. Undo takes back the decision and its chips. Without a chip a decision is sent as before;
-chips add `reasons`, `note`, `lane` and `lists_revision`.
+**The held record.** While held for Undo, a chip or typed letter changes that record (`amendHeld`, `core/outbox.js`):
+same idempotency key, nothing extra sent; the hold restarts, never beyond 30 s from the decision. Later it sends a new
+held decision: the gateway replaces the first if the PC has not fetched it, else the PC applies a re-decision. Undo takes
+back the decision and chips. Without a chip the decision is as before; chips add `reasons`, `note`, `lane`,
+`lists_revision`.
 
-**Rescue** (owner decision D3). A Delete reason with a rescue puts **✚ Fix hands instead?** (Fix face, Fix both for Face
-and Hands, Rework on the desk, Continue for a clip's Wrong length) first in the row. It turns the held Delete into a
-Keep in that lane with the action preselected, keeps the Delete reasons and queues nothing.
+**Rescue** (D3). A Delete reason with a rescue puts **✚ Fix hands instead?** (Fix face, Fix both for Face and Hands,
+Rework on the desk, Continue for a clip's Wrong length) first. It turns the held Delete into a Keep in that lane with the
+action preselected, keeps the Delete reasons and queues nothing.
 
-**Albums.** The 5 this phone chose last, the PC's, then **New album…** (1 to 80 characters, no `/`, `\` or
-control characters; a name the PC lists is sent by its id). **Run album only** clears it.
+**Albums.** The 5 this phone chose last, then the PC's, then **New album…** (1-80 characters, no `/`, `\` or control
+characters; a name the PC lists is sent by id). **Run album only** clears it.
 
-**Batch select.** In a run's grid a long press starts select mode; taps add or remove; **Select all**, **Select
-undecided**. **Delete ▾** and **Keep ▾** open the same chips (without lists, the old tags), then **Apply to N** (at most
-500): N ordinary decisions in one Undo. Items sent for rework are left out; Keep leaves a favourite one. Keep the rest
-and Delete this run are unchanged.
+**Batch select.** A long press in a run grid starts select mode; taps add or remove; **Select all**, **Select
+undecided**. **Delete ▾** / **Keep ▾** open the same chips (without lists, the old tags), then **Apply to N** (≤ 500): N
+ordinary decisions in one Undo. Items sent for rework are left out; Keep leaves a favourite one. Keep the rest and Delete
+this run are unchanged.
 
-**For LANES-D:** slot `review.home` (after the folders), bus topics `item:suggest`, `decision:held` and
-`decision:undone`, and `core/lists.js` (chips, album picker, selection sheet).
-
-**Known limit.** Cached lists can outlive a PC rolled back past LANES-A, which refuses the new members: the
-decision is refused and made again.
-
-**Staging.** `tools.review_gateway_stage seed` also publishes default lists and one album, "Staging
-album", to a gateway listing `catalog_sections` and `review_lanes`.
+**For other packages:** slot `review.home`, bus topics `item:suggest`, `decision:held`, `decision:undone`, and
+`core/lists.js`. **Known limit:** cached lists can outlive a PC rolled back past LANES-A, which refuses the new members;
+the decision is refused and made again. **Staging:** `tools.review_gateway_stage seed` publishes default lists and album
+"Staging album" to a gateway listing `catalog_sections` and `review_lanes`.
 
 ## 20. AI help on the phone (PHONE-CONTROL P7)
 
@@ -1109,436 +1114,390 @@ Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md
 **Ask**: `control: "assist"`, target `{item}`, prepare only, never saved for an away PC. `params`: `ask`
 (`rework_advice`, **What next?**; `prompt_rewrite`, **Suggest**; `motion_ideas`, section 26; `phone_action`, **Say what
 you want**; `slot_proposal`, section 21), `for` (the form's descriptor set, all that may be suggested, or `say`),
-`settings` (changed values, edited prompts) and `text` (the owner's words, `rework_advice` and `phone_action` only: one
-plain line, 300 characters; a file tag is `setting_invalid`).
+`settings` (changed values, edited prompts) and `text` (`rework_advice` and `phone_action` only: one plain line, 300
+characters; a file tag is `setting_invalid`).
 
-**On the PC** (`assist.py`): code makes a line per offered setting (label, bounds or choices, recorded and tried value;
-a known prompt as "words to add at its end"). These, the prompts and owner's words make `rework_advice` (1 to 3 changes,
-keys from those lines). No picture is sent; `ai_assist.submit` (single-flight) sends, yielding to
-generation.
+**On the PC** (`assist.py`): code makes a line per offered setting (label, bounds or choices, recorded and tried value; a
+known prompt as "words to add at its end"); these, the prompts and owner's words make `rework_advice` (1 to 3 changes,
+keys from those lines). No picture is sent; `ai_assist.submit` (single-flight) sends, yielding to generation.
 
-**Say what you want** (`assist_say.py`): the PC lists the item's actions, less what its model cannot do, plus `none`;
-one id is picked, else failure; `rework_advice` (`first_run`) may add settings it quotes (`asked_settings`), all in
-300 s. The answer adds `action`, `offered`, 0-3 `suggestions` (cards: a tap fills) and, if the second
-question fails, `unavailable`. Asking changes nothing.
+**Say what you want** (`assist_say.py`): the PC lists the item's actions, less what its model cannot do, plus `none`; one
+id is picked, else failure; `rework_advice` (`first_run`) may add settings it quotes (`asked_settings`), all in 300 s.
+The answer adds `action`, `offered`, 0-3 `suggestions` and, if the second question fails, `unavailable`. Asking changes
+nothing.
 
-**The saved look** (SR200-9): `advice_findings` adds the picture's saved findings its owner may see as unverified closed `(category, region)` pairs, no new look; hidden, refused, missing
-or clean looks, clips and unreadable records add nothing. `action_summary.lines` then says "Used what the AI saw: hands,
-bottom left (unverified)". **What you keep** (`assist_kept.py`): up to six closed sampler, steps and CFG lines about an
-image's model, from the last-built digest (memory only), on same-model forms.
+**The saved look** (SR200-9): `advice_findings` adds saved findings the owner may see, as unverified closed `(category,
+region)` pairs, with no new look; hidden, refused, missing or clean looks, clips and unreadable records add nothing
+(`action_summary.lines`: "Used what the AI saw: …(unverified)"). **What you keep** (`assist_kept.py`): ≤ 6 closed
+sampler, steps and CFG lines about an image's model, from the last-built digest (memory only), on same-model forms.
 
 Answers are **checked** against descriptors: unknown keys, disallowed or unchanged values and several numbers
 ("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops it). A
 rewrite suggests `positive` (and a changed `negative`).
 
-**Timing.** An unanswered record is asked again each sync. Another AI request gets 90 s, the answer 300 s,
-then cancel. The same ask within a minute repeats its suggestions, never a refusal.
+**Timing.** An unanswered record is asked again each sync. Another AI request gets 90 s, the answer 300 s, then cancel.
+The same ask within a minute repeats its suggestions, never a refusal.
 
-**After a refusal** (never by itself; not `motion_ideas`): where the desktop would offer one and
-the gateway lists `assist_retry`, `result.assist.retry` is `uncensored`. The press sends `params.retry`; the PC resends
-that request under a new id, approval rechecked, no local fallback. A forgotten (15 minutes), changed or
-unapproved ask ends `retry_gone`: nothing is sent.
+**After a refusal** (never automatic; not `motion_ideas`): where the desktop would offer one and the gateway lists
+`assist_retry`, `result.assist.retry` is `uncensored`. The press sends `params.retry`; the PC resends under a new id,
+approval rechecked, no local fallback. A forgotten (15 min), changed or unapproved ask ends `retry_gone`: nothing sent.
 
-**Answer**: `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist`
-(`control_result_assist`). **Nothing is queued**. A failure is `action_unavailable` / `assist_unavailable` with
-`unavailable`: `not_set_up` (no service, not installed or enabled, integrity or outbound attestation), `cannot_load`
-(memory), `generating` (a job runs, or it yielded to one), `busy`, `timed_out`, `worker_away` (lost or silent;
-`timed_out` without `assist_ready`), `no_answer` (malformed or unframeable), `refused` (by the model) or
-`nothing_usable`.
+**Answer**: `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist` (`control_result_assist`).
+**Nothing is queued**. A failure is `action_unavailable` / `assist_unavailable` with `unavailable`: `not_set_up` (no
+service, not installed or enabled, integrity or outbound attestation), `cannot_load` (memory), `generating` (a job runs,
+or it yielded to one), `busy`, `timed_out`, `worker_away` (lost or silent; `timed_out` without `assist_ready`),
+`no_answer` (malformed or unframeable), `refused` (by the model) or `nothing_usable`.
 
-**AI readiness** is section `assist` (`{state, say?}`), built every 15 s from the app's monitor and queue
-for a gateway listing `assist_ready`; `say: true` (the box) needs `assist_say`. `state`: `ready`,
-`working` (an ask runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the
-PC's AI answers, reading no pictures), `away` or `off`; buttons stay.
+**AI readiness** is section `assist` (`{state, say?}`), built every 15 s for a gateway listing `assist_ready`; `say: true`
+(the box) needs `assist_say`. `state`: `ready`, `working`, `checking`, `generating` (only the PC's own AI, which
+yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`; buttons stay.
 
-**The phone** (`features/assist/`): **What next? ✦** under each settings form about a picture or clip and
-**Suggest ✦** in the prompt editor, none on the review screen. Answers draw under the form, never over a picture: each
-change, why and **Apply** (`form:apply`, `note: from_ai`, marked "suggested"; a one-item clip form sets all it has and
-names what it cannot). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
-uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent. **Say what you
-want ✦** (`features/say/`, workflow sheets and **More info**) opens the picked action's own form, filled the same way
-(words-only forms: **Use my words**; nothing suggested: it says why); `none` lists what the phone can do.
+**The phone** (`features/assist/`): **What next? ✦** under each picture or clip settings form and **Suggest ✦** in the
+prompt editor, none on the review screen. Answers draw under the form, never over a picture: each change, why, and
+**Apply** (`form:apply`, `note: from_ai`, marked "suggested"; a one-item clip form sets all it has and names what it
+cannot). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the uncensored model** sits
+beside **Ask again**; wait and answer name it. PC away: nothing sent. **Say what you want ✦** (`features/say/`, workflow
+sheets and **More info**) opens the picked action's form filled the same way (words-only: **Use my words**; nothing
+suggested: says why); `none` lists what the phone can do.
 
-**Keeping** (`core/aiask.js`): a line by the buttons gives the state or "PC away". Closing
-a sheet stops nothing: the phone keeps each form and picture's last ask (20, 24 h, wiped with the pairing), shows an
-unseen answer on reopening and a seen one behind **Last answer ▸**. **Clear**, **Stop waiting** and a read refusal forget
-it.
+**Keeping** (`core/aiask.js`): a line by the buttons gives the state or "PC away". Closing a sheet stops nothing: the
+phone keeps each form and picture's last ask (20, 24 h, wiped with the pairing), shows an unseen answer on reopening and a
+seen one behind **Last answer ▸**. **Clear**, **Stop waiting** and a read refusal forget it.
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 
-Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3, W4; owner decisions Q2, Q3.
-Tested in code and a 375x812 headless browser; not on a phone.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3, W4; Q2, Q3.
 
-**Sections** (`sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`). The Operator Site's JSON packs
-(`SitePackCatalog`), at most 100. `packs` lists `{id, label, digest, row_count, pages, rows}`, a row
-`{index, label, positive, has_negative, cut?}` with the start of its words; `pack/<id>` and `pack/<id>/<n>` hold rows in
-full (`{index, positive, negative, loras, embeddings, cut?}`; at most 200, numbered as `prompt_pack_rows`). Text is cut
-to fit (`truncated`), LoRAs and embeddings are counted, never named, and paths cut to their last part. The id is 16 hex
-of the name's SHA-256, the digest the file's. Read once a minute, sent on change (all every ten minutes), so the screen
-works with the PC away.
+**Sections** (`sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`): the Operator Site's JSON packs
+(`SitePackCatalog`), ≤ 100. `packs` lists `{id, label, digest, row_count, pages, rows}` with rows `{index, label,
+positive, has_negative, cut?}` (start of words); `pack/<id>` and `pack/<id>/<n>` hold full rows (`{index, positive,
+negative, loras, embeddings, cut?}`; ≤ 200, numbered as `prompt_pack_rows`). Text is cut to fit (`truncated`), LoRAs and
+embeddings counted never named, paths cut to the last part. `id` is 16 hex of the name's SHA-256, `digest` the file's.
+Read once a minute, sent on change (all every ten minutes), so it works with the PC away.
 
 **`run_pack`** (`run_pack.py`; prepare and confirm, or `queue` for an away PC). Target `{pack, digest}`; params `rows`,
 `row_edits` (`{"<row>": {positive?, negative?}}`), `row_slots` (below) and `settings` (set `run_pack`, version 2):
-`model`, `vae`, `sampler`, `scheduler` (the backend's lists), the Site's `NUMBERS` (sizes to a multiple of 8),
-`loop_count` (1 to 16), `adetailer`, `upscale`, global prompts (section 59). PMF-2 `pack_settings`: settings a family does
-not use are hidden, kept, not sent.
+`model`, `vae`, `sampler`, `scheduler` (the backend's lists), the Site's `NUMBERS` (sizes a multiple of 8), `loop_count`
+(1 to 16), `adetailer`, `upscale`, global prompts (section 59). PMF-2 `pack_settings`: settings a family does not use are
+hidden, kept, not sent.
 
-`PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, Preview) with the
-overrides, stages, `row_override` / `matrix_override`. Equal values give the Site's jobs. **The
-pack file is never written** (Q2), nor the desktop's settings (Q3). Out-of-bounds numbers are clamped and marked.
-Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid` (over 4 new slots),
-`prompt_required`, `operation_unsupported` (txt2img off), `size_unsupported` (over 250 jobs or 64 variations in a
-row), `app_busy`. The summary lists rows, checkpoint, size, changes, slot values. Jobs are `promptpack` phone
-jobs admitted once (`admit_phone_records`) with `phone_control` provenance.
+`PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, Preview) with the overrides,
+stages, `row_override` / `matrix_override`; equal values give the Site's jobs. **The pack file is never written** (Q2),
+nor the desktop's settings (Q3). Out-of-bounds numbers are clamped and marked. Refusals: `choice_unavailable`,
+`source_changed`, `setting_unknown`, `setting_invalid` (over 4 new slots), `prompt_required`, `operation_unsupported`
+(txt2img off), `size_unsupported` (over 250 jobs or 64 variations in a row), `app_busy`. The summary lists rows,
+checkpoint, size, changes, slot values. Jobs are `promptpack` phone jobs admitted once (`admit_phone_records`) with
+`phone_control` provenance.
 
-**Variations for this run** (`pack_variations.py`; gateway feature `pack_variations`). `row_slots` is
-`[{row, name, values}]`: all the values of a pack slot, or of a new one whose `[[name]]` is in the row's words. A varied
-row compiles with the pack's matrix plus these, its limit set to the count, so none is cut. An unchanged row runs as
-before: a pack with no stored limit takes the desktop's max variants (default 1). All the pack's slots multiply a varied
-row, used or not, as on the desktop. `matrix_expansion` records `run_only` and `slots`. The pack's first page carries
-`slots` (`{name, count, values, fixed?}`) and `plain_variations`.
+**Variations for this run** (`pack_variations.py`; gateway feature `pack_variations`). `row_slots` is `[{row, name,
+values}]`: all values of a pack slot, or of a new one whose `[[name]]` is in the row's words. A varied row compiles with
+the pack's matrix plus these, limit set to the count, so none is cut. An unchanged row runs as before (no stored limit:
+the desktop's max variants, default 1). All the pack's slots multiply a varied row, used or not, as on desktop.
+`matrix_expansion` records `run_only` and `slots`. The first pack page carries `slots` (`{name, count, values, fixed?}`)
+and `plain_variations`.
 
 **Asking** (`pack_ask.py`): `assist`, `ask: slot_proposal`, `for: pack_row`, target `{pack, digest}`, params `row`,
-`text?` (the wish) and `settings.positive?`. A row using slots asks for more values (`slot_variety`), else a new slot
-(`slot_proposal`). The desktop's judges decide and repair nothing; `result.assist.variations` is
-`[{name, values, positive?, why?}]`. Nothing is applied without a tap.
+`text?` and `settings.positive?`. A row using slots asks for more values (`slot_variety`), else a new slot
+(`slot_proposal`). The desktop's judges decide, repair nothing; `result.assist.variations` is `[{name, values,
+positive?, why?}]`. Nothing applies without a tap.
 
-**Phone** (`static/features/create/`). Create lists the packs; a pack's screen has row ticks, **Edit words** (prompt,
-negative, variations: chips, values or slots typed by hand, or **Ask the AI for variations**), the settings, the job
-count (`2 rows × 6 variations × 1 batch run = 12 jobs`) then **Check with the PC**, its summary and **Queue**.
-With the PC away: **Queue for later**. Edits last while the app is open.
+**Phone** (`static/features/create/`): Create lists packs; a pack has row ticks, **Edit words** (prompt, negative,
+variations: chips, typed values or slots, or **Ask the AI for variations**), settings, job count (`2 rows × 6 variations
+× 1 batch run = 12 jobs`), **Check with the PC**, summary, **Queue**. PC away: **Queue for later**. Edits last while the
+app is open. Saving words or variations into the pack is not built.
 
 **Rollout.** Gateway first, then the PC; an older one shows no variations.
 
-**Not built.** Saving words or variations into the pack; recipes on the pack screen (P5, `form.tools`).
-
 ## 22. Learning tests from the phone (PHONE-CONTROL P6)
 
-Built and tested hermetically and in a headless browser (375 x 812); not deployed, not on a phone, nothing
-generated. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 7 and W7. The
-Learning side is `docs/Subsystems/Learning/LEARNING.md` section 3.21.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 7, W7; Learning side:
+`docs/Subsystems/Learning/LEARNING.md` section 3.21.
 
-**Controls** (`src/app/phone_control/learning.py`; prepare and confirm, or a `queue` step that waits for the PC):
+**Controls** (`src/app/phone_control/learning.py`; prepare and confirm, or a `queue` step):
 
 | Control | Target | Params | What the PC does |
 |---|---|---|---|
-| `learning_experiment` | `{item}` | `variable` (`cfg_scale`, `steps`, `sampler`, `scheduler`), `values` (2 to 8), `images_per_value` (1 to 4) | **Test a setting** on the picture's own recorded txt2img recipe, the same seeds for every value |
-| `learning_proposal` | `{proposal}` | none | one of `EvidenceProposalPlanner`'s current proposals for the Learning baseline's checkpoint, as the catalog's Queue Selected |
+| `learning_experiment` | `{item}` | `variable` (`cfg_scale`, `steps`, `sampler`, `scheduler`), `values` (2 to 8), `images_per_value` (1 to 4) | **Test a setting** on the picture's recorded txt2img recipe, same seeds for every value |
+| `learning_proposal` | `{proposal}` | none | a current `EvidenceProposalPlanner` proposal for the Learning baseline's checkpoint (catalog's Queue Selected) |
 
-Both compile through `src/learning/phone_experiment.py` with the Model Evidence catalog's own compiler
-(`compile_qualification_state`) and are admitted through Learning's admission
-(`QualificationBatchService.admit_entry` and `submit_experiment_jobs`), reached through the Learning tab's service.
-The jobs keep the phone's identities: `admit_phone_records` derives them and checks for a receipt as always, then hands
-the records to that admission (`CompiledAction.submit`) instead of calling `submit_njrs` itself. The prepare freezes
-the test once (Build Preview) and saves the frozen draft in the Experiment Library; every later prepare and the confirm
-compile that draft, so the summary and the admission agree. The same test asked for again (same picture, variable,
-values and pictures) is that draft; once queued it is `no_change`.
+Both compile through `src/learning/phone_experiment.py` with the Model Evidence catalog's compiler
+(`compile_qualification_state`) and use Learning's admission (`QualificationBatchService.admit_entry`,
+`submit_experiment_jobs`) via the Learning tab's service; `admit_phone_records` derives identities and checks the receipt,
+then hands records to that admission (`CompiledAction.submit`). Prepare freezes the test once (Build Preview) into the
+Experiment Library; later prepares and confirm compile that draft, so summary and admission agree. The same test again
+(picture, variable, values, pictures) is that draft; once queued it is `no_change`.
 
-- A number is a sweep Learning can make (from, to and step, two decimals); uneven values are `setting_invalid`, values
-  outside Learning's bounds are moved to them and said so, and they are tested lowest first. A choice must be in the
-  PC's current list (`choice_unavailable`).
-- The picture's job must be proven by History (`provenance_unverified` otherwise), looked up by the job id the
-  picture carries. A picture of any later stage can be picked: the test varies the txt2img stage under it, and the
-  summary says which stage was picked and which are not repeated (`src/app/phone_control/learning_source.py`).
-- A picture a later job made from an earlier one (a fix or rework) is followed back, wherever each earlier picture now
-  is (the output folder or its discard archive), to the txt2img job that began it. With none to be found it is
-  `recipe_not_variable`.
-- The seed, variation seed and sent settings (sampler, scheduler, steps, CFG, size) are the ones the job's recorded
-  result says that txt2img picture was made with (`src/learning/phone_source.py`); the queued record is not enough (a
-  pack job is queued with seed -1). The variation seed is kept when one was used and recorded.
-- Every refusal of a picture carries plain words in `receipt.result.learning_experiment.why`.
-- The phone's pickers offer, of a job's stage versions, the kept one (else the latest not deleted), kept pictures
-  first. A deleted picture is not offered: its file has left the output folder (`unknown_item` if asked anyway).
-- Model policy, the baseline and the frozen seed policy are Learning's own checks: a model Learning cannot test is
-  `compile_failed`. Without the Learning tab there is nothing to offer (`control_unavailable`).
-- `receipt.result.<control>` is `{experiment}`, the Experiment Library id (a refusal's is `{why}`).
+- A number is a Learning sweep (from, to, step, two decimals); uneven values are `setting_invalid`, out-of-bounds values
+  are moved in and said so, tested lowest first. A choice must be in the PC's current list (`choice_unavailable`).
+- The picture's job must be proven by History (`provenance_unverified`), looked up by the job id it carries. Any later
+  stage can be picked: the test varies its txt2img stage, and the summary says which stages are not repeated
+  (`learning_source.py`).
+- A later job's picture (fix or rework) is followed back, in the output folder or discard archive, to the originating
+  txt2img job; none found is `recipe_not_variable`.
+- Seed, variation seed and sent settings (sampler, scheduler, steps, CFG, size) are those of the recorded result
+  (`src/learning/phone_source.py`), not the queued record (a pack job queues seed -1).
+- Every picture refusal carries plain words in `receipt.result.learning_experiment.why`.
+- Pickers offer, of a job's stage versions, the kept one (else latest not deleted), kept first. A deleted picture is not
+  offered (`unknown_item`).
+- Model policy, baseline and frozen seed policy are Learning's checks: an untestable model is `compile_failed`; no Learning
+  tab is `control_unavailable`.
+- `receipt.result.<control>` is `{experiment}` (Experiment Library id; a refusal's is `{why}`).
 
-**The `learning` section** (`section_body_learning`, built every two minutes, sent when it changed): `model` (the
-Learning baseline's checkpoint), `variables` with Learning's bounds or the PC's current choices (a name with a slash is
-left out), `limits`, up to 20 runnable `proposals` (`{id, title, why, variable, values, job_count, images}`), the 20 most
-recent `experiments` with their lifecycle `state`, derived `outcome`, `images`, `rated`, `phone` and `rate` (the
-sitting's task id), and Learning's `objectives`. No path and no prompt text.
+**The `learning` section** (`section_body_learning`; built every two minutes, sent on change): `model` (baseline
+checkpoint), `variables` with bounds or current choices (a name with a slash is left out), `limits`, ≤ 20 runnable
+`proposals` (`{id, title, why, variable, values, job_count, images}`), the 20 most recent `experiments` (`state`,
+derived `outcome`, `images`, `rated`, `phone`, `rate` = sitting task id), Learning's `objectives`. No path, no prompt text.
 
-**Rating.** Building the section also registers, once, an RG-170 `scores` sitting (`learn-<hash>`, section 9) for each
-phone test whose jobs have all ended: its pictures shuffled, Overall 1 to 5, the value each was made with only in the
-reveal key. Its adapter is `learning_rating` (`src/learning/learning_rating.py`): each score goes through
-`LearningController.record_rating` on the saved experiment, so it is an ordinary `learning_experiment_rating` (frozen
-snapshot by hash, executed configuration, seed read-back) that the Learning tab, recommendations and LEARN-JOIN read.
-All or nothing: a changed picture is `clip_changed`, a picture already rated with another score `already_rated`; the
-same scores again write nothing. The reveal shows each value's mean. The registration file format is unchanged.
+**Rating.** Building the section registers, once, an RG-170 `scores` sitting (`learn-<hash>`, section 9) per phone test
+whose jobs have all ended: pictures shuffled, Overall 1 to 5, values only in the reveal key. Its adapter `learning_rating`
+(`src/learning/learning_rating.py`) puts each score through `LearningController.record_rating`, so it is an ordinary
+`learning_experiment_rating` read by the Learning tab, recommendations and LEARN-JOIN. All or nothing: a changed picture
+is `clip_changed`, a different score on a rated one `already_rated`; same scores again write nothing. The reveal shows
+each value's mean.
 
-**Phone** (`static/features/learn/`): Create > **Learning tests** lists the proposed tests (with their "why") and the
-recent ones (state, rated count, outcome, **Rate**), and **Test a setting on a picture** picks a recent picture. A
-rework sheet's or the prompt editor's settings also offer **Test a setting** for their picture. The picture view gains no
-row (owner rule: controls never crowd the picture), which differs from the design's item-view button. The builder (S8)
-offers Vary, From / To / Step or the names to tick, and Pictures per value, with the picture and job counts; the PC's
-summary comes before **Queue**. With the gateway out of reach the test can **Wait for the PC** (a `queue` step).
+**Phone** (`static/features/learn/`): Create > **Learning tests** lists proposals (with why) and recent tests (state,
+rated count, outcome, **Rate**); **Test a setting on a picture** picks one, and rework and prompt-editor settings offer
+**Test a setting**. No row is added to the picture view (owner rule: controls never crowd the picture; differs from the
+design). The builder (S8) offers Vary, From/To/Step or ticked names and Pictures per value, with counts; the PC's summary
+precedes **Queue**. Gateway out of reach: **Wait for the PC** (`queue` step).
 
-**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until then the Create
-card does not show. `python -m tools.review_gateway_stage seed` publishes a sample `learning` section whose phone test
-opens the seeded sitting.
+**Rollout.** Gateway first (page and schema), then restart the PC app; until then the Create card does not show.
+`python -m tools.review_gateway_stage seed` publishes a sample `learning` section.
 
 ## 23. Recipes (PHONE-CONTROL P5)
 
-Tested hermetically and in a headless phone browser only. Design:
-[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6 and section 6, owner decision Q4.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6, section 6, Q4.
 
 **One store.** A phone recipe is a generation profile. An **image recipe** is a Custom profile
-(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`) bound to its source picture's model, so
-the desktop's model picker lists it too. Its Base Generation values (sampler, scheduler, steps, CFG,
-size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) are the revision's
-`phone_values`, an additive profile schema 1 key older readers ignore and desktop profiles never write. A
-**clip recipe** (engine, length, motion preset, motion words, prompt, seed, smoothing) sits beside them in the same
-store and layout, `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`), immutable per
-revision. A phone save never changes the desktop's selection. Clip recipes have no desktop picker yet.
-A saved motion prompt (section 26) shares the shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`,
-`save`, `delete`): a clip recipe for `make_video` (or `rerun_clip`) with values `motion` and optional `preset`, its
-origin in its own `provenance` keys (`surface` sets the section's `source`).
+(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`) bound to its picture's model, so the
+desktop's model picker lists it. Base Generation values (sampler, scheduler, steps, CFG, size, VAE) are profile
+settings; the rest (denoise, an ADetailer pass's values) are the revision's `phone_values`, an additive profile schema 1
+key older readers ignore and desktop profiles never write. A **clip recipe** (engine, length, motion preset, motion
+words, prompt, seed, smoothing) is `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`),
+immutable per revision; no desktop picker yet. A phone save never changes the desktop's selection. A saved motion prompt
+(section 26) shares the shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`, `save`, `delete`): a clip
+recipe for `make_video` (or `rerun_clip`) with `motion` and optional `preset`, its origin in `provenance` keys (`surface`
+sets the section's `source`).
 
-**`recipes` section** (`src/app/phone_control/sections_recipes.py`, `$defs/section_body_recipes`): up to 200,
-newest first, each `{id, revision, name, kind: image|clip, target, applies, values, settings_version, updated_at,
-source: phone|desktop, model_label?}`. `values` use the `target` form's keys; `applies` lists the forms sharing
-them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
-clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
-is the checkpoint name's last part. Rebuilt every 30 s, sent on change and on the next sync cycle after a
-`recipe_save` or `recipe_delete` writes the store (`SectionSource.due`), so the asking phone lists it at once.
+**`recipes` section** (`sections_recipes.py`, `$defs/section_body_recipes`): ≤ 200 newest first, `{id, revision, name,
+kind: image|clip, target, applies, values, settings_version, updated_at, source: phone|desktop, model_label?}`. `values`
+use the `target` form's keys; `applies` lists forms sharing them (Rework, Aspect ratio and Edit prompt's rework; each fix
+alone; New pictures, Edit prompt and Run a pack; Make a clip and Again with changes; Continue clip). A desktop-saved
+profile is target `txt2img`; `model_label` is the checkpoint name's last part. Rebuilt every 30 s, sent on change and on
+the next cycle after `recipe_save` / `recipe_delete` (`SectionSource.due`).
 
-**`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
-queue): `name` (1-60 plain-text characters, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
-optionally, `item`: the picture or clip whose own settings are saved, with `values` laid over them. The picture is
-re-hashed (`source_changed`); its recorded values for the form come from its metadata (never its seed), and its
-checkpoint binds the recipe. A clip's own engine, length, preset and motion words come from its job. Every value is
-checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
-confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported` (it
-needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed. Saving
-under an existing recipe's name for that form (and, for a picture, that model), any case or spacing, makes its
-next revision ("Updates “…”", title "Update recipe"), never a second one; the same name for another form is another
-recipe. Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
-revision}, name}`.
+**`recipe_save`** (target `{recipe: null}` new, `{recipe: id}` next revision; prepare, confirm or queue): `name` (1-60
+plain-text characters, no `/` or `\`), `for` (a form), `values`, `settings_version`, optional `item` (picture or clip
+whose settings are saved, `values` laid over). The picture is re-hashed (`source_changed`); recorded values come from its
+metadata (never its seed), its checkpoint binds the recipe; a clip's engine, length, preset and motion words come from its
+job. Values are checked against the PC's current set (`setting_unknown`, `setting_invalid`, clamped and said); a
+confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`; a
+recipe keeps its form (`setting_invalid`) and model; a desktop profile may only be renamed. Same name for that form (and
+model), any case or spacing, makes its next revision ("Updates “…”", title "Update recipe"), never a second; the same
+name for another form is another recipe. Nothing is queued: confirm applies once per receipt id, answering
+`result.recipe_save` `{recipe {id, revision}, name}`.
 
-**`recipe_delete`** (`{recipe: id}`) removes a Custom profile or clip recipe and answers `result.recipe_delete`
-`{recipe, deleted}`. A Learning or Research profile is `operation_unsupported`; one that is gone is
-`choice_unavailable`. What a recipe made keeps its own settings.
+**`recipe_delete`** (`{recipe: id}`) removes a Custom profile or clip recipe (`result.recipe_delete` `{recipe,
+deleted}`). Learning or Research profiles are `operation_unsupported`; a gone one `choice_unavailable`. What a recipe made
+keeps its settings.
 
-**Used on an action.** A form filled from a recipe sends `recipe {id, revision}` (section 13). The PC resolves it
-again; the summary says "From recipe “…”.", that it changed since (the sent revision's values are used), or that it is
-gone; its changed settings are marked `from_recipe`. The job's `phone_control` provenance records it.
+**Used on an action.** A form filled from a recipe sends `recipe {id, revision}` (section 13); the PC resolves it again;
+the summary says "From recipe “…”.", that it changed since (sent revision's values used), or is gone; changed settings are
+marked `from_recipe`. `phone_control` provenance records it.
 
-**Phone** (`static/features/recipes/`): More › **Recipes** lists pictures and clips; each recipe's screen has **Rename**
-and **Delete** (each shows the PC's summary first). Under every settings form (`form.tools`) and in the clip lab's three
-sheets, **Recipes (N) ▾** lists that form's recipes (for a picture, its model's); a tap fills the form, marks it ("from
-recipe") and names it in the request. **Save as recipe** opens in place (the sheet stays) and sends the form's values at
-send time, with the picture or clip. After a save or refusal the same button opens a new form, so one sheet saves recipe
-after recipe; it closes the form only while unsent. After a save the phone rereads the `recipes` section every 2.5
-s, up to 40 s, until it lists the saved revision; every Recipes list on screen is redrawn when the section changes
-(owner report, 2026-11-29). With no answer it can wait for the PC (a `queue` step). Without the `queue` grant none of it
-shows. `core/controls.js` passes `recipe` on `form:apply` and the form returns it (`recipe()`); the rework and prompt
-sheets send it.
+**Phone** (`static/features/recipes/`): More › **Recipes** lists picture and clip recipes; each has **Rename** and
+**Delete** (PC summary first). Under every settings form (`form.tools`) and the clip lab's three sheets, **Recipes (N) ▾**
+lists that form's recipes (pictures: its model's); a tap fills, marks and names it in the request. **Save as recipe**
+opens in place and sends the values at send time with the picture or clip; after a save or refusal the button opens a new
+form (it closes the form only while unsent). After a save the phone rereads `recipes` every 2.5 s up to 40 s until it
+lists the saved revision, and redraws every list on screen. No answer: it can wait for the PC (`queue`). Without the
+`queue` grant none of it shows. `core/controls.js` passes `recipe` on `form:apply` and the form returns it (`recipe()`).
 
-**Rollout.** Gateway first (page and schema), then restart the PC app; Save as recipe waits until then.
-
-**Staging.** `python -m tools.review_gateway_stage seed` also publishes five sample recipes (three for the fixtures'
-model, one from the desktop; two clips).
+**Rollout.** Gateway first, then restart the PC app; Save as recipe waits until then. Staging seed publishes five sample
+recipes.
 
 ## 24. Stage pairs on the phone (REVIEW-LANES LANES-I)
 
-Design section 3.9. The phone asks every run, the review stream and the home counts with `?groups=1`, so a job's stage
-versions of one picture (txt2img → ADetailer → upscale, img2img → ADetailer) are **one** stream item, one grid tile
-(with a small badge: the number of versions) and one count. A gateway with no `stage_group` on its items (an older
-PC, or "Final only") gives plain items, as before.
+Design section 3.9. The phone asks every run, the stream and home counts with `?groups=1`, so a job's stage versions of
+one picture are **one** stream item, grid tile (badge: version count) and count. Without `stage_group` (older PC or
+"Final only"): plain items.
 
-**The view.** A group opens straight in the compare view (side by side, flip or slider, as a rework does), the final on
-the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
-`+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
-keeps its room. Owner, 2026-11-29: the pictures get at least 75% of the height under the header (checked at 375 × 812
-and 412 × 915), so the status line is thin and the per-item actions (Fix face, Add words, …) open in a sheet from
-**⋯** on it, in both compare views. The choices sit in the one action row at the bottom: **Neither**, **Keep this** (the left
-version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
-is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
-tap flips.
+**The view.** A group opens in compare (side by side, flip or slider), final right, previous version left; with three or
+four members a **member strip** (`txt2img`, `+ADetailer`) picks the left one, on the view-toggle line, which scrolls
+sideways. Owner rule: pictures get ≥ 75% of the height under the header (375 × 812 and 412 × 915), so the status line is
+thin and per-item actions open in a sheet from **⋯** on it, in both compare views. Bottom action row: **Neither**, **Keep
+this** (left), **Keep both** (Keep all for three or four), **Keep final**, **★** (final as favourite). Swipe right = Keep
+final, left = Neither, up = ★; in slider view a drag from the divider moves it; in flip a tap flips.
 
-**The records.** One ordinary decision per member, with `pair` `{group, role}`, Keeps first (so the PC can name the kept
+**The records.** One ordinary decision per member with `pair` `{group, role}`, Keeps first (so the PC names the kept
 member on each set-aside Delete):
 
 | Choice | Kept | Set aside / deleted |
 |---|---|---|
-| Keep final (swipe right), ★ | the final, `chosen` (★: favourite) | the others: Delete `superseded` |
-| Keep this | the left version, `chosen` | the others: Delete `superseded` |
+| Keep final (swipe right), ★ | final, `chosen` (★: favourite) | others: Delete `superseded` |
+| Keep this | left version, `chosen` | others: Delete `superseded` |
 | Keep both / Keep all | every member, `both` | — |
 | Neither (swipe left) | — | every member: Delete `neither` |
 
-One Undo takes the whole group back. `core/groups.js` builds these records for the compare, the chip row, "Keep the
-rest" (Keep final on each group; only members still to review are decided), "Delete this run" and batch select (Keep:
-the final in the chosen lane, the others set aside without it; Delete: every member with the chosen reasons). Neither
-warns as a Delete does; setting an earlier version aside does not.
+One Undo takes the whole group back. `core/groups.js` builds these records for compare, chip row, "Keep the rest" (Keep
+final on each group; only members still to review), "Delete this run" and batch select (Keep: final in the chosen lane,
+others set aside without it; Delete: every member with the reasons). Neither warns as a Delete does; setting aside does
+not.
 
-**Chips.** The row after a group decision edits every member's held record: Delete reasons after Neither go on every
-member; a lane and Keep reasons go on every kept member; **Why not the other? +** puts Delete reasons on the versions
-set aside. Rescue after Neither (**✚ Fix hands instead?**) keeps the final in its lane and sets the others aside with
-the same reasons, moving the Keep before them in the queue.
+**Chips.** After a group decision they edit every member's held record: Delete reasons after Neither go on every member; a
+lane and Keep reasons on every kept member; **Why not the other? +** puts Delete reasons on the set-aside versions. Rescue
+after Neither (**✚ Fix hands instead?**) keeps the final in its lane, sets the others aside with the same reasons, moving
+the Keep before them in the queue.
 
-**A rework or desk reprocess pair** (PHONE-FAST d, k) gains **Neither** (both deleted) beside Keep original, Keep rework
-and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep and Delete, as before.
-
-**Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
-that lists `item_stage_group`.
+**A rework or desk reprocess pair** (PHONE-FAST d, k) also has **Neither** (both deleted); its records carry no `pair`,
+so a pick stays an ordinary Keep and Delete. The seed adds two- and three-stage groups (run
+`20260101_140000_stage_pairs`) for a gateway listing `item_stage_group`.
 
 ## 25. The Lanes view on the phone (REVIEW-LANES LANES-D)
 
-Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
-Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7 and 3.8. The code
-is `static/features/lanes/`, plus a listener for `item:suggest` in `static/features/actions/`.
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7, 3.8. Code:
+`static/features/lanes/`, plus an `item:suggest` listener in `static/features/actions/`.
 
-**When it shows.** Only on a phone with the `queue` grant that holds both the PC's `review_lists` and `lanes` sections.
-Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
-for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
+**When it shows.** Only with the `queue` grant and both the PC's `review_lists` and `lanes` sections. The phone asks for
+`lanes` while Review home is drawn (at most every 20 s) and for later pages when a lane opens.
 
-**The Lanes screen** (`#/lanes`, its own tab next to Review since PHONE-NAV, with the lanes' total, Finished not
-counted, as the tab's count; Review home has no lanes since PHONE-UX-17C): one row per lane with "N waiting · N started · N finished this
-week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
+**Lanes screen** (`#/lanes`, own tab next to Review, with the lanes' total, Finished not counted, as tab count; Review home
+has no lanes): per lane "N waiting · N started · N finished this week", and desk-only count (`not_on_phone`). **Finished**
+is the system lane Mark done moves to.
 
-**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
-thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
-suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
-the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
-`features/actions` listens to. **Select**
-turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
+**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, folded **Finished this week (N)**. A row shows thumbnail, reasons
+and the lane's action; a waiting row whose lane suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make
+clip) or **Continue clip ▸** (Continue), opening the existing sheet (RG-140 prepare, KNOBS Adjust, confirm) via
+`item:suggest` with `open: true`. **Select** gives a selection with **Select all**, **Move to…**, **Mark done**, **Delete**,
+up to 500.
 
-- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item (Fix face, Fix hands or Fix both, with the settings last used for it), then **one** combined summary (job counts, changed settings, each warning once); **Queue N** sends N `confirm`s, each naming its prepared record and summary revision. One refused with `summary_changed` is not queued; its **Check ▸** asks for it alone. Items the PC cannot fix are listed with its reason; pickers are left to each item's sheet. Shared with Do ▾ > Fix face / Fix hands / Fix both (section 43).
+- **Fix all N ▸** (Rework, ≤ 50): one `prepare` per waiting item (Fix face, hands or both, with its last settings), then
+  **one** combined summary (job counts, changed settings, each warning once); **Queue N** sends N `confirm`s, each naming
+  its prepared record and summary revision. A `summary_changed` one is not queued; its **Check ▸** asks alone. Items the PC
+  cannot fix are listed with the reason; pickers are left to each item's sheet. Shared with Do ▾ > Fix face / hands / both
+  (section 43).
 
-**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
-2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
-(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
-this screen; they live in their sheets. Undo stays in its strip under the choices.
+**An item** (`#/lanes/{id}/{library_id}`): picture ≥ 75% of the screen below the header (owner rule; 375 x 812 and
+412 x 915), then one row: the lane's action (opens its sheet), **Move to…**, **Mark done**, **Delete**. Other per-item
+actions live in their sheets; Undo stays in its strip.
 
-**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete with the reason chips (and `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, and is one `decideUndoably` call, so Undo takes back a whole selection.
+**Decisions.** A move is a Keep with the new lane; Mark done a Keep into `done`; Delete an ordinary Delete with chips and
+`delete.warn`. Each keeps the item's reasons unless new ones were chosen, one `decideUndoably` call, so Undo takes back a
+whole selection.
 
-**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over the cached section: the item shows in its new lane and the counts follow, with "N moves not yet sent" in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass). Undo forgets a move; a refused one is dropped.
+**Offline** (design 3.8). The phone remembers moves (`rg.lane-moves`) over the cached section: items show in the new lane,
+counts follow, "N moves not yet sent" then "N moves waiting for the PC" until the PC's next `lanes` shows them (or 15
+minutes). Undo forgets a move; a refused one is dropped.
 
-**Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
-
-**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run `20260101_150000_stage_lanes`) and a `lanes` section built by the PC's `lane_documents`: Rework with three waiting, one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1. They are also undecided review items. Staging has no PC, so Fix all and Rate these N wait for an answer there.
+**Not built:** a lane's own "Make clip all" or "Continue all"; desk-only items are counted, never listed. **Staging:** the
+seed publishes nine lane images (`stage-lane-01` to `-09`, run `20260101_150000_stage_lanes`), also undecided review
+items, and a `lanes` section (Rework 3 waiting, 1 started, 1 finished, 1 desk-only; Make clip 1, Rate 2, Later 1); with no
+PC, Fix all and Rate these N wait.
 
 ## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
 
-Tested with fakes in a headless browser. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
 
-**One shared list** (`src/video/motion_prompt_ideas.py`, via `src/app/motion_prompts.py`) for the phone and the
-desktop's **Motion ideas ▾**:
+**One shared list** (`src/video/motion_prompt_ideas.py`, via `src/app/motion_prompts.py`) for the phone and the desktop's
+**Motion ideas ▾**:
 
-- **Saved**: P5's clip recipes that hold motion words. A star saves one holding only `motion`, never twice.
-- **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
-  clip's frozen NJR (`video_workflow.motion_intent.motion_phrase`). Ranked by clips that worked, then
-  `(worked + 1) / (tried + 2)`, then the newest verdict; ≤ 30.
-- **Suggested**: the AI Assist kind `motion_ideas` (1-3 one-line phrases of ≤ 300 characters for one reduced
-  picture; needs the remote vision model), styled on saved, then kept, phrases (`AI_ASSIST.md` section 14).
+- **Saved**: P5 clip recipes holding motion words. A star saves one holding only `motion`, never twice.
+- **From kept clips**: motion phrases of clips kept or rated 4-5, from the Learning evidence file and frozen NJR
+  (`video_workflow.motion_intent.motion_phrase`); ranked by clips that worked, then `(worked + 1) / (tried + 2)`, then
+  newest verdict; ≤ 30.
+- **Suggested**: AI Assist kind `motion_ideas` (1-3 one-line phrases ≤ 300 characters for one reduced picture; needs the
+  remote vision model), styled on saved then kept phrases (`AI_ASSIST.md` section 14).
 
-**The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤
-50), kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, built every 60 s, published by the `assist` handler.
-`can_save` is false on a PC without P5's store.
+**Section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤ 50),
+kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, every 60 s, published by the `assist` handler. `can_save` false
+without P5's store.
 
-**The AI ask** is section 20's `assist` with `ask: motion_ideas`, `for` `make_video`, `rerun_clip`, `continue_clip`
-or `branch_take`. The PC reads the picture, a clip's last frame or (`branch_take`) its take's start frame, and the prompt.
-Answer, recheck and refusals are section 20's, each suggestion `{values: {motion}, label, why}`.
+**The AI ask** is section 20's `assist` with `ask: motion_ideas`, `for` `make_video`, `rerun_clip`, `continue_clip` or
+`branch_take`; the PC reads the picture, a clip's last frame or a take's start frame, and the prompt. Answer, recheck and
+refusals are section 20's; each suggestion `{values: {motion}, label, why}`.
 
-**The phone** (`static/features/motion/`) adds **Motion ideas ▸** and **☆** under the clip forms and Branch take's words
-box (no ☆ on Continue or Branch take). The list opens in the sheet (Saved, Suggested, From kept clips); picking
-fills the words, asking nothing. It opens on Suggested while an answer is unseen (section 20). ☆ is P5's `recipe_save`
-(`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters), saved
-after the PC's summary.
-
-An older PC publishes no section and answers the ask `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
+**Phone** (`static/features/motion/`): **Motion ideas ▸** and **☆** under clip forms and Branch take's words box (no ☆ on
+Continue or Branch take). The list (Saved, Suggested, From kept clips) opens in the sheet; picking fills words and asks
+nothing; opens on Suggested while an answer is unseen. ☆ is P5's `recipe_save` (`target {recipe: null}`, `for:
+make_video`, `values {motion}`, named by the words cut near 60 characters) after the PC's summary. An older PC publishes no
+section and answers `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
 
 ## 27. Fast answers (PHONE-LATENCY)
 
-**Why.** A request waited on the PC's outbox read (2026-11-29: p90 8.4 s, worst 39.5 s, because the read ran inside the sync cycle; 8.2 s on average) and on the phone's once-a-second answer read.
+**Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (≤ 25; gateway listing `outbox_wait`) holds the first page
+until a pending record the PC has not read is there, then answers the ordinary page. A read-but-unanswered record (an
+RG-160 request waiting for the image backend, an update under way) does not end the wait, so no busy loop; it is on every
+page. Later pages never wait; at most four reads are held, one more is answered at once. Same route and secret; the
+gateway never connects to the PC. Code: `wakeups.py` (generation-numbered signal after each commit; a reader takes the
+number before looking, so nothing is missed), `store.outbox_undelivered`, `sync_app.outbox`.
 
-**Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (at most 25; a gateway listing `outbox_wait`) holds the first page until a pending record the PC has not read yet is there, then answers with the ordinary page. A record the PC has read but not answered (an RG-160 request waiting for the image backend, an update under way) does not end the wait, so there is no busy loop; it is on every page. Later pages never wait; at most four reads are held, one more is answered at once. Same route and secret; the gateway never connects to the PC. Code: `wakeups.py` (a generation-numbered signal after each commit; a reader takes the number before it looks, so nothing is missed), `store.outbox_undelivered`, `sync_app.outbox`.
-
-**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (at most 20) holds a pending request's read until it is answered or cancelled (another request's answer only makes it look again); at most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later. A held read that returns is followed at once.
+**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (≤ 20) holds a pending request's read until answered
+or cancelled; at most 32 held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later.
+A held read that returns is followed at once.
 
 **A reader of its own on the PC.** `ReviewGatewaySync.start` runs a second worker, "Review gateway outbox"
-(`read_outbox`), that settles owed acknowledgements and reads, applies and answers the outbox; the "Review gateway
-sync" worker keeps everything else and no longer reads records while the reader runs. One lock (`_apply_lock`) keeps a
-single worker applying, in page order, once, through the same `RecordApplier` rules. Against an `outbox_wait` gateway
-the read asks for 25 s (5 s while a record waits for the PC) and the next follows at once; an empty reply within a
-second did not wait, so the next read is a second later. Against an older gateway it polls every 5 s, every second for a
-minute after an answered phone action. A stop cuts a held read short (`PinnedHttpsTransport.abort`). The full cycle
-reads the outbox only when no reader runs (the hermetic tests' `run_cycle`).
+(`read_outbox`), that settles owed acknowledgements and reads, applies and answers the outbox; the sync worker then reads
+no records. One lock (`_apply_lock`) keeps a single worker applying, in page order, once, through `RecordApplier`. Against
+`outbox_wait` the read asks 25 s (5 s while a record waits for the PC) and the next follows at once; an empty reply within
+a second did not wait, so the next read is a second later. Against an older gateway it polls every 5 s, every second for a
+minute after an answered phone action. A stop cuts a held read (`PinnedHttpsTransport.abort`). The full cycle reads the
+outbox only when no reader runs (hermetic tests' `run_cycle`). Either side may deploy first.
 
-**Measured each time.** One PC log line per answered phone request: kind, step, outcome, how long after reaching the
-gateway it was read (`created_at`, so it includes clock difference) and how long the answer took. No id, name, path or
-prompt.
-
-**Why a refusal was refused (PHONE-REFUSAL-REASON).** A refused answer's line ends with `reason=<code>, detail=<code>`
-(`REASON_CODES`, `DETAILS` else `none`; anything else is `other`/`none`). Every refused record is logged, including
-ones whose time cannot be read (`(record, refused)`).
-`python -m tools.diagnostics.refusal_tally` counts them; older lines count as `not_logged`. Which requests are refused is unchanged.
-
-Either side may deploy first: a new gateway answers an older PC and phone as before; a new PC polls an older gateway.
+**Logging.** One PC log line per answered phone request: kind, step, outcome, how long after reaching the gateway it was
+read (`created_at`, so includes clock difference) and how long the answer took; no id, name, path or prompt. A refused
+answer's line ends `reason=<code>, detail=<code>` (`REASON_CODES`, `DETAILS` else `none`; else `other`/`none`); every
+refused record is logged, including unreadable-time ones (`(record, refused)`). `python -m tools.diagnostics.refusal_tally`
+counts them (older lines `not_logged`).
 
 ## 28. Smoothing on by default (SMOOTH-DEFAULT)
 
-Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and derived clip.
+Owner rule: RIFE smoothing is on by default for every clip and derived clip.
 
 - **Make a clip.** *Smooth playback* is ticked on open. Only an unticked box is sent (`smooth: false`); a missing
-  `smooth` means on (sheet, clip set, recipe, older phone page). The job records the value.
-- **Continue clip and `gateway_make_video`** (Storyboard takes) always smooth. **Again with changes** keeps what the
-  clip recorded.
-- **Without RIFE** the job is queued with *This clip will not be smoothed* and runs (`VIDEO_PIPELINE.md`).
-
-Either side may deploy first; an older page omits `smooth` when unticked, so a newer PC smooths until the gateway updates.
+  `smooth` means on (sheet, clip set, recipe, older page). The job records the value.
+- **Continue clip and `gateway_make_video`** (Storyboard takes) always smooth; **Again with changes** keeps what the clip
+  recorded.
+- **Without RIFE** the job runs with *This clip will not be smoothed* (`VIDEO_PIPELINE.md`).
 
 ## 29. Answered requests are not waiting (PHONE-STUCK)
 
-**Why.** On 2026-11-29 four **Make clip** requests made while the PC was away looked lost, but the PC had made the
-clips. The phone listed them under **Waiting for the PC** ("Queued, 1 job"): an answered request stays listed for 7 days
-or until dismissed (section 10), and nothing set it apart.
+An answered request stays listed 7 days or until dismissed (section 10), so it is set apart:
 
-- The header reads **N waiting for PC**, otherwise **N answered**; the Queue tab's row follows it.
-- `#/requests` lists what waits first, then **Answered by the PC (N)** (applied, refused or cancelled). With nothing
-  waiting the page is titled **Answered by the PC**.
+- The header reads **N waiting for PC**, otherwise **N answered**; the Queue tab's row follows.
+- `#/requests` lists what waits first, then **Answered by the PC (N)** (applied, refused or cancelled), the page's title
+  when nothing waits.
 - An applied request reads **The PC queued N job(s)**, or **Done on the PC** when it queues nothing.
 
-Phone page only. The "outbox read paused: offline" log line is no longer written at app stop.
+Phone page only.
 
 ## 30. Every Rework picture opens the Rework sheet (REWORK-ACTIONS)
 
-Bug (owner, 2026-11-29): pictures kept into Rework offered only Move to…, Mark done and Delete. The item screen drew
-an action only when the decision named one the phone can run, so a picture moved there with **no action**, or marked
-**on the desk**, had no way to its fixes (all 23 pictures in the lane that evening, all SDXL). This replaces what
-section 25 says about Rework's **Fix ▸** and its item screen; the other lanes are as before.
+A picture moved to Rework with no action, or marked **on the desk**, must still reach its fixes. This replaces what section
+25 says about Rework's **Fix ▸** and item screen; other lanes are as before.
 
 **The phone.** In the Rework lane every picture has **Fix ▸** on its row (waiting or started) and **Rework ▸** on its
-own screen. Both open the same Rework sheet as the triage: Fix face, Fix hands, Fix both, More like this, Another
-model, Aspect ratio, Add words and Edit prompt, with the decision's own fix marked. It is still one row of four
-choices under a picture of at least 75% of the screen. **Fix all N ▸** is unchanged.
+screen. Both open the triage's Rework sheet (the actions in section 19), the decision's own fix marked: still one row of
+four choices under a picture of at least 75% of the screen. **Fix all N ▸** is unchanged.
 
 **What a model cannot do.** A `lanes` item may carry `unavailable: {family, actions}`: the Rework actions the PC would
-refuse for the picture's own recorded model (`unavailable_rework` in `src/review/correction_advice.py`, the same
-verdicts the compile uses). The sheet shows them **disabled**, never hidden, with one line, for example *Greyed:
-Z-Image can't rework an existing picture yet.* Z-Image Turbo FP8 greys Fix face, Fix hands, Fix both, Aspect ratio and
-Add words; **More like this**, **Another model** (img2img through the checkpoint chosen) and **Edit prompt**
-(Regenerate only; the PC's summary says why) stay.
+refuse for the picture's recorded model (`unavailable_rework`, `src/review/correction_advice.py`, the compile's verdicts).
+The sheet shows them **disabled**, never hidden, with a line such as *Greyed: Z-Image can't rework an existing picture
+yet.* Z-Image Turbo FP8 greys Fix face, Fix hands, Fix both, Aspect ratio and Add words; More like this, Another model and
+Edit prompt (Regenerate only) stay.
 
-**Order of deployment.** Either side may go first. The PC sends the member only to a gateway listing
-`lane_item_unavailable` (an older gateway's schema would refuse the whole section). The buttons need only the gateway;
-the greying also needs the updated PC. Without it, a refused action still says why when asked.
-
-**Limits.** The review screen's own Rework sheet (before the PC lists the picture in a lane) does not grey anything: a
-refused action there answers *Not possible* with the PC's reason. A picture that records no model greys nothing.
-
-**Staging.** `seed` marks the second Rework fixture as a Z-Image picture.
+**Deployment.** Either first. The member goes only to a gateway listing `lane_item_unavailable` (an older schema would
+refuse the section); greying needs the updated PC. **Limits:** the review screen's own Rework sheet (before the picture is
+listed in a lane) greys nothing and answers *Not possible* with the PC's reason; a picture recording no model greys
+nothing. The staging seed marks the second Rework fixture as Z-Image.
 
 ## 31. Learned: Learning's cards and "What changed" on the phone (LEARN-LOOP LOOP-3)
 
-The phone shows what the desktop's Suggestions and What changed panes show (`docs/Subsystems/Learning/LEARNING.md`
-3.23), over the same `LearningLoop`. It derives no evidence and ranks nothing of its own.
+The phone shows the desktop's Suggestions and What changed panes (`docs/Subsystems/Learning/LEARNING.md` 3.23) over the
+same `LearningLoop`; it derives and ranks nothing.
 
-**The phone.** Once the PC publishes it, Review home and More carry a row **Learned · N to look at** (or **Learned ·
-what changed**). The screen (`#/learned`) lists three cards and **More (N)**, then **What changed**. A card says what
-would change, why, the evidence count and whether it is from controlled ratings or only observed; its limit is under
-**How sure is this?**. No picture view changes.
+**The phone.** Once published, Review home and More carry **Learned · N to look at** (or **what changed**); `#/learned`
+lists three cards and **More (N)**, then **What changed**. A card says what would change, why, the evidence count and
+whether from controlled ratings or only observed (limit under **How sure is this?**). No picture view changes.
 
 | Card | Phone actions |
 |---|---|
@@ -1547,108 +1506,91 @@ would change, why, the evidence count and whether it is from controlled ratings 
 | prompt note | **Noted**, **Not now**, **Never** |
 | finish or close an experiment | **Not now**, **Never**; rating and closing stay on the PC |
 
-Observed evidence never offers a default (OD-L1). **Undo** under What changed is confirmed too. A journal entry's keep
-rate reads "not enough yet" until 30 decided pictures are on each side.
+Observed evidence never offers a default (OD-L1). **Undo** under What changed is confirmed. A journal entry's keep rate
+reads "not enough yet" until 30 decided pictures are on each side.
 
-**Test it** is P6 (`learning_experiment`). The gateway finds pictures by model (`/api/test-pictures`, `by_model.py`),
-however old, kept first; a model with none is not offered. **Test a setting** lists recent ones. An older gateway walks
-the newest groups. The PC refuses another model's picture or over 16. Nothing is queued until **Queue** is confirmed;
-the queued test is the card's decision, and the card shows the date. A model-level card leaves the variable to the owner.
+**Test it** is P6 (`learning_experiment`); the gateway finds pictures by model however old (`/api/test-pictures`,
+`by_model.py`), kept first; a model with none is not offered. **Test a setting** lists recent ones; an older gateway walks
+the newest groups. The PC refuses another model's picture or over 16. Nothing is queued until **Queue**; the queued test is
+the card's decision and the card shows the date. A model-level card leaves the variable to the owner.
 
-**The wire** (additive).
-- Gateway feature `learning_loop`. The PC publishes the catalog section `learned` only to a gateway listing it.
-- Control `learned`, target `{proposal}`, `act` `accept`, `not_now`, `never` (each with the card's `revision`) or
-  `undo` (with the journal entry's `decision`). Accept, Never and Undo are `prepare` then `confirm`; Not now and Noted
-  are one `queue` step. It queues no job.
-- `learning_experiment` takes an optional `card: {id, revision}`.
-- A refusal carries the PC's words in `receipt.result.<control>.why`, and the phone shows them.
+**Wire** (additive). Gateway feature `learning_loop`; only such a gateway gets section `learned`. Control `learned`,
+target `{proposal}`, `act` `accept`, `not_now`, `never` (each with the card's `revision`) or `undo` (with the entry's
+`decision`); Accept, Never and Undo are prepare then confirm, Not now and Noted one `queue` step; no job is queued.
+`learning_experiment` takes an optional `card: {id, revision}`. A refusal carries the PC's words in
+`receipt.result.<control>.why`.
 
-**Stale and repeated requests.** A card's revision covers its claim and the favourite it would replace: if either
-changed, the PC refuses and says so, and republishes the section on the next cycle. Every decision row records the
-receipt id, so a `learned` request repeated after a restart is answered "Already done" and writes nothing again. A favourite the
-phone changed is announced to the desktop's model picker.
+**Stale and repeated.** A card's revision covers its claim and the favourite it would replace: if either changed, the PC
+refuses, says so and republishes next cycle. Every decision row records the receipt id, so a repeat after a restart is
+answered "Already done" and writes nothing. A favourite the phone changes is announced to the desktop's model picker.
 
-**The gateway** stores the section and holds the requests. It has no queue and no Learning code (RG-100 invariant 6).
-
-**Order of deployment.** Either side may go first. An older gateway gets no `learned` section from a newer PC; with an
-older PC there is no section, so a newer phone page shows nothing.
-
-**Staging.** `seed` publishes three sample cards and one change (`learned_fixture`). Staging has no PC, so an act asked
-for there waits unanswered.
-
-**Limits.** The section is derived again when the evidence file, an experiment file or a favourite changes, looked at
-once a minute and after a phone act. A change made on the desktop therefore reaches the phone within about a minute.
+**The gateway** stores the section and holds requests; it has no queue and no Learning code (RG-100 invariant 6). Either
+side may deploy first. The staging seed publishes three sample cards and one change (`learned_fixture`); an act there waits
+(no PC). **Limits:** the section is re-derived when the evidence file, an experiment file or a favourite changes, checked
+once a minute and after a phone act, so a desktop change reaches the phone within about a minute.
 
 ## 32. A lane without a decision (LANE-FREE)
 
-CLIP-REVIEW OD-C9: a lane can be chosen for any image or clip, decided or not.
-
-The lane chips under a picture are that picture's.
+CLIP-REVIEW OD-C9: a lane can be chosen for any image or clip, decided or not. The lane chips under a picture are that
+picture's.
 
 **One authority.** No new store. A lane without a decision is verdict `hold` on the ordinary decision record, with a
-`lane` and nothing that judges the item (no favourite, tags, reasons, note, pair or clip ratings: 422
-`invalid_record` at the gateway, `invalid_record` refusal at the PC). The PC writes one disposition row with
-`review_disposition: hold` and the lane. It is not a Keep or a Delete: no Immich upload, no keep or delete Learning
-signal, no rating, and the file is not touched. A later Keep, Delete or Favourite supersedes it. The lane index records
-the row as held; a held item stays *waiting* (or *started* once a job runs from it) until it is decided.
-
-**Rules.**
+`lane` and nothing that judges the item (no favourite, tags, reasons, note, pair or clip ratings: `invalid_record` at
+gateway 422 and PC). The PC writes one disposition row `review_disposition: hold` with the lane. It is not a Keep or
+Delete: no Immich upload, no Learning signal, no rating, file untouched. A later Keep, Delete or Favourite supersedes it.
+The lane index records it as held; a held item stays *waiting* (or *started* once a job runs from it) until decided.
 
 | Item | Choosing a lane sends | Effect |
 |---|---|---|
 | not decided | `hold` | In the lane, not decided; leaves the to-review stream; the screen stays on it |
 | held | `hold` | Moves |
-| kept or favourite | `keep` again, same favourite, reasons, note, tags and pair | Moves; the verdict does not change |
+| kept or favourite | `keep` again, same favourite, reasons, note, tags and pair | Moves; verdict unchanged |
 | deleted | nothing | "Deleted: Keep it to give it a lane" |
 
-- A `hold` on an item already decided is refused with `already_decided` (409 at the gateway; the PC checks its own
-  evidence).
-- Keep or Favourite leaves an item in its lane. In Rework the Immich upload still waits until it leaves the lane;
-  Gallery sends it now.
-- A Favourite stays one when it moves. The `lanes` section says `favorite: true` on it (only to a gateway listing
-  `lane_hold`).
-- Delete takes it out of its lane.
-- Each lane tap is its own record, so Undo takes back the last one.
+- A `hold` on a decided item is refused `already_decided` (gateway 409; the PC checks its own evidence).
+- Keep or Favourite leaves an item in its lane. In Rework the Immich upload waits until it leaves; Gallery sends it now.
+- A Favourite stays one when moved (`lanes` says `favorite: true`, only to a gateway listing `lane_hold`).
+- Delete takes it out of its lane. Each lane tap is its own record, so Undo takes back the last.
 
-**The phone** (only while the lists say `lane_hold`).
-- Triage: the first thin line under the picture is the lanes of the item on screen, with that lane's tools button (such
-  as Fix ▸) first. The second line is the decision before it: thumbnail, where it went, its reasons, rescue and ×. The
-  picture keeps its size.
-- A held item says "In *lane* · not decided". Run grids mark it, count it ("N in lanes") and leave it out of
-  **Delete this run**; batch Keep leaves each item in its lane.
-- The Lanes view: a held item shows its lane's action, Delete, Favourite and Keep (no Mark done), and lane chips.
-- Compare: **Lane ▾** gives the result (or the group's final) a lane. Clip variants: **Lane ▾** per clip.
-- A stage group takes the lane for its final and is not to review while the final is held. Once the final is decided,
-  the other versions are to review again.
+**The phone** (only while the lists say `lane_hold`). Triage: the first thin line under the picture is the lanes of the item
+on screen, its tools button (such as Fix ▸) first; the second is the decision before it (thumbnail, where it went,
+reasons, rescue, ×); picture size unchanged. A held item says "In *lane* · not decided"; run grids mark and count it ("N in
+lanes") and leave it out of **Delete this run**; batch Keep leaves lanes. Lanes view: a held item shows its lane's action,
+Delete, Favourite, Keep (no Mark done) and lane chips. **Lane ▾** on compare (result or group final) and per clip variant.
+A stage group takes the lane for its final and is not to review while the final is held; once the final is decided, the
+others are to review again.
 
-**The desktop.** The Lanes list says "not decided"; moving a held item keeps it undecided, unless a decision has arrived
-since. Prompt ideas and decision rates do not count a hold as a verdict.
+**Desktop.** The Lanes list says "not decided"; moving keeps a held item undecided unless a decision has since arrived.
+Prompt ideas and decision rates do not count a hold as a verdict.
 
-**The gateway.** A held item is not to review, is counted as `held` in a run (listed only when above zero), queues no
-upload, and ages on the undecided retention clock (0: kept for ever).
+**Gateway.** A held item is not to review, is counted `held` in a run (only above zero), queues no upload and ages on the
+undecided retention clock (0: kept for ever).
 
-**Wire** (additive): decision `verdict: "hold"`, reason code `already_decided`, `review_lists.lane_hold: true`, lane
-item `held: true` and `favorite: true`.
+**Wire** (additive): `verdict: "hold"`, reason code `already_decided`, `review_lists.lane_hold: true`, lane item `held` and
+`favorite`. The PC sends these only to a gateway with health feature `lane_hold`, and the phone shows free chips only then.
+Either side may deploy first.
 
-**Order of deployment.** Either side may go first. The PC puts `lane_hold: true` in the lists, and sends held lane
-items, only to a gateway listing the health feature `lane_hold`; the phone shows the free lane chips only then.
-
-**Limits.**
-- After the Undo window a held item cannot go back to the to-review stream; it can be moved or decided.
-- A decided item's pressed chip follows this phone's own record first, so a move made on the desktop can show late.
-- Undo on the desktop's Review tab, after deciding an item that was held, clears its lane with the decision.
-
-**Staging.** `seed` publishes `lane_hold` and two held items; a choice made there stays pending (no PC).
+**Limits.** After the Undo window a held item cannot return to the to-review stream (move or decide it). A decided item's
+pressed chip follows this phone's own record first, so a desktop move can show late. Desktop Review Undo after deciding a
+held item clears its lane with the decision. The staging seed publishes `lane_hold` and two held items.
 
 ### The Deleted lane (DELETE-OWN-LANE, first half)
 
-The PC lists the newest 60 deleted items (`DELETED_LANE_ITEMS`) in a system lane `deleted`, newest first, each with its
-reasons and `note`. **Phone and desktop don't show it yet** and never offer it as a move.
+The PC lists the newest 60 deleted items (`DELETED_LANE_ITEMS`, gateway `DELETED_LIMIT`) in system lane `deleted`, newest
+first, each with its reasons and `note`; never offered as a move target.
 
-- **Wire** (additive): lane item `note`, sent like the lane only to a gateway listing `lane_item_note`: deploy it first.
-- **Notes.** A later Delete without `note` keeps the saved one; `""` clears it. Never in a log or notification.
-- **Copies.** The PC sends one again from the archive a cycle, while no job runs. The gateway keeps it only while the
-  lane lists it, outside runs, counts and rating tasks. A Keep restores the item.
+- **Screens.** The phone's lane opens in two groups, "No reason yet" first; the item on screen gets one-tap reasons and a
+  short note (changeable later) and **Restore** (an ordinary Keep), also for several at once. An undecided picture in no
+  lane shows the Delete reasons beside the lanes (one tap deletes with that reason, asking nothing). The PC Review tab has
+  "Discard because" (one button per reason) and the Deleted lane, last in its lane filter, with the same two groups,
+  Reasons…, Restore and Open file (archived copy); Restore puts the file back before recording, and an item decided
+  differently meanwhile is left alone.
+- **Wire** (additive): lane item `note`, sent like the lane only to a gateway listing `lane_item_note`; deploy it first
+  (and the gateway before the PC app for the screens).
+- **Notes.** A later Delete without `note` keeps the saved one; `""` clears it (sent only when a note that was there is
+  cleared). Never in a log or notification.
+- **Copies.** The PC sends one again from the archive a cycle, while no job runs. The gateway keeps it while the lane lists
+  it and one day after no page does (`DELETED_GRACE`), outside runs, counts and rating tasks.
 - **Limits.** Set-aside stage versions are not listed; items never sent are only counted; clip copies have no phone-sized
   version; an item deleted only on the PC can show as undecided once out of the newest 60.
 
@@ -1656,1003 +1598,746 @@ reasons and `note`. **Phone and desktop don't show it yet** and never offer it a
 
 The desktop's helper slots (`docs/work_packages/WAN-LORA_helper_slots.md`) on the phone.
 
-**The phone.** **Make a clip** and **Again with changes** have a **Helpers** choice: up to two of the PC's helpers, each
-with a high and a low strength (Off, or the PC's minimum to its maximum in steps of 0.1), starting at the helper's own
-default. The second row appears once the first holds a helper. A workflow that takes none hides the choice. A variant
-batch carries the same helpers on every clip (each is its own single clip), so engine variants offer them only when
-every chosen engine takes them, and otherwise say *No helpers: not every chosen engine takes them.*
+**The phone.** **Make a clip** and **Again with changes** have **Helpers**: up to two of the PC's helpers, each a high and
+low strength (Off, or the PC's min to max in steps of 0.1), starting at the helper's default; the second row appears once
+the first is filled. A workflow taking none hides it. A variant batch carries the same helpers on every clip, so engine
+variants offer them only when every chosen engine takes them (else *No helpers: not every chosen engine takes them.*).
+**Again with changes** starts at the source clip's helpers: untouched sends nothing (PC keeps them), **None** removes;
+for an older clip the row reads **As it was** and the summary names them. **Continue clip** keeps the source's helpers and
+strengths (CONT-1) unless the phone chooses others (section 35); the summary names them, or why the engine cannot take
+them. A choice the engine cannot run is refused, never dropped.
 
-**Again with changes** starts at the source clip's helpers. An untouched choice sends nothing and the PC keeps them;
-**None** removes them. For a clip published before this change the phone does not know them: the row reads **As it was**,
-and the PC's summary names the helpers it keeps.
-
-**Continue clip** keeps the source clip's helpers and strengths (CONT-1) unless the phone chooses others
-(RECIPES-2, section 35); the summary names them, or says why the continuing engine cannot take them. A choice the
-engine cannot run is refused, never dropped.
-
-**The wire** (additive).
-- Gateway feature `clip_helpers`. Only such a gateway is sent the `engines` section's per-engine `helpers` and its
-  `helper_loras` (names, defaults, bounds, accepting workflows), and a published clip's `info.helpers`.
-- The choice travels in the action's `params.settings` as `helper_1`, `helper_1_high`, `helper_1_low` and the same for
-  `helper_2`; `helper_1: "none"` removes them. No helper key means as before. Any helper key is the whole choice.
-- The PC checks it with the desktop's validator (`resolve_helper_loras`) and freezes the record into the job through
-  the usual Compiler and queue path. A refusal is `setting_invalid` with the validator's reason in the setting set's
-  `hint`, which the phone shows.
-
-**Order of deployment.** Either side may go first. With an older gateway or PC there is no catalog, so the sheets show
-no Helpers choice and queue as before.
-
-**Limits.** The PC-away form (section 10) offers none, and **More info** does not list them. Recipes hold them since
-RECIPES-2 (section 35).
+**Wire** (additive). Gateway feature `clip_helpers`; only such a gateway gets the `engines` section's per-engine `helpers`
+and `helper_loras` (names, defaults, bounds, accepting workflows) and a clip's `info.helpers`. The choice is
+`params.settings` `helper_1`, `helper_1_high`, `helper_1_low` and the same for `helper_2`; `helper_1: "none"` removes; no
+helper key is as before; any helper key is the whole choice. The PC checks it with `resolve_helper_loras` and freezes the
+record into the job through the usual compiler and queue. A refusal is `setting_invalid` with the validator's reason in the
+set's `hint`. Either side may deploy first. **Limits:** the PC-away form (section 10) offers none and **More info** does
+not list them; recipes hold them (section 35).
 
 ## 34. The Continue sheet edits all the prompts and picks the hand-off frame (CONT-EDIT)
 
-Built and tested hermetically and in a headless browser; not deployed, not tried on a phone, no clip made on the GPU.
-Design and open decisions: [CONT-EDIT](../../work_packages/CONT-EDIT_continue_sheet_design.md).
+Design: [CONT-EDIT](../../work_packages/CONT-EDIT_continue_sheet_design.md).
 
-**The phone** (`static/features/clips/continue.js`). The Continue sheet has **Motion** (multi-line, grows, at most
-1,000 characters), **Scene prompt** and **Negative prompt** (multi-line, grow, at most 4,000), **Start from**
-(**Sharpest near end**, the default; **Last frame**; **This frame (3.2 s)** with a small picture, when the clip behind
-the sheet was past its start) and the length. The sheet scrolls. On opening it sends an untouched `prepare`; the answer
-fills the boxes, never over typed words. A box left as filled sends nothing. An emptied Motion means no motion words; an
-empty scene or negative keeps the clip's own. A prompt too long to send back is shown cut and read-only. Without the
-PC's `engines` section the plain RG-140 sheet is used as before.
+**The phone** (`static/features/clips/continue.js`): **Motion** (multi-line, ≤ 1,000 characters), **Scene prompt** and
+**Negative prompt** (≤ 4,000), **Start from** (**Sharpest near end**, default; **Last frame**; **This frame (3.2 s)** with a
+small picture when the clip behind the sheet was past its start) and length; the sheet scrolls. Opening sends an untouched
+`prepare` whose answer fills the boxes, never over typed words. A box left as filled sends nothing; an emptied Motion means
+no motion words; an empty scene or negative keeps the clip's own; a prompt too long to send back is cut and read-only.
+Without the `engines` section the plain RG-140 sheet is used.
 
-**Settings** of `continue_clip` (set version 1; keys only added): `prompt`, `negative`, `motion` (text), `frame`
-(`sharpest`, `last`, `at`), `frame_s` (the presentation time seen, with `at`), `duration_seconds`. `params.text` is
-still the motion words when `motion` is not sent.
+**Settings** of `continue_clip` (set version 1; keys only added): `prompt`, `negative`, `motion`, `frame` (`sharpest`,
+`last`, `at`), `frame_s` (presentation time seen, with `at`), `duration_seconds`. `params.text` is still the motion words
+when `motion` is not sent.
 
-**Pre-fill.** Every `continue_clip` prepare is compiled by the clip package, so an untouched one too: its
-`receipt.settings` is the set above with `value` (and `cut`) on the three text entries, drive and share paths reduced. A
-`prompt_required` refusal carries it; a `frame` that cannot be placed refuses `setting_invalid` with the reason in the
-set's `hint` (a looped clip, or frames the PC cannot read).
+**Pre-fill.** Every `continue_clip` prepare is compiled by the clip package: `receipt.settings` is that set with `value`
+(and `cut`) on the three texts, drive and share paths reduced. A `prompt_required` refusal carries it; an unplaceable
+`frame` is `setting_invalid` with the reason in `hint` (a looped clip, or unreadable frames).
 
-**The hand-off** (`src/video/handoff_frame.py`). Sharpest is the highest variance of the Laplacian of luminance among
-the last 8 frames, a tie going to the later. `at` is `floor(t * fps)` on the generated frames (a smoothed in-between is
-the frame before it; a trimmed clip adds its trim start). The take's lead-in ends at the chosen frame, so later frames
-are not in the joined video. The summary's first line says which (`Continues from frame 79 of 81 (sharpest of the last
-8; 2 later frames left out), in its Storyboard.`), and a take records `continue_handoff` in its provenance. Preparing
-writes and queues nothing in a Storyboard: a clip with no frames on disk is decoded into a temporary folder. Engines that
-cannot make takes make a new clip from the chosen frame (kept under `<output>/continue_frames/<job>/`).
+**Hand-off** (`src/video/handoff_frame.py`). Sharpest = highest variance of the Laplacian of luminance among the last 8
+frames, ties to the later. `at` is `floor(t * fps)` on generated frames (a smoothed in-between is the frame before it; a
+trimmed clip adds its trim start). The take's lead-in ends at the chosen frame. The summary's first line says which, and a
+take records `continue_handoff` in provenance. Preparing writes and queues nothing in a Storyboard (a clip with no frames
+on disk is decoded to a temp folder). Engines that cannot make takes make a new clip from the chosen frame
+(`<output>/continue_frames/<job>/`). **Desktop:** the V1-6 form starts its slider on the sharpest of the last 8 and opens
+Advanced.
 
-**Desktop.** The V1-6 form starts its frame slider on the sharpest of the last 8 and opens Advanced, so the scene
-prompt, motion words and Avoid are visible.
-
-**Order of deployment.** Either side may go first. A new page with an older PC gets no pre-filled prompts and keeps the
-one box (200 characters). An older page with a new PC sends what it did, and gets the sharpest frame instead of the
-last. No schema change and no gateway feature.
+**Deployment.** Either first: new page with older PC gets no pre-fill and keeps the one box (200 characters); older page
+with new PC gets the sharpest frame instead of the last. No schema change or gateway feature.
 
 ## 35. Recipes hold everything, and are edited and ordered on the phone (RECIPES-2)
 
-Built and tested hermetically and in a headless browser; not deployed, drag not tried on a real phone, no clip made on
-the GPU. Design and open decisions: [RECIPES-2](../../work_packages/RECIPES-2_phone_recipe_editor_design.md). Extends
-section 23.
+Design: [RECIPES-2](../../work_packages/RECIPES-2_phone_recipe_editor_design.md). Extends section 23.
 
-**What a clip recipe holds.** Everything its sheet holds when it is saved: engine, length (when chosen), motion preset
-or step, motion words, scene prompt, negative prompt, seed (a number, or "same" on Again with changes), smoothing,
-helper LoRAs and strengths, and for Continue clip the hand-off (`sharpest` or `last`). Never a confirmation tick or the
-moment on screen. Saving a clip sheet under a name already used replaces that recipe with what the sheet holds. Image
-recipes hold what they did.
+**A clip recipe holds** everything its sheet held when saved: engine, length (when chosen), motion preset or step, motion
+words, scene and negative prompt, seed (number, or "same" on Again with changes), smoothing, helper LoRAs and strengths,
+and for Continue the hand-off (`sharpest` or `last`); never a confirmation tick or the moment on screen. Saving under a used
+name replaces it with what the sheet holds. Image recipes hold what they did.
 
-**New clip settings** (set version 1; keys only added): `negative` on `make_video` and `rerun_clip` (empty: as before;
-shown *not applied* where the engine's graph reads none), and `helper_*` on `continue_clip` (absent: the source
-clip's own).
+**New clip settings** (set version 1; keys only added): `negative` on `make_video` and `rerun_clip` (empty: as before; *not
+applied* where the engine reads none), `helper_*` on `continue_clip` (absent: the source's).
 
-**The phone.** **More › Recipes** lists Pictures and Clips in the owner's order; each row has a handle **≡** (drag, or
-Arrow Up and Down when focused), then **Save order** or **Cancel**. **New recipe** asks which clip form. A recipe's
-screen is its editor: the name and every field of its form, boxes growing with their words; **Check on the PC** (summary,
-then **Save**), **Copy**, **Delete**. A field left empty is removed. A profile saved in the desktop's model picker can
-only be renamed or deleted.
+**Phone.** **More › Recipes** lists Pictures and Clips in the owner's order; each row has a handle **≡** (drag, or Arrow
+Up/Down when focused), then **Save order** or **Cancel**. **New recipe** asks which clip form. A recipe's screen is its
+editor: name and every field, **Check on the PC** (then **Save**), **Copy**, **Delete**; an empty field is removed. A
+desktop-picker profile can only be renamed or deleted.
 
-**Wire.** Gateway feature `recipe_editor`; the PC sends what follows only to a gateway that lists it, and an older one
-gets section 23's single `recipes` section.
+**Wire.** Gateway feature `recipe_editor`; only such a gateway gets what follows (older: section 23's single `recipes`).
 
 | What | Meaning |
 |---|---|
-| `recipe_save.revision` | The revision the editor opened: `values` are the whole recipe. A newer one refuses `settings_stale`. |
-| `recipe_save.copy_of` | With `target {recipe: null}`: the recipe a new one copies its form and model from. |
-| `recipe_order` (control) | `target {recipe: null}`, `order` (1 to 200 ids), `order_revision` (0: never ordered). The phone sends one `queue` step. A different current revision refuses `settings_stale`; ids no longer present are dropped. `result.recipe_order`: `{order_revision, count}`. |
-| `recipes` section | Adds `order_revision` and `pages`. The owner's order; recipes never ordered first, newest first. |
-| `recipes/<n>` | n from 1 to `pages - 1`: the following entries; each document within 60 KiB. |
-| `recipe_forms` | `{forms}`: one descriptor set per recipe form the PC can check, without values. |
+| `recipe_save.revision` | Revision the editor opened: `values` are the whole recipe. A newer one refuses `settings_stale`. |
+| `recipe_save.copy_of` | With `target {recipe: null}`: the recipe a new one copies form and model from. |
+| `recipe_order` (control) | `target {recipe: null}`, `order` (1 to 200 ids), `order_revision` (0: never ordered); one `queue` step. Different current revision: `settings_stale`; absent ids dropped. `result.recipe_order` `{order_revision, count}`. |
+| `recipes` section | Adds `order_revision` and `pages`; owner's order, never-ordered first, newest first. |
+| `recipes/<n>` | n 1 to `pages - 1`: following entries; each document ≤ 60 KiB. |
+| `recipe_forms` | `{forms}`: one descriptor set per form the PC can check, without values. |
 
 **On the PC.** The order is `<profile dir>/recipe_order.json` (`src/generation_profiles/recipe_order.py`), written
-atomically; it spans image and clip recipes, a new revision keeps its place, and a replayed receipt writes nothing.
-The desktop's model picker keeps its own order. Saves keep the immutable-revision rule. Clip recipes are checked
-against `src/app/phone_control/recipe_forms.py` (every engine, the negative prompt, the helper slots, checked by the
-desktop's helper validator).
+atomically, spanning image and clip recipes; a new revision keeps its place; a replayed receipt writes nothing. The
+desktop picker keeps its own order; saves keep immutable revisions. Clip recipes are checked against
+`src/app/phone_control/recipe_forms.py` (every engine, negative prompt, helper slots via the desktop validator).
 
-**Order of deployment.** Gateway first, then the PC. A new page with an older PC (no `order_revision`) shows the list,
-Rename and Delete as before, and the clip sheets show no negative box and no helpers on Continue. An older page ignores
-the new members.
+**Deployment.** Gateway first. New page with older PC shows list, Rename and Delete, no negative box or Continue helpers.
 
 ## 36. Harvest motion from the phone (PHONE-MOTION PM-1)
 
-Built and tested hermetically and in a headless browser; not deployed, not tried on a real phone, no staging run. Design
-and owner decisions: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 3.
+Design: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 3.
 
-**The phone.** A clip in the **Harvest** lane has **Harvest ▸** (its row, its lane screen, and the lane's tools button
-under the picture); a clip on the **Finished** lane's screen has it too, for another cut. The screen: the clip (at least
-three quarters of the height under the header; tap to play or pause), a scrub bar with the chosen part, **‹ frame ·
-Start · End · frame ›**, then **Harvest…**. Start and End take the frame on screen and **both are included**. The sheet
-has a pre-filled name, an optional movement label (wave, turn, dance, walk, other), the PC's summary, and **Save
-movement**. A harvest is permanent. With the PC away or silent, **Harvest when the PC is back** queues it. Marks stay on
-the phone until the movement is saved.
+**Phone.** A clip in the **Harvest** lane (row, lane screen, lane tools under the picture), or on **Finished** (another
+cut), has **Harvest ▸**: the clip (≥ 3/4 of the height under the header; tap play/pause), scrub bar with chosen part,
+**‹ frame · Start · End · frame ›**, then **Harvest…**. Start and End take the frame on screen and **both are included**.
+The sheet has a pre-filled name, optional label (wave, turn, dance, walk, other), the PC's summary, **Save movement**. A
+harvest is permanent. PC away: **Harvest when the PC is back**. Marks stay on the phone until saved.
 
-**Wire** (additive). Gateway feature `motion_harvest`; the `review_lists` section says `motion_harvest: true` only when
-the PC can harvest and the gateway lists the feature.
+**Wire** (additive). Gateway feature `motion_harvest`; `review_lists` says `motion_harvest: true` only when the PC can
+harvest and the gateway lists it.
 
 | What | Meaning |
 |---|---|
-| `motion_harvest` (control) | `target {item}`, a video item only. Steps `prepare`, `confirm`, `queue`. |
-| `first_s`, `last_s` | Seconds of the first and last frame, both included. Both absent: a facts-only `prepare`. |
-| `name`, `label` | Optional, at most 120 and 40 characters. |
+| `motion_harvest` (control) | `target {item}`, video only. Steps `prepare`, `confirm`, `queue`. |
+| `first_s`, `last_s` | Seconds of first and last frame, both included; both absent: a facts-only `prepare`. |
+| `name`, `label` | Optional, ≤ 120 and ≤ 40 characters. |
 | `result.motion_harvest` (facts) | `{fps, rate, frame_count?, seconds?, follow_max_s?, existing}`; with marks also `{start, end, frames, seconds, reuse}` (`end` exclusive). |
 | `result.motion_harvest` (saved) | `{status: harvested/reused/duplicate, asset_id, name, frames, seconds, start, end, not_applied, lane: done/kept/failed}`. |
-| `result.motion_harvest` (refused) | `{code}` only, with `choice_unavailable` or `source_changed`. The phone words each code; harvest messages can name PC paths and are never sent. |
+| `result.motion_harvest` (refused) | `{code}` only, with `choice_unavailable` or `source_changed`; the phone words codes; harvest messages can name PC paths and are never sent. |
 
 Codes: `library_unavailable`, `variable_frame_rate`, `frame_rate_unknown`, `window_invalid`, `window_empty`,
 `window_outside`, `window_too_long`, `output_too_large`, `source_changed`, `probe_failed`, `harvest_failed`. The PC's
-content filter is not applied (owner decision OD-M11).
+content filter is not applied (OD-M11).
 
-**On the PC** (`src/app/phone_control/motion_harvest.py`, `prep_worker.py`). The item's file is re-hashed, then the
-desktop's harvest service runs through the application's one Video Workflow controller, so phone and desktop share one
-Motion Library store. CPU FFmpeg only: no NJR, no queue, no runner, no GPU. The frames are
-`floor(first_s * rate + 1/2)` to `floor(last_s * rate + 1/2) + 1` (exclusive), at the source frame rate. The encode runs
-on a one-slot background thread; the record stays unanswered (`in_progress`) until it ends, and one request waits for
-another. On `harvested`, `reused` or `duplicate`, an item in the Harvest lane is marked done exactly as the desktop
-button does (a held item stays held). A finished harvest is written to `motion_harvest/<receipt>.json` beside the sync
-ledger, so a replayed request harvests nothing; a restart during the encode harvests again and the engine reuses an
-identical cut. Closing the application cancels FFmpeg and publishes nothing.
+**PC** (`motion_harvest.py`, `prep_worker.py` in `src/app/phone_control/`). The file is re-hashed, then the desktop's harvest
+service runs through the one Video Workflow controller (one shared Motion Library). CPU FFmpeg only: no NJR, queue, runner
+or GPU. Frames `floor(first_s * rate + 1/2)` to `floor(last_s * rate + 1/2) + 1` (exclusive), source frame rate. The encode
+is a one-slot background thread; the record stays `in_progress` until done, and one request waits for another. On
+`harvested`, `reused` or `duplicate`, a Harvest-lane item is marked done like the desktop button (a held item stays held). A
+finished harvest is written to `motion_harvest/<receipt>.json` beside the sync ledger, so a replay harvests nothing; a
+restart mid-encode harvests again (identical cut reused). Closing the app cancels FFmpeg and publishes nothing.
 
-**Limits.** The bounds of `MOTION_LIBRARY.md` 7.8. An item not published to the phone is harvested on the desk. A
-`confirm` still unanswered when its summary's 30 minutes end can be refused `prepare_required` although the movement is
-being saved; harvesting the same frames again reuses it.
-
-**Order of deployment.** Gateway first, then the PC. A new page with an older gateway or PC shows the Harvest lane "on
-the desk" as before; an older page ignores the new flag.
-
-**Not verified.** A real phone browser: whether its frame time (`requestVideoFrameCallback`) and frame stepping on the
-phone rendition match the PC's frame numbers; staging; a production harvest.
+**Limits.** `MOTION_LIBRARY.md` 7.8 bounds; unpublished items are harvested on the desk; a `confirm` unanswered when its
+summary's 30 minutes end can be refused `prepare_required` while saving (harvesting again reuses it). **Deployment:** gateway
+first; new page with older gateway or PC shows the Harvest lane "on the desk"; older page ignores the flag. **Not
+verified:** a real phone's frame time and stepping against the PC's frame numbers.
 
 ## 37. The recipe library is safe to share (RECIPES-3 RC-0)
 
-Built and tested hermetically on the PC; no phone page, gateway schema or wire member changed, so nothing here needs a
-gateway deploy and an older page or gateway behaves as before. Design:
-[RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6.3 to 6.7 and 10. Extends
-sections 23 and 35.
+Design: [RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6.3-6.7, 10. Extends 23 and 35.
+No page, schema or wire change, so no gateway deploy is needed.
 
-**One write path.** `src/app/clip_recipe_library.py` is the only place clip recipes and their order are written: the
-phone's `recipe_save`, `recipe_delete` and `recipe_order` controls, the desktop's motion-prompt star and (from RC-1) the
-desktop's Recipes tab call it. It wraps the existing store (`generation_profiles/video_recipes.py`, `recipe_order.py`,
-`store.py`); it adds no store, and the pipeline never reads a recipe.
+**One write path.** `src/app/clip_recipe_library.py` is the only writer of clip recipes and their order: the phone's
+`recipe_save`, `recipe_delete`, `recipe_order`, the desktop's motion-prompt star and Recipes tab. It wraps the existing
+store (`generation_profiles/video_recipes.py`, `recipe_order.py`, `store.py`); it adds none, and the pipeline never reads a
+recipe.
 
-**What the phone sees.**
+| Case | Behaviour |
+|---|---|
+| Edited or deleted on desktop between phone's prepare and apply | Refused `settings_stale` (deleted: `choice_unavailable`); a save never resurrects a deleted recipe. |
+| `recipe_delete` | Moves every revision to `<profile dir>/archive/video/<id>__<time>/` with `deleted.json` (`surface`, `receipt`); a Custom profile to `archive/custom/`. Nothing purged; the confirm summary says so. |
+| Receipt replayed after restart | Found in any revision, archive marker or the last 20 order receipts: answered with its first result. |
+| Desktop write | `recipes` sources due on the next cycle (~5 s; every writer bumps the profile directory's change count); the page reads `recipes` at most once a minute. |
+| Recipe names an engine, preset or helper no longer offered, or a dropped key | Unchanged value kept with a summary line; choosing an unavailable value anew refused; a dropped key carried into the next revision. |
+| Two writers, one revision | One lock per profile directory, expected revision checked inside: one wins. Order file replaced atomically. |
 
-| Case | Before | Now |
-|---|---|---|
-| A recipe is edited or deleted on the desktop between the phone's prepare and its apply | The phone's write replaced it | Refused `settings_stale`; for a deleted recipe `choice_unavailable`. A save never brings a deleted recipe back. |
-| `recipe_delete` | Removed every revision | Moves the recipe, every revision, to `<profile dir>/archive/video/<id>__<time>/` with a `deleted.json` marker (`surface`, `receipt`); a Custom profile to `archive/custom/`. Nothing is purged; the restore screen arrives with RC-1. The confirm summary says so. |
-| A receipt replayed after a restart | Looked for in each recipe's newest revision only | Found in any revision, in the archive marker and in the last 20 order receipts: a replayed save, delete or order is answered with its first result, not applied again or refused. |
-| A desktop write | Reached the phone at the 30 s rebuild | The `recipes` sources are due on the next sync cycle (about 5 s): every writer of the profile directory bumps its change count. The phone page still reads `recipes` at most once a minute. |
-| A recipe names an engine, preset or helper this PC no longer offers, or a key the form dropped | Could not be renamed or edited from the phone | An unchanged value is kept as saved, with a line in the summary; choosing an unavailable value anew is still refused. A key the form no longer has is carried into the next revision. |
-| Two writers, one revision | Last write won, or a file error | Under one lock per profile directory, with the expected revision checked inside it: one wins, the other is refused. The order file is replaced atomically (its second save used to fail). |
+**Smoothing.** The PC adds no setting a recipe lacks: a recipe without `smooth` stays without it, and a control naming none
+gets the clip builder's default (on). A recipe with no smoothing leaves the phone's Smooth playback toggle as it was.
 
-**Smoothing.** The PC never adds a setting the recipe did not hold: a clip recipe saved without `smooth` stays without
-it (tested), and a control that names no `smooth` gets the clip builder's default (on, SMOOTH-DEFAULT). The phone page still turns
-Smooth playback **on** when it applies a recipe that holds no `smooth` (`static/features/clips/sheets.js`, the
-`apply` line) and saves it as an explicit value; that is a page change, assigned to RC-4 (G8) with a gateway deploy.
-
-**Reading.** A list reads each recipe's newest revision only, from a cache of the immutable revision files, and the
-`recipes` pages are rebuilt only when a recipe, a revision or the order changed (names are scanned, nothing parsed): a
-200 x 10 library builds unchanged in under 30 ms (design 6.7 measured 265 ms before).
-
-**Since RC-1.** The stored order holds at most 1,000 entries, and a phone `recipe_order` (at most 200, the phone's own
-window) is merged into the longer stored order: the phone's entries take the phone's relative order and keep their slots,
-and recipes the phone does not list keep theirs. The phone's result `count` stays at most 200; the wire is unchanged.
-G8 was pulled forward into RC-0: a recipe that names no smoothing leaves the phone's Smooth playback toggle as it was.
-
-**Not built here.** The Video Workflow picker and the apply planner (RC-2, RC-3). The phone page fixes are in section 45
-(RC-4).
+**Reading.** A list reads each recipe's newest revision from a cache of the immutable files; `recipes` pages rebuild only
+when a recipe, revision or order changed. The stored order holds ≤ 1,000 entries; a phone `recipe_order` (≤ 200) is merged:
+the phone's entries take its relative order in their slots, unlisted ones keep theirs; result `count` ≤ 200.
 
 ## 39. Movements on the phone: Create > Movements (PHONE-MOTION PM-2)
 
-Built and tested hermetically (gateway, PC, real FFmpeg) and written as headless-browser tests that the hosted `phone-e2e`
-job runs; not deployed, not tried on a real phone, no staging run. Design and owner decisions:
-[PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 4.
+Design: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 4.
 
-**The phone** (`static/features/movements/`). **Create > Movements** is a card that appears once the PC has published
-the `motions` section with at least one movement. The screen is a two-column grid, newest first; each tile has a looping
-preview, the name and the length. Only tiles on screen play, at most four at a time, and a tile fetches its preview only
-once it is seen. A phone that asks for reduced motion shows the poster and plays nothing. A tile opens the movement full
-screen: the preview takes at least three quarters of the height under the header, then one thin row (name, length, rate,
-Harvested or Marked good for motion); a tap plays or pauses. A second row of buttons exists only when another feature
-contributes to the new slot `movement.tools` (PM-3's "Follow this" will); with none there is no second row. The page
-sends nothing to the PC. Without the section (an older PC or gateway) Create is as before.
+**Phone** (`static/features/movements/`). **Create > Movements** appears once the PC publishes `motions` with a movement: a
+two-column grid, newest first, looping preview, name, length. Only on-screen tiles play (≤ 4), fetched once seen; reduced
+motion shows the poster. A tile opens full screen (preview ≥ 3/4 of the height under the header, one thin row: name,
+length, rate, Harvested or Marked good for motion; tap plays). A second button row exists only when a feature contributes
+to slot `movement.tools`. The page sends nothing to the PC.
 
-**Wire** (additive). Gateway feature `motion_media`; the PC publishes `motions` and uploads previews only to a gateway
-that lists it.
+**Wire** (additive). Gateway feature `motion_media`; only such a gateway gets `motions` and previews.
 
 | What | Meaning |
 |---|---|
-| Section `motions` | `{motions, total, truncated}`, at most 100 entries, newest first, within the 60 KiB section limit (oldest dropped first, `truncated` set). An entry: `id` (asset id), `sha256` (the clip), `name`, `harvested`, optional `label`, `seconds`, `fps`, `frames`, `w`, `h`, `preview`, `poster` (SHA-256 of the media). No path, original file name or notes. |
-| `PUT /sync/v1/motion/{sha256}` | PC to gateway, Bearer. `Content-Length` required (411), bytes verified against the digest (422). The digest must be named by the current `motions` section (409 `unknown_media`); over 1 MiB for a preview or 64 KiB for a poster is 413; over 128 MiB held in all is 507 `motion_media_full`. 201 created, 200 already held. |
-| `HEAD /sync/v1/motion/{sha256}` | 200 held, 404 not. How the PC learns what the gateway lacks. |
-| `GET /motion-media/{sha256}` | Phone, enrolled session with the `queue` grant only. Served only while the current section names the digest, `Cache-Control: private, max-age=86400`, byte ranges. |
+| Section `motions` | `{motions, total, truncated}`, ≤ 100 newest first, within 60 KiB (oldest dropped, `truncated` set). Entry: `id` (asset id), `sha256` (clip), `name`, `harvested`, optional `label`, `seconds`, `fps`, `frames`, `w`, `h`, `preview`, `poster` (media SHA-256). No path, original name or notes. |
+| `PUT /sync/v1/motion/{sha256}` | PC to gateway, Bearer. `Content-Length` required (411), digest verified (422), named by current `motions` (409 `unknown_media`); over 1 MiB preview or 64 KiB poster 413; over 128 MiB total 507 `motion_media_full`. 201 created, 200 held. |
+| `HEAD /sync/v1/motion/{sha256}` | 200 held, 404 not. |
+| `GET /motion-media/{sha256}` | Enrolled phone session with `queue` grant only; only while the current section names the digest; `Cache-Control: private, max-age=86400`, byte ranges. |
 
-**Deviation from the design.** The design put the picture at `/phone/api/motion/...`; it is `/motion-media/{sha256}`
-beside `/media/`. A video element cannot send the `X-Review-Gateway` header the `/api/` routes require, and the cookie
-alone is what rating pictures already rely on. The service worker leaves the path alone.
+It is not under `/api/` because a video element cannot send the `X-Review-Gateway` header; the service worker leaves the
+path alone. **Gateway storage** (`motion_store.py`, `motion_routes.py`): a separate directory from review pictures, so a
+review purge and cap never affect it; unnamed files are swept after 24 hours, named ones kept; replacing the section so it
+no longer names a digest makes it 404 at once.
 
-**Gateway storage** (`motion_store.py`, `motion_routes.py`). A separate directory beside the review pictures, so a review
-purge never touches it and its cap never takes review room. A file the current section no longer names is removed by the
-retention sweep after 24 hours; a named file is kept. Replacing the section so that it no longer names a digest makes
-that digest 404 at once.
+**PC** (`review_gateway_motions.py`, `sections_motions.py`, `src/video/motion_library/phone_preview.py`): called once per full
+cycle after the rating copies. Lists harvested and marked-good clips from the one Motion Library; a missing or changed file
+or unreadable record is left out; an unreadable library keeps the last list. Bytes are re-hashed before encoding. ≤ 1
+preview per cycle, none while busy; CPU FFmpeg only (bounded child, restricted stdin input, below normal priority, 1 GiB; no
+GPU, NJR or queue). H.264 `yuv420p`, long side ≤ 360 px, 12 fps, first 8 s, no audio or metadata, `+faststart`, CRF 28 then
+34 to fit 1 MiB; poster JPEG ≤ 240 px, 64 KiB; cached by `(clip sha256, "p1")`, made once. A failed preview is skipped (one
+log line) until restart; its entry has none. Section rebuilt within ~15 s of a library change, resent on change and at least
+every 10 minutes; uploads HEAD then PUT, ≤ 6 per cycle, rechecked every 10 minutes; a refused upload is logged and skipped.
+Cached files of unlisted clips are removed.
 
-**On the PC** (`review_gateway_motions.py`, `sections_motions.py`, `src/video/motion_library/phone_preview.py`). The
-sync worker calls it once per full cycle after the rating copies. The listed clips are the harvested ones and those
-marked good for motion, read from the application's one Motion Library store (through the Video Workflow controller, so
-phone and desktop share it); a clip whose file is missing or changed on disk, or whose record cannot be read, is left
-out, and an unreadable library keeps the phone's last list. The clip's bytes are re-hashed against the library's record
-before any encoding. At most one preview is made per cycle and none while the worker is busy; CPU FFmpeg only (a bounded
-child fed through stdin with the restricted input options, below normal priority, 1 GiB memory limit; no GPU, no NJR, no
-queue). The preview is H.264 `yuv420p`, long side at most 360 px, 12 fps, the first 8 s, no audio, no metadata,
-`+faststart`, CRF 28 then 34 until it fits 1 MiB; the poster is a JPEG of at most 240 px and 64 KiB. Both are cached
-beside the sync ledger by `(clip sha256, recipe "p1")` and made once. A failed preview is skipped with one log line until
-the application restarts; its entry shows no preview. The section is rebuilt within about 15 s of a library change (a new
-harvest appears without waiting for a preview), resent when it changes, and at least every 10 minutes; uploads are HEAD
-then PUT, at most six per cycle, each checked again every 10 minutes. A refused upload is logged and skipped and does not
-stop the cycle. The cached files of a clip the library would no longer list are removed.
-
-**Limits.** At most 100 movements on the phone ("Showing the newest N of M" when there are more). The PC's content filter
-is not applied (owner decision OD-M11). A preview shows the first 8 s of the clip.
-
-**Order of deployment.** Gateway first, then the PC. A PC that publishes to a gateway without `motion_media` sends
-nothing; a new page with an older PC shows no card; an older page ignores the section.
-
-**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them), and Chromium as
-Playwright ships it cannot decode H.264, so they check the page's `data-loop` marks, not moving pictures. A real phone
-browser, autoplay of muted inline video on it, staging and an end-to-end run with a real library are all untried.
+**Limits.** ≤ 100 movements ("Showing the newest N of M"); content filter not applied (OD-M11). **Deployment:** gateway
+first; a new page with older PC shows no card. **Testing limit:** Playwright's Chromium cannot decode H.264, so browser tests
+check `data-loop` marks, not moving pictures; a real phone and autoplay are untried.
 
 ## 40. Follow a movement on the phone (PHONE-MOTION PM-3)
 
-Tested hermetically (gateway, PC, real FFmpeg, a stubbed pose detector) and in the hosted `phone-e2e` job; not deployed, not tried on a phone, **no GPU job run**. Design
-and owner decisions: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 5.
+Design: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 5.
 
-**The phone** (`static/features/follow/`). A picture or a clip is made to follow one of the PC's harvested movements.
-Entry is from **Follow this ▸** under a movement (the `movement.tools` slot PM-2 left; the screen then offers recent
-pictures and clips to start from), from **Follow a movement ▸** on a picture's Make clip sheet or a clip's Continue sheet
-(`item.tools`), and from two chips at the top of the Make a clip sheet, **From words** and **Follow a movement** (the new
-slot `clip.modes`; `features/clips/sheets.js` gains one line). The screen: the start picture takes at least three quarters
-of the height under the header with the movement looping in a corner inset (reduced motion sees the
-poster); row 1 is the movements as moving posters; row 2 is Line up (fit or not lined up), Length, Words, Seed and
-Variants, and for a clip **Start: last frame / this frame** (the frame on screen is sent as `frame_s`); **Check and
-queue** asks the PC for its summary, then **Queue**. Choices are kept on the phone until the owner is done. Lining up
-never refuses (ALIGN-DEFAULT, 2026-12-07, replaces OD-M7's refusal): a fit that cannot be done, an engine that cannot
-take one, or aligned frames that no longer match give an unaligned clip, said in the summary with a warning; **not lined
-up** (`align=none`) is the off switch. With the PC away the request can wait on the phone (RG-160): **Queue when the PC is back**. Nothing is offered until the PC has published a non-null `follow_engine` section, so an older PC or
-gateway leaves every screen as before.
+**Phone** (`static/features/follow/`): a picture or clip made to follow a harvested movement. Entry: **Follow this ▸** under a
+movement (`movement.tools`; then pick a recent picture or clip), **Follow a movement ▸** on the Make clip or Continue sheet
+(`item.tools`), and chips **From words** / **Follow a movement** atop Make a clip (slot `clip.modes`). The screen: start
+picture ≥ 3/4 of the height under the header with the movement looping in a corner (reduced motion: poster); movement posters;
+Line up (fit or not), Length, Words, Seed, Variants, and for a clip **Start: last frame / this frame** (`frame_s`); **Check
+and queue**, then **Queue**. Choices are kept until done. Lining up never refuses (ALIGN-DEFAULT, replacing OD-M7): a fit
+that fails, an engine that cannot take one or aligned frames that no longer match give an unaligned clip with a summary
+warning; `align=none` is the off switch. PC away: **Queue when the PC is back** (RG-160). Nothing is offered until the PC
+publishes a non-null `follow_engine`.
 
-**Wire** (additive). Gateway feature `follow_motion`; the PC publishes `follow_engine` and accepts the action only on a
-gateway that lists it.
+**Wire** (additive). Gateway feature `follow_motion`; only such a gateway gets `follow_engine` and the action.
 
 | What | Meaning |
 |---|---|
-| `follow_motion` (item action) | An **image or a video** item (the gateway's new either-kind rule; every other action keeps its kind). Steps `prepare`, `confirm`, `queue`: a follow may wait for an away PC, unlike a continued clip. |
+| `follow_motion` (item action) | **Image or video** item (either-kind rule; other actions keep their kind). Steps `prepare`, `confirm`, `queue` (may wait for an away PC, unlike a continued clip). |
 | `settings` | `motion_asset` (and `motion_sha256`), `align` (`fit`, `none`), `frame` (`last`, `at`) and `frame_s` (clips only), `duration_seconds`, `prompt`, `preset`, `seed`, `smooth`. Variants differ in one of `motion_asset`, `align`, `preset`, `seed` (2 to 4). |
-| Section `follow_engine` | `{engine: null}` or `{engine: {id, version, label, experimental, warnings, length {min_s, max_s, default_s, fps}, align_supported, default_prompt, motion_presets}}`. No path. The engine is not a setting: it is the Follow a driving video picker's default. Driving engines stay out of `engines`. |
-| `result.follow_motion` | On a refusal: `{code, why?}`. `code` is closed: `engine_unavailable`, `movement_missing`, `movement_changed`, `align_unsupported`, `fit_failed`, `prepare_failed`, `frame_failed` (since ALIGN-DEFAULT the PC no longer sends `align_unsupported` or `fit_failed`; an older PC does). `why` is a short reason from the PC, at most 300 characters, never a path (the schema forbids `\` and `/`). The phone words each code. |
+| Section `follow_engine` | `{engine: null}` or `{engine: {id, version, label, experimental, warnings, length {min_s, max_s, default_s, fps}, align_supported, default_prompt, motion_presets}}`. No path. Not a setting: the Follow a driving video picker's default. Driving engines stay out of `engines`. |
+| `result.follow_motion` | Refusal `{code, why?}`, `code` closed: `engine_unavailable`, `movement_missing`, `movement_changed`, `align_unsupported`, `fit_failed`, `prepare_failed`, `frame_failed` (current PCs no longer send `align_unsupported`/`fit_failed`). `why` ≤ 300 characters, never a path (schema forbids `\` and `/`). |
 
-**On the PC** (`src/video/follow_clip.py`, `src/review/clip_frames.py`, `src/app/phone_control/follow.py`,
-`sections_follow.py`). The composer does what the Follow a driving video tab does with the same functions: the movement is
-verified and re-hashed (`plan_driving_handoff`), the driver's length is planned (`plan_driver_clip`, `working_cover`), the
-movement is prepared (Prepare Motion Source), and for `align=fit` (the default) the detector chooses the fit (`detect_alignment_fit`,
-never mirrored; if mirrored would be closer the summary says to do that on the PC) and the aligned source is prepared
-(`line_up`, shared with the desktop). If that fails, the plain source is prepared; if the aligned record is refused when
-the job is built, it is prepared plain and the new summary is shown before anything is queued. The job records the same
-`motion_alignment` outcome as a desktop job. The
-form it fills is the tab's, and `build_phone_clip` builds the job with the existing `VideoWorkflowNjrBuilder`, which
-re-verifies the prepared or aligned record and the library hash. There is **no second runner or queue**: the job is
-admitted through the PC's Preview/confirm and queue (`admit_phone_records`) like any clip. The summary gives the engine
-and version, the movement and how much of it is used, how it was lined up, the appearance words sent (an empty box sends
-the desktop's default, shown), the warnings, and "about 7 minutes a clip" (the design's estimate: unmeasured).
+**PC** (`src/video/follow_clip.py`, `src/review/clip_frames.py`, `src/app/phone_control/follow.py`, `sections_follow.py`): the
+composer uses the Follow tab's functions: movement verified and re-hashed (`plan_driving_handoff`), length planned
+(`plan_driver_clip`, `working_cover`), Prepare Motion Source, and for `align=fit` (default) `detect_alignment_fit` (never
+mirrored; if mirrored would be closer the summary says do it on the PC) and `line_up`. On failure the plain source is used;
+if the aligned record is refused at build, plain is prepared and the new summary shown before queuing. The job records the
+desktop's `motion_alignment`; `build_phone_clip` uses `VideoWorkflowNjrBuilder`, which re-verifies records and library hash.
+**No second runner or queue** (`admit_phone_records`). The summary gives engine and version, movement and how much is used,
+line-up, appearance words (empty box: desktop default, shown), warnings, and "about 7 minutes a clip" (unmeasured).
 
-* **Start picture.** An image item is the re-hashed file. A clip item gives its last frame, or the frame at `frame_s`, as a
-  new content-addressed PNG in `continue_frames/follow/`, a working folder the gateway never publishes as an item. The
-  frame the job recorded is used while it exists and the published video is exactly what the job generated; for a smoothed,
-  trimmed, looped or upscaled clip, or one with no recorded frames, the published video is decoded and the summary says
-  so. The decode is a bounded FFmpeg child handed the open file. The clip is never changed. The job's provenance records
-  `source_clip {job_id, sha256, frame}`.
-* **Time.** Preparation (hashes, FFmpeg, pose detection, for a clip a decoded frame) is CPU work of unmeasured length. It
-  runs on the one background slot Harvest uses (the small additive `PrepWorker` accessor `MotionHarvestHandler.worker`),
-  so the two never overlap; the request stays `in_progress` and is asked again, and the result is kept by its inputs so
-  Prepare and Confirm prepare once. Every compile still builds the job, which re-hashes the prepared files, so a movement
-  or picture changed in between is refused (`movement_changed`, `source_changed`).
-* **Consent (N1).** The Animate-2 workflow is experimental, which is a warning and not a block. The form carries
-  `experimental_opt_in` and the phone warning surface; Queue on the summary that shows the warning is the job's recorded
-  opt-in, frozen in the NJR's accepted warnings. A request made while the PC was away is that same one tap. There is no
-  extra tick and no global switch. A job built without the opt-in is refused by the builder.
-* **Again with changes** is today's rule: seed and words reuse the aligned clip, a new length is refused for a driven clip.
+- **Start picture.** An image is the re-hashed file; a clip gives its last or `frame_s` frame as a content-addressed PNG in
+  `continue_frames/follow/` (never published). The job-recorded frame is used while it exists and the published video equals
+  the generation; for smoothed, trimmed, looped, upscaled or frameless clips the video is decoded (bounded FFmpeg child) and
+  the summary says so. The clip is unchanged; provenance `source_clip {job_id, sha256, frame}`.
+- **Time.** Preparation is CPU work on Harvest's one background slot (`MotionHarvestHandler.worker`), so never overlapping;
+  the request stays `in_progress`, result cached by inputs so Prepare and Confirm prepare once. Every compile re-hashes
+  prepared files (`movement_changed`, `source_changed`).
+- **Consent (N1).** The Animate-2 workflow is experimental: a warning, not a block. The form carries `experimental_opt_in`;
+  Queue on the summary showing the warning is the recorded opt-in, frozen in NJR accepted warnings (same for a request made
+  PC-away). No extra tick or global switch; without it the builder refuses.
+- **Again with changes:** seed and words reuse the aligned clip; a new length is refused for a driven clip.
 
-**Limits.** Engine `wan_animate2_drive_i2v_v1` 1.4.0 (the picker's version since 2026-12-06; was 1.3.0): 17 to 121 frames at 24 fps (up to 5 s,
-the long-clip advisory above 81), 480x832 or 832x480; a longer movement is cut to its start and the summary says so. Fun Control Canny is not offered (OD-M8). The aligned first
-frame is not shown before queuing. **Follow again** (a button on a followed clip that reopens this screen prefilled) is not
-built. Parity with the desktop tab is tested at controller level (the tab's own steps run by hand on the same controller),
-not through a Tk tab.
-
-**Order of deployment.** Gateway first, then the PC. A new page with an older PC shows nothing new; a PC that publishes to a
-gateway without `follow_motion` sends neither the section nor the action.
-
-**Not verified.** No ComfyUI or GPU job has run: whether an aligned 1.3.0 job from the phone produces good motion is
-unproven until one owner-authorized job runs. The browser tests have not run here (Playwright is not installed locally; CI
-runs them) and Chromium as Playwright ships it cannot decode H.264, so they check what the page sends and shows, not moving
-pictures. A real phone browser, staging and the "about 7 minutes" figure are untried.
+**Limits.** `wan_animate2_drive_i2v_v1` 1.4.0: 17-121 frames at 24 fps (≤ 5 s; long-clip advisory above 81), 480x832 or
+832x480; a longer movement is cut to its start and the summary says so. Fun Control Canny is not offered (OD-M8). The aligned
+first frame is not shown before queuing. **Follow again** is not built. Desktop parity is tested at controller level only.
+**Deployment:** gateway first. **Not verified:** no GPU job has run from this path, so aligned motion quality, a real phone
+and the 7-minute estimate are unproven.
 
 ## 41. Select many on the phone (PHONE-BATCH PB-1)
 
-Built and syntax-checked (`node --check`, `tests/review_gateway_service/test_static_rules.py` and the style tests) and
-written as headless-browser tests (`tests/phone_e2e/test_batch_select.py`) that the hosted `phone-e2e` job runs; not
-deployed, not tried on a real phone, no staging run. Phone only: **no wire, gateway, PC or schema change**. Design and owner
-decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 3 and 10.
+Phone only (no wire, gateway, PC or schema change). Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 3, 10.
 
-**The phone.** One selection at a time, the same way on a run's grid (a run folder or a named `batch:` group) and on a lane's
-list, by `static/core/select.js` (moved out of `features/inbox/select.js`).
+**Phone.** One selection at a time, on a run's grid (run folder or `batch:` group) and a lane's list
+(`static/core/select.js`).
 
-* A **long press** (500 ms, a finger that moves more than 10 px is scrolling) starts selecting; a right click or the menu key
-  does too. A **tap** adds or takes away; the lane keeps its **Select** button. On a lane row a press that begins on the row's
-  own button (Fix ▸) is that button's.
-* The header reads "N selected" and has **Select all** and **Select undecided** (grid) or **Select waiting** (lane), and ✕
-  ("Stop selecting"). In a grid Select all is every tile the grid shows; in a lane it is every listed row, every page
-  included, in the order the screen lists them (Waiting, Started, Finished).
-* **Leaving.** ✕, **Escape**, the header's **back button** (the first press leaves selecting and stays on the screen; the next
-  goes back, so the "To review" and every other back button work as before, also after leaving), taking the last item away,
-  and moving to another screen (`route:start`). The back button is only taken by selecting while the selection's header is on
-  screen. Escape closes an open sheet first and keeps the selection. The phone's own back gesture changes the address, which
-  ends the selection with its screen; no history entry is added.
-* **Bars.** Grid **Delete ▾ · Do ▾ · Keep ▾**; lane **Move to… · Do ▾ · Mark done · Delete**: one `.selectbar` line (core.css),
-  each button as wide as its words, so a wide font does not wrap one. The lane bar lost its count text to the header.
-* **Do ▾** (new slot `select.actions`). A feature contributes entries `{label, applies?, note?, run({items, done})}` for a
-  context `{items, total, place}`: `items` is the selection in screen order (a stage group as its final), at most 50
-  (OD-B1); with more, the sheet says "Actions take 50 at a time" and the rest stay selected. The sheet shows each entry with
-  "k of n" and its note; Cancel keeps the selection; `done()` ends it. The button is built only for a phone with the `queue`
-  grant and at least one entry. Make clips (section 42) is the first contribution; a phone shows Do ▾ only when the PC offers it (the fixes, section 43, are the second); the e2e tests of PB-1 contribute through the page's own slots module.
-* Keyboard: a lane row (a `div` with `role=button`) answers Enter and Space; the focused item stays focused when the screen is
-  drawn again.
-
-**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The bar's one-line
-fit at 375 and 412 px is asserted in them, not measured on a real phone; the long press against a real phone's own gestures
-and the focus behaviour with a screen reader are untried (design section 9).
+* **Long press** (500 ms; > 10 px movement scrolls), right click or menu key starts; **tap** adds or removes; lanes keep
+  **Select**. A press on a row's own button is that button's.
+* Header "N selected", **Select all**, **Select undecided** (grid) or **Select waiting** (lane), ✕. Select all is every
+  tile shown; in a lane every listed row, all pages, in screen order.
+* **Leaving:** ✕, Escape (closes an open sheet first), header **back** (first press only leaves selecting, only while the
+  selection header is on screen), removing the last item, or `route:start`. No history entry is added.
+* **Bars:** grid **Delete ▾ · Do ▾ · Keep ▾**; lane **Move to… · Do ▾ · Mark done · Delete**, one `.selectbar` line.
+* **Do ▾** (slot `select.actions`): entries `{label, applies?, note?, run({items, done})}` for `{items, total, place}`;
+  `items` in screen order (a stage group as its final), ≤ 50 (OD-B1; more: "Actions take 50 at a time", rest stay
+  selected). Each shows "k of n"; Cancel keeps the selection. Built only for the `queue` grant with an entry.
+* A lane row (`div role=button`) answers Enter and Space; focus survives redraws.
 
 ### 41.1 Step through (PHONE-BATCH PB-4)
 
-Built as a phone-only page change (`static/features/batch/step.js`, `core/select.js`, no wire, gateway, PC or schema change) and
-written as headless-browser tests (`tests/phone_e2e/test_batch_step.py`, run locally against hosted Chromium and by the
-`phone-e2e` job); not deployed, not tried on a real phone. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
-section 6. The page is served by the gateway, so the phone gets it with the next gateway deploy; the PC needs nothing.
+Page only (`static/features/batch/step.js`, `core/select.js`); design section 6. Arrives with a gateway deploy.
 
-**The flow.** **Do ▾ > Step through ›** on a selection (its pictures; a clip is left out and said so), or **Step through ›**
-beside **Review** on a run's grid, or beside **Select** on a lane, with nothing selected (its first 50 in screen order). It
-appears only when the PC offers something to mark a picture for (the fixes and Add words in the settings section's `batch`
-member, Make clips from the clips feature's `select.actions` entry). A full screen shows one picture, at least 75% of the
-height, a tap on it zooms. Row 1 is **Face · Hands · Both · Tweak · Clip** (only the kinds the PC offers): a tap marks the
-picture and moves on. Row 2 is **‹ Back** and **No action ›**; going back and tapping another kind changes the mark. The header
-reads "4 / 20 · 3 marked", **‹** leaves (the marks and the selection stay) and **Done** lists what was marked.
+**Flow.** **Do ▾ > Step through ›** on a selection (clips left out and said), or **Step through ›** beside **Review** (run
+grid) or **Select** (lane) with nothing selected (first 50). Only when the PC offers a mark (the fixes and Add words in
+settings `batch`, Make clips from `select.actions`). One picture full screen (≥ 75% of height, tap zooms); row 1 **Face ·
+Hands · Both · Tweak · Clip** (only offered kinds; a tap marks and advances); row 2 **‹ Back**, **No action ›**. Header
+"4 / 20 · 3 marked"; **‹** leaves (marks and selection stay); **Done** lists marks.
 
-**Nothing is sent while stepping.** The marks live in this phone's `localStorage` (`rg.step.marks`, forgotten after two weeks, on
-a mark nobody acted on, and with the pairing) and are read again the next time the same pictures are stepped through, which starts
-on the first unmarked one. **Done** shows the counts ("Fix hands 7 · Fix face 3 · Clip 4") and a row for each kind; a row opens
-that package's own sheet for exactly its pictures (Fix face / hands / both: section 43; Add words: section 44; Make clips:
-section 42), whose summary and **Queue** are those packages'. A kind can be left for later (its sheet's Cancel keeps its marks);
-a kind that is queued, or saved for an away PC, loses its marks, and when none is left the step screen closes and the selection
-ends. Keep and Delete are not on the screen (design section 6).
+**Nothing is sent while stepping.** Marks are in `localStorage` (`rg.step.marks`; forgotten after two weeks, when nobody acted,
+and with the pairing), resume at the first unmarked. **Done** shows counts and a row per kind, each opening that package's
+sheet for exactly its pictures (fixes: 43; Add words: 44; Make clips: 42). A cancelled kind keeps marks; a queued or
+saved one loses them; when none is left the screen closes and selection ends. No Keep or Delete here.
 
-**Batch references.** The fixes of one stepping share one reference (`params.batch`: one id, each kind at its own place inside the
-count of every fix marked when Done was first opened), so History shows them as one Review batch. Add words and Make clips keep
-their own: Add words' reference names its inbox group ("Tweaked prompts · N pictures", N its own count) and Make clips is its own
-`stablenew.batch.v1` group. A step through is therefore up to three groups, as the design says ("clips make their own clip group").
-
-**Not verified.** A real phone's gestures and the zoom on a real picture; the screen with more than 50 pictures (the first 50 are
-taken). The Make clips path in the test reaches its sheet and the prepare, not the PC's summary.
+**Batch references.** Fixes of one stepping share one `params.batch` id (each kind at its place in the count of all fixes
+marked at first Done), so History shows one Review batch. Add words and Make clips keep their own (inbox group "Tweaked
+prompts · N pictures"; a `stablenew.batch.v1` group): up to three groups.
 
 ## 42. Make clips on the phone (PHONE-BATCH PB-2)
 
-Tests: `test_phone_control_clip_batch.py`, protocol, schema and `phone_e2e/test_batch_clips.py`. Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
-sections 4 and 10. One sheet makes N canonical clip jobs, one group.
+Design sections 4, 10 of [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md). Tests:
+`test_phone_control_clip_batch.py`, `phone_e2e/test_batch_clips.py`. One sheet makes N canonical clip jobs, one group.
 
-**The flow.** Select pictures (section 41), **Do ▾ > Make clips**, the **Make N clips** sheet, **Ask the PC**, one summary,
-**Queue N**, a receipt with **Open Queue**. The sheet has the Make a clip fields (engine, length, motion preset, motion words,
-prompt, negative prompt where the PC takes one, seed, smoothing, helper LoRAs, the LTX-2.5 tick with "One tick for all N
-clips") and no Try variants and no Follow a movement. Motion ideas lists Saved, From kept clips and section 65; no ☆. Under Prompt: "Empty: each picture's own prompt." or "The same prompt for all N
-pictures." The summary shows the PC's lines and warnings, how many pictures were skipped with **See which ▸** (a thumbnail and
-the reason each), and a time line: "About 1 h 20 min of GPU time · runs after 3 queued jobs", or "No time estimate yet". Over an
-hour the estimate is also a warning; it never refuses. With the PC away (or unreachable) **Queue when the PC is back** saves
-one `queue` step in the outbox; the list names it "Make clips" and, once answered, says how many pictures were skipped.
-Do ▾ shows Make clips when the engines section has `batch`; a selected clip is left out and said so.
+**Flow.** Select, **Do ▾ > Make clips** (only when engines has `batch`; clips left out and said), **Make N clips** sheet,
+**Ask the PC**, one summary, **Queue N**, receipt with **Open Queue**. The sheet has Make a clip's fields (LTX-2.5: "One tick
+for all N clips"), no Try variants, Follow or ☆; Motion ideas lists Saved, From kept clips and section 65. Under Prompt:
+"Empty: each picture's own prompt." / "The same prompt for all N pictures." The summary shows PC lines and warnings,
+skipped count with **See which ▸**, and "About 1 h 20 min of GPU time · runs after 3 queued jobs" or "No time estimate yet";
+over an hour is a warning, never a refusal. PC away: **Queue when the PC is back** (one `queue` step, "Make clips").
 
-**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change). A new control `clip_batch`:
+**Wire** (`stablenew.review-gateway-sync.v1`, additive). Control `clip_batch`, listed in `PHONE_CONTROLS` and health
+`features`:
 
 | Member | Value |
 |---|---|
-| `target` | `{items: [{library_id, sha256}]}`, 1 to 50, unique (a new `control_target` variant) |
-| `params` | `step` (`prepare`, `confirm`, `queue`), `settings` (the `make_video` set and helper keys), `settings_version`, `recipe`. `variants` is refused by the schema and the codec |
-| `receipt.result.clip_batch` | `{item_count, queued_count, skipped: [{library_id, sha256, detail}] (at most 50), estimate_s?, queued_ahead?}`, also with a refusal and with a `summary_changed` |
-| engines section | `batch: {max_items: 50}`, sent only to a gateway that lists the health feature `clip_batch` |
+| `target` | `{items: [{library_id, sha256}]}`, 1 to 50, unique |
+| `params` | `step` (`prepare`, `confirm`, `queue`), `settings` (the `make_video` set and helper keys), `settings_version`, `recipe`; `variants` refused |
+| `receipt.result.clip_batch` | `{item_count, queued_count, skipped: [{library_id, sha256, detail}] (≤ 50), estimate_s?, queued_ahead?}`, also with a refusal or `summary_changed` |
+| engines section | `batch: {max_items: 50}`, only to a gateway listing health feature `clip_batch` |
 
-The gateway lists `clip_batch` in `PHONE_CONTROLS` and health `features` and stores it like any control.
+**PC** (`clip_batch.py`): resolves and re-hashes each picture (`item_files.resolve_item`) and builds with Make a clip's
+`clips.make_clip`, so equal values give the same job. Seeds: each picture draws its own unless typed; prompts: each
+picture's recorded one unless typed. Jobs carry `stablenew.batch.v1` (`batch_kind: video_workflow`, `source_index` position,
+`source_count` selected, name "Clips: <preset or engine> · N pictures", never "Clip variants"), admitted by one
+`admit_phone_records` call (end of queue, `NORMAL`, deterministic ids): all or none.
 
-**The PC** (`src/app/phone_control/`). Handler `clip_batch.py`: for each picture it resolves and re-hashes the file
-(`item_files.resolve_item`) and builds the clip with the same `clips.make_clip` that Make a clip
-uses, so equal values give a picture the same job. Seeds: each picture draws its own unless the phone typed one. Prompt: each
-picture's own recorded prompt unless one was typed. Every job carries the batch descriptor (`stablenew.batch.v1`,
-`batch_kind: video_workflow`, `source_index` the position in the selection, `source_count` the number selected, name "Clips:
-<preset or engine> · N pictures", never "Clip variants"). All jobs are admitted by one `admit_phone_records` call (end of the
-queue, `NORMAL`, deterministic ids): all or none.
-
-* **Skipped, not refused.** `choice_unavailable`, `source_changed`, `not_an_image`, `prompt_required`, `no_change` (the same
-  bytes twice) and `compile_failed` skip one picture and name it; the others queue. A setting wrong for the whole request
-  (`setting_invalid`, `setting_unknown`, `attest_required`, `video_unavailable`) or every picture skipped refuses all and queues
-  nothing (the skipped list rides on that refusal). The skipped list is part of the compiled identity, so a confirm that finds a
-  different list answers `summary_changed` with the new summary and its result.
-* **Warnings.** A summary carries at most 8 and Queue records each as accepted, so the crop
-  warnings are folded into one ("N pictures will be cropped by more than 5%") before the summary. Known limit, shared with pack
-  runs and variants: each job records the whole batch's warnings.
-* **Time estimate** (`clip_estimate.py`): the median run time of the last 300 completed jobs with the same workflow id and frame
-  count, times the clips; fewer than 3 samples gives none. It and the queue length travel in `result`, not in the summary lines,
-  so a changed median never forces a second confirm.
-* **Detail codes.** `closed_detail` and `DETAIL_ALIASES` (`plan.py`) are the one place a raised error becomes a closed code.
-
-**Not verified.** The estimate's reading of the job snapshot (`normalized_job` stages, provenance) is tested against a
-real `JobRepository`, not a GPU-run job. Compiling 50 pictures takes about 7 s (design 4.2); other phone requests wait.
+* **Skipped, not refused:** `choice_unavailable`, `source_changed`, `not_an_image`, `prompt_required`, `no_change` (same bytes
+  twice), `compile_failed`. A request-wide setting error (`setting_invalid`, `setting_unknown`, `attest_required`,
+  `video_unavailable`) or every picture skipped refuses all (skipped list rides along). The skipped list is part of the
+  compiled identity, so a differing confirm gets `summary_changed`.
+* **Warnings:** a summary carries ≤ 8 and Queue records each as accepted, so crop warnings fold into one. Known limit (also
+  pack runs and variants): each job records the whole batch's warnings.
+* **Estimate** (`clip_estimate.py`): median of the last 300 completed jobs with the same workflow id and frame count × clips;
+  < 3 samples none. It and queue length are in `result`, not summary lines, so a changed median forces no reconfirm.
+* `closed_detail` and `DETAIL_ALIASES` (`plan.py`) are the one place errors become closed codes. Compiling 50 pictures takes
+  about 7 s; other phone requests wait.
 
 ## 43. Fix many pictures on the phone (PHONE-BATCH PB-3a)
 
-Built and tested hermetically (`tests/app/test_phone_batch_fixes.py`, `tests/review_gateway_service/test_phone_batch.py`, the
-protocol, schema and section tests, `node --check`, `test_static_rules.py`) and written as headless-browser tests
-(`tests/phone_e2e/test_batch_fixes.py`, and `test_rate_clips_left_out.py` for the follow-up below) that the hosted `phone-e2e`
-job runs; not deployed, not tried on a real phone, no fix run on the GPU. Design and owner decisions:
-[PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.1 and 10. One settings sheet applies
-to N selected pictures and produces N canonical fix jobs as one group, over the same gateway, controller and JobService path as
-a single Fix.
+Design sections 5.1, 10. Tests: `test_phone_batch_fixes.py`, `test_phone_batch.py`, `phone_e2e/test_batch_fixes.py`,
+`test_rate_clips_left_out.py`. One sheet, N fix jobs, one group, the same path as a single Fix.
 
-**The flow.** Select pictures (section 41), **Do ▾ > Fix face / Fix hands / Fix both**, a sheet "Fix hands: N pictures" with
-that fix's own fields (a field left alone says "As each picture has it" and stays as each picture has it), **Ask the PC**, ONE
-combined summary ("9 jobs · Fix hands 5 · runs before 3 queued jobs"; a picture the PC cannot fix is named with its reason and
-the rest go on), **Queue N**, and a receipt that names any picture whose summary changed meanwhile (its own **Check ▸** asks
-again). Each Do ▾ entry says "k of n": clips, pictures whose model cannot take the fix (Z-Image), and pictures already waiting
-for the same fix are counted out. With the PC away **Queue when the PC is back** saves one `queue` step per picture. Fix all N
-in a lane (section 25) runs through the same loop (`bus` event `fixes:run`, feature `static/features/batch/`), so its N
-prepares, one summary and N confirms are the same code.
+**Flow.** Select, **Do ▾ > Fix face / hands / both**, sheet "Fix hands: N pictures" (untouched field: "As each picture has
+it"), **Ask the PC**, ONE summary ("9 jobs · Fix hands 5 · runs before 3 queued jobs"; unfixable pictures named, rest go
+on), **Queue N**, receipt naming changed-summary pictures (**Check ▸** each). "k of n" excludes clips, models that cannot
+take the fix (Z-Image) and pictures already waiting for it. PC away: one `queue` step per picture. Lane **Fix all N**
+(section 25) uses the same loop (`fixes:run`, `static/features/batch/`).
 
-**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change). The phone still sends ONE
-`action_request` per picture, with its own prepared record and summary revision; nothing about the existing steps changed.
+**Wire** (additive). Still ONE `action_request` per picture with its own prepared record and revision.
 
 | Member | Value |
 |---|---|
-| `params.batch` | `{id (uuid v4), index (0-based), count (1 to 50)}`, allowed only on `prepare` and `queue` of `fix_face`, `fix_hands`, `fix_both` (a codec and schema rule; `confirm` never carries it) |
-| `receipt.result.<fix>` | `{runs_before}`: how many QUEUED jobs the fix runs before (fixes keep HIGH priority); beside the summary, never in it, so the revision does not change as the queue does |
-| settings section | `batch: {max_items: 50, actions: [fix_both, fix_face, fix_hands]}`, sent only to a gateway that lists the health feature `phone_batch` |
+| `params.batch` | `{id (uuid v4), index (0-based), count (1 to 50)}`, only on `prepare`/`queue` of `fix_face`, `fix_hands`, `fix_both` (never `confirm`) |
+| `receipt.result.<fix>` | `{runs_before}`: QUEUED jobs it runs before (fixes keep HIGH); outside the summary so the revision is stable |
+| settings section | `batch: {max_items: 50, actions: [fix_both, fix_face, fix_hands]}`, only to a gateway listing `phone_batch` |
 
-The batch reference is part of the summary's identity (`_references`), so a confirm that finds a different one answers
-`summary_changed`. An older PC or gateway has no `batch` member: the phone offers no Do ▾ fixes and sends no reference.
+The batch reference is part of the summary identity (`_references`): a differing confirm is `summary_changed`.
 
-**The PC.** Each picture is compiled by the same per-picture builders as a single Fix (`compile_gateway_fix`; Z-Image is
-refused as before, #665). `prepare_review_batch(batch=(id, count))` gives the N fixes one `review_batch.batch_id` and
-`source_count`, so History shows one Review batch. `metadata.batch` is not written (it would make History mark the jobs
-ambiguous); the reference is recorded in each job's `phone_control` provenance block. Priority stays HIGH (OD-B9). No second
-queue or runner: Intent, Compiler, NJR, JobService, Queue, `PipelineRunner.run_njr`.
+**PC.** Each picture uses the single-fix builder (`compile_gateway_fix`; Z-Image refused, #665);
+`prepare_review_batch(batch=(id, count))` gives one `review_batch.batch_id` and `source_count`. `metadata.batch` is not
+written (History would mark jobs ambiguous); the reference is in `phone_control` provenance. Priority HIGH (OD-B9); no
+second queue or runner.
 
-**Rate follow-up (PR #683).** The PC leaves clips out of a "Rate these N" sitting and says "N clips left out: clips are not
-rated here." A Rate lane of clips alone no longer offers **Rate these N** (`ratableIn`); a mix does, and the PC's line shows in
-the summary as sent.
-
-**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The strings the
-tests assert were read from the page's code, not from a running page. No job has run on the GPU: whether N fixes submitted at
-once behave under a real queue is untried. Compiling 50 pictures takes about 50 x 0.14 s, during which other phone requests
-wait (as section 42).
+**Rate these N** leaves clips out ("N clips left out: clips are not rated here."); a Rate lane of clips only offers none
+(`ratableIn`).
 
 ## 44. Add words for many pictures on the phone (PHONE-BATCH PB-3b)
 
-Tests: `tests/review/test_prompt_ops.py`, `tests/app/test_phone_batch_tweak.py`, `tests/phone_e2e/test_batch_tweak.py`. Design:
-[PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.2 and 10 (OD-B4, OD-B10). One edit
-of words applies to N selected pictures and makes N canonical jobs, as one group, through the single **Edit prompt**'s path.
+Design sections 5.2, 10 (OD-B4, OD-B10). Tests: `test_prompt_ops.py`, `test_phone_batch_tweak.py`,
+`phone_e2e/test_batch_tweak.py`. One edit of words, N canonical jobs, one group, through **Edit prompt**'s path.
 
-**The flow.** Select pictures (section 41), **Do ▾ > Add words** ("k of n": clips are counted out), a sheet "Add words: N
-pictures" with five fields (**Replace** / **with**, **Remove (whole terms)**, **Add at the end**, **Add to the negative prompt**)
-and **How** (**Each picture's best**, **Regenerate**, **Rework**), **Ask the PC**, the same N prepares as the fixes (four at a time,
-section 43's loop), and one summary ("Tweak 9 prompts", "6 new pictures, same seed · 3 reworks") with **a row for each picture**:
-a tick, thumbnail, the words it gains and loses ("+ sharp eyes  − blurry"), the PC's notes, and
-**▸ full prompt**. A picture the edit does nothing to or cannot be made for is listed with its reason
-and the rest go on. Unticking a row leaves it out; **Queue N**
-sends one confirm per ticked row; **Edit words** returns to the sheet with what was typed. A row whose summary changed is named, not queued. With the PC away, **Queue when the PC is back** saves one `queue` step per picture. The results arrive as one inbox group.
+**Flow.** Select, **Do ▾ > Add words** (clips counted out), sheet "Add words: N pictures" (**Replace**/**with**, **Remove
+(whole terms)**, **Add at the end**, **Add to the negative prompt**, **How**: Each picture's best / Regenerate / Rework),
+**Ask the PC** (N prepares, four at a time), one summary ("Tweak 9 prompts", "6 new pictures, same seed · 3 reworks") with a
+row per picture (tick, thumbnail, words gained and lost, PC notes, **▸ full prompt**); unchangeable ones listed with reason.
+Untick to leave out; **Queue N** sends one confirm per ticked row; **Edit words** returns. A changed-summary row is named,
+not queued. PC away: one `queue` step per picture. Results form one inbox group.
 
-**The edits** (setting keys of `prompt_edit`, applied by `src/review/prompt_ops.py` through `phone_control/prompt_batch.py`; the phone
+**Edits** (setting keys of `prompt_edit`, applied by `src/review/prompt_ops.py` via `phone_control/prompt_batch.py`; the phone
 never rewrites a prompt):
 
 | Key | Meaning | Bound |
 |---|---|---|
-| `replace_from`, `replace_to` | Replace a word or phrase wherever it appears as whole words; `replace_to` empty takes it out | 200 each; no comma in `replace_from` |
-| `remove` | Comma-separated terms taken out, whole terms only | 1,000, at most 50 terms |
-| `add` | Comma-separated terms added at the end, skipping any already there | 1,000, at most 50 terms |
-| `negative_add` | Terms added to the negative prompt | 1,000, at most 50 terms |
+| `replace_from`, `replace_to` | Replace a whole-word word/phrase everywhere; empty `replace_to` removes | 200 each; no comma in `replace_from` |
+| `remove` | Comma-separated whole terms removed | 1,000, ≤ 50 terms |
+| `add` | Comma-separated terms appended, skipping present | 1,000, ≤ 50 terms |
+| `negative_add` | Terms added to the negative | 1,000, ≤ 50 terms |
 
-Order: replace, remove, add. A prompt is read as comma-separated terms (a comma inside brackets does not split); matching ignores case
-and a term's weight wrapper, so `(blue eyes:1.2)` matches "blue eyes" and keeps its weight. `<...>` tags are never matched or changed.
-"eyes" never cuts into "bright blue eyes" ("inside a longer phrase: left as it is"). A value over its bound or naming a file is
-refused, never cut (`setting_invalid`); so is a result over
-4,000 characters (2,000 for the negative) and `positive` or `negative` (a whole prompt) beside the edits; every word gone is `prompt_required`; nothing changed is `no_change`. A model with no negative prompt says "Negative
-prompt: set by this model" and the positive edit goes on.
+Order: replace, remove, add. Prompts are comma-separated terms (commas inside brackets don't split); matching ignores case
+and weight wrapper (`(blue eyes:1.2)` matches and keeps weight); `<...>` tags never matched or changed; "eyes" never cuts
+"bright blue eyes" ("inside a longer phrase: left as it is"). Over a bound or naming a file is `setting_invalid`, never
+cut; so are a result over 4,000 (2,000 negative) characters and `positive`/`negative` beside edits; all words gone is
+`prompt_required`; nothing changed `no_change`. A model without a negative says "Negative prompt: set by this model" and the
+positive edit goes on.
 
-**Mode** (OD-B10). Unnamed, each picture takes **Regenerate** (same seed) where its history allows and **Rework** (img2img of
-this picture) otherwise; a named mode applies to all and a picture that cannot is refused with its reason (`recipe_not_variable`
-for Regenerate). The builders are `prompt_edit`'s own `_regenerate` and `_rework`; the edit only decides the words.
+**Mode** (OD-B10). Unnamed: **Regenerate** (same seed) where history allows, else **Rework**; a named mode applies to all
+and a picture that cannot is refused (`recipe_not_variable`). Builders are `prompt_edit`'s `_regenerate` and `_rework`.
 
-**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change).
+**Wire** (additive).
 
 | Member | Value |
 |---|---|
-| `action_request.params.batch` | Now also allowed on `prompt_edit` (prepare or queue), with the edits in `params.settings`; sent only to a gateway whose health lists `batch_tweak` |
-| `receipt.settings` of a prepare | The `positive` and `negative` descriptors carry `preview` beside the recorded `value`: the prompt the edits make of this picture's own |
-| `receipt.result.prompt_edit` | `{notes: [at most 3 strings]}`, beside the summary and not in its revision |
-| settings section `batch.actions` | `prompt_edit` is named in it (at most 4 members), only to a gateway that lists `batch_tweak`; a gateway that lists only `phone_batch` is sent today's section |
+| `action_request.params.batch` | Also on `prompt_edit` (prepare or queue), edits in `params.settings`; only to a gateway listing `batch_tweak` |
+| prepare `receipt.settings` | `positive`/`negative` descriptors carry `preview` beside recorded `value` |
+| `receipt.result.prompt_edit` | `{notes: [≤ 3]}`, not in the revision |
+| settings `batch.actions` | Names `prompt_edit` (≤ 4 members) only to `batch_tweak`; a `phone_batch`-only gateway gets today's section |
 
-**Inbox and History.** These results replace no original, so they would land in N run folders. Each job records
-`phone_batch: {schema: "stablenew.phone-batch.v1", batch_id, name}` in its metadata ("Tweaked prompts · N pictures", never the
-words); the publisher's batch reader (`job_batch_reader`) uses it for the inbox group, ahead of any `batch` the source carried, only
-while it agrees with the job's own `phone_control.batch.id` (a job made from a batched picture inherits the block and is no member).
-Rework-mode jobs also share one Review batch (`prepare_review_batch(batch=...)`), so History shows one **Review** batch;
-regenerated ones are not a History batch. `metadata.batch` is never written.
-
-**Not verified.** No job ran on the GPU, so grouping of real tweaked batches is untried; the rules were tried on comma-separated prompts, not sentences (the preview shows every result before Queue). An older PC answers `setting_unknown` and is never sent a batch.
+**Inbox and History.** Each job records `phone_batch: {schema: "stablenew.phone-batch.v1", batch_id, name}` ("Tweaked prompts
+· N pictures", never the words); `job_batch_reader` uses it for the inbox group, ahead of any source `batch`, only while it
+agrees with the job's own `phone_control.batch.id`. Rework jobs also share one Review batch; regenerated ones are not a
+History batch. `metadata.batch` is never written. An older PC answers `setting_unknown` and is never sent a batch. Rules were
+tried on comma-separated prompts, not sentences.
 
 ### 44.1 Cancel a batch's waiting jobs (PHONE-BATCH PB-5)
 
-Tests: `tests/app/test_phone_batch_cancel.py`, the protocol, schema and sync API tests, `tests/phone_e2e/test_batch_cancel.py`;
-not deployed, not tried on a phone or a running queue. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
-section 7. **The gateway needs a redeploy**, gateway first, then the PC; a PC newer than its gateway sends nothing new.
+Design section 7. Tests: `test_phone_batch_cancel.py`, `phone_e2e/test_batch_cancel.py`. **Gateway redeploy first.**
 
-**The button.** **Cancel waiting jobs** is on the receipt of **Make clips** and of a batched fix (Fix face, hands, both), and on a
-batch's group in the inbox (`batch:` runs, Tweak and clip groups included). It is offered only while the PC's queue section says
-`batch_cancel` (the PC lists the feature `queue_batch`, and so does the gateway); the phone keeps that section without the Queue tab
-being opened. Without it there is no button and the receipts are as before. A run folder is no batch and has none.
+**Button.** **Cancel waiting jobs** on the receipt of Make clips and batched fixes and on a `batch:` inbox group, only while
+the PC's queue section says `batch_cancel` (PC lists `queue_batch`, so does the gateway; the phone keeps the section without
+opening Queue). A run folder has none. **One tap asks, a second confirms:** `queue_op` (`{batch: <id>}`, `cancel`,
+prepare); the summary ("4 waiting jobs are removed from the queue. Not touched: 1 running, 2 finished. A job that has started
+keeps running.") confirms with its revision; a job starting in between gives `summary_changed`. Nothing waiting or running:
+"That batch has nothing waiting or running any more."
 
-**One tap asks, a second confirms.** The tap sends `queue_op` (`target: {batch: <id>}`, `op: cancel`, prepare). The PC's summary is shown first ("4 waiting jobs are removed from the queue. Not touched: 1 running, 2 finished. A job that has started
-keeps running."); nothing is cut until **Cancel waiting jobs** on that sheet sends the confirm, which carries the summary's revision as
-every queue operation does. If a job started in between, the PC refuses the confirm with `summary_changed` and the new summary. A batch with nothing waiting or running gives "That batch has nothing waiting or running any more."
-
-**On the PC.** The target is the History batch (`resolve_batch_membership`) or the `phone_batch` id of the queued jobs (how a Tweak group or a
-phone-made fix batch is found). `remove_queued_jobs` never touches a started job (`BatchOperationsService` counts); the prepare reports `{batch: {waiting, running, done}}` (`done` is the count
-History knows, best effort) and the confirm `{batch: {waiting, running, removed}}`. Only `cancel` takes a batch; there is no pause,
-move or priority for a batch.
-
-**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change).
+**PC.** The target is the History batch (`resolve_batch_membership`) or queued jobs' `phone_batch` id;
+`remove_queued_jobs` never touches a started job. Prepare reports `{batch: {waiting, running, done}}` (`done` best effort),
+confirm `{batch: {waiting, running, removed}}`. Only `cancel` takes a batch here.
 
 | Member | Value |
 |---|---|
-| `control_request.target` of `queue_op` | Also `{batch: <8 to 64 characters of letters, digits and hyphens>}` with `op: cancel` (hold and resume: section 61); a gateway that does not list `queue_batch` refuses it |
+| `control_request.target` of `queue_op` | Also `{batch: <8-64 letters, digits, hyphens>}` with `op: cancel` (hold/resume: section 61); refused without `queue_batch` |
 | `receipt.result.queue_op.batch` | `{waiting, running}` and `done` (prepare) or `removed` (confirm) |
-| `receipt.result.clip_batch.batch_id` | The id the clips were grouped under, which the receipt's button names; removed for a gateway without `queue_batch` |
-| queue section `batch_cancel` | `true` when this PC cancels a batch, sent only to a gateway that lists `queue_batch` |
+| `receipt.result.clip_batch.batch_id` | The group id the receipt button names; removed for a gateway without `queue_batch` |
+| queue section `batch_cancel` | `true` when this PC cancels batches, only to `queue_batch` |
 | health `features` | `queue_batch` |
 
-**Not verified.** A real queue. A cancelled job's picture stays marked as sent for rework.
+A cancelled job's picture stays marked as sent for rework.
 
 ## 45. The phone catches up with the recipe library (RECIPES-3 RC-4)
 
-A phone page change (`review_gateway/static`) plus one PC change; additive, and an older PC or gateway is answered as it
-was. Design: [RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6 and 10. Extends
-sections 35 and 37. The pipeline is untouched.
-
-| Case | Now |
-|---|---|
-| Recipes of the other clip forms | A sheet's Recipes list shows this form's recipes, then a heading **Other clip recipes** with the rest (Make and Again are one group, Continue the other). Page-side only: entries already carry `kind`, `target` and `applies`. |
-| What an apply did | One line, the desktop's sentence: "Filled from “X”: ... Not applied: ...", and a details list (`li[data-key][data-state]`) with the reason for each value not applied (no such setting on this form, helper not on this PC, engine not offered, a name over the limit). The report is `core/applied.js`; the sheet announces it on the new bus topic `form:applied`. |
-| Any length | Applies on Again and Continue as its own chip (the PC uses the engine's nearest length, and the line says so); on Make a length the engine lacks moves to the nearest preset and says "moved from X s". At most two chip rows. |
-| `smooth` | An absent `smooth` leaves the toggle alone (RC-0). Continue's recipe form now has the key (that form alone is **version 2**, `clip_sets.RECIPE_FORM_VERSION`; the action sets, `SETTINGS_VERSION`, stay at 1 so `setting_unknown` still refuses an unknown key from a version-1 phone); the phone's own sheet has no such toggle, so it reports it not applied. A phone page still at version 1 is answered (the PC tolerates the older set's keys); a version-3 phone is refused `setting_unknown`. |
-| A stale editor | The open editor watches the list. A clean one reloads with "Updated from the desktop, 14:05". An edited one shows a banner naming the changed fields: **Load theirs** or **Keep editing**. A save the PC refuses `settings_stale` offers **Load theirs** and **Save as a copy** (`recipe_save` target `{recipe: null}`, `copy_of`, "X copy"); a recipe deleted meanwhile (`choice_unavailable`) offers **Save as a new recipe** and **Close**. |
-| A rename after a change | A clip or desktop-profile rename names its `revision`, so a recipe changed meanwhile is refused `settings_stale` and offers Load theirs. A phone-saved image recipe and an older PC send the rename they always did. |
-| Create tab | A Recipes card opens the list, drawn only when the PC keeps editable recipes (an older PC keeps "coming soon"). |
-
-The shared apply table, `tests/data/clip_recipe_apply_cases.json`, is run against the desktop planner
-(`tests/video/test_clip_recipe_apply_cases_rc4.py`) and against the phone sheets
-(`tests/phone_e2e/test_recipe_apply_cases.py`); where the phone's form differs by design (no smooth, seed or preset on
-Continue, no start frame on Again), the table says so per surface. The page's pure wording is also run under Node
-(`tests/review_gateway_service/test_recipe_pages_js.py`).
-
-**Gateway deploy.** The page files changed, so the phone needs the gateway deployed to see them; the PC change (the Continue recipe form's version 2)
-is harmless without it.
-
-**Not verified.** The 8-poll "Load theirs" wait (about 20 s) is as long as the phone waits for
-the PC's next sync; a PC that never republishes leaves the old copy with a message.
-
-## 46. The clip screen (CLIP-REVIEW CR-2)
-
-A phone page change (`review_gateway/static/features/clipreview/`, `core/clipratings.js`) plus one small PC and gateway
-addition; additive, and an older PC or gateway is answered as it was. Design:
-[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 3 and 9 (CR-2). Builds on the wire and evidence of CR-1
-(`decision.clip_review`, feature `clip_ratings`, `src/review/clip_review.py`); that contract is unchanged. Not in this
-package: variant groups and Best (CR-3), Again, Frame and the Continue and Again sheets from the screen (CR-4), the
-Learning view (CR-5).
-
-| Case | Now |
-|---|---|
-| When it shows | A clip in the triage (from the review stream, a run grid or a lane) opens the clip screen when the PC's `review_lists` section says `clip_ratings`, so both ends take ratings (OD-C6). Otherwise the clip is shown as before. It takes the `item.view` slot after the variants compare (feature order 67 against 65), so a group of variants still goes there. |
-| Entry | **Review clips (N)** on Review home (the `review.home` slot, which now also gets `sections`): the Movie clips section's undecided clips in the ordinary stream `#/triage/all:video`. No second inbox. |
-| Room | The clip fills the picture screen's frame: at 375 x 812 and 412 x 915 at least 75% of the height under the header, a thin status line, a band of two 2-rem rows and **Delete, ★ Favorite, Keep** at the bottom (with the arrows). Row 1 is the ratings, row 2 the lanes. |
-| Ratings | Motion, Action, Prompt and Same person, each a chip that cycles unset, good, bad (Action: unset, yes, partly, no). Nothing is required or preselected. Same person is drawn only for a clip made from a source image (below). A tap that returns to unset sends nothing. |
-| One gesture | Swipe right or **Keep**, left or **Delete**, up or **★**. A plain Keep sends the ordinary decision and no `clip_review`. Ratings, if any were tapped, ride on the same decision as `clip_review` (`{"v":1, ...}`, only the categories set), so Undo, the outbox, the receipts and a refusal need nothing of their own. A tap on the clip pauses or plays it. |
-| Row 2 | **Continue**, **Harvest** and **Later**, as the PC's lists offer them for a clip: each is a Keep into that lane and moves on; Continue and Harvest then open their workflow's sheet for the clip kept, as a lane chip does on the picture screen. Under **More** (the status line's button) are the rest of the clip lanes (Storyboard, Gallery with its album pick). **Rate** is not offered for a clip: the PC drops clips from a rating sitting (PR 683), so a clip put there would never be rated. Again and Frame arrive with CR-4. |
-| Reasons | A Delete with a Motion, Prompt or Same person marked bad asks nothing more: the PC adds the reason it stands for (CR-1). A Delete with none (or only Action "no", which stands for no reason) shows the picture screen's reason row in the same band, taking the second line (the compact row) or both (the older two-line row); it can be ignored and goes with the next decision or its ×. |
-| Undo | The existing 8 s strip. The held decision and its ratings are one record, so Undo takes both back and the clip returns with its chips unset. |
-| Offline | The ordinary outbox: the decision, with its ratings, waits on the phone and is sent once with its idempotency key when the gateway is back. |
-| Refused | A decision the PC refuses is still to be reviewed (the run, the stream and **Review clips (N)** count it), its status line says why, and its chips come back as they were tapped. A decision the gateway will not take is in **N not saved** with its ratings written under the reason, and **Try again** sends the same record. |
-| New fact: source image | The phone had no way to know that a clip was made from a source image, so a manifest's `info` may carry `source_image: true` for a clip whose job names one (`OutputDescriber`, `src/review/output_info.py`). It is its own gateway feature, **`clip_source`**, because a gateway deployed with `clip_ratings` alone would refuse the whole manifest over the new member; the PC sends it only to a gateway that lists it. Clips published before this change have no flag until they are published again, so Same person is absent for them (the safe side). |
-
-**Not changed.** The sync schema's `clip_review` and `review_lists.clip_ratings`, the writer and reader, the
-category-to-reason map, `SETTINGS_VERSION` and every action set version. The only schema addition is `info.source_image`.
-The canonical path, the queue, the runner and the compiler are untouched.
-
-**Gateway deploy.** Deploy the gateway before the PC (the page files and the `clip_source` feature are the gateway's).
-Without the new gateway the PC sends no flag, Same person is absent, and everything else works.
-
-**Tests.** `tests/review_gateway_service/test_clip_review_pages_js.py` (the pure rating logic under Node),
-`tests/review_gateway_service/test_clip_source.py`, `tests/app/test_review_gateway_clip_source.py`,
-`tests/review/test_output_info.py`, and the browser journeys in `tests/phone_e2e/test_clip_review.py` (both viewport
-heights, one-gesture keep, ratings, Same person, Undo, offline once, a refusal).
-
-**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs
-them. Nothing was tried on a phone, and playback, tap-to-pause and swipe feel are unobserved (hosted Chromium cannot
-play the clips). The source image itself is not shown under More (it is not published for a clip); only whether the clip
-has one is said.
-
-## 47. Clip dispositions: Again and Frame (CLIP-REVIEW CR-4)
-
-A phone page change (`review_gateway/static/features/clipreview/`, `core/clipframe.js`, `core/lists.js`,
-`features/triage/`), one new lane in the PC's default lists, one new control (`use_frame`) with its gateway feature, and a
-frame writer in `src/review/clip_frames.py`; additive. Design:
-[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 6 and 9 (CR-4), OD-C4. Builds on section 46. Not in this
-package: variant groups and Best (CR-3), the Learning view (CR-5), a compiler change, smoothing, looping or upscaling.
-
-| Case | Now |
-|---|---|
-| Row 2 | **Continue**, **Again**, **Frame**, **Harvest**, **Later**, as the PC's lists offer them. Each lane chip is a Keep into that lane; **Frame** is a plain Keep that opens the Frame sheet (below). Again appears only when the PC's lists have the `again` lane, Frame only when they say `use_frame`. |
-| Again | New lane `again` (clips; action `rerun_clip`, labelled "Again with changes"; **upload `on_leave`**, OD-C4, as Rework). The chip is a Keep into it and opens the **Again** sheet, which holds today's Again with changes (`rerun_clip`, with variants). A PC without the lane has it on the Continue sheet, as before. **Nothing is queued** until the owner asks the PC and confirms its summary; queueing is still `admit_phone_records` only, with today's lineage (a re-run's `parent_job_id`, a continuation's take). No queue or runner is reachable from the apply modules (RG-100 invariant 6, `test_no_phone_record_can_reach_the_runner`). |
-| Done rule | `continue` and `again` are done when a clip made from the item has been decided since it entered the lane (`review_lanes._RESULT_MEDIA`), or by Mark done. The gateway's hold is data driven (`upload: on_leave` in the lists): an `again` Keep waits for the item to leave the lane; Continue, Harvest and Frame upload as any Keep. |
-| Make again instead | After any **Delete** of a clip, the chip row offers "✚ Make again instead?" when the PC has the `again` lane. The held Delete becomes a Keep into `again` (one record), nothing is queued, and the row then has **Again ▸**. A Delete a bad rating already explained shows only this (no reasons, section 46); a reason's own rescue (Wrong length: Continue) takes precedence once chosen. |
-| Frame | The chip pauses the clip, keeps it (a plain Keep, no lane) and opens the **Frame** sheet: **Last frame** or **This frame · 1.23 s** (the time the clip was paused at; the phone sends it, the PC rounds it to a frame). The sheet asks the PC (`prepare`), shows its summary (which frame, where it comes from) and **Save picture** confirms it. With the PC away, "Save when the PC is back" queues the request on the phone (`step: queue`). |
-| What the PC writes | A **new PNG**, `<Output>/clip_stills/<clip sha[:16]>_frame<6 digits>.png`, with the lineage `(job_id, artifact_sha256, frame number)` in a PNG text chunk (`stablenew.clip_frame`: `{"v":1,"job_id","artifact_sha256","frame","source"}`; no path, no engine workflow). The clip's bytes are never changed. `clip_stills` is a root folder the publisher does not treat as working files (`continue_frames` and the others still are), so the picture is published as an ordinary image and Make video and the Rework actions apply to it. It uses the job's recorded frame while it exists and the clip is what the job generated (exact pixels), else it is **decoded from the video** (a smoothed, trimmed, looped or upscaled clip, or a frame the 7-day clean-up recycled); the sheet says which. |
-| One file | The name is the clip's digest and the frame, and each receipt's outcome is kept in `use_frame/<receipt>.json` beside the sync ledger, so a replayed record, a repeated tap or the same frame asked again writes nothing ("saved" the first time, "existing" after). |
-| Never during a job | `use_frame` runs on the one background slot Harvest uses (`PrepWorker`), so their CPU work never overlaps. Before an extraction starts, a running job (`queue_depth.jobs_running`; an unreadable repository counts as busy) leaves the record unanswered (`StillWorking`) until the next cycle; one already started finishes. It is a bounded FFmpeg child (`clip_frames.decode_frame`), never a generation job: no NJR, queue, runner or GPU. |
-| A disposition that cannot run | It says why and the lane is still recorded. A Continue or Again chip whose sheet cannot open (no queue grant, or no video engines published) keeps the clip and says "Nothing to open: ..."; the PC's refusals of a Frame are closed codes (`time_outside`, `variable_frame_rate`, `frame_rate_unknown`, `probe_failed`, `ffmpeg_unavailable`, `clip_unreadable`, `frame_unavailable`, `source_changed`, `use_frame_failed`) that the phone words itself, since a tool's message can name a PC path. A time on a clip whose frame rate varies is refused (the last frame is not). |
-
-**Wire.** `docs/schemas/stablenew.review-gateway-sync.v1.json` gains the control `use_frame` (params `frame`: `last` or
-`at`, `time_s` 0 to 86400 with `at` only; target: one video item), its `result.use_frame` (`frame`, `frames`, `seconds`,
-`fps`, `source`, `existing`, then `status`, `name`, `width`, `height`, or only `code`) and `review_lists.use_frame: true`.
-The gateway lists the feature **`use_frame`** (`sync_app.FEATURES`) and accepts the control for a video item only
-(`VIDEO_CONTROLS`). The PC says `use_frame` in its lists only with its job repository and a gateway that lists the
-feature, so an older gateway or PC shows no Frame chip. The `again` lane needs no feature: it is a lists entry.
-
-**Not changed.** The compiler, NJR, queue and runner; `admit_phone_records`; every settings or action set
-version (`SETTINGS_VERSION` included: an unknown setting is still tolerated); `clip_review` and the CR-1 evidence.
-
-**Gateway deploy.** Deploy the gateway before the PC (the page files and the `use_frame` feature are the gateway's).
-Without the new gateway the PC sends no flag, there is no Frame chip, and the Again lane is an ordinary lane.
-
-**Deviation from the design.** The design says to reuse `clip_last_frame` and `decode_clip_to_frames`. The writer uses the
-single-frame decode `clip_frames.decode_frame` (PM-3: one bounded FFmpeg child, handed the open file) and the same
-recorded-frame evidence `clip_last_frame` reads (`video_workflow_artifact.frame_paths`), because `decode_clip_to_frames`
-decodes the whole clip to a folder and one frame is all a Frame needs.
-
-**Tests.** `tests/review/test_clip_frame_keep.py` (real FFmpeg: rounding, lineage, one file, recorded against decoded, the
-clip unchanged), `tests/app/test_phone_use_frame.py` (the composed handler: prepare, confirm, queue, restart, refusals,
-never during a job, no job queued, the lists flag), `tests/app/test_review_gateway_sources.py` (the publisher),
-`tests/review/test_review_lists_lanes_a.py` and `test_review_lanes_a.py` (the lane, its upload hold and done rule),
-`tests/review_gateway_service/test_review_lanes_gateway.py` (the hold at the gateway), `test_control_requests.py`,
-`tests/app/test_phone_control_protocol.py`, `test_clip_frame_pages_js.py` (the page logic under Node) and the browser
-journeys in `tests/phone_e2e/test_clip_dispositions.py`.
-
-**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs them.
-Nothing was tried on a phone: the pause position, "This frame" against what is on screen, and tap feel are unobserved
-(hosted Chromium cannot play the clips). The phone cannot show the picture it took until the Output Library has indexed and
-the publisher has published it; the receipt says the frame number and where it came from, and the picture then appears in
-Review as an ordinary image.
-
-## 48. Variant groups on the clip screen (CLIP-REVIEW CR-3)
-
-A PC derivation (`src/review/clip_group.py`, `src/app/review_gateway_clip_groups.py`), one additive manifest member with
-its gateway feature, and a phone group view (`review_gateway/static/features/clipgroup/`, `core/clipgroup.js`,
-`core/clipchips.js`); additive, and an older PC or gateway is answered as it was. Design:
-[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 3.3, 4 and 9 (CR-3), OD-C3 and OD-C7. Builds on sections
-46 and 47. Not in this package: the Learning view (CR-5), a compiler change, a new queue or runner path.
-
-| Case | Now |
-|---|---|
-| What is a group | Clips that are variants of one another, and nothing else: (1) the jobs of one batch named **Clip variants** (the phone's P4 batch: Make video or Again with changes with variants), and (2) a clip and its "Again with changes" / "Re-run with tweaks" children (the recorded `parent_job_id` and the `video_rerun_with_tweaks` marker) **with the same source image** (OD-C3). **Never** a group: a desktop batch over several source images, a packs x models batch, a Make-clips batch (other names), clips that only share a name or a time, and a **continuation** (it has no re-run marker, so it is a different request). A group has at most six clips: a bigger family is cut into groups of six, oldest first, so a late member never moves an earlier clip into another group. The group id is the first 16 hex of the SHA-256 of the oldest member's job id, so it stays the same while the family grows. |
-| Lookup is by id | Every read is for a known job: the job, the rows next to it that its batch id names (`list_experiment_sibling_entries`, 64 rows each side), its recorded parent and the jobs that name it as their parent (`read_review_child_rows`). **Nothing scans a newest-N window**, so a group older than a long run of later jobs is still whole (the mistake BUG-CONTINUE-CLIP was). At most 48 jobs are read for one clip. A job or source that cannot be read gives no group: the clip is published single, never held back. |
-| Same source | Compared, not assumed. A job's NJR freezes the source as `source_identity.original_sha256` when it records one, else the content-addressed name of its prepared source image (`prepared_video_sources/<sha256[:20]>_...`, compared on those 20 hex). A job with neither has an unknown source: a batch still groups it (one batch is one source), a re-run family does not. This is narrower than design 4.2's "same source image SHA-256 as frozen in each NJR": a re-run reuses the parent's path without an expected digest, so the prepared name is the only digest it carries. |
-| Published | A clip's manifest gets `clip_group` `{group, order, of, varies?}` (`order` 1 to 6 oldest first, `of` 2 to 6, `varies` a short text of what differs: "Seed 41", at most 40 characters, no control characters), only to a gateway that lists the feature **`clip_groups`** (`sync_app.FEATURES`). A clip published before a later variant existed (the original of a re-run) is joined through the item-sources route (`item_sources` entries gain `clip_group`; never moved between groups), so the group has every member the gateway holds and nothing is published again. A picture is never grouped. |
-| Gateway | `item.clip_group` and `clip_group_id` (a column and an index, a migration), `clip_group` on every listed item (null for a single clip), and the run `clipgroup:<id>` that lists one group's members **whatever their state** (decided, pending, refused), oldest first. It is not in the runs list. The gateway checks the shape (the schema's `$defs.clip_group`); `order <= of` is checked by the PC's protocol, since the schema cannot say it. |
-| Entry | A clip with a `clip_group` of two or more clips opens the **group view** instead of the clip screen when the PC's lists say `clip_ratings`; it takes the `item.view` slot first (feature `clipgroup`, order 64, before the variants compare, 65). The review stream still lists each undecided clip once; the group view loads the whole group by its id. If it cannot be loaded or has one clip, the clip is shown alone. A PC without CR-3 sends no `clip_group`, so a variants batch is the older compare. |
-| The view | One clip is shown full size (**flip**: tap a number to show another, and it starts at the same moment) or all of them (**⇆**, side by side, two across, up to three down: a tap selects a clip; the clips are set to the same moment when the view changes, their loops are not otherwise kept together). Row 1 is the ratings of the clip shown (the clip screen's chips, one set of ratings each clip); row 2 is the numbers (`✓` kept, `✗` deleted, `★` the Best), ⇆ and **★ Best**. Choices: **Delete**, **Keep**, **Best, delete rest**, and the arrows. At 375 x 812 and 412 x 915 the clips have at least 75% of the height under the header with three and six clips (the browser tests measure it). |
-| Decided members | A member decided before (here, on another phone, or at the desk) **stays decided**: greyed with what was done, its chips, Keep and Delete off, never decided again by the group's buttons. A member published late joins the next time the group is opened. A group is finished when every member has a decision; half decided keeps the rest in the stream. A refused or unsaved decision is decided again. |
-| Best | **★ Best** *marks* a clip still to decide; it is not a decision. **One Best per group**: marking another clip moves the mark, marking it again takes it off, and once a decided clip is the Best no other can be marked. The mark goes with the decisions: the marked clip says `best: true` when decided, every other clip decided while the group has a Best says `best: false`, and a deleted clip is never the Best. Every decision made in the group view says `clip_review.group` and `group_size`, with `best` only once the group has one (the CR-1 wire, unchanged). |
-| Best, delete rest | Off until a Best is marked. It **keeps the Best and deletes every other clip still to decide**, as one decision held for the one Undo strip: **no confirm per clip** (OD-C7: it archives, never removes the file), and the button says what it does ("Best, delete rest: keeps Seed 42, deletes 2"). Each deleted clip gets the reason **Too similar** (`duplicate`, which the PC's default lists now offer for clips too) unless a Motion, Prompt or Same person mark already says why, and only when the PC's lists offer it for a clip. Members decided before are left as they are. |
-| Undo | The decisions of one Best, delete rest (or of one Keep or Delete) are held by the existing 8 s Undo, so **one Undo restores the whole group**, with every clip to decide and the marks and ratings as they were. |
-| Open alone | The status line's **Open alone** shows the clip on the clip screen of section 46, for this visit. |
-
-**Wire.** `docs/schemas/stablenew.review-gateway-sync.v1.json` gains `$defs.clip_group`, used by the manifest and by the
-`item_sources` entries. Nothing else changes: `clip_review`, the lists, the controls and every settings or action set
-version are as they were, and so is the evidence the PC writes (`video_clip_review`, CR-1).
-
-**Not changed.** The compiler, the NJR, the queue and the runner; `admit_phone_records`; the canonical path.
-
-**Gateway deploy.** Deploy the gateway before the PC (the page files, the migration and the `clip_groups` feature are the
-gateway's). Without the new gateway the PC sends no `clip_group`, and the clips are as before.
-
-**Limits, said plainly.**
-
-- **No "Then ▾" in the group view.** The design (3.3) lists it among the group's controls. A clip is sent to a lane from its own screen (**Open alone**), where Continue, Again and Frame are as in sections 46 and 47. This keeps the group's second row to the members, the view and the Best.
-- **The Best mark is held on the phone until a decision carries it.** Reloading the page, or another phone, does not see a mark that was never sent. Once a clip is decided as the Best (or Best, delete rest is used) it is on the gateway and shown on every phone. The PC records each `video_clip_review` row on its own and does not check that a group has one Best: the phone does, so a second Best is only possible from two phones deciding at the same moment.
-- **Side by side does not keep the loops together,** only the moment the view was changed at.
-- **A group that has only one clip left on the gateway** (the others were never published, or have been pruned) is shown as one clip.
-
-**Tests.** `tests/app/test_clip_group.py` (the derivation: the batch and the re-run family, the batch kinds that are not
-groups, a continuation, a different source, lookup beyond any recent window, a failed member, a long family cut by age
-without moving an earlier group), `tests/app/test_review_gateway_clip_groups.py` (publish, the join of an earlier clip and
-of a re-run published later, an older gateway),
-`tests/review_gateway_service/test_clip_groups.py` (the gateway: the member, the run by id, decided and late members, the join),
-`tests/review_gateway_service/test_clip_group_pages_js.py` (the page logic under Node: one Best, the rest plan, the wire)
-and the browser journeys in `tests/phone_e2e/test_clip_groups.py` (the view at both heights with three and six clips,
-Best, Best delete rest, one Undo for the group, a decided member greyed, Open alone, an older PC).
-
-**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs
-them, and the group view was written without a browser to look at it. Nothing was tried on a phone: how the six clips
-read side by side on a real screen, tap feel, and whether the numbers row is comfortable are unobserved (hosted Chromium
-cannot play the clips). Nothing was run against the app or a real job history: the derivation was tested on seeded job
-rows.
-
-### 48.1 One Best per group on the PC (owner decision 2026-12-05)
-
-The PC now enforces what the phone only enforced for itself. This replaces the limit above that said the PC records each
-`video_clip_review` row on its own: two phones deciding at the same moment could each send a Best for a different clip of
-one group.
-
-| Case | Rule |
-|---|---|
-| Rule | **The later Best wins.** When the PC saves a `video_clip_review` row with `best: true` and a `group`, every *other* clip of that group whose current rating is the Best gets a new revision with `best: false`, then the new Best's own row is appended. "Later" is the order the PC applies the records (under the evidence file's lock), not the time on either phone. The same clip decided Best again keeps its mark and clears nobody. |
-| Recorded | The clearing row copies the earlier clip's ratings, group and `group_size`, takes the next revision, and says what moved it: `best_cleared_by` `{artifact_sha256, job_id}` of the new Best, with its own `decision_record_id` (`<record>#best-moved:<16 hex>`). No row is rewritten or removed; readers still take the latest revision (`read_clip_reviews`), so a group shows one Best. |
-| Not touched | The clip's Keep or Delete (`review_disposition`) and its other ratings; a decision with `best: false` or no `best`; clips with no group; other groups. The earlier clip is not refused or un-decided, so the phone and gateway still show it as decided. The gateway's copy of the earlier clip's decision still says `best: true` until that item is decided again; the PC's evidence is the authority Learning reads. |
-| Retries | The clearing rows are written before the new Best's own row, under one lock, so a save that is not confirmed (the record stays pending and is applied again) ends with one Best, and a record already saved appends nothing again. |
-
-Why not refuse the second Best: the phone has already shown the owner that clip as decided, a refusal would leave it
-pending or ask for a decision again for a choice that was valid, and the owner chose it a moment before. Not changed: the
-wire, the manifest, the gateway, the phone page, `admit_phone_records`, the canonical path. Code:
-`src/review/clip_review.py` (`save_clip_review`, `_clear_other_bests`). Tests: `tests/review/test_clip_group_one_best.py`
-(the rule, a third Best, other groups, a failed append retried, six threads deciding at once) and
-`tests/app/test_review_gateway_clip_ratings.py` (two records for two clips through `RecordApplier`).
-
-## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
-
-The Learned screen's **Finish or close N open experiment(s)** card lists them (supersedes the last row of section 31's
-table). Closure rules: `docs/Subsystems/Learning/LEARNING.md` and `src/learning/phone_open.py`. Nothing is sent unasked;
-one tap each, or **Send all N**.
+Page plus one PC change; additive. Design: [RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6, 10. Extends 35, 37.
 
 | Case | Behaviour |
 |---|---|
-| The card | Counts, **Send all**, **Close all M finished**, at most 60 collapsed rows. A finished one is only closed. |
-| Files gone | No unrated picture file: said on card, row and PC, close only. Some: how many. Nothing sent is refused. |
-| Rate on phone | One tap (`queue`): an RG-170 `scores` sitting over the **unrated** pictures, shuffled, the varied value kept off the phone. **Preparing...** until the gateway lists it, then **Open in To rate**. |
-| Answers | The `learning_rating` adapter, through `LearningController.record_rating`, all or nothing; it refuses a changed picture or a different score. |
-| Rounds | No second sitting while one is unanswered. A longer experiment gets the next round (`id#n`, at most 8). |
-| Close | Per experiment or all finished: the PC's summary, then Confirm (no one-tap `queue`, no waiting for an away PC). Only the `closure` block is written. An unrated one closes only by **Close without rating...** (insufficient evidence); **Close all** skips it. |
-| Undo | The last 10 closes made here; one made at the desk cannot. |
-| Stale | A tap on an old list (by its evidence revision) is refused; nothing changes. |
+| Other clip forms | Recipes list: this form's, then **Other clip recipes** (Make and Again are one group, Continue the other). |
+| What an apply did | "Filled from “X”: ... Not applied: ..." plus a details list (`li[data-key][data-state]`) with each reason (`core/applied.js`, bus topic `form:applied`). |
+| Any length | On Again and Continue its own chip (PC uses nearest engine length, said); on Make, moves to nearest preset ("moved from X s"). ≤ 2 chip rows. |
+| `smooth` | Absent leaves the toggle. Continue's recipe form has the key, so that form alone is **version 2** (`clip_sets.RECIPE_FORM_VERSION`; action sets `SETTINGS_VERSION` stays 1 so a version-1 phone's unknown key is `setting_unknown`); the phone sheet has no toggle and reports it not applied. A version-1 page is answered; version 3 is refused. |
+| Stale editor | Clean: reloads, "Updated from the desktop, 14:05". Edited: banner naming changed fields, **Load theirs** / **Keep editing**. Save refused `settings_stale`: **Load theirs** / **Save as a copy** (`copy_of`, "X copy"); deleted meanwhile (`choice_unavailable`): **Save as a new recipe** / **Close**. |
+| Rename after a change | Clip and desktop-profile renames name `revision` (`settings_stale` if changed); a phone-saved image recipe and an older PC send the old rename. |
+| Create tab | A Recipes card, only when the PC keeps editable recipes. |
 
-**Wire** (additive). Feature `learning_open`, paired `feature`/`without` section sources. The finish card may carry
-`open {awaiting, finished, offer, rate_revision, close_revision, items[<=60], more}`, the body `closed[<=10]`. Control
-`learned` takes `act` `rate`, `rate_all`, `close`, `close_all` or `reopen`, with `experiment` and `revision`; the target
-is the finish card's proposal id, the answer `receipt.result.learned.message` or `.why`.
+The shared apply table `tests/data/clip_recipe_apply_cases.json` runs against the desktop planner and phone sheets
+(`test_clip_recipe_apply_cases_rc4.py`, `test_recipe_apply_cases.py`, `test_recipe_pages_js.py`). Needs a gateway deploy.
 
-**Tests.** `test_phone_control_learning_open.py` (`tests/app`), `test_learning_open.py` (gateway, `tests/phone_e2e`).
+## 46. The clip screen (CLIP-REVIEW CR-2)
+
+Page (`features/clipreview/`, `core/clipratings.js`) plus a small PC/gateway addition. Design:
+[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 3, 9 (CR-2); wire and evidence of CR-1
+(`decision.clip_review`, `clip_ratings`, `src/review/clip_review.py`) unchanged.
+
+| Case | Behaviour |
+|---|---|
+| When | A triage clip opens it when `review_lists` says `clip_ratings` (OD-C6); else as before. Slot `item.view`, order 67 after variants compare (65). |
+| Entry | **Review clips (N)** on Review home: the Movie clips undecided in stream `#/triage/all:video`. |
+| Room | Clip ≥ 75% of height under header (375x812, 412x915); thin status line; two 2-rem rows (ratings, lanes); **Delete, ★ Favorite, Keep** and arrows. |
+| Ratings | Motion, Action, Prompt, Same person: chips cycle unset/good/bad (Action: unset/yes/partly/no). Nothing required or preselected; Same person only for a clip with a source image. Unset sends nothing. |
+| Gestures | Swipe right/**Keep**, left/**Delete**, up/★. Plain Keep sends no `clip_review`; tapped ratings ride the same decision (`{"v":1, ...}`), so Undo, outbox, receipts and refusal need nothing new. Tap on clip pauses/plays. |
+| Row 2 | **Continue**, **Harvest**, **Later** (as the PC's lists offer): a Keep into that lane and move on; Continue and Harvest then open their sheet. **More** holds the rest (Storyboard, Gallery+album). No **Rate** (PC drops clips from sittings). |
+| Reasons | A Delete with Motion, Prompt or Same person bad asks nothing (PC adds the reason, CR-1). Otherwise (none, or only Action "no") the reason row shows in the band, ignorable, gone at next decision or ×. |
+| Undo | 8 s strip; decision and ratings are one record. |
+| Offline / refused | Ordinary outbox (sent once, idempotency key). A refused clip is still to review with the reason and its chips; a gateway-refused one is in **N not saved** with ratings, **Try again** resends the same record. |
+| Source image | Manifest `info.source_image: true` (`OutputDescriber`, `src/review/output_info.py`), gateway feature **`clip_source`** (separate, since a `clip_ratings`-only gateway would refuse the manifest). Older clips lack the flag until republished, so Same person is absent. |
+
+**Deploy** gateway before PC. **Tests:** `test_clip_review_pages_js.py`, `test_clip_source.py`,
+`test_review_gateway_clip_source.py`, `test_output_info.py`, `phone_e2e/test_clip_review.py`. Source image is not shown
+under More (not published); playback and swipe feel on a phone untried (hosted Chromium cannot play clips).
+
+## 47. Clip dispositions: Again and Frame (CLIP-REVIEW CR-4)
+
+Page (`clipreview/`, `core/clipframe.js`, `core/lists.js`, `features/triage/`), a new default lane, control `use_frame` with
+its gateway feature, and a frame writer (`src/review/clip_frames.py`). Design: CLIP-REVIEW sections 6, 9 (CR-4), OD-C4.
+
+| Case | Behaviour |
+|---|---|
+| Row 2 | **Continue**, **Again**, **Frame**, **Harvest**, **Later** as offered; lane chips are Keeps; **Frame** is a plain Keep opening the sheet. Again needs lane `again`, Frame needs lists `use_frame`. |
+| Again | Lane `again` (clips; action `rerun_clip`, "Again with changes"; upload `on_leave`, OD-C4). Keep into it opens the sheet (with variants); without the lane it sits on Continue. **Nothing is queued** until PC summary confirm (`admit_phone_records` only, usual lineage). Apply modules reach no queue or runner (RG-100 invariant 6, `test_no_phone_record_can_reach_the_runner`). |
+| Done rule | `continue` and `again` done when a clip made from the item is decided since it entered (`review_lanes._RESULT_MEDIA`) or Mark done. The gateway hold is data-driven (`upload: on_leave`): an `again` Keep waits to leave the lane; Continue, Harvest, Frame upload as any Keep. |
+| Make again instead | After any clip **Delete**, "✚ Make again instead?" (lane present) turns the held Delete into a Keep into `again` (one record, nothing queued, **Again ▸**). A rating-explained Delete shows only this; a reason's own rescue (Wrong length: Continue) wins once chosen. |
+| Frame | Pause, plain Keep, sheet **Last frame** / **This frame · 1.23 s** (PC rounds to a frame); `prepare` summary, **Save picture** confirms; PC away: `queue` step. |
+| PC writes | New PNG `<Output>/clip_stills/<clip sha[:16]>_frame<6 digits>.png`, lineage in PNG text `stablenew.clip_frame` (`{"v":1,"job_id","artifact_sha256","frame","source"}`; no path or workflow). Clip unchanged. `clip_stills` is published (unlike working folders such as `continue_frames`), so Make video and Rework apply. Uses the job's recorded frame while it exists and the clip is what the job generated, else decodes (smoothed, trimmed, looped, upscaled, or recycled by the 7-day clean-up); the sheet says which. |
+| One file | Named by digest and frame; outcome kept in `use_frame/<receipt>.json`, so replays and repeats write nothing ("saved" then "existing"). |
+| Never during a job | Runs on Harvest's `PrepWorker` slot; a running job (`queue_depth.jobs_running`; unreadable repository counts busy) leaves it unanswered (`StillWorking`). Bounded FFmpeg child (`decode_frame`): no NJR, queue, runner or GPU. |
+| Cannot run | Says why, lane still recorded ("Nothing to open: ..."). Frame refusals are closed codes (`time_outside`, `variable_frame_rate`, `frame_rate_unknown`, `probe_failed`, `ffmpeg_unavailable`, `clip_unreadable`, `frame_unavailable`, `source_changed`, `use_frame_failed`), worded by the phone (a tool message can name a PC path). A time on a variable-rate clip is refused (last frame is not). |
+
+**Wire.** Control `use_frame` (params `frame` `last`|`at`, `time_s` 0-86400 with `at`; one video item), `result.use_frame`
+(`frame`, `frames`, `seconds`, `fps`, `source`, `existing`, `status`, `name`, `width`, `height`, or `code`),
+`review_lists.use_frame: true`; gateway feature `use_frame` (`sync_app.FEATURES`), video items only (`VIDEO_CONTROLS`). The PC
+sends `use_frame` only with its job repository and a gateway listing it; `again` needs no feature. **Deploy** gateway first.
+**Tests:** `test_clip_frame_keep.py`, `test_phone_use_frame.py`, `test_review_gateway_sources.py`,
+`test_review_lists_lanes_a.py`, `test_review_lanes_a.py`, `test_review_lanes_gateway.py`, `test_clip_frame_pages_js.py`,
+`phone_e2e/test_clip_dispositions.py`. The phone shows the taken picture only once indexed and published.
+
+## 48. Variant groups on the clip screen (CLIP-REVIEW CR-3)
+
+PC derivation (`src/review/clip_group.py`, `src/app/review_gateway_clip_groups.py`), an additive manifest member with its
+feature, a phone group view (`features/clipgroup/`, `core/clipgroup.js`, `core/clipchips.js`). Design: CLIP-REVIEW 3.3, 4,
+9 (CR-3), OD-C3, OD-C7.
+
+**What is a group.** Variants only: (1) jobs of one batch named **Clip variants** (Make video or Again with variants); (2) a
+clip and its "Again with changes"/"Re-run with tweaks" children (recorded `parent_job_id` and `video_rerun_with_tweaks`)
+with the **same source image** (OD-C3). **Never:** a desktop batch over several images, packs×models, Make-clips batches,
+same name or time only, or a **continuation**. ≤ 6 clips: bigger families split into sixes, oldest first, so a late member
+never moves an earlier one. Group id: first 16 hex of SHA-256 of the oldest member's job id.
+
+**Lookup is by id** (the job, batch neighbours `list_experiment_sibling_entries` 64 each side, parent, children
+`read_review_child_rows`); **nothing scans a newest-N window**; ≤ 48 jobs per clip; unreadable job or source gives no group
+(clip published single).
+
+**Same source** is compared: the NJR's `source_identity.original_sha256`, else the prepared source name
+(`prepared_video_sources/<sha256[:20]>_...`, 20 hex). Unknown source: a batch still groups, a re-run family does not
+(narrower than design 4.2).
+
+| Case | Behaviour |
+|---|---|
+| Published | `clip_group` `{group, order, of, varies?}` (order 1-6 oldest first, of 2-6, varies ≤ 40 chars no control characters), only to feature **`clip_groups`**. Earlier-published clips join via `item_sources` (never moved between groups). Pictures never grouped. |
+| Gateway | `item.clip_group`, `clip_group_id` column and index (migration), `clip_group` on every listed item (null if single), run `clipgroup:<id>` listing members **whatever their state**, oldest first; not in runs list. Schema `$defs.clip_group`; `order <= of` checked by the PC protocol. |
+| Entry | A clip with group ≥ 2 opens the group view when lists say `clip_ratings` (`item.view` order 64, before 65); the stream lists each undecided clip once. Unloadable or one clip: shown alone. A PC without CR-3 sends none (older compare). |
+| View | **flip** (tap a number; same moment) or **⇆** side by side (2 across, ≤ 3 down); row 1 ratings of the shown clip, row 2 numbers (`✓`, `✗`, `★`), ⇆, **★ Best**; **Delete**, **Keep**, **Best, delete rest**, arrows. Clips ≥ 75% height at both sizes with 3 and 6. |
+| Decided members | Stay decided: greyed with what was done, chips/Keep/Delete off, never re-decided by group buttons. A late member joins on next open. Finished when every member decided. A refused or unsaved decision is redecided. |
+| Best | **★** marks an undecided clip, not a decision; one per group (mark moves; again removes; once a decided clip is Best, no other). The Best says `best: true`, others decided meanwhile `best: false`; a deleted clip is never Best. All decisions say `clip_review.group`, `group_size` (`best` only once there is one). |
+| Best, delete rest | Off until a Best is marked. Keeps Best, deletes other undecided as one Undo decision; no per-clip confirm (OD-C7: archives, never removes); button says what it does. Deleted get reason **Too similar** (`duplicate`) unless Motion/Prompt/Same person already says, and only when lists offer it for clips. |
+| Undo | The 8 s Undo restores the whole group with marks and ratings. |
+| Open alone | Clip screen (46) for this visit. |
+
+**Wire.** `$defs.clip_group` in manifest and `item_sources`; `clip_review`, lists, controls, versions unchanged. **Deploy**
+gateway first (migration). Compiler, NJR, queue, runner, `admit_phone_records` untouched.
+
+**Limits.** No "Then ▾" in the group view (use **Open alone**). A Best mark not yet sent is only on this phone; once sent it
+shows everywhere. Loops are not kept together in side-by-side. A group with one clip on the gateway shows as one clip.
+**Tests:** `test_clip_group.py`, `test_review_gateway_clip_groups.py`, `test_clip_groups.py`, `test_clip_group_pages_js.py`,
+`phone_e2e/test_clip_groups.py`.
+
+### 48.1 One Best per group on the PC (owner decision 2026-12-05)
+
+The PC enforces what the phone only did for itself (two phones could each send a Best).
+
+| Case | Rule |
+|---|---|
+| Rule | **The later Best wins** (order the PC applies, under the evidence file lock). Saving a `video_clip_review` with `best: true` and `group` gives every other current Best of the group a new revision `best: false`, then appends the new row. The same clip again keeps it. |
+| Recorded | The clearing row copies ratings, group, `group_size`, takes the next revision, with `best_cleared_by` `{artifact_sha256, job_id}` and `decision_record_id` `<record>#best-moved:<16 hex>`. No row rewritten or removed (`read_clip_reviews` takes latest). |
+| Not touched | Keep/Delete, other ratings, `best: false`/absent decisions, ungrouped clips, other groups. The gateway's copy of the earlier decision still says `best: true` until re-decided; PC evidence is Learning's authority. |
+| Retries | Clearing rows are written before the new row under one lock, so an unconfirmed save reapplies to one Best; a saved record appends nothing. |
+
+Refusing the second Best was rejected: the phone already showed it decided. Code: `src/review/clip_review.py`
+(`save_clip_review`, `_clear_other_bests`). Tests: `test_clip_group_one_best.py`, `test_review_gateway_clip_ratings.py`.
+
+## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
+
+The Learned screen's **Finish or close N open experiment(s)** card lists them (supersedes section 31's last table row).
+Closure rules: `docs/Subsystems/Learning/LEARNING.md`, `src/learning/phone_open.py`. Nothing is sent unasked: one tap each,
+or **Send all N**.
+
+| Case | Behaviour |
+|---|---|
+| Card | Counts, **Send all**, **Close all M finished**, ≤ 60 collapsed rows. A finished one is only closed. |
+| Files gone | None unrated: said on card, row and PC, close only. Some: how many. Nothing sent is refused. |
+| Rate on phone | One `queue` tap: an RG-170 `scores` sitting of the **unrated** pictures, shuffled, value kept off the phone; **Preparing...**, then **Open in To rate**. |
+| Answers | `learning_rating` adapter (`record_rating`), all or nothing; refuses a changed picture or different score. |
+| Rounds | No second sitting while one is unanswered; a longer experiment gets `id#n` (≤ 8). |
+| Close | Per experiment or all finished: summary then Confirm (no `queue` tap, no waiting for an away PC). Only the `closure` block is written. Unrated closes only by **Close without rating...** (insufficient evidence); **Close all** skips it. |
+| Undo | Last 10 closes made here; desk closes cannot. |
+| Stale | A tap on an old list (by evidence revision) is refused. |
+
+**Wire** (additive). Feature `learning_open`, paired `feature`/`without` sources. The finish card may carry
+`open {awaiting, finished, offer, rate_revision, close_revision, items[<=60], more}`, the body `closed[<=10]`. `learned`
+`act` `rate`, `rate_all`, `close`, `close_all`, `reopen` with `experiment`, `revision`; target the finish card's proposal
+id; answer `receipt.result.learned.message`/`.why`. Tests: `test_phone_control_learning_open.py`, `test_learning_open.py`.
 
 ### 49.1 Every "Ready to rate" row can be acted on (LEARN-PHONE-RATE)
 
-Each **Learning tests** row says what it can do: **Rate** (sitting listed) or **Preparing...**; **Send to To rate**
-(none yet: the `rate` act above); the PC's sentence for a study rated only there; or **Closed**. Registration unasked is
-recent-only. A **Model Comparison** or probe is never registered unasked and is not offered on the finish card. A
-comparison is a blind sitting of 16 a round, saved as `learning_model_comparison_rating` (not causal), the model files
-named only in the reveal.
-
-**Wire.** Feature `learning_rate_rows`: the `learning` section may carry `finish`, state `closed`, and per row `send`
-(the revision) or `pc` (the sentence). Tests: `test_phone_control_learning_rate_rows.py` (`tests/app`).
+Each **Learning tests** row: **Rate** (listed) or **Preparing...**; **Send to To rate** (the `rate` act); the PC's sentence
+for a study rated only there; or **Closed**. Unasked registration is recent-only; a **Model Comparison** or probe is never
+registered unasked or offered on the finish card. A comparison is a blind sitting of 16 a round, saved
+`learning_model_comparison_rating` (not causal), model files only in the reveal. **Wire:** feature `learning_rate_rows`:
+`learning` may carry `finish`, state `closed`, per row `send` (revision) or `pc` (sentence). Tests:
+`test_phone_control_learning_rate_rows.py`.
 
 ### 49.2 A Compatibility Probe's review (LEARN-PHONE-PROBE)
 
-A finished probe's row sends one `choice` sitting: its pictures by recipe (up to 4 each, not blind) and the desk
-dialog's answers (works, lineage, best recipe, notes), saved only through `src/learning/probe_verdict.py`. A recorded
-verdict counts as rated. One is kept per checkpoint: the phone's replaces an earlier one, desk notes included, copied to
-`verdicts/history/` (owner, 2026-12-08). Classifying the checkpoint stays on the PC.
-
-**Wire.** Feature `probe_review`: `rating_task.form: "probe"` allows 16 pictures and 9 options (others keep 6/12 and 8).
-Without it no probe row is sendable. **Deploy:** gateway, app restart, phone reload. Tests:
-`tests/app/test_phone_control_learning_probe.py`, `tests/review_gateway_service/test_rating_probe.py`.
+A finished probe's row sends one `choice` sitting: pictures by recipe (≤ 4 each, not blind) and the desk dialog's answers
+(works, lineage, best recipe, notes), saved only through `src/learning/probe_verdict.py`. A recorded verdict counts as
+rated; one per checkpoint (the phone's replaces an earlier, desk notes included, copied to `verdicts/history/`; owner,
+2026-12-08). Classifying stays on the PC. **Wire:** feature `probe_review`: `rating_task.form: "probe"` allows 16 pictures
+and 9 options (others 6/12 and 8); without it no probe row is sendable. Deploy gateway, app restart, phone reload. Tests:
+`test_phone_control_learning_probe.py`, `test_rating_probe.py`.
 
 ## 50. Rank up to 12 pictures with per-picture answers (RG-RANK)
 
-The `ranking` sitting (RG-170) held 2 to 6 clips and one required order. The image model comparison
-(`docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md` sections 6, 7) shows 9 to 10 pictures per screen
-and wants, for each, a place, a reject, an anatomy flag and a checklist mark. This extends `ranking` and `ranking_csv`;
-no new kind, adapter or store. A ranking without per-picture criteria behaves and stores as before (`B>A=C`, "All the same", `<criterion>_order`).
+For the image model comparison (`docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md` sections 6, 7): extends
+`ranking`/`ranking_csv`; no new kind, adapter or store. A ranking without per-picture criteria behaves as before
+(`B>A=C`, "All the same", `<criterion>_order`).
 
-**What a sitting may now hold** (the PC's `validate_spec`, the gateway's `_check_manifest`, and the sync schema agree).
+**A sitting may hold** (PC `validate_spec`, gateway `_check_manifest` and sync schema agree):
 
 | Part | Rule |
 |---|---|
-| Pictures per item | A `ranking` item holds up to 12 (schema `clips` 12, the gateway refuses more than 6 for any other kind). A ranking of 7 to 12 pictures with no per-picture criteria is allowed and keeps the old row of buttons. |
-| `checklist` | An optional item field of up to 6 lines of at most 120 characters, no PC path. It needs an `adherence` criterion and a `ranking` kind. Shown once above the grid. |
-| `scope: "clip"` | An optional criterion field (`item` when absent). Only a `ranking` may use it; the criterion is an `enum`, **not required**, and its id is one of `reject` (`bad`, `blocked`), `anatomy` (`yes`) or `adherence` (`met`, `partly`, `missed`), offering a subset of those values. A per-picture criterion may offer one option (the schema's options minimum is now 1; the PC and the gateway still require two for every other enum). |
-| The item criterion | With any per-picture criterion the sitting has exactly one item-level criterion: `rank`, required. The result adapter must be `ranking_csv`. A picture may not be named `none`. |
+| Pictures | ≤ 12 per `ranking` item (schema `clips` 12; gateway refuses > 6 for other kinds). 7-12 without per-picture criteria is allowed (old button row). |
+| `checklist` | Optional item field, ≤ 6 lines of ≤ 120 chars, no PC path; needs `adherence` criterion and `ranking` kind; shown once above the grid. |
+| `scope: "clip"` | Optional criterion field (default `item`); ranking only; a not-required `enum` with id `reject` (`bad`, `blocked`), `anatomy` (`yes`) or `adherence` (`met`, `partly`, `missed`), any subset, which may be one option (PC and gateway still require two for other enums). |
+| Item criterion | With per-picture criteria exactly one item criterion, `rank`, required; adapter `ranking_csv`. A picture may not be named `none`. |
 
-**Answers** (the envelope is unchanged: `item_id`, `clip_id`, `values`, `notes`).
+**Answers** (envelope unchanged: `item_id`, `clip_id`, `values`, `notes`).
 
-- The item answer `values.rank` is a strict order of the pictures that are **not rejected**, best first, joined by `>`, with
-  no ties and no `=`. When none is left it is `none`; when one is left it is that picture's id. `tie` is not an answer.
-  (One left is its id; `none` means none left.)
-- Each picture has its own answer `values: {reject, anatomy, adherence}`; the keys the owner did not set are absent, and an
-  empty answer clears itself. `reject` takes the picture out of the order (`blocked` is the refusal card), `anatomy` flags it
-  whatever its place, `adherence` marks it against the checklist.
-- `adherence` is required for every non-rejected picture of an item that has a checklist, and a rejected picture has none.
-  An item without a checklist asks for no mark.
-- A picture criterion on the item, or the order on a picture, is refused. Nothing else changed in `_checked`: only this
-  task's units, criteria and values, all or nothing (`invalid_record`).
-- **Where each check runs.** The PC's `_valid_value` checks that the order is exactly the pictures not rejected, from the
-  rejects in the same submission, and `_checked` that every item is whole. The gateway checks an order's shape when it is saved
-  (each picture at most once, in the item; the rejects may arrive later from the offline queue) and the same rules as the PC
-  at Submit, which answers `incomplete` until every item is whole. A clip-scoped sitting's progress ("3 of 20") counts whole
-  items, not answers.
+- `values.rank`: strict order of non-rejected pictures, best first, `>`-joined, no `=`; none left `none`; one left its id;
+  `tie` is not an answer.
+- Per picture `values: {reject, anatomy, adherence}`; unset keys absent, empty clears. `reject` removes from the order
+  (`blocked` = refusal card); `anatomy` flags; `adherence` marks against the checklist, required for every non-rejected
+  picture of a checklist item, none on rejected or without a checklist.
+- Picture criteria on the item, or order on a picture, are refused; only this task's units, criteria, values, all or nothing
+  (`invalid_record`).
+- PC `_valid_value` checks the order is exactly the non-rejected (from the same submission), `_checked` that items are whole.
+  The gateway checks order shape on save (each picture at most once; rejects may arrive later) and the PC's rules at Submit
+  (`incomplete` until whole). Progress counts whole items.
 
-**`ranking_csv`.** The sheet of a sitting with per-picture criteria has the columns `item_id`, `rank_order`, `rank_reject`,
-`anatomy_flag`, `adherence`, `notes` (only the criteria the sitting has). The three picture cells are `clip:value` joined by
-`|`, in the item's picture order: `D:blocked|F:bad`, `B:yes`, `A:met|B:partly`; a cell with nothing to say is empty. As before,
-a filled cell that disagrees refuses the whole submission (`already_rated`, nothing written) and the same answers again change
-nothing; a desk-filled `rank_reject` that the phone leaves empty also refuses. `is_rated` needs every item's `rank_order`.
-**Reveal:** with a `key`, "Mean place per arm" puts the rejected pictures last and tied, each at the mean of the places they
-cover (one rejected of four is place 4; two are 3.5; all rejected, the mean of all). A sitting registered by `ranking` below
-has no key, so it has no reveal (the key stays with the harness). **Outcome:** `record-outcome` refuses a per-picture
-ranking (no outcome row; the harness scores it from `ranking.csv`).
+**`ranking_csv`** columns for per-picture sittings: `item_id`, `rank_order`, `rank_reject`, `anatomy_flag`, `adherence`,
+`notes` (only present criteria). Picture cells are `clip:value` joined by `|` in picture order (`D:blocked|F:bad`, `B:yes`,
+`A:met|B:partly`), empty if nothing. A disagreeing filled cell refuses the whole submission (`already_rated`); same answers
+change nothing; a desk-filled `rank_reject` the phone leaves empty refuses. `is_rated` needs every `rank_order`. With a
+`key`, reveal "Mean place per arm" puts rejected last and tied, each at the mean of the places they cover (one of four: 4;
+two: 3.5; all: mean of all). A `ranking` builder sitting has no key, so no reveal. `record-outcome` refuses a per-picture
+ranking (the harness scores `ranking.csv`).
 
-**The phone** (`features/rating/grid.js`; the rest of `features/rating` is unchanged).
+**Phone** (`features/rating/grid.js`):
 
-| Case | Now |
+| Case | Behaviour |
 |---|---|
-| The screen | A task with a `scope: "clip"` criterion shows each item as: title, "What was asked", the checklist once above the grid, a 3-column grid of square tiles (the picture fits whole), a one-line status ("Ranked 5 of 8 - 1 rejected - 3 to mark against the checklist"), the item's notes, Previous/Next and Submit. No "Play all" or layout button. |
-| A tap | Gives the picture the next place (a badge); a second tap takes it back and the later places move up. When one picture is left it takes the last place itself. The order is saved only when whole; a half-made one is kept in this phone's storage (`rg.rating.order`) across a reload. |
-| The tile menu | The `...` on each tile opens the sheet: Reject (bad, blocked), Anatomy problem, and, when the item has a checklist and the picture is not rejected, Met / Partly / Missed. Each button is tapped again to clear. Rejecting removes the picture from the order and drops its mark; a rejected picture's own tap opens its menu (to undo). |
-| Hold | A hold of half a second on a tile shows the picture full size; a tap closes it. The hold is not also a tap. |
-| Submit | Disabled ("N of M answered") until every item is whole: its order is exactly the pictures not rejected, and each of those has its checklist mark. |
-| Pictures | The existing display copies (WebP up to 1280 px, `encode_rating_image`), served by SHA-256. |
+| Screen | With a `scope: "clip"` criterion: title, "What was asked", checklist, 3-column square tiles (whole picture), status ("Ranked 5 of 8 - 1 rejected - 3 to mark against the checklist"), notes, Previous/Next, Submit. No "Play all"/layout. |
+| Tap | Next place (badge); second tap takes it back, later move up; last picture takes last place. Saved only when whole; partial kept in `rg.rating.order`. |
+| Tile menu | `...`: Reject (bad, blocked), Anatomy problem, Met/Partly/Missed (checklist, not rejected); tap again clears. Rejecting removes from order and drops its mark; a rejected tile's tap opens the menu. |
+| Hold | 0.5 s: full size; tap closes; not also a tap. |
+| Submit | Disabled ("N of M answered") until every item is whole. |
+| Pictures | Display copies (WebP ≤ 1280 px, `encode_rating_image`), by SHA-256. |
 
-**The wire** (additive, no new feature flag): `rating_criterion.scope`, `rating_item.checklist`, `rating_item.clips`
-maximum 12, `rating_criterion.options` minimum 1, and `rating_submission.answers` maximum 780 (60 items x 12 pictures + the item
-answers). A task's stored "shape" (the guard that a published task with answers cannot change) gains a marker only for a
-per-picture criterion or a checklist, so every stored task keeps its shape.
+**Wire** (additive, no flag): `rating_criterion.scope`, `rating_item.checklist`, `rating_item.clips` max 12,
+`rating_criterion.options` min 1, `rating_submission.answers` max 780. A task's stored "shape" gains a marker only for
+per-picture criteria or a checklist. Older gateway schema refuses a per-picture sitting: deploy gateway, then PC, reload phone.
 
-**The builder.** `python -m tools.review_gateway_rating ranking BLIND_FOLDER --task-id ID --title TEXT` reads
-`BLIND_FOLDER/ranking_items.json` (`stablenew.img-bakeoff.ranking-items/1`: items with `item_id`, optional `title`, `context`
-and `checklist`, and `clips` of `clip_id` A to L and `path` relative to the folder), requires `ranking_key.json` beside it
-(`stablenew.img-bakeoff.ranking-key/1`, clip to checkpoint, prompt and seed) but never opens or copies it, and registers the
-sitting like `pairs`, `scores` and `choice`: criteria `rank`, `reject`, `anatomy` and, only if some item has a checklist,
-`adherence`; result `ranking.csv` in the blind folder, no key. Registering the same folder again is a no-op.
-
-**Tests** (hermetic): `tests/video/test_rating_ranking_grid.py`, `tests/review_gateway_service/test_rating_grid.py`,
-`tests/tools/test_review_gateway_rating_ranking.py`, `tests/phone_e2e/test_rating_grid.py`.
-
-**Not verified.** The owner's phone, the live gateway, a real sitting; tile size and the hold are first guesses. Deploy the
-gateway first, then the PC app, then reload the phone; an older gateway's schema refuses a per-picture sitting.
+**Builder.** `python -m tools.review_gateway_rating ranking BLIND_FOLDER --task-id ID --title TEXT` reads
+`ranking_items.json` (`stablenew.img-bakeoff.ranking-items/1`: `item_id`, optional `title`, `context`, `checklist`, `clips` of
+`clip_id` A-L and relative `path`), requires `ranking_key.json` (`stablenew.img-bakeoff.ranking-key/1`) but never opens or
+copies it; criteria `rank`, `reject`, `anatomy`, `adherence` (if any checklist); result `ranking.csv`, no key; same folder
+again is a no-op. **Tests:** `test_rating_ranking_grid.py`, `test_rating_grid.py`, `test_review_gateway_rating_ranking.py`,
+`phone_e2e/test_rating_grid.py`.
 
 ## 51. PHONE-STORYBOARD: make a Storyboard from a picture or a clip, and branch a take
 
-Approved 2026-12-07. The phone could continue a Storyboard but not start one. Three item actions use the existing
-prepare, summary and confirm steps and `StoryboardSubmissionService`; no second queue or submit path.
+Approved 2026-12-07. Three item actions via the usual prepare/summary/confirm and `StoryboardSubmissionService`; no second
+queue or submit path.
 
 | Action (label) | Takes | On confirm |
 |---|---|---|
-| `storyboard_from_image` ("Storyboard from this") | an image | `create_from_image` with the Make video workflow. Saved on the PC, nothing queued, no takes yet: the first take is made at the desktop. |
-| `storyboard_from_clip` ("Storyboard from this clip") | a video | `create_from_clip` with the job that made the clip, which becomes the root. Saved, nothing queued. A clip already in a Storyboard gets a second one, and the summary says so. |
-| `branch_take` ("Branch take") | a video that is a take | One more take of the same shot: the same parent and handoff frame, a new seed, queued last through `submit`. |
+| `storyboard_from_image` ("Storyboard from this") | image | `create_from_image` with the Make video workflow; saved, nothing queued, first take made at the desktop. |
+| `storyboard_from_clip` ("Storyboard from this clip") | video | `create_from_clip` with its job as root; saved, nothing queued. A clip already in one gets a second (said). |
+| `branch_take` ("Branch take") | a take video | One more take, same parent and handoff frame, new seed, queued last via `submit`. |
 
-**Words** are optional, one line of up to 200 characters: a new Storyboard's name (empty: the first 48 characters of the
-picture's prompt or the clip's motion words, else the file name), or a branch's replacement motion words (empty: the
-take's own prompt, new seed).
-
-**Once only.** A new Storyboard's id comes from the confirming receipt: a repeated confirm makes no second. A branch is admitted like a continuation.
-
-**Refusals** (closed codes): `not_a_take` (new: a root clip or a video outside a Storyboard cannot be branched),
-`operation_unsupported`, `video_unavailable`, `prompt_required` (a take with no words), and the existing clip codes.
-
-**The phone.** The three are first in the More panel of the picture and clip screens and on the Make clip and Continue
-sheets; a creation's button says **Create**. None is offered while the PC is away (no `queue` step).
-
-**The wire** (additive, no flag): the three actions, `not_a_take`, and `receipt.result.<action>` of
-`{storyboard_id, title}`. Deploy the gateway (page, store, schema); either order with the PC is safe.
-
-**Tests.** `test_phone_storyboards.py`, `test_actions.py`, `test_offline_queue.py`, `tests/phone_e2e/test_phone_storyboard.py`.
-**Not verified:** phone, live gateway, a GPU take.
+**Words** optional, one line ≤ 200: a Storyboard's name (empty: first 48 chars of prompt or motion words, else file name), or
+branch motion words (empty: the take's prompt). A new Storyboard's id comes from the confirming receipt (no second on
+repeat). **Refusals:** `not_a_take` (root clip or non-Storyboard video), `operation_unsupported`, `video_unavailable`,
+`prompt_required`, existing clip codes. **Phone:** first in the More panel of picture and clip screens and on Make clip and
+Continue sheets; creation button **Create**; none while PC away. **Wire:** the three actions, `not_a_take`,
+`receipt.result.<action>` `{storyboard_id, title}`. Gateway deploy. **Tests:** `test_phone_storyboards.py`,
+`test_actions.py`, `test_offline_queue.py`, `phone_e2e/test_phone_storyboard.py`.
 
 ## 53. Recipes on the Make clips sheet (BATCH-RECIPES)
 
-The sheet of section 42 has Make a clip's **Recipes** list and **Save as recipe** (`recipeForm`: no new recipe kind), and
-an apply fills it as in section 45. A recipe's number seed is that seed for all N clips, and the report says so. Every
-job records the recipe; a changed or deleted one is said in the summary, never refused. Page change only (deploy the
-gateway). Browser test in CI; not tried on a real phone.
+Section 42's sheet has Make a clip's **Recipes** and **Save as recipe** (`recipeForm`, no new kind); apply as in section 45.
+A recipe's number seed applies to all N clips (said). Each job records the recipe; a changed or deleted one is said, never
+refused. Page change only (gateway deploy).
 
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
-With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each with its count ("2 of 5"); picture-only entries hide when all are clips. One sheet with the single sheet's fields and recipes (empty keeps each clip's own, typed applies to all; motion lines: section 65), one request per clip (section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
-
-**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:** `test_phone_batch_continue.py`, `phone_e2e/test_batch_continue.py`. **Not verified:** Continue's confirm (FFmpeg), a phone, the live gateway.
+With clips selected **Do ▾** offers **Continue** and **Again with changes** ("2 of 5"); picture-only entries hide if all are
+clips. One sheet with the single sheet's fields and recipes (empty keeps each clip's own; typed applies to all; motion
+lines: section 65), one request per clip (section 43's loop), one summary, one confirm each; refused clips named, rest go on.
+Receipt has **Open Queue**; Again's jobs form group `Clips again · N clips`, Continue's none. **Wire** (additive):
+`params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue`); `batch.actions` lists them for health feature
+`batch_clips`; `rerun_clip` with variants and batch is `operation_unsupported`. Deploy page, gateway, PC together.
+**Limits:** no licence tick in the batch Again sheet (that clip is refused alone); **Helpers** show unless a clip's info names
+an engine without them (PC refuses per clip). **Tests:** `test_phone_batch_continue.py`, `phone_e2e/test_batch_continue.py`.
 
 ## 55. PHONE-RERUN: Run again for an image job
 
-**Run again** on the Rework sheet (image items; offered only when the PC publishes the `replay` section, which needs the gateway feature `replay_job`) runs the recorded recipe again through the desktop's replay path: a new job linked to the original (`compile_replay_intent`, `parent_job_id`). Steps, CFG and Seed can change; then the request is a **variation** (`compile_history_variation`) and the summary shows each change as "original → new". Only a single-stage txt2img recipe can vary; any other image recipe is replay-only. The PC runs `require_execution_admission` at prepare: a model or workflow version no longer registered is refused as `not_registered`, reason in `result.replay_job.why`; there is no "run on the current version" fallback (owner decision pending). PC away: the request waits (`queue` step). Video replay is unchanged.
-
-**Wire** (additive): action `replay_job` (`EXTENSION_ACTIONS`), detail `not_registered`, receipt `result.replay_job`,
-section `replay`, settings set `replay_job` v1. Deploy page, gateway, PC together. **Tests:**
-`tests/app/test_phone_replay_job.py`, `tests/phone_e2e/test_phone_replay_job.py`. **Not verified:** the owner's phone,
-the live gateway, a real replay on the GPU.
+**Run again** on an image's Rework sheet (only when the PC publishes `replay`, needing gateway feature `replay_job`) replays
+the recorded recipe through the desktop path: a new linked job (`compile_replay_intent`, `parent_job_id`). Changing Steps, CFG
+or Seed makes it a **variation** (`compile_history_variation`; summary "original → new"); only single-stage txt2img varies,
+others replay only. The PC runs `require_execution_admission` at prepare: an unregistered model or workflow version is
+`not_registered` (reason `result.replay_job.why`); no "run on current version" fallback (owner decision pending). PC away:
+`queue` step. Video replay unchanged. **Wire:** action `replay_job` (`EXTENSION_ACTIONS`), detail `not_registered`,
+`receipt.result.replay_job`, section `replay`, settings set `replay_job` v1. Deploy page, gateway, PC together. **Tests:**
+`test_phone_replay_job.py`, `phone_e2e/test_phone_replay_job.py`.
 
 ## 59. Helper LoRAs on Continue, and global prompts on a pack run (PHONE-HELPER-GLOBALS)
 
-**Continue's helpers.** Each helper slot is "As it was", none, or a LoRA with strengths. `ContinueRequest.helper_loras` is `None` (the root clip's), `()` (none; the Storyboard form drops the root's) or the slots. Desktop Continue and Branch follow it.
-
-**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, defaulting to the desktop's (clipped to 80 characters). A sent value applies to **this run only**: laid over the desktop's current policy (`overlay_current_policy`) and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, as does the published default.
-
-**Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. An older gateway or phone runs as before. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.
+**Continue's helpers:** each slot "As it was", none, or a LoRA with strengths. `ContinueRequest.helper_loras` `None` = root
+clip's, `()` = none (Storyboard form drops the root's), else the slots. Desktop Continue and Branch follow it. **Global
+prompts:** `run_pack` settings are `settings_version` 2 with the four global prompt keys, defaulting to desktop's (clipped to 80
+chars); a sent value applies to **this run only** (`overlay_current_policy`, frozen into each job; sidebar and saved prompt
+never written); blank keeps desktop's. Fields are published only if `PhonePreviewHost.global_prompt_policy` is readable, else
+`setting_unknown`. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`,
+`phone_e2e/test_run_pack.py`.
 
 ## 60. About this engine, and Align offers (PHONE-ENGINE)
 
-On Make a clip, **About this engine ▸** opens a sheet over it with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, warnings, length, the last 10 finished or failed clips, and ratings per category as good of rated (partly), or "No ratings yet." No single score.
-
-**Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results: the latest 500 completed or failed jobs (`JobRepository.list_recent_jobs`), matched by `job_facts(...).workflow`; ratings: the Clip Review records (`read_clip_reviews`) by job id, tallied by `build_clip_review_report`. An unreadable source gives empty results.
-
-**Align.** Only the Follow engine offers it (`FollowEngine.aligns`). **Align to my picture ▸** (needs a picture) opens Follow a movement (`follow:open`), Align Motion already on. Without the section nothing shows. **Needs a gateway redeploy.** **Tests:** `test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.
+On Make a clip, **About this engine ▸**: a chip per engine plus Follow: Approved/Experimental/Not approved, warnings, length,
+last 10 finished or failed clips, ratings per category "good of rated (partly)" or "No ratings yet." No single score.
+**Source** (`engine_info.py`, section and feature `engine_info`, 300 s): approval and warnings from the pickers
+(`make_modes.mode_engine`, `sections_follow.engine_warnings`); latest 500 completed/failed jobs
+(`JobRepository.list_recent_jobs`, `job_facts(...).workflow`); Clip Review ratings (`read_clip_reviews`,
+`build_clip_review_report`); unreadable source gives empty. **Align:** only Follow (`FollowEngine.aligns`); **Align to my
+picture ▸** (needs a picture) opens Follow a movement (`follow:open`) with Align on. Needs gateway redeploy. **Tests:**
+`test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.
 
 ## 61. Idle-GPU batches on the phone (IG-5)
 
-The Queue tab shows **Idle-GPU batches (N)** above Waiting: label, "Why: <reason>", state, counts, **Hold** or **Resume** where it applies, and a banner under Hold all batches. No Cancel or Approve (IG-9). Mechanics: [IDLE-GPU-100](../../work_packages/IDLE-GPU-100_idle_batch_inbox.md) section 4.
-
-**Wire.** Queue section `batches` (at most 20; no path, no prompt) and `hold_all_batches`, from the desktop panel's snapshot (gateway feature `queue_inbox`); none with the inbox off. `queue_op` `hold` and `resume` take `target: {batch: <inbox id>}` (up to 64 of `a-z0-9._-`; `cancel` keeps the strict id), prepare then confirm with no sheet. A finished rating batch registers a To Rate sitting titled with the batch, "Why: <reason, one line, no PC path>" first (`rating_sitting.py`; answers under `rating_tasks/inbox_answers`).
-
-**Compatibility.** An older PC or gateway: none shown. **Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`, `test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`. **Not verified:** a live batch, a phone.
+Queue tab: **Idle-GPU batches (N)** above Waiting: label, "Why: <reason>", state, counts, **Hold**/**Resume**, a banner under
+Hold all batches; no Cancel or Approve (IG-9). Mechanics: [IDLE-GPU-100](../../work_packages/IDLE-GPU-100_idle_batch_inbox.md)
+section 4. **Wire:** queue section `batches` (≤ 20; no path or prompt) and `hold_all_batches` from the desktop panel snapshot
+(feature `queue_inbox`; none with inbox off). `queue_op` `hold`/`resume` take `{batch: <inbox id>}` (≤ 64 of `a-z0-9._-`;
+`cancel` keeps the strict id), prepare then confirm, no sheet. A finished rating batch registers a To Rate sitting titled
+with it, "Why: <reason, one line, no PC path>" first (`rating_sitting.py`; answers in `rating_tasks/inbox_answers`). Needs
+gateway redeploy, then PC. **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`,
+`test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`.
 
 ## 62. Full settings on More info (MORE-INFO-2)
 
-More info asks the PC once, on opening, how the item was made: `item_settings` (target `{item}`, prepare only,
-read-only; health feature and `review_lists.body.item_settings`), read from the job's NJR, fields bounded. Each prompt
-has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's values; only **Save** saves. PC away: a
-line says they appear when it is back. An older PC or gateway, or no `queue` grant: the old panel. **Needs a gateway
-redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_control/item_settings.py` docstring.
-
-**Again with changes on another engine:** `review_lists.body.again_engine`; the `phone_control/clip_again.py` docstring.
+More info asks once on opening: `item_settings` (target `{item}`, prepare only, read-only; health feature and
+`review_lists.body.item_settings`), from the job NJR, bounded. Each prompt has **Copy**; **Save as recipe** is section 23's
+`recipe_save` with PC values; only **Save** saves. PC away: a line says they appear when back. Older PC/gateway or no `queue`
+grant: old panel. Needs gateway redeploy and app restart. Fields and bounds: `item_settings.py` docstring. **Again with
+changes on another engine:** `review_lists.body.again_engine`; `phone_control/clip_again.py` docstring.
 
 ## 63. Viewing options (GALLERY-VIEW)
 
-Controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps) and **All / Pictures / Clips**, where the list holds both; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A refresh with nothing new leaves the nodes alone. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.
+`core/view.js` over a lane's items and a run grid: **List**/**Grid** (no List on run grid), **-**/**+** thumbnail size (four),
+**All / Pictures / Clips** where both exist; kept per phone (`rg.view.mode`, `size`, `type`). A filter hiding all offers
+**Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all, Rate these act on what is shown (Delete
+this run takes all); a filter change deselects hidden. A Grid tile is named with the row's words, marks clips and moved
+items, leaves Fix, Make video, Continue to item screen and List. A refresh with nothing new leaves nodes alone. **Tests:**
+`phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`.
 
 ## 64. What the AI saw (PHONE-AI-LOOK-CHIP)
 
-`ai_looks` (`phone_control/ai_looks.py`, `LookIndex.look_for`): newest 2,000 sent pictures, closed values, ≤60 KB.
-Normal triage only: a lane-line chip (**AI: face? +1**, **AI: clean**); its sheet only tells, More info says the state.
-None for a hidden or failed look, or without a lane line. Deleting one unrated picture with findings then offers up to
-two dashed **AI: Face?** chips on the chip row; a tap is that normal reason (SR200-8).
-**Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_{look_chip,delete_reason}.py`.
-**Not verified:** a phone; unrated sitting pictures may show a chip.
+`ai_looks` (`phone_control/ai_looks.py`, `LookIndex.look_for`): newest 2,000 sent pictures, closed values, ≤ 60 KB. Normal
+triage only: a lane-line chip (**AI: face? +1**, **AI: clean**); its sheet only tells; More info says the state. None for a
+hidden or failed look or without a lane line. Deleting one unrated picture with findings offers ≤ 2 dashed **AI: Face?**
+chips on the chip row (a tap is that normal reason, SR200-8). Needs gateway redeploy, then PC. Unrated sitting pictures may
+show a chip. **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_{look_chip,delete_reason}.py`.
 
 ## 65. A motion line for each picture or clip (PHONE-BATCH-MOTION)
 
-Make N clips (Motion ideas ▸ **Each picture**), Continue and Again: the AI drafts, the owner edits, then summary and
-Queue (`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion`
-(`{library_id, sha256, motion}`), gated on engines `batch.item_motion` and gateway `clip_motion`; Continue and Again
-only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not verified:** phone, live gateway, AI, GPU.
+Make N clips (Motion ideas ▸ **Each picture**), Continue and Again: the AI drafts, the owner edits, then summary and Queue
+(`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion` (`{library_id, sha256, motion}`), gated on engines
+`batch.item_motion` and gateway `clip_motion`; Continue and Again set each `settings.motion`. Tests:
+`test_batch_motion_lines.py`.
 
 ## 66. Files from the phone (PHONE-UPLOAD)
 
