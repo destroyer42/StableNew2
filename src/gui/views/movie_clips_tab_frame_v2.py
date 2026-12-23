@@ -106,7 +106,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.audio_path_var = tk.StringVar()
         self.fade_out_var = tk.DoubleVar(value=DEFAULT_FADE_OUT_SECONDS)
         self.clip_name_var = tk.StringVar(value=DEFAULT_CLIP_NAME)
-        self.music_volume_var = tk.IntVar(value=DEFAULT_MUSIC_VOLUME_PERCENT)
+        self.music_volume_var = tk.DoubleVar(value=DEFAULT_MUSIC_VOLUME_PERCENT)
         self.clip_audio_var = tk.BooleanVar(value=False)
         self.source_summary_var = tk.StringVar(value=summarize_movie_clips_source().empty_state)
         self.effective_settings_var = tk.StringVar(value="Effective settings: defaults loaded")
