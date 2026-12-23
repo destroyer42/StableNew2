@@ -682,6 +682,30 @@ def _again_take(
     return _branch(service, path, digest, "", seed, context.video, change)
 
 
+def again_choices(context: ControlContext, path: Path) -> dict[str, Any] | None:
+    """PHONE-REDO-ENGINE: the engines and finishing Again with changes offers for this clip (``clip_again.choices``), or
+    ``None`` where it cannot change them: a Storyboard take, a sequence, or a clip whose job or workflow is gone."""
+
+    root = context.output_root
+    if root is None:
+        return None
+    jobs = context.app
+    try:
+        service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
+        found = find_clip_in_storyboards(
+            service, published_clip_job(service.job_repository(), path)
+        )
+        if found is not None and found[1] != ROOT_PARENT:
+            return None
+        parent = _finished_clip(context, path)
+        spec = DefaultWorkflowRegistryPort().get(
+            parent.workflow_id, parent.workflow_version or None
+        )
+    except (ActionRefused, KeyError):
+        return None
+    return clip_again.choices(parent, spec, engine_catalog().engines)
+
+
 def _again_on(
     parent: IntentSnapshot,
     own_spec: Any,
@@ -704,7 +728,11 @@ def _again_on(
         helpers = parent.helper_loras if slots is None else slots
         if why := clip_again.why_not(parent, own_spec, engine, helpers):
             raise _again_refused(why)
-        base, spec, policy = clip_again.on_engine(parent, engine), engine.spec, engine.policy
+        base, spec, policy = (
+            clip_again.on_engine(parent, own_spec, engine),
+            engine.spec,
+            engine.policy,
+        )
         label = engine.label
     before = clip_again.finishing_of(parent)
     wanted = {key: value for key, value in wanted.items() if before.get(key) != value}

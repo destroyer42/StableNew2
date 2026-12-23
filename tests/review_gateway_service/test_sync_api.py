@@ -298,6 +298,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "device_grant_queue",
             "face_match",
             "start_picture",
+            "clip_again_engine",
             "pack_fit",
             "pack_settings",
             "pack_words",
