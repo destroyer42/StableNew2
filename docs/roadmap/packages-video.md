@@ -191,21 +191,6 @@ Own node: uses VIDEO-10A's.
 Merge: no PR.
 ```
 
-### VIDEO-11. CAM-343 with Fun Camera, plus a Uni3C arm (report item 11)
-
-```
-Work package VIDEO-11: run the existing CAM-343 camera evaluation, with Uni3C added from core. Class: coding, then PC run. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 6 to 9M cache read.
-Needs: VIDEO-02 (gate 1). No CAM-343 child running.
-Rob's yes: the Fun Camera download listed in CAM-343 (about 32 GB). Quote it here: <orchestrator pastes Rob's answer>.
-Why: pans, zooms and free camera paths. Uni3C is already in core (comfy_extras/nodes_model_patch.py at v0.38.0 and later); the repository's EDIT-CAM research note says it needs WanVideoWrapper, which is out of date.
-Open first: docs/work_packages/CAM-343_camera_control_evaluation.md (frozen), src/video/join_camera.py and join_camera_step.py, tools/qualification/join_camera/, grep docs for EDIT-CAM-RESEARCH and Uni3C.
-Design: add a Uni3C arm to the CAM-343 harness with core nodes; correct the one out-of-date sentence in the EDIT-CAM research doc within its budget; then run CAM-343's plan with both arms and one blind sitting.
-Done looks like: a harness PR under the standing rule, and a report with ratings.
-Risk: medium: heavy offload on 12 GB.
-Own node: no.
-Merge: standing rule applies for the code.
-```
-
 ## Held, not written
 
 - **VIDEO-14, StoryMem (report item 14):** waits for VIDEO-05B. If SVI Pro passes gate 2, StoryMem may not be needed. Its licence is CC BY-NC (non-commercial), and it would be a port of a wrapper node.
