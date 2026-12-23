@@ -317,7 +317,7 @@ class CharacterPlanHandler(ControlHandler):
         if not isinstance(focus, list | tuple):
             raise ActionRefused("setting_invalid")
         try:
-            wanted = replace(character, focus=tuple(focus), use=params.get("use"))
+            wanted = replace(character, focus=tuple(focus), use=str(params.get("use")))
         except (ProfileError, TypeError) as error:
             raise ActionRefused("setting_invalid", result={"why": str(error)[:1000]}) from error
         if wanted == character:

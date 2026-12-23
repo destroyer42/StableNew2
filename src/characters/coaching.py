@@ -312,14 +312,15 @@ def _state(step_id: str, view: StepView, character: Character) -> str:
 
     if step_id == "type":
         return DONE
+    # Stopped while the pictures were rated: they were made.
+    rated = view.run is not None and bool(view.run.rating_task_id)
+    stopped_rating = rated and view.state in (FAILED, CANCELLED)
     if step_id == "clips" and character.use != "video" and view.state == NOT_STARTED:
         return NOT_NEEDED
     if step_id == "pictures":
-        rating = view.state in (FAILED, CANCELLED) and view.run and view.run.rating_task_id
-        return DONE if view.state == WAITING or rating else view.state
+        return DONE if view.state == WAITING or stopped_rating else view.state
     if step_id == "rate":
-        rating = view.run is not None and bool(view.run.rating_task_id)
-        shown = view.state in (WAITING, DONE) or (view.state in (FAILED, CANCELLED) and rating)
+        shown = view.state in (WAITING, DONE) or stopped_rating
         return view.state if shown else NOT_STARTED
     return view.state
 
