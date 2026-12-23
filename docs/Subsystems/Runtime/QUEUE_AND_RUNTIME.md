@@ -184,12 +184,12 @@ A refusal by runtime admission (`recovery_classification = runtime_admission_ref
 
 `src/controller/gpu_loss_coordinator.py`, pure assessment in `src/queue/gpu_loss_assessment.py`, host evidence in `src/utils/gpu_device_health.py` (read-only `nvidia-smi` enumeration, off under pytest via `STABLENEW_GPU_HOST_PROBE`). [V]
 
-- A failure signature only gates one bounded host query; only host evidence of a lost device confirms (`CONFIRMED_DEVICE_LOSS`). Out-of-memory never gates the probe. An unobtainable probe is `EVIDENCE_UNAVAILABLE`, never confirmation. A healthy WebUI is not an input.
-- On confirmation `JobQueue.quarantine_gpu_dispatch` holds in memory under the claim lock, then persists (a failed write marks `persisted: False`). First incident wins. Queued work keeps its order; failed jobs are not retried. Only `_GPU_FREE_STAGES` (movie assembly) keeps running; image, video and training are held.
-- Release (`GpuLossCoordinator.release`) requires explicit operator confirmation AND fresh positive host evidence, and a matching incident id; refusal codes are stable strings (`operator_confirmation_required`, `no_positive_recovery_evidence`, `incident_mismatch`, `release_not_durable`). It clears the record, then memory, and never restarts, resets, reboots, kills or generates.
-- Surfaces: `OperatorReadinessService` lists the `gpu_device` record first while quarantined; the WebUI outage message changes wording when GPU jobs are held.
-- ComfyUI video or picture: a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job whose ComfyUI never started returns to QUEUED unless it has output.
-- No proof: the first failed ComfyUI start returns its job (once), the next holds ComfyUI work (`video_backend_hold.py`). **Try again** calls `try_video_backend_again`. Auto re-check: 3 real starts (2, 5, 8 min), each only while it holds the dispatch slot (`JobQueue.try_reserve_dispatch`: nothing runs, not paused) and stopped again; automatic start off: held at once, no re-check. A quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
+- A failure signature only gates one bounded host query; only host evidence of a lost device confirms (`CONFIRMED_DEVICE_LOSS`). Out-of-memory never gates the probe. An unobtainable probe is `EVIDENCE_UNAVAILABLE`, not proof. A healthy WebUI is not an input.
+- On confirmation `JobQueue.quarantine_gpu_dispatch` holds in memory under the claim lock, then persists (a failed write marks `persisted: False`). First incident wins. Queue order is kept; failed jobs are not retried. Only `_GPU_FREE_STAGES` (movie assembly) keeps running; image, video and training are held.
+- Release (`GpuLossCoordinator.release`) requires operator confirmation, fresh positive host evidence and a matching incident id; refusal codes are stable strings (`operator_confirmation_required`, `no_positive_recovery_evidence`, `incident_mismatch`, `release_not_durable`). It clears the record, then memory, and never restarts, resets, reboots, kills or generates.
+- Surfaces: `OperatorReadinessService` lists the `gpu_device` record first while quarantined; the WebUI outage message says if GPU jobs are held.
+- ComfyUI video or picture: a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job whose ComfyUI never started is requeued unless it has output.
+- No proof: the first failed start returns its job (once), the next holds ComfyUI work (`video_backend_hold.py`). **Try again** calls `try_video_backend_again`. Auto re-check: 3 trial starts (2, 5, 8 min) in the slot (`dispatch_slot.py`); none if autostart is off. A quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
 
 ### 9.1 Survivor telemetry (observation only)
 

@@ -322,7 +322,7 @@ class ComfyProcessManager:
 
     def _start_locked(
         self, required_flags: Sequence[str], attention_profile: str | None
-    ) -> subprocess.Popen:
+    ) -> subprocess.Popen[Any]:
         global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER
         required = workflow_launch_requirements(self.config.command, required_flags)
         if self._managed is not None and self.is_running():
