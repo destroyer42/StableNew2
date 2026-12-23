@@ -67,7 +67,9 @@ class Forward(FakeForward):
 
 def join(runner):
     for thread in runner.active_worker_threads():
-        thread.join(60)  # a job here takes about 8 s on a free machine, more beside other test processes
+        thread.join(
+            60
+        )  # a job here takes about 8 s on a free machine, more beside other test processes
     assert runner.is_quiescent()
 
 
