@@ -1678,7 +1678,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._sync_motion_words()
         # Comparison is offered only for controls the selected workflow declares.
         self.experiment_panel.apply_controls(
-            workflow_meta.get("operator_controls")
+            workflow_meta.get("vary_controls", workflow_meta.get("operator_controls"))
             if self._experiment_controller() is not None
             else None
         )

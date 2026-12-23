@@ -115,6 +115,7 @@ from src.video.workflow_frame_count import (
     frame_count_policy,
     parse_frame_count,
 )
+from src.video.workflow_graph_experiments import freeze_graph_pin
 from src.video.workflow_input_integrity import (
     requires_exact_motion,
     verify_exact_motion,
@@ -1294,6 +1295,9 @@ class VideoWorkflowNjrBuilder:
             )
 
         freeze_video_contract(
+            workflow_config, extra_metadata["video_workflow"].get("source_identity") or {}
+        )
+        freeze_graph_pin(
             workflow_config, extra_metadata["video_workflow"].get("source_identity") or {}
         )
         njr = ReprocessJobBuilder().build_reprocess_job(
