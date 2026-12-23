@@ -873,9 +873,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         attention_evidence: dict[str, Any] | None = None
         if self._readiness.policy_for(spec) is not None:
             _raise_if_cancelled(token, "before resource readiness")
-            system_stats = read_system_stats(
-                client, self._resolve_process_manager(), cancel_token=token
-            )
+            system_stats = read_system_stats(client, self._resolve_process_manager(), token)
             _raise_if_cancelled(token, "during the resource request")
             if attention_profile is not None and attention_manager is not None:
                 attention_evidence = attention_manager.verify_a14b_attention(

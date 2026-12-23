@@ -31,9 +31,7 @@ BUSY_ANSWER_MAX_SECONDS = 60.0
 _BUSY_RETRY_DELAY_SECONDS = 1.0
 
 
-def read_system_stats(
-    client: Any, manager: Any = None, *, cancel_token: Any = None
-) -> dict[str, Any]:
+def read_system_stats(client: Any, manager: Any = None, cancel_token: Any = None) -> dict[str, Any]:
     """``/system_stats`` for a job; an owned ComfyUI that is only busy is asked again instead of failing the job.
 
     ComfyUI's HTTP thread can stall for seconds while it loads or unloads a model. An unanswered request is repeated
