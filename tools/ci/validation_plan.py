@@ -49,7 +49,8 @@ AFFECTED_REASON = (
 )
 
 DOC_SUFFIXES = frozenset({".md", ".rst", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf"})
-DOC_EXACT_PATHS = frozenset({"LICENSE", ".github/CODEOWNERS", "CODEOWNERS"})
+#: ``docs/doc_budget.json`` only holds the documents' sizes, and the docs-only checks read it (``ci_truth`` runs the budget).
+DOC_EXACT_PATHS = frozenset({"LICENSE", ".github/CODEOWNERS", "CODEOWNERS", "docs/doc_budget.json"})
 #: Trees where a ``.md``/``.txt`` file may be data consumed by code, so it is never assumed to be documentation.
 NON_DOC_TREES = (
     "src/",
