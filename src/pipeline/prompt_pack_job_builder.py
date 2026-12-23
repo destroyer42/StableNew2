@@ -27,9 +27,9 @@ from src.image_backends.model_policy import (
     normalize_profile_owned_values,
 )
 from src.pipeline import adetailer_character_lora, config_contract_v26
-from src.pipeline.batch_extras_fit import ExtrasFit
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
+from src.pipeline.batch_extras_fit import ExtrasFit
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
@@ -67,6 +67,7 @@ from src.pipeline.njr_compiler import (
     compile_njr,
 )
 from src.pipeline.openpose_compile import CompiledConditioning, OpenPoseCompiler
+from src.pipeline.pack_actor_groups import extract_actor_groups
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
 from src.pipeline.prompt_pack_parser import PackRow
 from src.pipeline.resolution_layer import (
@@ -516,9 +517,7 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
-        if (
-            self._extras_fit is not None
-        ):  # the pack's own; whatever a model recipe adds comes after this
+        if self._extras_fit is not None:  # before anything a model recipe adds
             target = evidence.policy_for_job(
                 self._selected_model_name(source_config), source_config
             )
@@ -1079,26 +1078,6 @@ class PromptPackNormalizedJobBuilder:
             _logger.warning("[PromptPackNormalizedJobBuilder] %s", resolved_payload["warning"])
         return resolved_payload
 
-    @staticmethod
-    def _extract_actor_groups(payload: Any) -> list[Any]:
-        data = _mapping_dict(payload)
-        if not data:
-            return []
-        metadata = _mapping_dict(data.get("metadata"))
-        groups: list[Any] = []
-        for story_plan in (data.get("story_plan"), metadata.get("story_plan")):
-            story_plan_payload = _mapping_dict(story_plan)
-            if story_plan_payload.get("actors"):
-                groups.append(story_plan_payload.get("actors"))
-        for plan_origin in (data.get("plan_origin"), metadata.get("plan_origin")):
-            plan_origin_payload = _mapping_dict(plan_origin)
-            if plan_origin_payload.get("actors"):
-                groups.append(plan_origin_payload.get("actors"))
-        for actors in (data.get("actors"), metadata.get("actors")):
-            if actors:
-                groups.append(actors)
-        return groups
-
     def _resolve_entry_actors(
         self,
         entry: PackJobEntry,
@@ -1106,7 +1085,7 @@ class PromptPackNormalizedJobBuilder:
     ) -> list[dict[str, Any]]:
         actor_items: list[Any] = []
         for payload in (entry.config_snapshot, merged_config):
-            for group in self._extract_actor_groups(payload):
+            for group in extract_actor_groups(payload):
                 actor_items.extend(list(group or []))
         if not actor_items:
             return []
