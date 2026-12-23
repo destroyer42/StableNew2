@@ -25,6 +25,7 @@ from src.image_backends.comfy_sdxl_img2img import (
     SdxlImg2ImgError,
     img2img_negative,
     img2img_start_step,
+    inspect_input_picture,
     runs_sdxl_img2img,
 )
 from src.image_backends.comfy_sdxl_profile import (
@@ -386,3 +387,12 @@ def test_a_wrong_size_input_picture_is_refused_at_queue_time(tmp_path: Path, mon
     record.input_image_paths = (str(tmp_path / "gone.png"),)
     with pytest.raises(SdxlImg2ImgError, match="cannot be read"):
         check()
+
+
+def test_a_damaged_picture_is_refused(tmp_path: Path) -> None:
+    whole = _picture(tmp_path, mode="RGBA", colour=(1, 2, 3, 255)).read_bytes()
+    for index, data in enumerate((b"", b"not a picture", whole[: len(whole) // 2])):
+        path = tmp_path / f"bad{index}.png"
+        path.write_bytes(data)
+        with pytest.raises(SdxlImg2ImgError, match="cannot be read"):
+            inspect_input_picture(path, SIZE)

@@ -116,7 +116,7 @@ def inspect_input_picture(path: Any, size: tuple[Any, ...]) -> InputPicture:
                 "A" in image.getbands() and image.getchannel("A").getextrema() != (255, 255)
             )
             readable = image.mode in ("RGB", "RGBA", "L", "LA", "P")
-    except Exception as exc:  # noqa: BLE001 - any unreadable file is the same refusal
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
         raise SdxlImg2ImgError(f"The input picture {source.name} cannot be read: {exc}") from exc
     problem = ""
     if (width, height) != tuple(size):
