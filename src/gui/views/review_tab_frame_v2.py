@@ -2385,9 +2385,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         from src.controller.masked_edit_service import history_lineage_for
         from src.gui.mask_editor_dialog import MaskEditorDialog
 
-        path = source or (
-            self._shown_tool_path("Edit Mask") if shown else self._single_tool_path("Edit Mask")
-        )
+        path = source or (self._shown_tool_path if shown else self._single_tool_path)("Edit Mask")
         if path is None:
             return
         if self.app_controller is None:
