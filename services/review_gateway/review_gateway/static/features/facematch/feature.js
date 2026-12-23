@@ -49,7 +49,7 @@ async function sync() {
 
 export default {
   id: "facematch",
-  order: 83, // after More info (80), whose panel takes this line
+  order: 84, // after More info (80), whose panel takes this line
   start({ bus, slots }) {
     slots.contribute("item.info", line);
     slots.contribute("rating.done", rated);

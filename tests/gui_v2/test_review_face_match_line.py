@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from src.gui.views.review_face_match_v2 import FaceMatchLine
+from src.gui.views.review_provenance_v2 import ProvenanceArea
 
 
 class Service:
@@ -54,3 +55,14 @@ def test_without_the_service_nothing_is_shown(tk_root: tk.Tk) -> None:
     line.show(Path("a.png"))
     assert not line.grid_info()
     line.destroy()
+
+
+@pytest.mark.gui
+def test_the_line_stands_above_the_provenance_and_takes_no_room_when_empty(tk_root: tk.Tk) -> None:
+    service = Service()
+    area = ProvenanceArea(tk_root, tk.StringVar(tk_root), lambda: service, row=5)
+    assert area.grid_info()["row"] == 5 and not area.face_match.grid_info()
+    area.face_match.show(Path("a.png"))
+    box = area.text.master
+    assert area.face_match.grid_info()["row"] < box.grid_info()["row"]
+    area.destroy()

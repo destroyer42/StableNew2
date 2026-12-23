@@ -9,7 +9,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, release_held
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, ready, release_held
 from tests.phone_e2e.test_ai_look_chip import arrived, keep_and_go_on, more_info
 from tests.phone_e2e.test_rating_kinds import open_task, submit
 from tests.review_gateway_service.rating_samples import acknowledgement, publish, score_task
@@ -49,7 +49,7 @@ def test_more_info_has_one_plain_line_and_nothing_else_changes(phone: Any, gatew
     )
     pair(phone, gateway, scopes=("review", "queue"))
     arrived(phone, "face_match")
-    phone.get_by_role("button", name="Review all (3)").click()
+    hook(phone, "inbox.review-all").click()
     ready(phone)
 
     for text in ("Face match: strong (0.62)", "Face match: no face found"):
@@ -76,8 +76,8 @@ def test_a_sitting_shows_the_match_only_after_it_is_answered(phone: Any, gateway
 
     for position in range(len(item["clips"])):
         shown = phone.locator(".rt-scored").nth(position)
-        shown.locator(".rt-options.score").first.get_by_role("button", name="4").click()
-        shown.get_by_role("button", name="Yes", exact=True).click()
+        shown.locator(".rt-options.score").first.locator("[data-value='4']").click()
+        shown.locator("[data-value='achieved']").click()
     submit(phone, gateway)
     expect(phone.locator(LINES)).to_have_count(0)
 
