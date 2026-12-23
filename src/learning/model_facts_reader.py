@@ -15,6 +15,7 @@ Nothing is written. The caller passes the app's open ``JobRepository``: creating
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -37,6 +38,17 @@ from src.learning.probe_verdict import VerdictStore
 
 _JOBS_AT_ONCE = 500
 HISTORY_MAX_AGE = 600.0
+
+#: What reading a missing, locked, damaged or older file raises. One such source must not hide the others.
+_UNREADABLE = (
+    OSError,
+    sqlite3.Error,
+    ValueError,
+    LookupError,
+    TypeError,
+    AttributeError,
+    RuntimeError,
+)
 
 _Stamp = tuple[tuple[str, int, int], ...]
 
@@ -100,7 +112,7 @@ class ModelFactsReader:
                     return action()
                 except InterruptedError:
                     raise
-                except Exception as exc:  # noqa: BLE001 - one unreadable source must not hide the others
+                except _UNREADABLE as exc:
                     problems.append(f"The {label} could not be read ({type(exc).__name__}).")
                     return fallback
 
@@ -224,7 +236,7 @@ class _Resolver:
             return None
         try:
             return self._service.resolve(name).policy
-        except Exception as exc:  # noqa: BLE001 - one unreadable model must not hide the others
+        except _UNREADABLE as exc:
             self._problems.append(
                 f"The app rules of a model could not be read ({type(exc).__name__})."
             )
@@ -235,7 +247,7 @@ class _Resolver:
             return None
         try:
             return saved_recipe(self._service, name)
-        except Exception as exc:  # noqa: BLE001 - as above
+        except _UNREADABLE as exc:
             self._problems.append(
                 f"The recipe of a model could not be read ({type(exc).__name__})."
             )
