@@ -27,6 +27,7 @@ ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "use_picture",
     }
 )
 #: RG-140 slice 1.
@@ -60,6 +61,7 @@ EXTENSION_ACTIONS = frozenset(
         "prompt_edit",
         "follow_motion",
         "replay_job",
+        "use_picture",
     }
 )
 #: PHONE-STORYBOARD: make a Storyboard, or another take of a shot. Never offline either.
@@ -437,4 +439,5 @@ SECTION_NAME = re.compile(
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
+    r"|use_picture"
 )

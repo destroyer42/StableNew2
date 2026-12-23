@@ -124,7 +124,7 @@ _TITLES = {
     "fix_both": "Fix face and hands",
     "more_like_this": "More like this",
     "another_model": "Run through another model",
-    "aspect_ratio": "Change the aspect ratio",
+    "aspect_ratio": "Make it larger",
     "prompt_tweak": "Tweak the prompt",
     "make_video": "Make a video",
     "continue_clip": "Continue the clip",
@@ -135,6 +135,7 @@ _TITLES = {
     "storyboard_from_clip": "Storyboard from this clip",
     "branch_take": "Branch this take",
     "replay_job": "Run this again",
+    "use_picture": "Use this picture",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The

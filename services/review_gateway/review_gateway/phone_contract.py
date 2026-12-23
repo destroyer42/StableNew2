@@ -26,6 +26,7 @@ PHONE_ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "use_picture",
     }
 )
 #: The actions on a video; every other one takes an image.
@@ -110,6 +111,7 @@ SECTION_NAME = re.compile(
     r"|uploads"
     r"|picture_loras"
     r"|recipe_extras"
+    r"|use_picture"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -135,6 +137,7 @@ CONTROL_SECTIONS = (
     "face_match",
     "face_models",
     "recipe_extras",
+    "use_picture",
 )
 #: What ``/sync/health`` says this gateway knows.
 FEATURES = (
@@ -214,4 +217,5 @@ FEATURES = (
     "rating_partial",
     "rating_thumbs",
     "recipe_extras",
+    "use_picture",
 )
