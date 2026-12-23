@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.app.face_match.failures import EXPECTED
 from src.video.video_eval_rating_task import file_digest
 
 
@@ -66,7 +67,7 @@ def read_sittings(folder: Path, digests: FileDigests, *, newest: int = 20) -> Si
             continue  # not a valid set: it is never shown to anyone to answer
         try:
             answered = _sent_done(folder, spec.task_id) or is_rated(spec)
-        except Exception:  # noqa: BLE001 - when in doubt it is not answered
+        except EXPECTED:  # when in doubt it is not answered
             answered = False
         if answered:
             done.append((str(spec.data.get("created_at", "")), spec))

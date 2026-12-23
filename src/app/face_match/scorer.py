@@ -16,6 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from src.app.face_match.failures import EXPECTED
 from src.app.face_match.references import PICTURE_SUFFIXES
 from src.app.face_match.words import NO_FACE, NO_REFERENCE_FACE, SCORED, FaceMatch
 from src.assets.controlnet_identity import IDENTITY_MODELS, ROOT_FORGE_INSIGHTFACE
@@ -84,7 +85,7 @@ class IdentScorer:
                     for name in _USED
                 )
             )
-        except Exception:  # noqa: BLE001 - no managed Forge, or nothing readable in it: not installed
+        except EXPECTED:  # no managed Forge, or nothing readable in it: not installed
             return False
 
     def score(

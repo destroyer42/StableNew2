@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.app.face_match.failures import EXPECTED
 from src.app.face_match.held import FileDigests, RatedFile, Sittings, read_sittings
 from src.app.face_match.published import newest_files
 from src.app.face_match.references import references_of
@@ -145,7 +146,7 @@ class FaceMatchService:
         while not self._stop.is_set():
             try:
                 delay = self.step()
-            except Exception as error:  # noqa: BLE001 - information only; the app goes on without it
+            except EXPECTED as error:  # information only; the app goes on without it
                 log.warning("The face match paused (%s)", type(error).__name__)
                 delay = IDLE_SECONDS
             if delay:
@@ -338,6 +339,6 @@ def start_face_match(app: Any) -> FaceMatchService | None:
         app.face_match = service
         service.start()
         return service
-    except Exception:  # noqa: BLE001 - information only; the app must still start
+    except EXPECTED:  # information only; the app must still start
         log.exception("The face match is unavailable")
         return None

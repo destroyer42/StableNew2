@@ -7,6 +7,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from src.app.face_match.failures import EXPECTED
 from src.assets.controlnet_identity import IDENTITY_MODALITY
 
 log = logging.getLogger(__name__)
@@ -79,6 +80,6 @@ def references_of(path: Path, repository: Any) -> tuple[Path, ...]:
         entry = repository.get_job(job_id) if job_id else None
         record = normalized_job_from_snapshot(getattr(entry, "snapshot", None) or {})
         return references_of_record(record, path) if record is not None else ()
-    except Exception:  # noqa: BLE001 - the line is extra; without a known reference it says nothing
+    except EXPECTED:  # the line is extra; without a known reference it says nothing
         log.debug("A result's reference could not be read")
         return ()
