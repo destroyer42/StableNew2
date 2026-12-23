@@ -134,8 +134,12 @@ def prepare_mask_edit(
     family_lookup: FamilyLookup | None = None,
     guided: GuidedReprocess | None = None,
     output_dir: str | None = None,
+    lineage_sha256: str = "",
 ) -> MaskEditPreview:
-    """Worker-side preparation. No queue or GUI mutation; snapshots contain the exact inspected bytes."""
+    """Worker-side preparation. No queue or GUI mutation; snapshots contain the exact inspected bytes.
+
+    ``lineage_sha256`` names the picture ``source_path`` is an upright copy of, when it is one.
+    """
     settings.validate()
     if guided is not None:
         if (
@@ -167,7 +171,7 @@ def prepare_mask_edit(
             inpaint_full_res=settings.only_masked,
             inpaint_full_res_padding=settings.padding,
         ),
-        lineage_sha=lambda frozen: frozen["source"]["sha256"],
+        lineage_sha=lambda frozen: lineage_sha256 or frozen["source"]["sha256"],
         guided=guided,
         output_dir=output_dir,
     )

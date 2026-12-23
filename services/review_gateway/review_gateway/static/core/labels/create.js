@@ -73,7 +73,7 @@ export const create =
       "clip": "Clip",
       "with_picture": "Start from this picture",
       "with_clip": "Start from this clip",
-      "use_picture": "Copy its pose, outlines, depth or face, or make it larger.",
+      "use_picture": "Copy its pose, outlines, depth or face, change a part, or make it larger.",
       "fix_face": "Draw the face again, in more detail.",
       "fix_hands": "Draw the hands again.",
       "fix_both": "Do both in one go.",

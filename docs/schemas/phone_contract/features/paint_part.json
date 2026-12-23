@@ -1,0 +1,54 @@
+{
+  "about": "PHONE-PICTURE-TOOLS slice 2: paint over a part of a picture and say what should be there.",
+  "gateway_features": [
+    "paint_part"
+  ],
+  "sections": {
+    "paint_part": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_paint_part": {
+      "description": "PHONE-PICTURE-TOOLS slice 2: whether this PC can change a painted part of a picture (use_picture with params.settings.tool part and params.drawing), why not, and the checkpoints that can (id as in params.settings.checkpoint).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "why",
+        "models"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

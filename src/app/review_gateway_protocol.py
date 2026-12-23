@@ -46,6 +46,7 @@ from src.app.review_gateway_contract import TEXT_ACTIONS as TEXT_ACTIONS
 from src.app.review_gateway_contract import TWEAK_BATCH_ACTIONS as TWEAK_BATCH_ACTIONS
 from src.app.review_gateway_details import CLIP_REFUSALS as CLIP_REFUSALS
 from src.app.review_gateway_details import DETAILS as DETAILS
+from src.pipeline.drawn_strokes import checked_drawing
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
@@ -357,6 +358,8 @@ class ActionRequest:
     suggestion: str = ""
     #: PHONE-BATCH PB-3a: ``(batch id, this item's zero-based position, how many were selected)``.
     batch: tuple[str, int, int] | None = None
+    #: PHONE-PICTURE-TOOLS slice 2: what was painted over the picture (``src/pipeline/drawn_strokes.py``).
+    drawing: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -371,6 +374,7 @@ class ActionInput:
     variants: tuple[str, tuple[Any, ...]] | None = None
     suggestion: str = ""
     batch: tuple[str, int, int] | None = None
+    drawing: Mapping[str, Any] | None = None
 
     @classmethod
     def of(cls, request: Any) -> ActionInput:
@@ -383,6 +387,7 @@ class ActionInput:
             getattr(request, "variants", None),
             request.suggestion,
             getattr(request, "batch", None),
+            getattr(request, "drawing", None),
         )
 
 
@@ -679,7 +684,7 @@ def _control_request(value: Any) -> tuple[ControlRequest, ItemRef | None]:
 def _action_request(value: Any) -> ActionRequest:
     body = _object(value, {"action", "params"})
     action = _choice(body["action"], ACTIONS)
-    added = {"settings", "settings_version", "recipe", "variants", "assist", "batch"}
+    added = {"settings", "settings_version", "recipe", "variants", "assist", "batch", "drawing"}
     params = _object(
         body["params"],
         {"step"},
@@ -712,6 +717,13 @@ def _action_request(value: Any) -> ActionRequest:
         if action not in BATCH_ACTIONS | TWEAK_BATCH_ACTIONS | CLIP_BATCH_ACTIONS:
             raise _fail()
         references["batch"] = _batch_ref(params["batch"])
+    if "drawing" in params:
+        if action != "use_picture":
+            raise _fail()
+        try:
+            references["drawing"] = checked_drawing(params["drawing"])
+        except ValueError as error:
+            raise _fail() from error
     count = params.get("count")
     if count is not None and (
         action != "more_like_this"

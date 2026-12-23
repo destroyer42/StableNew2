@@ -108,7 +108,7 @@ export async function showFromItem(view) {
   say(t("create.item.looking"));
   await loadScopes();
   if (!canQueue()) return say(t("create.needs_queue"));
-  const offers = ["engines", "replay", "lanes", "use_picture"].map((name) => refreshSection(name)); // what can run, and why not
+  const offers = ["engines", "replay", "lanes", "use_picture", "paint_part"].map((name) => refreshSection(name)); // what can run, and why not
   let page;
   try {
     [page] = await Promise.all([firstStartPage(KINDS), ...offers]);

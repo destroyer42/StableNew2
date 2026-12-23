@@ -966,6 +966,9 @@
             },
             "batch": {
               "$ref": "#/$defs/action_batch_ref"
+            },
+            "drawing": {
+              "$ref": "#/$defs/drawing"
             }
           },
           "allOf": [
@@ -1028,6 +1031,11 @@
                       "required": [
                         "batch"
                       ]
+                    },
+                    {
+                      "required": [
+                        "drawing"
+                      ]
                     }
                   ]
                 }
@@ -1069,6 +1077,28 @@
                 "not": {
                   "required": [
                     "count"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "not": {
+                  "const": "use_picture"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "not": {
+                  "required": [
+                    "drawing"
                   ]
                 }
               }
@@ -3212,6 +3242,62 @@
         "suggestion_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        }
+      }
+    },
+    "drawing": {
+      "description": "PHONE-PICTURE-TOOLS: what the owner drew over a picture, as strokes and never as pixels. The points and the size are fractions of the upright picture: x of its width, y of its height, size (the thickness) of its shorter side. Strokes are laid down in order, and an erase takes away what is under it. The PC also checks at most 4,000 points together and 24 KB. Only use_picture takes one, on prepare or queue, and only a gateway whose health lists paint_part passes it on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "strokes"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "strokes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tool",
+              "size",
+              "points"
+            ],
+            "properties": {
+              "tool": {
+                "enum": [
+                  "brush",
+                  "erase"
+                ]
+              },
+              "size": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 0.25
+              },
+              "points": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4000,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
