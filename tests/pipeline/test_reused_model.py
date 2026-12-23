@@ -129,7 +129,12 @@ def made_on_forge(
     config = {**RECIPE, "model": model, "prompt": prompt, **changed}
     return {
         "generation": {"model": model, **config},
-        "stage_manifest": {"stage": stage, "model": model, "final_prompt": prompt, "config": config},
+        "stage_manifest": {
+            "stage": stage,
+            "model": model,
+            "final_prompt": prompt,
+            "config": config,
+        },
     }
 
 
@@ -226,7 +231,10 @@ def test_the_recipe_preview_tells_the_phone_why(engine: dict, tmp_path: Path) ->
     )
     payload = made_on_forge(steps=8)
     # This bare host offers no sampler lists, so the picture records none.
-    del payload["stage_manifest"]["config"]["sampler_name"], payload["stage_manifest"]["config"]["scheduler"]
+    del (
+        payload["stage_manifest"]["config"]["sampler_name"],
+        payload["stage_manifest"]["config"]["scheduler"],
+    )
     host = SimpleNamespace(gateway_recorded=lambda _path: payload)
     context = ControlContext(host=host, output_root=root, ledger=ledger)  # type: ignore[arg-type]
     service = GenerationProfileService(
@@ -236,7 +244,12 @@ def test_the_recipe_preview_tells_the_phone_why(engine: dict, tmp_path: Path) ->
         "recipe_save",
         "prepare",
         {"recipe": None},
-        {"name": "Lantern", "for": "run_pack", "values": {"steps": 8}, "item": {"library_id": "l", "sha256": digest}},
+        {
+            "name": "Lantern",
+            "for": "run_pack",
+            "values": {"steps": 8},
+            "item": {"library_id": "l", "sha256": digest},
+        },
         settings_version=1,
     )
     compiled = RecipeHandler(service=lambda _context: service).compile(

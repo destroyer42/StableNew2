@@ -229,9 +229,7 @@ def _item_file(context: ControlContext, item: Any) -> Path:
     return path
 
 
-def _picture(
-    context: ControlContext, path: Path, target: str
-) -> tuple[dict[str, Any], str, str]:
+def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str, Any], str, str]:
     """What a picture was made with, for ``target``'s keys, its checkpoint and why that was not translated for ComfyUI.
 
     The seed is the picture's own.
