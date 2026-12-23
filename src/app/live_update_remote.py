@@ -183,7 +183,9 @@ class RemoteUpdate:
         spawn: Spawn = _registry_spawn,
         clock: Callable[[], float] = time.time,
         max_request_age: float = MAX_REQUEST_AGE_SECONDS,
+        runs: Callable[[], dict[str, Any] | None] = lambda: None,
     ) -> None:
+        self._runs = runs
         self.service = service
         self.checkout = checkout
         self._queue_state = queue_state
@@ -318,6 +320,8 @@ class RemoteUpdate:
             )
             if text := current_notice():  # BACKUP-C-ONLY-NOTICE: one short line, never a path
                 status["notices"] = [text[:300]]
+            if (runs := self._runs()) is not None:  # PHONE-NOTIFY: never raises
+                status["runs"] = runs
             return status
         except (ProtocolError, OSError, ValueError):
             log.warning("Live update: the PC status could not be built", exc_info=True)

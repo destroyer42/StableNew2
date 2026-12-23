@@ -11,7 +11,8 @@ import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
 import { kindPicker } from "./continue_motion.js";
-import { chipRow, cleanLine, field, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
+import { endEngines, endPicker } from "./endpicture.js";
+import { chipRow, cleanLine, field, negativeNote, selectBox, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -116,7 +117,25 @@ export function continueSheet(item, frame) {
   const helpers = helperPicker(was || catalog?.workflows.includes(item.info?.model_name) ? catalog : null, { keep: true, was });
   // STORY-MIX-2: a motion-driven take has its own length and runs without helpers.
   const extras = el("div", { hook: "clips.continue-extras" }, [field("Length to add", length.node), helpers.node].filter(Boolean));
-  const kind = kindPicker((motion) => (extras.hidden = motion));
+  // PHONE-END-PICTURE: a clip of its own from the chosen frame to a picture. Nothing is shown without such an engine.
+  const ends = item ? endEngines() : [];
+  const ending = selectBox(t("clips.end_from_continue"), [["", t("clips.end_no")], ...ends.map((engine) => [engine.id, engine.label])]);
+  ending.dataset.hook = "clips.end-engine";
+  const end = endPicker();
+  const endNote = el("p", { class: "muted", text: t("clips.end_engine_note") });
+  const endRow = el("div", { hook: "clips.continue-end" }, [field(t("clips.end_from_continue"), ending, endNote), end.node]);
+  let driven = false; // a motion-driven take ends where its movement does
+  const fitEnd = () => {
+    endRow.hidden = !ends.length || driven;
+    endNote.hidden = !ending.value;
+    end.show(!endRow.hidden && Boolean(ending.value));
+    if (helpers.node) helpers.node.hidden = Boolean(ending.value) && !endRow.hidden;
+  };
+  const kind = kindPicker((motion) => {
+    extras.hidden = driven = motion;
+    fitEnd();
+  });
+  ending.addEventListener("change", fitEnd);
   let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
   const more = el("div", {}, [words.prompt.node, words.negative.node, negativeNote([item]), field("Start from", start.node, seen?.picture)]);
@@ -170,18 +189,22 @@ export function continueSheet(item, frame) {
   const asParams = (settings) =>
     Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {};
   const asked = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
+  const chosenEnd = () => (ends.length && !endRow.hidden ? ending.value : "");
   const read = () => {
+    const toPicture = chosenEnd() ? end.settings() : { settings: {} };
+    if (toPicture.problem) return toPicture;
+    const extra = chosenEnd() ? { workflow_id: chosenEnd(), ...toPicture.settings } : helpers.settings();
     if (own === null && needsAnswer) return { problem: needsAnswer };
     if (!own) {
       const text = cleanLine(words.motion.input.value);
       if (text.length > ONE_BOX) {
         return { problem: `Wait for the PC's answer, or shorten the motion words to ${ONE_BOX} characters.` };
       }
-      return { params: { ...(text ? { text } : {}), ...asParams({ ...asked(), ...helpers.settings() }) } };
+      return { params: { ...(text ? { text } : {}), ...asParams({ ...asked(), ...extra }) } };
     }
-    const driven = kind.settings();
-    if (driven.problem) return driven;
-    const settings = kind.motion() ? driven.settings : { ...asked(), ...helpers.settings() };
+    const movement = kind.settings();
+    if (movement.problem) return movement;
+    const settings = kind.motion() ? movement.settings : { ...asked(), ...extra };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (!box.input.readOnly && now !== cleanLine(own[key])) settings[key] = now;
@@ -232,7 +255,8 @@ export function continueSheet(item, frame) {
   };
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
-  const fields = [kind.node, words.motion.node, status, more, extras];
+  const fields = [kind.node, words.motion.node, status, more, extras, endRow];
   frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: held, apply, shown: fit });
+  fitEnd();
   askForWords();
 }

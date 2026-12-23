@@ -6,8 +6,9 @@ For each bounded task, use current repository evidence rather than old chat
 history. Read by section, never whole (AGENTS.md is ~4.3k tokens, STATUS.md ~2.3k): `grep -n "^## "` the headings, then
 read a line range. Usually AGENTS.md sections 5, 7 and 8, the STATUS.md sections the brief names and the area file for your work
 (`docs/status/`), the relevant row in
-`docs/CODEX_MAP.md`, and only the architecture/testing/subsystem sections the task needs. Stop line for a package
-session: 200,000 tokens; push, report and end your turn, and don't watch CI.
+`docs/CODEX_MAP.md`, and only the architecture/testing/subsystem sections the task needs. A package
+session saves its progress at about 180,000 tokens, compacts by itself and finishes; then push, report and end your turn, and
+don't watch CI.
 
 Preserve the canonical execution path:
 

@@ -50,15 +50,6 @@ class DummyPipelineController:
     def on_adetailer_config_changed(self, *_args: object) -> None:
         return None
 
-    def get_lora_runtime_settings(self) -> list[dict[str, object]]:
-        return []
-
-    def update_lora_runtime_strength(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def update_lora_runtime_enabled(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
 
 @pytest.mark.gui
 def test_pipeline_adetailer_toggle_controls_stage_card_visibility(tk_root) -> None:

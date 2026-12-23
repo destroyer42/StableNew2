@@ -1803,11 +1803,6 @@ class MainWindowV2:
             pass
 
     def _handle_apply_pack(self, prompt_text: str, summary) -> None:
-        if getattr(self, "pipeline_panel", None) and hasattr(self.pipeline_panel, "set_prompt"):
-            try:
-                self.pipeline_panel.set_prompt(prompt_text or "")
-            except Exception:
-                pass
         if getattr(self, "app_state", None):
             try:
                 pack_name = getattr(summary, "name", None)

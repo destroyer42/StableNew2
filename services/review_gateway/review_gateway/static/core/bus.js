@@ -33,6 +33,8 @@ const TOPICS = Object.freeze([
   "fixes:run", // ({name, heading, entries, settings, finished, ...}) fix many pictures: ask, one summary, confirm
   "batch:cancel", // ({batch}) cancel the waiting jobs of a batch: the PC's summary first (PB-5)
   // PHONE-ENGINE.
+  // PHONE-UPLOAD.
+  "upload:wanted", // ({purpose, host, use}) a form's "Send from this phone" was tapped: fill ``host`` with the panel
   "follow:open", // ({item}) open Follow a movement on this picture (Align to my picture, from the engine sheet)
 ]);
 

@@ -24,7 +24,7 @@ const HELD = {
   backend: "Picture jobs are waiting for Forge on the PC. Clip jobs still run.",
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
   update: "Held until the PC updates.",
-  video: "ComfyUI did not start on the PC, but the GPU looks fine. Try again, or look at it there.",
+  video: "Jobs are waiting because Forge or ComfyUI keeps failing on the PC. Try again, or look at it there.",
   closing: "The app on the PC is closing.",
   runtime: "The PC's picture runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
 };
