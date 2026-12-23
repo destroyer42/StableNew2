@@ -135,6 +135,15 @@ def build_pack_entries(
     ]
 
 
+def _publish_settings_notes(app: Any, notes: dict[str, str]) -> None:
+    """Hand each pack's settings sentence to the draft notices and the log."""
+
+    app.generation_profiles.note_draft_built(notes)
+    for pack_id, note in notes.items():
+        if note:
+            app._append_log(f"[controller] {pack_id}: {note}")
+
+
 def prepare_pack_draft(
     app: Any,
     pack_ids: list[str],
@@ -255,10 +264,7 @@ def prepare_pack_draft(
                     is not False
                 ):
                     app._append_log(f"[controller] Added {len(entries)} pack entry(s) to job draft")
-                    app.generation_profiles.note_draft_built(notes)
-                    for noted, note in notes.items():
-                        if note:
-                            app._append_log(f"[controller] {noted}: {note}")
+                    _publish_settings_notes(app, notes)
                     if selection is not None:
                         selection.complete("draft_added")
                 else:
