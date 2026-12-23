@@ -44,6 +44,7 @@ def _dialog(tk_root: Any, desk: Any, **kwargs: Any) -> tuple[UsePictureDialog, H
         source_path=desk.image,
         controller=controller,
         open_larger=kwargs.pop("open_larger", lambda _path: None),
+        open_part=kwargs.pop("open_part", lambda _path: None),
         runner=runner,
     )
     return dialog, runner
@@ -149,6 +150,45 @@ def test_review_has_the_button_and_it_opens_the_dialog_for_the_picture_shown(
 
     assert str(tab.use_picture_button.cget("text")) == "Use this picture..."
     assert [kwargs["source_path"] for kwargs in opened] == [paths[0]]
+
+
+def test_change_a_part_closes_the_cards_and_opens_the_mask_editor_on_that_picture(
+    tk_root, desk
+) -> None:
+    opened: list[Any] = []
+    dialog, runner = _dialog(tk_root, desk, open_part=opened.append)
+    runner.run()
+
+    card = dialog.card_buttons["part"]
+    assert str(card.cget("text")) == "Change a part"
+    assert list(dialog.card_buttons)[-2:] == ["part", "larger"]
+    card.invoke()
+
+    assert opened == [desk.image]
+    assert not dialog.winfo_exists() and not runner.held
+
+
+@pytest.mark.gui
+def test_review_hands_change_a_part_to_its_own_mask_editor(workflow, tmp_path, monkeypatch) -> None:
+    _controller, _repository, tab = workflow
+    paths = images(tmp_path, 2)
+    tab._set_selected_images(paths)
+    cards: list[Any] = []
+    editors: list[Any] = []
+    monkeypatch.setattr(
+        use_picture_dialog, "UsePictureDialog", lambda _master, **kwargs: cards.append(kwargs)
+    )
+    monkeypatch.setattr(
+        "src.gui.mask_editor_dialog.MaskEditorDialog",
+        lambda _master, **kwargs: editors.append(kwargs),
+    )
+
+    tab.use_picture_button.invoke()
+    cards[0]["open_part"](paths[1])
+
+    assert [(e["source_path"], e["controller"]) for e in editors] == [
+        (paths[1], tab.app_controller)
+    ]
 
 
 def test_numbers_are_read_as_the_form_types_them() -> None:

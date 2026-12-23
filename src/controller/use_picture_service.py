@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.app.phone_control import use_picture
+from src.app.phone_control import paint_part, use_picture
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -28,9 +28,10 @@ from src.assets.hidden_checkpoints import visible_checkpoints
 from src.controller.reprocess_admission import submit_reprocess_njrs
 
 LARGER = "larger"
-#: The cards, in the phone's order (its ``tools.js``): the handler's tools, then Make it larger, which the PC does in
-#: Review's Extend Canvas editor. "Change a part" goes between them when the phone has it (the PC's mask editor).
-CARD_ORDER: tuple[str, ...] = (*use_picture.TOOLS, LARGER)
+PART = paint_part.TOOL
+#: The cards, in the phone's order (its ``tools.js``): the handler's tools, then Change a part, which the PC does in
+#: Review's mask editor, and Make it larger, which it does in the Extend Canvas editor.
+CARD_ORDER: tuple[str, ...] = (*use_picture.TOOLS, PART, LARGER)
 
 _WORDING = (
     Path(__file__).resolve().parents[2]
@@ -172,6 +173,7 @@ def queue(
 __all__ = [
     "CARD_ORDER",
     "LARGER",
+    "PART",
     "Card",
     "PictureSource",
     "cards",

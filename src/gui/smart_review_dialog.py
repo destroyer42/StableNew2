@@ -314,7 +314,8 @@ class SmartReviewDialog(tk.Toplevel):
         self._image = Image.fromarray(loaded.rgb)
         identity = loaded.identity
         note = (
-            " This file carries an EXIF rotation; like the mask editor, Smart Review uses the stored pixel orientation."
+            " This file carries an EXIF rotation; Smart Review shows the stored pixels, and the mask editor turns them"
+            " and an accepted mask upright."
             if identity.exif_orientation not in (0, 1)
             else ""
         )
