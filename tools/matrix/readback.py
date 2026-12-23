@@ -115,6 +115,11 @@ def edit_context(intent: Mapping[str, Any]) -> dict[str, Any]:
     return context
 
 
+def _recorded_commit(result: Any) -> str | None:
+    metadata = result.get("metadata") if isinstance(result, Mapping) else None
+    return (metadata or {}).get("app_commit") or None
+
+
 def result_record(
     cell: Mapping[str, Any], line: Mapping[str, Any], row: Mapping[str, Any], digest: str
 ) -> dict[str, Any]:
@@ -133,6 +138,7 @@ def result_record(
         "job_status": row["status"],
         "duration_ms": duration_ms(row.get("started_at"), row.get("completed_at")),
         "peaks": row.get("peaks"),
+        "app_commit": _recorded_commit(result),
         "image_performance": find_key(result, _PERFORMANCE_KEY),
         "video_stage_timings": find_key(result, _VIDEO_KEY),
         "error": None,
