@@ -328,11 +328,7 @@ class Ideogram46LegMixin:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
-        system_stats = read_system_stats(
-            client,
-            self._process_manager,
-            cancel_token=request.cancel_token,  # type: ignore[attr-defined]
-        )
+        system_stats = read_system_stats(client, self._process_manager, request.cancel_token)  # type: ignore[attr-defined]
         evidence["floors"] = evaluate_floors(profile, system_stats)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
