@@ -20,7 +20,11 @@ from src.controller.take_again import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.views.storyboard_compare_window_v2 import REMAKE_CHOICES, StoryboardCompareWindowV2
-from src.gui.views.video_workflow_take_again_v2 import TakeAgainHost, dialog_values
+from src.gui.views.video_workflow_take_again_v2 import (
+    TakeAgainDialog,
+    TakeAgainHost,
+    dialog_values,
+)
 from tests.app.test_phone_storyboards import _env, _finished_take
 
 
@@ -220,3 +224,37 @@ def test_the_rerun_host_sends_a_take_to_the_dialog_and_a_single_clip_to_the_form
     assert len(pc.dialogs) == 1 and pc.refused == []  # a take: the tweak dialog, no refusal
     host.open(env.job_id)
     assert len(pc.dialogs) == 1  # a single clip: the form path (the single-clip tests cover it)
+
+
+# ----------------------------------------------------------------------------------------------- picture-prompt syntax
+
+
+def test_picture_prompt_syntax_typed_in_the_dialog_is_not_sent(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    clip = inspect_continuation(env.service, _finished_take(env))
+    entered = {
+        "prompt": "(a calm harbour:1.2) <lora:film:0.6>",
+        "motion": "(slow pan:1.1)",
+        "negative": "embedding:bad-hands, (blur:1.3)",
+    }
+
+    values, _seed = dialog_values(clip, entered, take_motion=False)
+
+    assert values == {"prompt": "a calm harbour", "motion": "slow pan", "negative": "blur"}
+
+
+def test_the_dialog_shows_what_will_be_sent(tmp_path: Path, tk_root: tk.Tk) -> None:
+    env = _env(tmp_path)
+    clip = inspect_continuation(env.service, _finished_take(env))
+    dialog = TakeAgainDialog(tk_root, clip=clip, take_motion=False, on_ok=lambda _entered: None)
+    try:
+        assert dialog.sent.get() == ""  # an untouched dialog remakes the take as it was
+        dialog.vars["prompt"].set("(a calm harbour:1.2) <lora:film:0.6>")
+        dialog.vars["motion"].set("")
+        dialog.vars["negative"].set("(blur:1.3)")
+        assert dialog.sent.get().splitlines() == ["Sends: a calm harbour", "Avoid sends: blur"]
+        dialog.vars["prompt"].set("a calm harbour")
+        dialog.vars["negative"].set("blur")
+        assert dialog.sent.get() == ""  # plain words are sent as written
+    finally:
+        dialog.destroy()
