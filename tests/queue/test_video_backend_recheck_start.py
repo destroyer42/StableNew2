@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from src.controller.engine_failure_brake import engine_hold_info
 from src.controller.video_backend_hold import (
     AUTOSTART_OFF_REASON,
     AUTOSTART_OFF_REMEDY,
@@ -19,7 +20,6 @@ from src.controller.video_backend_hold import (
     VideoBackendHold,
     video_backend_hold_info,
 )
-from src.controller.engine_failure_brake import engine_hold_info
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.video import comfy_process_manager as process_manager
