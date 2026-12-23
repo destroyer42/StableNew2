@@ -9,9 +9,14 @@ import pytest
 
 from src.app.phone_control.sections import SectionPublisher
 from src.app.review_gateway_lanes import LedgerLaneFacts, lane_section_sources
+from src.controller.app_controller_services.background_task_coordinator import (
+    BackgroundTaskCoordinator,
+)
+from src.gui.view_contracts.edit_work_runner import EditWorkRunner
+from src.gui.view_contracts.review_workspace_contract import ReviewWorkspaceSession, item_key
 from src.learning.decision_rates import read_current_decisions
 from src.learning.learning_record import LearningRecordWriter
-from src.review.review_desk_lanes import read_desk_lanes, save_lane_move
+from src.review.review_desk_lanes import keep_metadata, read_desk_lanes, save_lane_move
 from src.review.review_evidence import (
     DISPOSITION_CLEARED,
     REVIEW_LANE,
@@ -282,3 +287,84 @@ def test_a_held_clip_is_no_verdict_for_prompt_ideas(tmp_path):
     )
 
     assert [found.disposition for found in read_clip_verdicts(records)] in ([], [""])
+
+
+def _desk(env, path) -> ReviewWorkspaceSession:
+    """The PC's Review session over the same evidence file, with the work done inline."""
+
+    writer = LearningRecordWriter(env.records)
+
+    def write(image, digest, job_id, disposition, metadata=None):
+        save_disposition(
+            writer,
+            image_path=image,
+            disposition=disposition,
+            artifact_sha256=digest or None,
+            source_job_id=job_id,
+            metadata=metadata,
+        )
+
+    session = ReviewWorkspaceSession(
+        runner=EditWorkRunner(BackgroundTaskCoordinator(run_inline=True), is_alive=lambda: True),
+        records_path=lambda: env.records,
+        write_disposition=write,
+    )
+    session.set_items([path])
+    return session
+
+
+def _desk_hold(session, path, lane="inbox") -> bool:
+    metadata = keep_metadata(default_lists(), path, lane_id=lane)
+    return session.decide(item_key(path), "hold", metadata=metadata)
+
+
+def test_a_hold_from_the_pc_is_the_phones_row_and_the_phone_can_decide_it(env):
+    _hold(env, env.large, "inbox")
+    assert _desk_hold(_desk(env, env.small), env.small)
+
+    phone, desk = (row["metadata"] for row in _rows(env))
+    own = {"image_path", "artifact_sha256", "decided_at", "source_job_id"}
+    # The phone's row adds only its receipt and the revision of the lists it showed.
+    added = {key for key in phone if key.startswith("review_gateway") or "revision" in key}
+    assert {k: v for k, v in phone.items() if k not in own | added} == {
+        k: v for k, v in desk.items() if k not in own
+    }
+    # The PC's applier (what the phone is told from) lists it as held, and a phone Keep decides it.
+    env.applier.lanes.catch_up(env.records)
+    assert {(entry.lane, entry.held) for entry in env.applier.lanes.entries()} == {("inbox", True)}
+    ack, sha = _decide(env, env.small, "keep", lane={"id": "inbox"})
+    assert ack["outcome"] == "applied"
+    assert lookup_disposition(env.records, env.small, sha).disposition == "retain"
+
+
+def test_the_pc_shows_a_phone_hold_and_can_decide_it_and_undo_back_to_it(env):
+    _hold(env, env.large, "rework")
+    session = _desk(env, env.large)
+    key = item_key(env.large)
+    [item] = session.items
+    assert session.row_text(item) == f"[To review] {item.name} · rework · not decided"
+    assert session.next_undecided(None) == key
+
+    assert session.decide(key, "retain")
+    assert "not decided" not in session.row_text(item)
+    assert session.undo()
+
+    last = _rows(env)[-1]["metadata"]
+    assert last["review_disposition"] == "hold"
+    assert last[REVIEW_LANE] == {"id": "rework", "action": None, "album": None}
+    assert session.row_text(item).endswith("· rework · not decided")
+    session.refresh()  # and the same read from the file
+    assert session.row_text(item).endswith("· rework · not decided")
+
+
+def test_the_pc_does_not_hold_what_the_phone_decided_meanwhile(env):
+    session = _desk(env, env.large)
+    _decide(env, env.large, "keep")
+    rows = len(_rows(env))
+
+    _desk_hold(session, env.large)
+
+    assert len(_rows(env)) == rows
+    assert "decided meanwhile" in session.message
+    assert session.facts_of(item_key(env.large)).disposition == "retain"  # read again
+    assert not _desk_hold(session, env.large)  # now refused before any write

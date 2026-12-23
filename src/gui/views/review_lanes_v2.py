@@ -6,6 +6,7 @@
   Reprocess (Rework items on the desk), Open in Storyboard (``StoryboardSubmissionService.create_from_clip``, then
   done) and Harvest Motion… (the existing window; a saved window makes the item done).
 * **Lane ▾** beside Retain keeps the image into a chosen lane; plain Retain goes to the default lane.
+* **Hold in ▾** beside Hold puts an image that stays undecided into a chosen lane; plain Hold uses Later.
 * **Why?** after Discard: the Delete reasons as chips, plus Other with a note; it can be dismissed.
 
 Every decision is a disposition row through the one writer (``save_disposition``). Nothing here queues anything and
@@ -15,7 +16,7 @@ no file is rewritten. Blocking reads and writes run on the tab's worker; results
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -24,6 +25,7 @@ from typing import Any
 
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
+from src.gui.view_contracts.review_workspace_contract import NOT_DECIDED, ReviewItem
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.review.review_desk_lanes import (
     HARVEST_LANE,
@@ -33,6 +35,7 @@ from src.review.review_desk_lanes import (
     DeskLanes,
     LanesSeen,
     action_label,
+    keep_metadata,
     listed_lanes,
     offered_lanes,
     offered_reasons,
@@ -40,6 +43,7 @@ from src.review.review_desk_lanes import (
     read_desk_lanes_if_changed,
     save_lane_move,
 )
+from src.review.review_evidence import DISPOSITION_HOLD, REVIEW_LANE
 from src.review.review_lanes import STARTED
 from src.review.review_lists import (
     ALBUM_ACTION,
@@ -47,6 +51,7 @@ from src.review.review_lists import (
     DELETE,
     DONE_LANE,
     IMAGE,
+    INBOX_LANE,
     REWORK_LANE,
     ReviewLists,
     default_lists,
@@ -330,6 +335,54 @@ class ReviewLaneTools:
         self.lane_button, self.lane_menu = button, menu
         return button
 
+    def build_hold_controls(
+        self, parent: tk.Misc, on_hold: Callable[..., object]
+    ) -> tuple[ttk.Button, ttk.Menubutton]:
+        """Hold (in Later) and Hold in ▾ (the same image lanes as Lane ▾), for an image that stays undecided."""
+
+        button = ttk.Button(parent, text="Hold (H)", style="Dark.TButton", command=on_hold)
+        chooser = ttk.Menubutton(parent, text="Hold in ▾", style="Dark.TButton")
+        menu = tk.Menu(chooser, tearoff=False)
+        menu.configure(
+            postcommand=lambda: self.fill_lane_menu(
+                menu, IMAGE, lambda choice: on_hold(lane=choice)
+            )
+        )
+        chooser.configure(menu=menu)
+        attach_tooltip(
+            chooser, "Hold the image undecided in the lane you choose. It still needs a decision."
+        )
+        self.hold_menu = menu
+        return button, chooser
+
+    def lane_metadata(
+        self,
+        disposition: str,
+        item: ReviewItem | None,
+        lane: LaneChoice | None,
+        held: Mapping[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        """The lane a decision's row names, or ``None`` to leave it to the default.
+
+        Plain Hold uses Later (the default lane when the lists do not offer it). Plain Retain of a held image keeps
+        the lane it waits in, as the phone's Keep does.
+        """
+
+        if disposition == "retain" and lane is None and held is not None:
+            return {REVIEW_LANE: dict(held)}
+        if disposition == DISPOSITION_HOLD and lane is None:
+            offered = {found.id for found in offered_lanes(self.lists, IMAGE)}
+            lane = LaneChoice(INBOX_LANE if INBOX_LANE in offered else "")
+        if lane is None or item is None:
+            return None
+        return keep_metadata(
+            self.lists, item.path, lane_id=lane.lane, action=lane.action, album_id=lane.album
+        )
+
+    def lane_label(self, lane_id: str) -> str:
+        found = next((lane for lane in self.lists.lanes if lane.id == lane_id), None)
+        return found.label if found is not None else lane_id
+
     def build_reason_row(
         self, parent: tk.Misc, on_save: Callable[[list[str], list[str], str], None]
     ) -> ReasonRow:
@@ -510,7 +563,7 @@ class ReviewLaneTools:
                 values=(
                     item.name,
                     _STATE_TEXT.get(item.state, item.state)
-                    + (" · not decided" if item.entry.held else ""),
+                    + (f" · {NOT_DECIDED}" if item.entry.held else ""),
                     action_label(entry.action) if entry.action else "",
                     ", ".join(self._reason_label(reason) for reason in entry.reasons),
                     entry.since[:19].replace("T", " "),

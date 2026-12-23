@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -19,8 +20,19 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
 from src.gui.view_contracts.media_inspector_contract import VIDEO_SUFFIXES
 from src.gui.view_contracts.review_workspace_contract import STATE_LABELS, LastDecision
+from src.gui.widgets.media_viewer_controls import ViewerStrip
+from src.review.review_evidence import DISPOSITION_HOLD
 
 THUMBNAIL_EDGE = 40
+
+#: The Review tab's decision keys (either case), in the tab and in the detached viewer.
+DECISION_KEYS = (
+    ("r", "retain"),
+    ("d", "discard"),
+    ("w", "rework"),
+    ("h", DISPOSITION_HOLD),
+    ("u", "undo"),
+)
 
 #: What Undo will take back next: the saved rating first, then the decision the strip shows.
 UNDO_TEXT = "Undo decision"
@@ -34,6 +46,7 @@ UNDO_RATING_TIP = (
 _WORDS = {
     "retain": ("Kept", "#1a7f45", "#ffffff"),
     "discard": ("Deleted", "#c43a33", "#ffffff"),
+    DISPOSITION_HOLD: ("Not decided", TOKENS.colors.surface_tertiary, TOKENS.colors.text_primary),
     "rework": ("Rework", TOKENS.colors.status_warning, "#000000"),
 }
 #: A decision that left the image with none (Restore).
@@ -60,6 +73,21 @@ def viewer_rating_status(tab: Any) -> str:
     )
     parts = (STATE_LABELS[tab._session.state_of(key)], rating, tab._feedback_status_var.get())
     return "  |  ".join(part for part in parts if part)
+
+
+def build_viewer_rating(tab: Any, strip: ViewerStrip) -> None:
+    """The decision bar again, in its order and with its shortcuts; every control is the tab's own."""
+
+    for button in (tab.retain_button, tab.discard_button, tab.mark_rework_button, tab.hold_button):
+        strip.mirror(button)
+    strip.mirror(tab.restore_button, shown=lambda: bool(tab.restore_button.winfo_manager()))
+    strip.label("Rating")
+    strip.spinbox(tab.rating_var, from_=1, to=5)
+    strip.mirror(tab.save_rating_button)
+    strip.status(partial(viewer_rating_status, tab))
+    for sequence, value in DECISION_KEYS:
+        for key in (sequence, sequence.upper()):
+            strip.key(f"<Key-{key}>", partial(tab._on_decision_key, value))
 
 
 class LastDecisionStrip(ttk.Frame):
@@ -117,7 +145,10 @@ class LastDecisionStrip(ttk.Frame):
             self.hide()
             return
         self.show(
-            last.path, last.disposition, [label(r) for r in last.reasons], thumbnail=thumbnail
+            last.path,
+            last.disposition,
+            [last.lane] if last.lane else [label(r) for r in last.reasons],
+            thumbnail=thumbnail,
         )
         self.undo_button.configure(text=UNDO_RATING_TEXT if undoes_rating else UNDO_TEXT)
         self._undo_tooltip.text = UNDO_RATING_TIP if undoes_rating else UNDO_TIP
@@ -166,4 +197,10 @@ class LastDecisionStrip(ttk.Frame):
         )
 
 
-__all__ = ["THUMBNAIL_EDGE", "LastDecisionStrip", "viewer_rating_status"]
+__all__ = [
+    "DECISION_KEYS",
+    "THUMBNAIL_EDGE",
+    "LastDecisionStrip",
+    "build_viewer_rating",
+    "viewer_rating_status",
+]

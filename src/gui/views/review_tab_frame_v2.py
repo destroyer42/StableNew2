@@ -53,13 +53,16 @@ from src.gui.view_contracts.review_workspace_contract import (
     undo_rating_text,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
-from src.gui.views.review_last_decision_v2 import LastDecisionStrip, viewer_rating_status
+from src.gui.views.review_last_decision_v2 import (
+    DECISION_KEYS,
+    LastDecisionStrip,
+    build_viewer_rating,
+)
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
-from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.tab_overview_panel_v2 import TabOverviewPanel, get_tab_overview_content
@@ -91,6 +94,7 @@ from src.review.effective_prompt import (
 from src.review.improvement_evidence import ImprovementPair
 from src.review.review_desk_lanes import delete_metadata, keep_metadata
 from src.review.review_evidence import (
+    DISPOSITION_HOLD,
     REVIEW_LANE,
     InspectionDraft,
     clear_inspection,
@@ -254,6 +258,7 @@ class ReviewTabFrame(ttk.Frame):
             output_root=lambda: self._output_root(),
             archive=lambda path, digest: self._archive_on_worker(path, digest),
             restore=lambda path, digest, alt: self._restore_on_worker(path, digest, alt),
+            lane_label=lambda lane: self._lanes.lane_label(lane),
         )
         self._row_texts: list[str] = []
         self._undo_order: list[str] = []
@@ -447,13 +452,8 @@ class ReviewTabFrame(ttk.Frame):
         style_listbox_widget(self.images_list)
         self.images_list.grid(row=0, column=0, sticky="nsew")
         self.images_list.bind("<<ListboxSelect>>", self._on_image_select)
-        # Keyboard triage: R retains, D discards, W marks for Re-work, U undoes; the next undecided image is shown.
-        for sequence, disposition in (
-            ("r", "retain"),
-            ("d", "discard"),
-            ("w", "rework"),
-            ("u", "undo"),
-        ):
+        # Keyboard triage: R retains, D discards, W marks for Re-work, H holds, U undoes; the next one is shown.
+        for sequence, disposition in DECISION_KEYS:
             handler = self._decision_key_handler(disposition)
             workspace_handler = self._workspace_key_handler(disposition)
             for key in (sequence, sequence.upper()):
@@ -574,7 +574,7 @@ class ReviewTabFrame(ttk.Frame):
         self.preview.bind("<<MediaHidden>>", lambda _event: self._close_inspection(), add="+")
         self.preview.set_viewer_host(
             navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select),
-            rating_controls=self._build_viewer_rating,
+            rating_controls=partial(build_viewer_rating, self),
         )
 
         self.last_decision_strip = LastDecisionStrip(right, self._work, self._undo_last_action, 3)
@@ -633,20 +633,6 @@ class ReviewTabFrame(ttk.Frame):
     def _viewer_select(self, index: int) -> None:
         self._select_key(item_key(self._image_index_by_row[index]))
 
-    def _build_viewer_rating(self, strip: ViewerStrip) -> None:
-        """The decision bar again, in its order and with its shortcuts; every control is the tab's own."""
-
-        for button in (self.retain_button, self.discard_button, self.mark_rework_button):
-            strip.mirror(button)
-        strip.mirror(self.restore_button, shown=lambda: bool(self.restore_button.winfo_manager()))
-        strip.label("Rating")
-        strip.spinbox(self.rating_var, from_=1, to=5)
-        strip.mirror(self.save_rating_button)
-        strip.status(partial(viewer_rating_status, self))
-        for sequence, value in (("r", "retain"), ("d", "discard"), ("w", "rework"), ("u", "undo")):
-            for key in (sequence, sequence.upper()):
-                strip.key(f"<Key-{key}>", partial(self._on_decision_key, value))
-
     def _decision_key_handler(self, value: str) -> Callable[[tk.Event], str]:
         def handle(_event: tk.Event) -> str:
             return self._on_decision_key(value)
@@ -662,7 +648,7 @@ class ReviewTabFrame(ttk.Frame):
         return handle
 
     def _owns_decision_key(self, event: tk.Event) -> bool:
-        """R/D/W/U act when focus is on a non-text widget inside this tab and no Control/Alt is held."""
+        """R/D/W/H/U act when focus is on a non-text widget inside this tab and no Control/Alt is held."""
 
         try:
             if not self.winfo_exists():
@@ -701,6 +687,9 @@ class ReviewTabFrame(ttk.Frame):
             style="Dark.TButton",
             command=lambda: self._decide_current("rework"),
         )
+        self.hold_button, self.hold_menu_button = self._lanes.build_hold_controls(
+            bar, partial(self._decide_current, DISPOSITION_HOLD)
+        )
         self.restore_button = ttk.Button(
             bar, text="Restore", style="Dark.TButton", command=self._restore_current
         )
@@ -712,6 +701,8 @@ class ReviewTabFrame(ttk.Frame):
             self.lane_button,
             self.discard_button,
             self.mark_rework_button,
+            self.hold_button,
+            self.hold_menu_button,
         ):
             bar.add(button)
         self.reason_row = self._lanes.build_reason_row(holder, self._save_reasons)
@@ -722,6 +713,7 @@ class ReviewTabFrame(ttk.Frame):
             "retain": attach_tooltip(self.retain_button, ""),
             "discard": attach_tooltip(self.discard_button, ""),
             "rework": attach_tooltip(self.mark_rework_button, ""),
+            DISPOSITION_HOLD: attach_tooltip(self.hold_button, ""),
         }
         bar.add(ttk.Label(bar, text="Rating", style="Dark.TLabel"))
         bar.add(
@@ -2821,6 +2813,7 @@ class ReviewTabFrame(ttk.Frame):
             ("retain", self.retain_button),
             ("discard", self.discard_button),
             ("rework", self.mark_rework_button),
+            (DISPOSITION_HOLD, self.hold_button),
         ):
             gate = session.decide_state(key, disposition)
             enabled, reason = gate.enabled, gate.reason
@@ -2829,6 +2822,7 @@ class ReviewTabFrame(ttk.Frame):
                 reason = "Learning evidence is not connected, so a decision cannot be recorded."
             button.configure(state="normal" if enabled else "disabled")
             self._decision_tooltips[disposition].text = reason
+        self.hold_menu_button.configure(state=str(self.hold_button.cget("state")))
         archived = key is not None and session.state_of(key) is ItemState.ARCHIVED
         self._decision_bar.set_shown(self.restore_button, archived)
         restorable = archived and connected and session.decide_state(key, "restore").enabled
@@ -2947,15 +2941,11 @@ class ReviewTabFrame(ttk.Frame):
         if self._rating_touched and self._selected_image_path is not None:
             self._save_feedback()  # a rating set before the decision is saved with it
         item = self._session.item(key)
-        metadata = None
-        if lane is not None and item is not None:
-            metadata = keep_metadata(
-                self._lanes.lists,
-                item.path,
-                lane_id=lane.lane,
-                action=lane.action,
-                album_id=lane.album,
-            )
+        held = self._session.facts_of(key).hold
+        if disposition == DISPOSITION_HOLD and lane is None and held is not None:
+            self._advance_after_decision(key)  # it already waits in its lane: nothing to record
+            return True
+        metadata = self._lanes.lane_metadata(disposition, item, lane, held)
         self.reason_row.dismiss()  # the reasons row belongs to the decision just before this one
         if len(targets) > 1:
             began = self._session.decide_many(targets, disposition, metadata=metadata)

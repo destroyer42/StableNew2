@@ -424,3 +424,68 @@ def test_the_harvest_host_tells_the_opener_of_saves_from_the_source_it_opened(tk
     host.dialog.on_saved("second")
 
     assert library == ["first", "second"] and lane == ["first"]
+
+
+@pytest.mark.gui
+def test_hold_by_key_waits_undecided_in_later_and_undo_takes_it_back(tk_root, tmp_path):
+    tab = ReviewTabFrame(tk_root)
+    try:
+        paths, writer = _open(tab, tmp_path)
+        key = item_key(paths[0])
+        plain = tab.images_list.get(1)
+        assert tab.images_list.bind("<Key-h>") and tab.images_list.bind("<Key-H>")
+
+        tab._on_decision_key("hold")
+
+        [metadata] = _metadata(writer)
+        assert metadata["review_disposition"] == "hold" and "user_rating" not in metadata
+        assert metadata["review_lane"] == {"id": "inbox", "action": None, "album": None}
+        assert tab._session.state_of(key) is ItemState.TO_REVIEW
+        assert tab.images_list.get(0) == "[To review] s0.png · Later · not decided"
+        assert (
+            tab.images_list.get(1) == plain == "[To review] s1.png"
+        )  # an image without a hold is as before
+        assert tab._current_key() == item_key(paths[1])  # the next one is shown
+        assert tab.last_decision_strip.word.cget("text") == "Not decided"
+        assert tab.last_decision_strip.reasons.cget("text") == "Later"
+
+        tab._on_decision_key("undo")
+        assert _metadata(writer)[-1]["review_disposition"] == "cleared"
+        assert tab.images_list.get(0) == "[To review] s0.png"
+    finally:
+        tab.destroy()
+
+
+@pytest.mark.gui
+def test_a_held_image_moves_lane_keeps_it_on_retain_and_a_decided_one_is_not_held(
+    tk_root, tmp_path
+):
+    tab = ReviewTabFrame(tk_root)
+    try:
+        paths, writer = _open(tab, tmp_path)
+        key = item_key(paths[0])
+        tab._on_decision_key("hold")
+        tab._select_key(key)
+        assert tab._decide_current("hold", lane=LaneChoice("rework", "fix_hands"))
+        tab._select_key(key)
+        tab._on_decision_key("hold")  # already waiting: nothing more is recorded
+        assert len(_metadata(writer)) == 2
+
+        tab._select_key(key)
+        tab._on_decision_key("retain")  # like the phone's Keep, in the lane it waits in
+        lane = {"id": "rework", "action": "fix_hands", "album": None}
+        assert _metadata(writer)[-1]["review_disposition"] == "retain"
+        assert _metadata(writer)[-1]["review_lane"] == lane
+
+        tab._select_key(key)
+        assert str(tab.hold_button.cget("state")) == "disabled"
+        assert str(tab.hold_menu_button.cget("state")) == "disabled"
+        tab._on_decision_key("hold")
+        assert len(_metadata(writer)) == 3
+
+        tab._on_decision_key("undo")
+        assert _metadata(writer)[-1]["review_disposition"] == "hold"
+        assert _metadata(writer)[-1]["review_lane"] == lane
+        assert tab.images_list.get(0) == "[To review] s0.png · Rework · not decided"
+    finally:
+        tab.destroy()
