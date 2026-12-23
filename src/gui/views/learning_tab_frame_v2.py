@@ -259,6 +259,7 @@ class LearningTabFrame(ttk.Frame):
             command=self._on_commit_stored_drafts,
         )
         self.stored_drafts_button.grid(row=1, column=5, columnspan=3, sticky="e", padx=(4, 0), pady=(6, 0))
+        from src.gui.views.daily_ten_window import open_daily_ten
         from src.gui.views.keep_rates_window import open_keep_rates
         from src.gui.views.model_evidence_window import open_model_evidence
 
@@ -270,6 +271,9 @@ class LearningTabFrame(ttk.Frame):
         # LEARN-JOIN: read-only keep and favourite rates; shown in Simple and Advanced.
         self.keep_rates_button = ttk.Button(evidence_actions, text="What You Keep", command=lambda: open_keep_rates(self))
         self.keep_rates_button.pack(side="right", padx=(0, 4))
+        # LEARNING-DAILY-TEN: the day's rating set, shared with the phone's To Rate list.
+        self.daily_ten_button = ttk.Button(evidence_actions, text="Today's Ten", command=lambda: open_daily_ten(self))
+        self.daily_ten_button.pack(side="right", padx=(0, 4))
         attach_tooltip(
             self.stored_drafts_button,
             "Save the rated drafts left in other saved experiments as ratings. Shows what it will do first.",

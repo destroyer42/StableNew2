@@ -43,6 +43,7 @@ from src.app.review_gateway_client import (
 from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
 from src.learning import probe_rating
+from src.review import review_scores
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.clip_audio import clip_has_sound
 from src.video.movement_setup import FEATURE as SETUP_FEATURE
@@ -87,6 +88,10 @@ VideoVerifier = Callable[[Path, Callable[[], bool]], bool | None]
 VERIFY_TIMEOUT_SECONDS = 300
 #: A cycle checks at most this many cached copies it has not yet checked in this process (self-heal).
 CACHE_CHECKS_PER_CYCLE = 8
+
+
+#: LEARNING-DAILY-TEN: the gateway takes a sitting with items left out.
+PARTIAL_FEATURE = "rating_partial"
 
 
 def default_rating_folder() -> Path:
@@ -267,8 +272,11 @@ class RatingTaskSync:
         video_encoder: VideoEncoder = encode_rating_video,
         video_verifier: VideoVerifier = verify_rating_video,
         monotonic: Callable[[], float] = time.monotonic,
+        prepare: Callable[[bool, Event], None] | None = None,
     ) -> None:
         self.folder = Path(folder)
+        #: LEARNING-DAILY-TEN: ``(busy, cancel)``, called first in each step; it may register a sitting.
+        self._prepare = prepare
         self._ledger = ledger
         self._video_encoder = video_encoder
         self._video_verifier = video_verifier
@@ -304,6 +312,11 @@ class RatingTaskSync:
         if FEATURE not in client.features:
             self.waiting = None
             return
+        if self._prepare is not None:
+            try:
+                self._prepare(busy, cancel)
+            except Exception as error:  # noqa: BLE001 - the other sittings go on
+                log.warning("Today's rating set was not made (%s)", type(error).__name__)
         if not self.folder.is_dir():
             return
         specs = {spec.task_id: spec for _path, spec, _error in self._load() if spec is not None}
@@ -499,11 +512,19 @@ class RatingTaskSync:
 
         files: dict[str, Path] = {}
         waiting = False
+        # A partial sitting's picture may have been deleted (moved to the archive) since it was picked.
+        moved = (
+            {unit.path: review_scores.locate(unit) for unit in review_scores.sitting_items(spec)}
+            if spec.partial
+            else {}
+        )
 
         def media(value: str) -> dict[str, Any] | None:
             nonlocal waiting
             try:
-                target, variant = self._rendition(spec.path(value), busy, cancel)
+                target, variant = self._rendition(
+                    moved.get(spec.path(value)) or spec.path(value), busy, cancel
+                )
             except _Waiting:
                 waiting = True  # keep going: encode what this cycle still can
                 return None
@@ -565,7 +586,10 @@ class RatingTaskSync:
         state = self._state(spec.task_id)
         if state.get("status") == "done":
             return
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        content = path.read_bytes()
+        if spec.partial:
+            content += spec.result_path("index").read_bytes()  # an item rated on the PC changes it
+        digest = hashlib.sha256(content).hexdigest()
         sent = self._sent.get(spec.task_id)
         if sent and sent[0] == digest and self._monotonic() - sent[1] < HEARTBEAT_SECONDS:
             return
@@ -586,6 +610,13 @@ class RatingTaskSync:
             mark_sound="item_sound" in client.features,
             thumbs="rating_thumbs" in client.features,
         )
+        if spec.partial and PARTIAL_FEATURE in client.features:
+            # An older gateway is not told: it then wants every item answered.
+            rated = review_scores.rated_items(spec)
+            manifest["partial"] = True
+            for item in manifest["items"]:
+                if item["item_id"] in rated:
+                    item["rated"] = True
         status, missing = client.post_rating_task(manifest)
         if status == "incomplete":
             for name in sorted(missing):

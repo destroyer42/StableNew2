@@ -46,6 +46,7 @@ const clipsOf = (item) => (isScores() ? item.clips.map((clip) => clip.clip_id) :
 const required = () => current.criteria.filter((c) => c.required).map((c) => c.criterion_id);
 
 function complete(item) {
+  if (item.rated) return true; // LEARNING-DAILY-TEN: rated on the PC
   if (isGrid(current)) return gridComplete(item, answerFor); // RG-RANK: reject, anatomy and adherence as well as the order
   return clipsOf(item).every((clipId) => {
     const { values } = answerFor(item.item_id, clipId);
@@ -164,7 +165,10 @@ function itemNodes(item) {
       ]),
     );
   }
-  if (isScores()) {
+  if (item.rated) {
+    stage.append(...clips.map(figure));
+    nodes.push(stage, el("p", { text: t("rating.rated_on_pc"), hook: "rating.rated_on_pc" }));
+  } else if (isScores()) {
     stage.append(...clips.map((clip) => el("div", { class: "rt-scored" }, [figure(clip), controls(item, clip.clip_id)])));
     nodes.push(stage);
   } else {
@@ -181,6 +185,11 @@ function updateFooter() {
   if (!button) return;
   if (isSetup(current)) return setupFooter(button, current);
   const done = current.items.filter(complete).length;
+  if (current.partial) {
+    button.disabled = !current.items.some((item) => !item.rated && complete(item));
+    button.textContent = done < current.items.length ? `Submit (${done} of ${current.items.length} rated)` : "Submit ratings";
+    return;
+  }
   button.disabled = done < current.items.length;
   button.textContent =
     done < current.items.length ? `${done} of ${current.items.length} answered` : "Submit ratings";
@@ -193,7 +202,7 @@ function go(next) {
 async function submit(button) {
   const ask = isSetup(current)
     ? setupAsk(current)
-    : { title: t("rating.submit_title"), text: t("rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
+    : { title: t("rating.submit_title"), text: t(current.partial && !current.items.every(complete) ? "rating.submit_partial" : "rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
   if (!ask || !(await confirmSheet(ask))) return;
   button.disabled = true;
   try {

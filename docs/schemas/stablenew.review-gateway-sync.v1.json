@@ -2481,6 +2481,10 @@
           "items": {
             "$ref": "#/$defs/rating_clip"
           }
+        },
+        "rated": {
+          "description": "LEARNING-DAILY-TEN: already rated on the PC, in a 'partial' task; the phone shows it as done.",
+          "const": true
         }
       }
     },
@@ -2546,6 +2550,10 @@
             "probe",
             "setup"
           ]
+        },
+        "partial": {
+          "description": "LEARNING-DAILY-TEN: a scores sitting that may be submitted with items left out. Sent only when health lists 'rating_partial'.",
+          "const": true
         },
         "created_at": {
           "$ref": "#/$defs/timestamp"

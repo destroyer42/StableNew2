@@ -462,3 +462,49 @@ def test_the_pc_gets_the_notes_and_a_resent_submit_tells_the_truth_after_a_refus
     # A late resend of the same request must not report the refused ratings as still on their way.
     assert submit(rig).json() == {"submission_id": first["submission_id"], "state": "refused"}
     assert pending(rig) == []
+
+
+# --- LEARNING-DAILY-TEN: a set with items left out ------------------------------------------------------------------
+
+
+def _daily(*rated: str) -> dict:
+    task = samples.score_task("demo-daily")
+    task["criteria"] = [{**task["criteria"][2], "required": True}]
+    task["items"] = [
+        {"item_id": item_id, "clips": task["items"][0]["clips"][:1]}
+        for item_id in ("i01", "i02", "i03")
+    ]
+    for item in task["items"]:
+        if item["item_id"] in rated:
+            item["rated"] = True
+    task["partial"] = True
+    return task
+
+
+def test_a_partial_set_is_submitted_with_one_answer_but_not_with_none(rig: Rig) -> None:
+    paired(rig)
+    samples.publish(rig, _daily("i01"))
+    shown = detail(rig, "demo-daily")
+    assert shown["partial"] is True
+    assert [item.get("rated", False) for item in shown["items"]] == [True, False, False]
+    assert submit(rig, "demo-daily").status_code == 422
+    assert answer(rig, "demo-daily", "i02", {"overall": "4"}, clip_id="A").status_code == 200
+    assert listed(rig)["tasks"][0]["answered"] == 2
+    assert submit(rig, "demo-daily").status_code == 200
+    [submission] = pending(rig)
+    assert [a["item_id"] for a in submission["answers"]] == ["i02"]
+
+
+def test_an_item_can_be_marked_rated_after_answers_came_in(rig: Rig) -> None:
+    paired(rig)
+    samples.publish(rig, _daily())
+    assert answer(rig, "demo-daily", "i02", {"overall": "4"}, clip_id="A").status_code == 200
+    samples.publish(rig, _daily("i03"))
+    assert detail(rig, "demo-daily")["items"][2]["rated"] is True
+
+
+def test_only_a_scores_set_may_be_partial(rig: Rig) -> None:
+    task = samples.pair_task()
+    task["partial"] = True
+    reply = rig.sync.post("/sync/v1/rating-tasks", json=task)
+    assert reply.status_code == 422

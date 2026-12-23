@@ -102,3 +102,31 @@ def test_a_ranking_is_tapped_best_first_and_submitted(phone, gateway) -> None:
 
     (answer,) = submit(phone, gateway)
     assert answer["values"] == {"motion": "B>A"}
+
+
+def test_a_daily_set_is_submitted_with_some_left_out_and_shows_what_the_pc_rated(
+    phone, gateway
+) -> None:
+    task = score_task("demo-daily")
+    task["criteria"] = [{**task["criteria"][2], "required": True}]
+    clips = task["items"][0]["clips"][:1]
+    task["items"] = [{"item_id": f"i0{n}", "clips": clips} for n in (1, 2, 3)]
+    task["items"][0]["rated"] = True
+    task["partial"] = True
+    publish(gateway, task)
+    pair(phone, gateway)
+    open_task(phone, "Demo scores")
+
+    # It opens at the first picture left to rate; the PC's one has no stars to press.
+    button = phone.locator("#rt-submit")
+    expect(button).to_be_disabled()
+    if hook(phone, "rating.rated_on_pc").is_visible():
+        phone.get_by_role("button", name="Next").click()
+    phone.locator(".rt-options.score [data-value='4']").first.click()
+    expect(button).to_be_enabled()
+    button.click()
+    hook(phone, "rating.submit-confirm").click()
+    (submission,) = wait_for(gateway.rating_submissions, what="the submission")
+    assert [(a["item_id"], a["values"]) for a in submission["answers"]] == [
+        ("i02", {"overall": "4"})
+    ]

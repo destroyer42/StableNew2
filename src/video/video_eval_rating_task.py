@@ -74,6 +74,7 @@ _SPEC_FIELDS = frozenset(
         "follow_up",
         "follow_up_of",
         "form",
+        "partial",
     }
 )
 _ADAPTERS = {
@@ -161,6 +162,12 @@ class RatingSpec:
 
     def result_path(self, name: str) -> Path:
         return self.path(str(self.data["result"][name]))
+
+    @property
+    def partial(self) -> bool:
+        """LEARNING-DAILY-TEN: what is answered counts; the other items may be left out."""
+
+        return self.data.get("partial") is True
 
     @property
     def clip_scoped(self) -> bool:
@@ -373,6 +380,11 @@ def validate_spec(data: Any) -> RatingSpec:
             all(clip.get("key") for item in items for clip in item["clips"]),
             "ratings_csv clips name their entry in the key file",
         )
+
+    _need(
+        "partial" not in data or (data["partial"] is True and result["adapter"] == REVIEW_SCORES),
+        "partial is true, for a review_scores sitting only",
+    )
 
     follow = data.get("follow_up")
     if follow is not None:
@@ -789,6 +801,15 @@ def _checked(spec: RatingSpec, answers: Any) -> dict[tuple[str, str], dict[str, 
             raise invalid
         return found
     required = spec.required()
+    if spec.partial:
+        whole = {
+            unit: answer
+            for unit, answer in found.items()
+            if all(name in answer["values"] for name in required)
+        }
+        if not whole:
+            raise invalid
+        return whole
     if any(
         name not in found.get(unit, {}).get("values", {}) for unit in units for name in required
     ):

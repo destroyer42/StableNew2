@@ -1,0 +1,6 @@
+{
+  "about": "LEARNING-DAILY-TEN: a rating sitting that may be submitted with items left out.",
+  "gateway_features": [
+    "rating_partial"
+  ]
+}
