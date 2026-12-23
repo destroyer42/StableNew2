@@ -325,32 +325,26 @@ Owner decisions (2026-11-16): Discard archives and never deletes; "archive" is a
 
 ### 3.7.2 Reasons and lanes (REVIEW-LANES LANES-E)
 
-The desktop half of `docs/work_packages/REVIEW-LANES_triage_chips_and_lanes.md` (sections 5.3, 6.1 and 6.2). A lane is
-metadata on the current decision; nothing here queues anything, rewrites a file or adds a store.
+Design: `docs/work_packages/REVIEW-LANES_triage_chips_and_lanes.md` (5.3, 6.1, 6.2). A lane is metadata on the current
+decision; nothing here queues anything or adds a store.
 
 - **Decisions.** Retain writes the default lane (`review_lane`, Gallery unless the lists say otherwise); **Lane ▾**
-  beside it retains into a chosen lane (Rework with its action, Make clip, Rate, Gallery with an album, Later).
-  After Discard an optional **Why?** row offers the image Delete reasons (and Other with a note); Save adds one more
-  Discard row with `review_reasons` (the file is not moved again; Undo still takes back the discard); × dismisses
-  it, and the next decision closes it. Re-work stays a `rework` row and is listed in Rework, on the desk. Reasons
-  and lanes are chosen with `ReviewLists.choose`, so an unknown or retired id is dropped and recorded, never refused
-  (`src/review/review_desk_lanes.py`). `save_disposition` takes these members as `metadata` and then calls
-  `review_lanes.note_decision`, so the lane index (a projection in the sync ledger, rebuilt from the evidence)
-  follows every desktop decision.
+  retains into a chosen lane. **Discard because** has a button per image Delete reason: one click discards with it and
+  asks nothing. After a plain Discard an optional **Why?** row offers the reasons, and Other with a note; Save adds one
+  more Discard row with `review_reasons` (the file is not moved again; Undo still takes back the discard). Re-work stays
+  a `rework` row and is listed in Rework, on the desk. `ReviewLists.choose` drops and records an unknown or retired id
+  (`src/review/review_desk_lanes.py`). `save_disposition` takes these members as `metadata`, then calls
+  `review_lanes.note_decision`, so the lane index (a projection of the evidence) follows.
 - **Lane filter and lane view** (set bar): every lane with its count of unfinished items, and Finished (last 7
-  days), read from the lane index on the worker. Choosing a lane lists up to 500 of its items (newest first) with
-  Show in Review, Move to ▾ and Mark done (each a new Retain row), Open in Reprocess (Rework: opens the image for
-  Edit mask, Extend canvas or Reprocess), Open in Storyboard (Storyboard lane: the clip's job from repository
-  evidence, `StoryboardSubmissionService.create_from_clip`, then the item is done and the Storyboard tab shows it)
-  and Harvest Motion… (Harvest lane: the existing window; a saved motion window makes the item done). The desktop
-  reads no phone ledger, so a Gallery upload or a decided rework result shows as done on the phone only.
-- **Discard because** (under the decision buttons): one button per image Delete reason; a click discards the image with
-  that reason, asks nothing and leaves out the **Why?** row. Other is not there, because it needs a note.
-- **Deleted lane** (last in the lane filter; `src/gui/views/review_reasons_v2.py`, `src/review/review_desk_deleted.py`):
-  what is discarded now and still in the archive (`deleted_lane.shown_deleted`, read on the worker), "No reason yet"
-  first, then "With a reason". Reasons… gives or changes the reasons and the note (one more Discard row; an untouched
-  note is kept, an emptied one is cleared), Restore puts the file back and retains it in the default lane, Open file
-  shows the archived copy. Nothing can be moved into this lane.
+  days), read from the lane index on the worker. A lane lists up to 500 items (newest first) with Show in Review, Move
+  to ▾ and Mark done (each a new Retain row), Open in Reprocess (Rework), Open in Storyboard (the clip's job from
+  repository evidence, `StoryboardSubmissionService.create_from_clip`, then done) and Harvest Motion… (a saved motion
+  window makes the item done). A Gallery upload or a decided rework result shows as
+  done on the phone only.
+- **Deleted lane** (last in the filter; `src/gui/views/review_reasons_v2.py`, `src/review/review_desk_deleted.py`): what
+  is discarded and still in the archive, "No reason yet" first. Reasons… gives or changes reasons and note (an untouched
+  note is kept, an emptied one cleared), Restore puts the file back and retains it in the default lane, Open file shows
+  the archived copy. Nothing can be moved into it.
 - **Lists window.** "Review reasons and lanes…" (Settings, and **Lists…** beside the lane filter;
   `src/gui/views/review_lists_window_v2.py` over the Tk-free `src/review/review_lists_editor.py`): Delete reasons,
   Keep reasons and Lanes with Image and Clip columns, Add, Rename, Hide, Retire, Move up and down, Delete (a built-in
