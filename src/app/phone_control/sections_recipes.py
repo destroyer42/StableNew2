@@ -40,6 +40,8 @@ GROUPS: tuple[tuple[str, ...], ...] = (
     ("make_video", "rerun_clip"),
     ("continue_clip",),
 )
+#: The forms whose recipe makes a new picture (the others work on an existing one).
+NEW_PICTURE_TARGETS = frozenset({"txt2img", "prompt_edit", "run_pack"})
 CLIP_TARGETS = frozenset({"make_video", "rerun_clip", "continue_clip"})
 #: A phone setting key and the profile setting that holds it (the rest go in the profile's ``phone_values``).
 PROFILE_KEYS: Mapping[str, str] = {
