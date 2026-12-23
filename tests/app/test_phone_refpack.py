@@ -14,6 +14,7 @@ from src.conditioning import identity_unit
 from src.conditioning.openpose_catalog import LibraryEntry, LibraryListing
 from src.controller.app_controller_services.pack_draft_service import with_run_units
 from src.pipeline.prompt_pack_parser import PackRow
+from tests.helpers.review_gateway_fakes import validate_def
 
 
 def _row(**extra):
@@ -129,3 +130,79 @@ def test_a_legacy_openpose_row_is_listed_as_a_pose_unit_like_the_pc_editor_shows
         _row(conditioning=legacy, controlnet_units={"contract": "controlnet.v1", "units": [face]})
     )
     assert [line["type"] for line in both] == ["identity", "openpose"]
+
+
+# -- INSTANTID-USE: the face models, and InstantID's two units from one choice
+
+
+def _controlnet(monkeypatch, folder, *models):
+    folder.mkdir(exist_ok=True)
+    for model in models:
+        (folder / f"{model}.safetensors").write_bytes(b"x")
+    monkeypatch.setattr(
+        "src.conditioning.openpose_catalog.controlnet_folder", lambda _registry: folder
+    )
+
+
+def _face(digest, **extra):
+    return [{"row": 1, "kind": "face", "picture": digest, **extra}]
+
+
+def test_the_face_models_section_offers_instantid_or_names_the_missing_file(monkeypatch, tmp_path):
+    _pictures(monkeypatch)
+    _controlnet(monkeypatch, tmp_path / "cn", identity_unit.INSTANTID_MODEL)
+    section = refpack.face_models_section()
+    validate_def(section.body, "section_body_face_models")
+    by_id = {model["id"]: model for model in section.body["models"]}
+    instantid = by_id[identity_unit.INSTANTID_MODEL]
+    assert (instantid["label"], instantid["available"]) == ("InstantID", False)
+    assert instantid["missing"] == [
+        f"models/ControlNet/{identity_unit.INSTANTID_KEYPOINTS_MODEL}.safetensors"
+    ]
+    assert instantid["cfg"] == 4.5 and instantid["values"] == {
+        "weight": 0.6,
+        "keypoints_weight": 0.7,
+        "keypoints_start": 0.0,
+        "keypoints_end": 0.6,
+    }
+    assert "values" not in by_id[identity_unit.DEFAULT_MODEL]
+
+    _controlnet(monkeypatch, tmp_path / "cn", identity_unit.INSTANTID_KEYPOINTS_MODEL)
+    models = refpack.face_models_section().body["models"]
+    assert [m["available"] for m in models if m["label"] == "InstantID"] == [True]
+
+
+def test_choosing_instantid_makes_both_units_and_the_numbers_can_be_changed(monkeypatch, tmp_path):
+    digest = _pictures(monkeypatch)["faces/ann.png"]
+    model = identity_unit.INSTANTID_MODEL
+    with pytest.raises(ActionRefused) as error:  # its files are not there
+        _controlnet(monkeypatch, tmp_path / "cn")
+        refpack.row_units(_face(digest, model=model), (1,))
+    assert error.value.detail == "choice_unavailable"
+
+    _controlnet(monkeypatch, tmp_path / "cn", model, identity_unit.INSTANTID_KEYPOINTS_MODEL)
+    units = refpack.row_units(_face(digest, model=model), (1,))[1]
+    assert list(units) == identity_unit.new_identity_units("faces/ann.png", model=model)
+    changed = {"weight": 0.5, "keypoints_end": 1}
+    adapter, keypoints = refpack.row_units(_face(digest, model=model, values=changed), (1,))[1]
+    assert (adapter["weight"], keypoints["weight"], keypoints["guidance_end"]) == (0.5, 0.7, 1.0)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"values": {"weight": 0.5}},
+        {"model": identity_unit.INSTANTID_MODEL, "values": {"weight": 9}},
+        {"model": identity_unit.INSTANTID_MODEL, "values": {"weight": True}},
+        {"model": identity_unit.INSTANTID_MODEL, "values": {"keypoints_start": 0.6}},
+        {"model": identity_unit.INSTANTID_MODEL, "values": {"cfg": 4.5}},
+        {"kind": "pose", "model": identity_unit.INSTANTID_MODEL},
+    ],
+)
+def test_numbers_that_do_not_fit_are_refused(monkeypatch, tmp_path, extra):
+    digest = _pictures(monkeypatch)["faces/ann.png"]
+    both = (identity_unit.INSTANTID_MODEL, identity_unit.INSTANTID_KEYPOINTS_MODEL)
+    _controlnet(monkeypatch, tmp_path / "cn", *both)
+    with pytest.raises(ActionRefused) as error:
+        refpack.row_units(_face(digest, **extra), (1,))
+    assert error.value.detail == "setting_invalid"

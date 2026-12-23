@@ -7,6 +7,7 @@ records into relative library identities for the picker. ``cached_listing`` read
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,6 +94,45 @@ def refresh_listing(
     return _listing(registry, result.snapshot)
 
 
+#: Digest of a reference-folder file by (path, size, mtime), so a refresh reads only what changed.
+_REFERENCE_DIGESTS: dict[tuple[str, int, int], str] = {}
+_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+MAX_REFERENCES = 300
+
+
+def reference_entries() -> tuple[LibraryEntry, ...]:
+    """The pictures a face unit reads: the ``identity_references`` folder of the state dir. Missing folder: none."""
+
+    from src.conditioning.openpose_library import (
+        OpenPoseInputError,
+        identity_reference_root,
+        read_bounded_file,
+    )
+
+    try:
+        root = identity_reference_root()
+        paths = sorted(
+            path
+            for path in root.rglob("*")
+            if path.suffix.lower() in _IMAGE_SUFFIXES and path.is_file()
+        )[:MAX_REFERENCES]
+    except OSError:
+        return ()
+    found = []
+    for path in paths:
+        try:
+            stat = path.stat()
+            key = (str(path), stat.st_size, stat.st_mtime_ns)
+            digest = _REFERENCE_DIGESTS.get(key)
+            if digest is None:
+                digest = hashlib.sha256(read_bounded_file(path)).hexdigest()
+                _REFERENCE_DIGESTS[key] = digest
+            found.append(LibraryEntry(path.relative_to(root).as_posix(), stat.st_size, digest))
+        except (OSError, OpenPoseInputError, ValueError):
+            continue
+    return tuple(found)
+
+
 def filter_entries(entries: Iterable[LibraryEntry], query: str) -> list[LibraryEntry]:
     """Case-insensitive, whitespace-separated AND search over the relative identity (file name and folders)."""
 
@@ -117,5 +157,6 @@ __all__ = [
     "cached_listing",
     "controlnet_folder",
     "filter_entries",
+    "reference_entries",
     "refresh_listing",
 ]

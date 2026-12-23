@@ -87,13 +87,33 @@ def test_the_run_names_pictures_by_digest_in_row_order() -> None:
 def test_each_picker_offers_only_its_own_kinds_and_reads_the_choice() -> None:
     found = run(
         """
-        const fields = page.unitFields({ units: [] }, { face: "a".repeat(64) });
+        const fields = page.unitFields({ index: 1, units: [] }, { units: { 1: { face: "a".repeat(64) } }, values: {} });
         const selects = [];
         const walk = (one) => { if (one.tag === "select") selects.push(one); (one.children || []).forEach(walk); };
         walk(fields.node);
-        return [selects.map((s) => s.children.map((o) => o.attrs.value ?? o.value ?? "")), fields.read()];
+        const state = { units: {}, values: {} };
+        const again = page.unitFields({ index: 1, units: [] }, state);
+        again.keep();
+        return [selects.map((s) => s.children.map((o) => o.attrs.value ?? o.value ?? "")), fields.problem(), state.units];
         """
     )
 
     assert found[0] == [["", "a" * 64, "c" * 64], ["", "b" * 64, "c" * 64]]
-    assert found[1] == {"face": "a" * 64}
+    assert found[1:] == ["", {}]
+
+
+def test_a_face_model_and_its_numbers_go_with_the_face_entry_only() -> None:
+    found = run(
+        """
+        const units = { 2: { face: "a", pose: "b", model: "m", values: { weight: 0.5 } } };
+        return [page.unitsParam([2], units), page.unitWords(units[2])];
+        """
+    )
+
+    assert found == [
+        [
+            {"row": 2, "kind": "face", "picture": "a", "model": "m", "values": {"weight": 0.5}},
+            {"row": 2, "kind": "pose", "picture": "b"},
+        ],
+        "Face reference and Pose",
+    ]

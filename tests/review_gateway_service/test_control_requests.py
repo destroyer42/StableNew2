@@ -416,3 +416,9 @@ def test_a_run_may_carry_row_units_by_digest_and_nothing_else(queue_rig) -> None
     assert run([{**good, "kind": "hair"}]).status_code == 422
     assert run([{**good, "path": "../x"}]).status_code == 422
     assert run([good] * 21).status_code == 422
+    # INSTANTID-USE: a face model by its name, and InstantID's own numbers.
+    model = {**good, "model": "instant-id_face-adapter_sdxl"}
+    assert run([{**model, "values": {"weight": 0.5, "keypoints_end": 0.8}}]).status_code == 200
+    assert run([{**good, "model": "../x"}]).status_code == 422
+    assert run([{**model, "values": {"weight": 3}}]).status_code == 422
+    assert run([{**model, "values": {"cfg": 4.5}}]).status_code == 422

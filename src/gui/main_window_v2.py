@@ -15,6 +15,7 @@ from src.api.webui_process_manager import WebUIProcessManager
 from src.app.clip_recipe_library import library_of
 from src.controller.ports.presentation_actions import PresentationActions
 from src.gui.app_state_v2 import AppStateV2
+from src.gui.controlnet_base_settings import wire_run_cfg
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
 from src.gui.engine_settings_dialog import EngineSettingsDialog
 from src.gui.layout_v2 import configure_root_grid
@@ -724,13 +725,12 @@ class MainWindowV2:
 
         width_var = getattr(base_panel, "width_var", None)
         height_var = getattr(base_panel, "height_var", None)
-        if width_var is None or height_var is None:
+        picker = getattr(prompt_tab, "controlnet_picker", None)
+        wire_run_cfg(base_panel, picker)
+        if width_var is None or height_var is None or picker is None:
             return
 
         def push(*_args: object) -> None:
-            picker = getattr(prompt_tab, "controlnet_picker", None)
-            if picker is None:
-                return
             try:
                 picker.set_target_size((int(width_var.get()), int(height_var.get())))
             except (TypeError, ValueError):
