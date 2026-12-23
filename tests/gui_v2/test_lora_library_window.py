@@ -113,3 +113,27 @@ def test_the_panel_opens_one_window(env) -> None:
     again = env.panel.open_library()
     assert again is not first
     again.destroy()
+
+
+def test_an_unexpected_error_is_raised_and_the_window_is_usable_again(env, monkeypatch) -> None:
+    window = env.window
+
+    def broken(*_args, **_options):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(library, "import_lora", broken)
+    window.inspect(str(write_lora(env.path / "style_low_noise.safetensors")))
+    raised: list[BaseException] = []
+
+    def run(work) -> None:
+        try:
+            work()
+        except RuntimeError as exc:
+            raised.append(exc)
+
+    window._run = run
+    window.add()
+    window._poll()
+    assert len(raised) == 1
+    assert window.message_var.get() == "Not imported. The import stopped on an unexpected error."
+    assert window.add_button.instate(["!disabled"])

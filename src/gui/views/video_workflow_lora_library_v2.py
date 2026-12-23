@@ -6,7 +6,6 @@ worker; the window polls for the end. Nothing is imported until the operator has
 
 from __future__ import annotations
 
-import logging
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -17,8 +16,6 @@ from src.assets import lora_library as library
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.utils.thread_registry import get_thread_registry
 from src.video.ltx25_loras import loras_folders
-
-logger = logging.getLogger(__name__)
 
 _POLL_MS = 100
 _EXPERT_LABELS = (("high", "High noise"), ("low", "Low noise"), ("both", "Both"))
@@ -230,8 +227,9 @@ class LoraLibraryWindow(tk.Toplevel):
         strength = float(self.strength_var.get())
 
         def work() -> None:
+            answer: library.ImportedLora | str = "The import stopped on an unexpected error."
             try:
-                answer: library.ImportedLora | str = library.import_lora(
+                answer = library.import_lora(
                     chosen.path,
                     label=label,
                     expert=expert,
@@ -240,10 +238,8 @@ class LoraLibraryWindow(tk.Toplevel):
                 )
             except (ValueError, OSError) as exc:
                 answer = str(exc)
-            except Exception:  # the window must never wait for ever
-                logger.exception("LoRA import failed")
-                answer = "The import failed. The log says why."
-            self._answer.append(answer)
+            finally:  # an unexpected error goes to the app's crash report; the window never waits for ever
+                self._answer.append(answer)
 
         self._answer.clear()
         self._busy = True
