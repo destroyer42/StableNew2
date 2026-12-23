@@ -138,7 +138,7 @@ def loras_body(
             continue
         family = str(policy.family or "")
         low, high = _bounds(family)
-        group = {
+        group: dict[str, Any] = {
             "label": str(policy.display_name or family or "this checkpoint")[:60],
             "family": family[:32],
             "minimum": low,
