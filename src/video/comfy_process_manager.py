@@ -8,9 +8,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
@@ -29,6 +27,16 @@ from src.utils.process_observation import (
 from src.utils.thread_registry import get_thread_registry
 from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
+from src.video.comfy_start_control import (
+    ComfyAutostartOff,
+    ComfyLaunchFailed,
+    ComfyProcessConfig,
+    ComfyProcessExited,
+    ComfyStartupError,
+    StartControl,
+    bounded_output_tail,
+    saved_and_environment_launch,
+)
 from src.video.managed_comfy_runtime import (
     CK_ATTENTION_FLAG,
     missing_required_flags,
@@ -60,47 +68,10 @@ OWNED_START_MAX_SECONDS = 900.0
 _ACTIVITY_SAMPLE_SECONDS = 5.0
 # An exited child's last lines may still be in the pipe when its exit is seen.
 _EXIT_OUTPUT_DRAIN_SECONDS = 2.0
-_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-
-
-@dataclass
-class ComfyProcessConfig:
-    command: list[str]
-    working_dir: str | None = None
-    env_overrides: Mapping[str, str] | None = None
-    startup_timeout_seconds: float = 60.0
-    poll_interval_seconds: float = 0.5
-    auto_restart_on_crash: bool = False
-    autostart_enabled: bool = False
-    base_url: str | None = None
-    log_path: Path | None = None
-
-    def build_env(self) -> dict[str, str]:
-        env = dict(os.environ)
-        env.update(self.env_overrides or {})
-        return env
-
-
-class ComfyStartupError(RuntimeError):
-    """Raised when the managed Comfy process fails to start."""
-
-
-class ComfyLaunchFailed(ComfyStartupError):
-    """ComfyUI could not be started or never became ready; not a refusal to run one job."""
-
-
-class ComfyAutostartOff(ComfyStartupError):
-    """The job needs a ComfyUI that StableNew starts, and automatic start is off (typed for the queue's hold)."""
-
-
-class ComfyProcessExited(RuntimeError):
-    """The owned ComfyUI exited under a submitted prompt (typed for the queue's backend containment)."""
 
 
 # Seconds between looks at the launch tree while the exit watcher waits for the launcher to exit.
 _EXIT_WATCH_POLL_SECONDS = 10.0
-# A start waiting for another start to end looks at its cancel token this often.
-_START_LOCK_SLICE_SECONDS = 0.1
 # The watcher wakes this often to see a stop request, so a shutdown never waits out a whole poll.
 _EXIT_WATCH_SLICE_SECONDS = 0.5
 
@@ -120,11 +91,7 @@ class ComfyProcessManager:
     The child runs inside a ``ManagedProcess``: it is placed in its own OS container at launch (so a hard crash of this
     application cannot orphan it, and ``stop`` reaps its whole tree), its output is drained and decoded safely on
     bounded readers, and its log rotates.  Nothing outside this launch session is ever adopted or stopped.
-
-    Two re-entrant locks, always taken in this order.  ``_start_lock`` lets one start run at a time and is held through
-    the readiness wait, which can take minutes.  ``_process_lock`` covers only the moments in which the child is created
-    or stopped.  ``stop`` takes just the second one, so a cancel or the application's close never waits for a start; a
-    start that was overtaken by a ``stop`` gives up instead of launching again.
+    ``StartControl`` keeps starts apart, and a stop never waits for one.
     """
 
     def __init__(
@@ -135,12 +102,7 @@ class ComfyProcessManager:
     ) -> None:
         global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
         self._config = config
-        self._start_lock = threading.RLock()
-        self._process_lock = threading.RLock()
-        self._stop_calls = 0
-        # The running ``ensure_running``: the stop count it began with, and its cancel token.
-        self._start_began_at: int | None = None
-        self._start_token: CancelToken | None = None
+        self._starts = StartControl()
         _LAST_LAUNCH_CONFIG = config
         self._process_factory = process_factory
         self._managed: ManagedProcess | None = None
@@ -349,38 +311,17 @@ class ComfyProcessManager:
                     f"{exc} Wait for the owned runtime to be released."
                 ) from exc
 
-    @contextmanager
-    def _starting(self, cancel_token: CancelToken | None) -> Iterator[None]:
-        """Hold the start lock; a cancelled caller stops waiting for it."""
-
-        while not self._start_lock.acquire(timeout=_START_LOCK_SLICE_SECONDS):
-            if cancel_token is not None:
-                cancel_token.check_cancelled()
-        try:
-            yield
-        finally:
-            self._start_lock.release()
-
-    def _check_start_wanted(self, began_at: int) -> None:
-        """Refuse to launch after a stop or cancel that came during this start. The caller holds the process lock."""
-
-        if self._start_token is not None:
-            self._start_token.check_cancelled()
-        if self._stop_calls != began_at:
-            raise ComfyLaunchFailed("ComfyUI was stopped while it was starting")
-
     def start(
         self,
         *,
         required_flags: Sequence[str] = (),
         attention_profile: str | None = None,
     ) -> subprocess.Popen:
-        with self._starting(None):
-            began_at = self._stop_calls if self._start_began_at is None else self._start_began_at
-            return self._start_locked(required_flags, attention_profile, began_at)
+        with self._starts.starting():
+            return self._start_locked(required_flags, attention_profile)
 
     def _start_locked(
-        self, required_flags: Sequence[str], attention_profile: str | None, began_at: int
+        self, required_flags: Sequence[str], attention_profile: str | None
     ) -> subprocess.Popen:
         global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER
         required = workflow_launch_requirements(self.config.command, required_flags)
@@ -418,8 +359,8 @@ class ComfyProcessManager:
             label="comfy",
             log_path=self._config.log_path,
         )
-        with self._process_lock:
-            self._check_start_wanted(began_at)
+        with self._starts.process_lock:
+            self._starts.check_wanted()
             try:
                 process = managed.start()
             except Exception as exc:  # noqa: BLE001
@@ -550,8 +491,8 @@ class ComfyProcessManager:
     def stop(self, *, grace_seconds: float = 5.0, reason: str = "requested") -> bool:
         """Stop the owned child; never waits for a start in progress, which gives up instead."""
 
-        with self._process_lock:
-            self._stop_calls += 1
+        with self._starts.process_lock:
+            self._starts.note_stop()
             return self._stop_locked(grace_seconds, reason)
 
     def _stop_locked(self, grace_seconds: float, reason: str) -> bool:
@@ -649,13 +590,8 @@ class ComfyProcessManager:
         attention_profile: str | None = None,
         cancel_token: CancelToken | None = None,
     ) -> bool:
-        with self._starting(cancel_token):
-            previous = self._start_began_at, self._start_token
-            self._start_began_at, self._start_token = self._stop_calls, cancel_token
-            try:
-                return self._ensure_running_locked(required_flags, attention_profile, cancel_token)
-            finally:
-                self._start_began_at, self._start_token = previous
+        with self._starts.starting(cancel_token):
+            return self._ensure_running_locked(required_flags, attention_profile, cancel_token)
 
     def _ensure_running_locked(
         self,
@@ -684,10 +620,10 @@ class ComfyProcessManager:
                 )
             if cancel_token is not None:
                 cancel_token.check_cancelled()
-            with self._process_lock:
-                self._check_start_wanted(self._start_began_at or 0)
+            with self._starts.process_lock:
+                self._starts.check_wanted()
                 self.stop(reason="health check failed")
-                self._start_began_at = self._stop_calls  # this start's own stop
+                self._starts.own_stop_done()
         if cancel_token is not None:
             cancel_token.check_cancelled()
         self.start(required_flags=required_flags, attention_profile=attention_profile)
@@ -702,8 +638,10 @@ class ComfyProcessManager:
     ) -> bool:
         if not self.owns_process:
             return False
-        with self._starting(None):
-            self.stop(reason="restart")
+        with self._starts.starting():
+            with self._starts.process_lock:
+                self.stop(reason="restart")
+                self._starts.own_stop_done()
             self.start()
         if not wait_ready:
             return True
@@ -738,14 +676,9 @@ class ComfyProcessManager:
             "Managed ComfyUI did not become ready "
             f"(pid={pid}, process={process_state}, endpoint={base_url}, "
             f"timeout_seconds={self.readiness_timeout_seconds}, waited_seconds={waited_seconds:.0f}): {error}; "
-            f"stdout_tail={self._bounded_output_tail(self.get_stdout_tail())!r}; "
-            f"stderr_tail={self._bounded_output_tail(self.get_stderr_tail())!r}"
+            f"stdout_tail={bounded_output_tail(self.get_stdout_tail())!r}; "
+            f"stderr_tail={bounded_output_tail(self.get_stderr_tail())!r}"
         )
-
-    @staticmethod
-    def _bounded_output_tail(lines: list[str]) -> list[str]:
-        useful = [text for line in lines if (text := _ANSI_ESCAPE.sub("", line).rstrip())]
-        return [line[:240] for line in useful[-10:]]
 
 
 def get_global_comfy_process_manager() -> ComfyProcessManager | None:
@@ -765,16 +698,6 @@ def clear_global_comfy_process_manager() -> None:
     _LAST_LAUNCH_CONFIG = None
 
 
-def _saved_and_environment_launch(settings: Mapping[str, Any]) -> ComfyLaunchFacts:
-    """Saved + environment launch evidence; the environment override wins at startup (documented behaviour)."""
-
-    saved = tuple(str(part) for part in settings.get("comfy_command") or [])
-    env_command = tuple(
-        part for part in os.environ.get("STABLENEW_COMFY_COMMAND", "").split() if part
-    )
-    return ComfyLaunchFacts(saved_command=saved, environment_command=env_command)
-
-
 def read_comfy_launch_facts(config_manager: ConfigManager | None = None) -> ComfyLaunchFacts:
     """Saved, environment and active launch evidence for ``src/video/comfy_runtime_setup.py``; reads only.
 
@@ -783,7 +706,7 @@ def read_comfy_launch_facts(config_manager: ConfigManager | None = None) -> Comf
     """
 
     manager = config_manager or ConfigManager()
-    facts = _saved_and_environment_launch(manager.load_settings())
+    facts = saved_and_environment_launch(manager.load_settings())
     active = get_global_comfy_process_manager()
     launch_config = active.config if active is not None else _LAST_LAUNCH_CONFIG
     if launch_config is None:
@@ -817,7 +740,7 @@ def build_default_comfy_process_config(
     manager = config_manager or ConfigManager()
     raw_settings = manager._load_settings()
     settings = manager.load_settings()
-    command = list(_saved_and_environment_launch(settings).effective_command)
+    command = list(saved_and_environment_launch(settings).effective_command)
     if not command:
         return None
     working_dir = (
@@ -853,7 +776,9 @@ def build_default_comfy_process_config(
 
 __all__ = [
     "ComfyAutostartOff",
+    "ComfyLaunchFailed",
     "ComfyProcessConfig",
+    "ComfyProcessExited",
     "ComfyProcessManager",
     "ComfyStartupError",
     "build_default_comfy_process_config",

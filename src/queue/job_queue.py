@@ -29,6 +29,7 @@ from src.queue.dispatch_evidence import (
     refusal_envelope,
     withhold_requeue_after_progress,
 )
+from src.queue.dispatch_slot import DispatchSlot
 from src.queue.idle_batch_eligibility import (
     DEFER_HELD_HIGHER,
     DEFER_PHONE_CONFIRM,
@@ -41,9 +42,7 @@ from src.queue.idle_batch_eligibility import (
     is_low,
     sorted_tokens,
 )
-from src.queue.job_history_store import (
-    RETURN_REFUSED_CONTROL_ACTION,
-)
+from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict
@@ -84,7 +83,7 @@ class RemoveManyOutcome:
     errors: tuple[tuple[str, str], ...] = ()
 
 
-class JobQueue:
+class JobQueue(DispatchSlot):
     """Thread-safe runnable projection of one authoritative repository."""
 
     _FINAL_STATUSES = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
@@ -118,7 +117,6 @@ class JobQueue:
         # Process-lifetime dispatch fence (PR-RUNTIME-SHUTDOWN-140). Never persisted: unlike ``_paused`` it
         # must not survive the process, so jobs left QUEUED resume under the normal startup policy.
         self._dispatch_fenced = Event()
-        self._dispatch_reserved = False  # ``try_reserve_dispatch``: no job is claimed while set
         # Process-lifetime, in-memory WebUI dispatch hold (PR-QUEUE-WEBUI-171). Never persisted and never a
         # lifecycle status: held jobs stay durably QUEUED in their original order, and independent work (native
         # SVD / Comfy video) remains claimable. Distinct from ``_paused`` (the user's whole-queue pause).
@@ -266,33 +264,6 @@ class JobQueue:
     def is_webui_held(self) -> bool:
         with self._lock:
             return self._webui_hold is not None
-
-    def try_reserve_dispatch(self) -> bool:
-        """Take the one dispatch slot for work that must not run beside a job (a held backend's re-check).
-
-        Refused while a job runs, while the slot is taken, and while the queue is paused, fenced, quarantined or held for
-        an update. Until ``release_dispatch_reservation`` no job is claimed; everything else (cancel, submit, pause)
-        works as usual. In memory only.
-        """
-
-        with self._transition_lock, self._lock:
-            if (
-                self._dispatch_reserved
-                or self._paused
-                or self._dispatch_fenced.is_set()
-                or self._update_hold is not None
-                or self._gpu_quarantine is not None
-                or self._serial_attempt_ids
-                or any(job.status == JobStatus.RUNNING for job in self._jobs.values())
-            ):
-                return False
-            self._dispatch_reserved = True
-            return True
-
-    def release_dispatch_reservation(self) -> None:
-        with self._lock:
-            self._dispatch_reserved = False
-        self._notify_state_listeners()
 
     def hold_dispatch_for_update(self, *, reason: str) -> bool:
         """Stop every new claim before a live-update restart; the running job is untouched (LAUNCH-UPDATE-1).
@@ -683,8 +654,7 @@ class JobQueue:
         with self._lock:
             if (
                 self._paused
-                or self._dispatch_fenced.is_set()
-                or self._dispatch_reserved
+                or self._claims_closed()
                 or self._update_hold is not None
                 or self._serial_attempt_ids
             ):
@@ -707,7 +677,7 @@ class JobQueue:
     def get_next_job(self) -> Job | None:
         """Pop the next eligible job (held jobs are skipped without losing their place)."""
         with self._transition_lock, self._lock:
-            if self._paused or self._dispatch_fenced.is_set() or self._dispatch_reserved:
+            if self._paused or self._claims_closed():
                 return None
             found = self._pop_next_eligible_locked()
             if found is None:
@@ -1075,11 +1045,7 @@ class JobQueue:
                 if require_queued and job.status != JobStatus.QUEUED:
                     return None
                 if status is JobStatus.RUNNING and job.status is JobStatus.QUEUED:
-                    if (
-                        self._dispatch_fenced.is_set()
-                        or self._dispatch_reserved
-                        or self._is_held_locked(job)
-                    ):
+                    if self._claims_closed() or self._is_held_locked(job):
                         return None
                 candidate = self._candidate(job)
             if stage_checkpoints is not None:
@@ -1155,7 +1121,7 @@ class JobQueue:
             if self._serial_attempt_ids:
                 refresh_serial_projection(self)
             with self._lock:
-                if self._paused or self._dispatch_fenced.is_set() or self._dispatch_reserved:
+                if self._paused or self._claims_closed():
                     return None
                 found = self._pop_next_eligible_locked()
                 if found is not None:
