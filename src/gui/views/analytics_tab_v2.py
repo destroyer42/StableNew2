@@ -19,6 +19,7 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from src.analytics import catalogue_refresh
 from src.analytics import catalogue_view as cv
 from src.analytics import model_catalogue as mc
 from src.gui.ui_dispatcher import tk_dispatcher_for
@@ -304,6 +305,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         dispatch: Callable[[Callable[[], None]], None] | None = None,
         load: Callable[[Path], mc.LoadResult] | None = None,
         autoload: bool = True,
+        refresh: Callable[[Path], str] | None = None,
     ) -> None:
         super().__init__(parent)
         del app_controller, app_state  # read-only page: nothing to call
@@ -314,6 +316,11 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self.status_var = tk.StringVar(value="Loading the model catalogue ...")
         self._closed = False
         self._load = load or mc.load_catalogue
+        # The app's own copy follows its source folder; a path given by the caller is only read.
+        if refresh is None and catalogue_path is None:
+            refresh = catalogue_refresh.refresh_if_stale
+        self._refresh_copy = refresh
+        self._refresh_note = ""
         self._dispatch_fn = dispatch
         self._runner = BackgroundWorkRunner(
             spawn=pooled_spawn("Read the model catalogue file without blocking Tk"),
@@ -345,13 +352,14 @@ class AnalyticsTabFrameV2(ttk.Frame):
         super().destroy()
 
     def reload(self) -> None:
-        """Read the file again on a worker; the page redraws when it is back."""
+        """Refresh and read the file on a worker; the page redraws when it is back."""
 
         self.status_var.set("Loading the model catalogue ...")
         self.reload_button.configure(state="disabled")
         path = self.path
 
         def work() -> WorkOutcome:
+            self._refresh_note = self._refresh_copy(path) if self._refresh_copy else ""
             return WorkOutcome(value=self._load(path))
 
         self._runner.start("analytics-load", work, self._loaded)
@@ -363,11 +371,12 @@ class AnalyticsTabFrameV2(ttk.Frame):
             result = mc.LoadResult("broken", "The catalogue could not be read. Try Reload.")
         if not result.ok or result.doc is None:
             self.doc = None
-            self.status_var.set(result.message)
-            self._show_message(result.message)
+            message = f"{result.message}\n{self._refresh_note}".strip()
+            self.status_var.set(message)
+            self._show_message(message)
             return
         self.doc = result.doc
-        self.status_var.set(cv.status_text(result.doc))
+        self.status_var.set(f"{cv.status_text(result.doc)} {self._refresh_note}".strip())
         self._message_label.pack_forget()
         self.sections.pack(fill="both", expand=True)
         self._render()

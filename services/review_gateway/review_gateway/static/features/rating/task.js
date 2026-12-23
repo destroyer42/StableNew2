@@ -222,7 +222,9 @@ async function submit(button) {
     submitKey = submitKey || idempotencyKey();
     await api(`/api/rating/tasks/${encodeURIComponent(task.task_id)}/submit`, { idempotency_key: submitKey });
     submitKey = null;
-    location.hash = "#/rate";
+    // Only from this sitting's own screen: one opened while the answers were being sent stays.
+    const [, page, shown] = location.hash.split("/");
+    if (page === "rate" && shown && decodeURIComponent(shown) === task.task_id) location.hash = "#/rate";
     toast("Submitted. The PC records it when it next syncs.");
   } catch (error) {
     toast(error.reason || (error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again."));

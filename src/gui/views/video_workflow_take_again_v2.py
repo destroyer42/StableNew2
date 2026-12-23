@@ -25,10 +25,36 @@ from src.controller.take_again import (
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.video.motion_intent import compose_prompt
+from src.video.scene_prompt_clean import typed_video_words
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard import StoryboardError
 
 TITLE = "Again with changes on this take"
+
+
+def _typed(entered: str, own: str | None) -> tuple[str, bool]:
+    """A field as it will be read, and whether picture-prompt syntax was removed. The take's own text stays as it is."""
+
+    box = " ".join(entered.split())
+    if box == " ".join((own or "").split()):
+        return box, False
+    words = " ".join(typed_video_words(box).split())
+    return words, words != box
+
+
+def sent_words(clip: ClipContinuation, entered: Mapping[str, str]) -> str:
+    """What is sent instead of the boxes' text, one line each; empty when the words go as written."""
+
+    prompt, prompt_cleaned = _typed(entered.get("prompt", ""), clip.prompt)
+    motion, motion_cleaned = _typed(entered.get("motion", ""), clip.motion_phrase)
+    negative, negative_cleaned = _typed(entered.get("negative", ""), clip.negative_prompt)
+    lines = []
+    if prompt_cleaned or motion_cleaned:
+        lines.append(f"Sends: {compose_prompt(prompt or clip.prompt, motion)}")
+    if negative_cleaned:
+        lines.append(f"Avoid sends: {negative or clip.negative_prompt or 'the engine default'}")
+    return "\n".join(lines)
 
 
 def dialog_values(
@@ -40,13 +66,13 @@ def dialog_values(
     """
 
     values: dict[str, Any] = {}
-    prompt = " ".join(str(entered.get("prompt", "")).split())
+    prompt = _typed(str(entered.get("prompt", "")), clip.prompt)[0]
     if prompt and prompt != " ".join((clip.prompt or "").split()):
         values["prompt"] = prompt
-    motion = " ".join(str(entered.get("motion", "")).split())
+    motion = _typed(str(entered.get("motion", "")), clip.motion_phrase)[0]
     if motion != " ".join((clip.motion_phrase or "").split()):
         values["motion"] = motion
-    negative = " ".join(str(entered.get("negative", "")).split())
+    negative = _typed(str(entered.get("negative", "")), clip.negative_prompt)[0]
     if negative and negative != " ".join((clip.negative_prompt or "").split()):
         values["negative"] = negative
     length = str(entered.get("seconds", "")).strip()
@@ -105,11 +131,19 @@ class TakeAgainDialog(tk.Toplevel):
             self.entries[key] = entry
         if take_motion or clip.seconds is None:
             self.entries["seconds"].configure(state="disabled")
-        ttk.Label(frame, textvariable=self.message, wraplength=460).grid(
+        self.sent = tk.StringVar(value="")
+        ttk.Label(frame, textvariable=self.sent, wraplength=460).grid(
             row=len(rows), column=0, columnspan=2, sticky="w", pady=(6, 0)
         )
+        for key in ("prompt", "motion", "negative"):
+            self.vars[key].trace_add(
+                "write", lambda *_: self.sent.set(sent_words(clip, self.entered()))
+            )
+        ttk.Label(frame, textvariable=self.message, wraplength=460).grid(
+            row=len(rows) + 1, column=0, columnspan=2, sticky="w", pady=(6, 0)
+        )
         buttons = ttk.Frame(frame)
-        buttons.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="e", pady=(8, 0))
+        buttons.grid(row=len(rows) + 2, column=0, columnspan=2, sticky="e", pady=(8, 0))
         self.ok_button = ttk.Button(buttons, text="Make again", command=self.accept)
         self.ok_button.pack(side="left", padx=2)
         self.cancel_button = ttk.Button(buttons, text="Cancel", command=self.destroy)

@@ -862,7 +862,7 @@ class StoryboardTabFrameV2(ttk.Frame):
                 seed = SEED_RANDOM.lower()  # judged once, above
             motion, found = (None, []) if row.motion is None else row.motion.choice(number)
             problems.extend(found)
-            rows.append(ContinueRow(row.prompt_var.get(), row.negative_var.get(), seed, motion))
+            rows.append(ContinueRow(*row.words(), seed, motion))
         return tuple(rows), problems
 
     def _set_target(self, node_id: str, handoff_index: int | None) -> None:

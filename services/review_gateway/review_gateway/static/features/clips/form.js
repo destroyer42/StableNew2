@@ -252,8 +252,9 @@ const engineOf = (item) => {
 };
 export const negativeIgnored = (items) =>
   items.length > 0 && items.every((item) => engineOf(item)?.supports?.includes("no_negative"));
-export const negativeNote = (items) =>
-  negativeIgnored(items) ? el("p", { class: "muted", role: "status", hook: "clips.negative-no-effect", text: NEGATIVE_NO_EFFECT }) : null;
+// ``chosen``: the engine picked on the sheet ("" keeps each clip's own), which then decides.
+export const negativeNote = (items, chosen = "") =>
+  (chosen ? engines().find((engine) => engine.id === chosen)?.supports?.includes("no_negative") : negativeIgnored(items)) ? el("p", { class: "muted", role: "status", hook: "clips.negative-no-effect", text: NEGATIVE_NO_EFFECT }) : null;
 export const negativeBox = (placeholder) => {
   if (!recipesEditable()) return null;
   const box = wordsInput("Negative prompt", placeholder, 2000, true);

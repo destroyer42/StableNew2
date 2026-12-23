@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 
+from src.api.forge_localized_route import wait_for_localized_route
 from src.api.types import GenerateError, GenerateErrorCode
 from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.config import app_config
@@ -603,6 +604,12 @@ def run_adetailer(
     localized_original: Image.Image | None = None
     if mode == LOCALIZED_ONLY:
         localized_original, payload = _localized_request(input_image_path, passes, payload)
+        missing = wait_for_localized_route(
+            self.client,
+            lambda: self._ensure_not_cancelled(cancel_token, "adetailer add-on wait"),
+        )
+        if missing:
+            raise _adetailer_refusal(missing)
 
     stage_start = time.monotonic()
     try:
