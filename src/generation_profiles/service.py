@@ -39,7 +39,6 @@ from src.generation_profiles.contract import (
     ProfileRef,
 )
 from src.generation_profiles.identity import (
-    FAMILY_UNKNOWN,
     MATCH_EXACT,
     IdentityMatch,
     ModelIdentityResolver,
@@ -56,6 +55,7 @@ from src.generation_profiles.startup import (
 )
 from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
 from src.generation_profiles.video_recipes import VideoRecipeShelf
+from src.image_backends.model_policy import FAMILY_UNKNOWN
 from src.image_backends.model_policy_warnings import unverified_hash_warning
 
 logger = logging.getLogger(__name__)
