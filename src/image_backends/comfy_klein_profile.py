@@ -6,12 +6,15 @@ stays the default and the fallback: Comfy is opt-in through its own model identi
 model list offers beside the Forge checkpoint when the Comfy files are in place. The identity is not a file: the loader
 reads the Forge profile's real file (``diffusion_model.filename``) from the Comfy model folders.
 
-Text-to-image only, no face pass, no LoRA, no editing. This module does no I/O, GPU, model or runtime work; the frozen
+Text-to-image only, no face pass, no editing; no LoRA before version 3. This module does no I/O, GPU, model or runtime work; the frozen
 graphs live in ``comfy_klein_graphs``.
 
 Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
 identity and is reached only by an explicit ``{"id", "version": 2}`` profile reference in the image options: a model
 selection still freezes version 1, which refuses a negative prompt, until the blind sitting passes.
+
+Version 3 (COMFY-KLEIN-EDIT) is version 1 plus one LoRA made for Klein 4B (``comfy_klein_lora``), reached in the same way:
+only by an explicit ``version: 3`` reference, until its pictures have been compared with Forge's.
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -161,11 +164,20 @@ KLEIN_COMFY_PROFILE_V2 = replace(
     qualification_status="nag_sitting_not_yet_run",
     nag=NagSettings(),
 )
+#: COMFY-KLEIN-EDIT: V1 plus one LoRA, the Forge profile's own limit. Without a LoRA it runs exactly V1's graph.
+KLEIN_COMFY_PROFILE_V3 = replace(
+    KLEIN_COMFY_PROFILE_V1,
+    version=3,
+    graph_version="1.2.0",
+    qualification_status="lora_comparison_not_yet_run",
+    max_loras=KLEIN_PROFILE_V2.max_loras,
+)
 KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V1,
     KLEIN_COMFY_PROFILE_V2,
+    KLEIN_COMFY_PROFILE_V3,
 )
-#: What selecting the model freezes. Not the newest: V2 needs an explicit reference until its sitting passes.
+#: What selecting the model freezes. Not the newest: V2 and V3 need an explicit reference until their checks pass.
 LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V1
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
@@ -349,12 +361,13 @@ def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> 
         raise KleinComfyProfileError(f"{profile.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
         raise KleinComfyProfileError(
-            f"{profile.display_name} takes no input images, LoRAs or embeddings"
+            f"{profile.display_name} takes no input images"
+            + (" or embeddings" if profile.max_loras else ", LoRAs or embeddings")
         )
     check_klein_comfy_negative(
         profile, getattr(njr, "negative_prompt", ""), getattr(njr, "positive_prompt", "")
@@ -403,6 +416,7 @@ __all__ = [
     "KLEIN_COMFY_PROFILE_ID",
     "KLEIN_COMFY_PROFILE_V1",
     "KLEIN_COMFY_PROFILE_V2",
+    "KLEIN_COMFY_PROFILE_V3",
     "LATEST_KLEIN_COMFY_PROFILE",
     "NAG_MAX_TEXT_CHARS",
     "QUALIFICATION_STATUS",
