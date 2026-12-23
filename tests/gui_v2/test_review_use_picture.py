@@ -84,9 +84,7 @@ def test_a_tool_that_cannot_run_is_greyed_and_says_why(tk_root, desk) -> None:
 @pytest.mark.gui
 def test_check_then_queue_sends_the_job(tk_root, desk) -> None:
     admitted: list[Any] = []
-    jobs = SimpleNamespace(
-        submit_njrs=lambda records, _policy: admitted.extend(records) or ["one"]
-    )
+    jobs = SimpleNamespace(submit_njrs=lambda records, _policy: admitted.extend(records) or ["one"])
     dialog, runner = _dialog(tk_root, desk, jobs=jobs)
     runner.run()
     dialog.choose("face")

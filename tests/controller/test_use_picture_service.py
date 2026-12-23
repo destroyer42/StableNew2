@@ -77,9 +77,7 @@ def test_cards_are_the_phones_in_its_order_and_say_why_one_is_greyed(desk) -> No
         "Same face",
         "Make it larger",
     ]
-    assert [card.summary for card in found] == [
-        words[key]["summary"] for key in service.CARD_ORDER
-    ]
+    assert [card.summary for card in found] == [words[key]["summary"] for key in service.CARD_ORDER]
     assert {card.key: card.why for card in found if card.why} == {
         "face": use_picture.tool_problem("face")
     }
@@ -95,7 +93,9 @@ def test_the_handlers_tool_names_match_the_phones_wording() -> None:
 
 
 def test_hidden_and_unusable_checkpoints_are_left_out(desk) -> None:
-    entry = next(item for item in _source(desk).form("pose")["settings"] if item["key"] == "checkpoint")
+    entry = next(
+        item for item in _source(desk).form("pose")["settings"] if item["key"] == "checkpoint"
+    )
 
     assert [choice["label"] for choice in entry["choices"]] == [OTHER, MODEL]
 
@@ -112,9 +112,7 @@ def test_a_greyed_tools_request_is_refused_with_its_reason(desk) -> None:
 def test_queue_admits_the_checked_job_once(desk) -> None:
     compiled = _source(desk).compile({"tool": "face", "positive": "a harbour"})
     admitted: list[Any] = []
-    jobs = SimpleNamespace(
-        submit_njrs=lambda records, _policy: admitted.extend(records) or ["one"]
-    )
+    jobs = SimpleNamespace(submit_njrs=lambda records, _policy: admitted.extend(records) or ["one"])
 
     assert service.queue(compiled, jobs) == 1
     assert [record.job_id for record in admitted] == [compiled.records[0].job_id]
