@@ -540,11 +540,15 @@ def copy_motion_library_off_pc(
     target = chosen / OFF_PC_LIBRARY_FOLDER_NAME
     here, there = root.resolve(), target.resolve()
     if here.is_relative_to(there) or there.is_relative_to(here):
-        return BackupOutcome("failed", f"{folder} holds the Motion Library itself; name another one")
+        return BackupOutcome(
+            "failed", f"{folder} holds the Motion Library itself; name another one"
+        )
     stop = _watch(closing, job_running)
     try:
         try:
-            listing = (root / MANIFEST_NAME).read_bytes()  # before the files: it names none added later
+            listing = (
+                root / MANIFEST_NAME
+            ).read_bytes()  # before the files: it names none added later
         except FileNotFoundError:
             return BackupOutcome("waiting", "the Motion Library is empty")
         linked: list[str] = []
@@ -598,7 +602,9 @@ def copy_motion_library_off_pc(
             _put_bytes(listing, version, stop)
             _put_bytes(listing, current, stop)
             _prune_versions(versions, version)
-        absent = [f"{sub}/{name}" for sub, name in named if not _long(target / sub / name).is_file()]
+        absent = [
+            f"{sub}/{name}" for sub, name in named if not _long(target / sub / name).is_file()
+        ]
     except _Cancelled:
         return BackupOutcome("cancelled", "StableNew is closing")
     except _JobStarted:
