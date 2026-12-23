@@ -226,9 +226,9 @@ def test_a_part_goes_from_a_finger_to_a_queued_request(phone, gateway, size) -> 
     before = phone.evaluate(_SCROLLED)
     paint(phone, (0.2, 0.15), (0.6, 0.2), (0.3, 0.45))
     assert phone.evaluate(_SCROLLED) == before, "painting scrolled the page"
-    hook(phone, "kit.draw-size").get_by_text(label("kit.draw.small")).click()
+    hook(phone, "kit.draw-size").locator("[data-segment=small]").click()
     paint(phone, (0.8, 0.9), (0.8, 0.3))
-    hook(phone, "kit.draw-tool").get_by_text(label("kit.draw.erase")).click()
+    hook(phone, "kit.draw-tool").locator("[data-segment=erase]").click()
     paint(phone, (0.3, 0.3), (0.95, 0.35))
     shot(phone, f"part-2-painted-{size[0]}")
     if size in SIZES:  # held upright, Undo is in reach of the picture
