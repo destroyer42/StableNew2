@@ -98,8 +98,8 @@ def test_check_then_queue_sends_the_job(tk_root, desk) -> None:
     dialog.check()
     runner.run()
     assert dialog.queue_button.instate(["!disabled"])
-    dialog.send()
-    dialog.send()
+    dialog.queue_job()
+    dialog.queue_job()
     runner.run()
 
     assert len(admitted) == 1

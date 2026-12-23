@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import tkinter as tk
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -169,7 +170,7 @@ class UsePictureDialog(tk.Toplevel):
                 box,
                 text=card.title,
                 style="Dark.TButton",
-                command=lambda key=card.key: self.choose(key),
+                command=partial(self.choose, card.key),
             )
             button.grid(row=0, column=0, sticky="ew")
             if card.why:
@@ -253,7 +254,7 @@ class UsePictureDialog(tk.Toplevel):
             side="left", padx=8
         )
         self.queue_button = ttk.Button(
-            actions, text="Queue", style="Dark.TButton", command=self.send
+            actions, text="Queue", style="Dark.TButton", command=self.queue_job
         )
         self.queue_button.pack(side="left")
         self.queue_button.state(["disabled"])
@@ -335,7 +336,7 @@ class UsePictureDialog(tk.Toplevel):
         self.status.set("")
         self.queue_button.state(["!disabled"])  # type: ignore[union-attr]
 
-    def send(self) -> None:
+    def queue_job(self) -> None:
         compiled = self._compiled
         if compiled is None:
             return
