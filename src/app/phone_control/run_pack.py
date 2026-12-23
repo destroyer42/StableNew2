@@ -490,7 +490,9 @@ class RunPackHandler(ControlHandler):
                 )
                 plain_record = self._compiled(context, plain_run).records[0]
             before = _values(plain_record)
-        if draft.settings_note:  # from the model's own settings on, so only the owner's changes show as changes
+        if (
+            draft.settings_note
+        ):  # from the model's own settings on, so only the owner's changes show as changes
             model_run = PreparePack(
                 command.request_id,
                 pack.info,

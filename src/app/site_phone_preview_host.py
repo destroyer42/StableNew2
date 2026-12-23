@@ -228,9 +228,7 @@ class PhonePreviewHost:
             for job in jobs
         ):
             raise SiteOutputError("image_preview_required")
-        return PhonePreviewInput(
-            pack.name, jobs, require_current, settings_note=run_settings.note
-        )
+        return PhonePreviewInput(pack.name, jobs, require_current, settings_note=run_settings.note)
 
     def compile_rework(
         self, catalog: SiteOutputCatalog, key: str, digest: str, stage: str
