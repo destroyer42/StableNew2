@@ -21,8 +21,9 @@ INDEX_END = "<!-- pages:end -->"
 _NOTE = "// Generated from help/ by `python tools/help_wiki.py build`. Do not edit.\n"
 
 
-def _short(entry: HelpEntry) -> dict[str, Any]:
-    return {"id": entry.id, "name": entry.name, "lines": list(entry.lines)}
+def _short(entry: HelpEntry, data: Mapping[str, Any]) -> dict[str, Any]:
+    keys = {"keys": list(data["phone_keys"])} if data.get("phone_keys") else {}
+    return {"id": entry.id, "name": entry.name, "lines": list(entry.lines), **keys}
 
 
 def page_data(page: HelpPage) -> dict[str, Any]:
@@ -30,8 +31,11 @@ def page_data(page: HelpPage) -> dict[str, Any]:
 
     header = page.header
     return {
-        **_short(page.entry),
-        "settings": [_short(row) for row in page.settings],
+        **_short(page.entry, header),
+        "settings": [
+            _short(row, data)
+            for row, data in zip(page.settings, header.get("settings") or [], strict=True)
+        ],
         "blocks": [[kind, [list(span) for span in spans]] for kind, spans in page.blocks],
         "measured": [
             f"{row['value']}. {row['how']} ({row['date']})" for row in header.get("measured") or []
