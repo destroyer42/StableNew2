@@ -40,11 +40,15 @@ class ModelSupport:
 
     loras: bool = True
     negative: bool = True
+    #: What a negative prompt costs on this model (the policy's own line).
+    negative_note: str = ""
 
     def lines(self) -> list[str]:
         lines = []
         if not self.negative:
             lines.append("This model takes no negative prompt.")
+        elif self.negative_note:
+            lines.append(self.negative_note)
         if not self.loras:
             lines.append("This model takes no LoRAs.")
         return lines
@@ -73,7 +77,11 @@ class RecipeFit:
             for name in ("lora", "negative_prompt")
             if policy.feature(name).support is Support.UNSUPPORTED
         }
-        return ModelSupport("lora" not in unsupported, "negative_prompt" not in unsupported)
+        return ModelSupport(
+            "lora" not in unsupported,
+            "negative_prompt" not in unsupported,
+            str(getattr(policy, "negative_prompt_note", "") or ""),
+        )
 
     def _files(self, *, fresh: bool) -> tuple[Mapping[str, Any], Any]:
         with self._lock:

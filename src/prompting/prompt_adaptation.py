@@ -465,8 +465,14 @@ def adapt_prompt_for_target(
 
     if source.optimizer_enabled and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED:
         operations.append(AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {}))
-    if negative_unsupported and source.global_negative_present:
-        operations.append(AdaptationOperation(OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}))
+    if (
+        negative_unsupported or not policy.global_negative_applies
+    ) and source.global_negative_present:
+        operations.append(
+            AdaptationOperation(
+                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
+            )
+        )
 
     changed = (
         positive != source.positive_text
@@ -791,8 +797,12 @@ def adapt_structured_prompt(
 
     if source.optimizer_enabled and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED:
         operations.append(AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {}))
-    if not channel and source.global_negative_present:
-        operations.append(AdaptationOperation(OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}))
+    if (not channel or not policy.global_negative_applies) and source.global_negative_present:
+        operations.append(
+            AdaptationOperation(
+                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
+            )
+        )
     return build(
         adaptable=True,
         complete=uncertain == 0,

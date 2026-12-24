@@ -20,6 +20,7 @@ from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.forge_flux1_profile import Flux1Profile
 from src.image_backends.forge_klein_lora import LoraResolver, RegistryLoraResolver
 from src.image_backends.forge_zimage_profile import ZImageProfile
+from src.image_backends.frozen_negative import without_unfrozen_negative
 from src.image_backends.model_policy import (
     FamilyLookup,
     ModelPolicy,
@@ -95,7 +96,7 @@ class CompileEvidence:
         """
         policy = self.policy_for(model_name)
         if not target_is_unverified(policy):
-            return policy
+            return without_unfrozen_negative(policy, source_config)
         options = source_config.get("backend_options") if isinstance(source_config, dict) else None
         profile = resolve_model_profile(options)
         if isinstance(profile, (Flux1Profile, ZImageProfile)):

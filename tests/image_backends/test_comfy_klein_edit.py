@@ -27,7 +27,7 @@ from src.image_backends.comfy_klein_graphs import (
     graph_for_klein_comfy_profile,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_COMFY_PROFILE_V1,
+    KLEIN_COMFY_PROFILE_V2,
     KLEIN_COMFY_PROFILE_V3,
     LATEST_KLEIN_COMFY_PROFILE,
     KleinComfyProfileError,
@@ -134,7 +134,7 @@ def run(tmp_path: Path, njr: Any, client: EditClient) -> dict[str, Any]:
 
 
 def test_v4_is_v3_plus_editing_and_only_an_explicit_reference_reaches_it() -> None:
-    assert LATEST_KLEIN_COMFY_PROFILE is KLEIN_COMFY_PROFILE_V1
+    assert LATEST_KLEIN_COMFY_PROFILE is KLEIN_COMFY_PROFILE_V2
     assert klein_comfy_profile_for_reference(V4.reference()) is V4
     assert (V4.max_loras, V4.max_references) == (KLEIN_COMFY_PROFILE_V3.max_loras, 2)
     assert V4.modes == ("txt2img", "single_reference_edit", MODE_TWO_REFERENCE_EDIT)
