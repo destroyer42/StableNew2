@@ -408,6 +408,7 @@ LANDED = {
     "pack_words_save",
     "character_plan",
     "character_pictures",
+    "character_reference",
 }
 
 

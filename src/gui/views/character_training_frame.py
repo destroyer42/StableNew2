@@ -41,6 +41,8 @@ from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.character_dialog import CharacterDialog
 from src.gui.character_pictures_panel import CharacterPicturesPanel, PictureRatingDialog
+from src.gui.character_reference_actions import ReferenceActions
+from src.gui.character_reference_panel import CharacterReferencePanel
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, PRIMARY_BUTTON_STYLE, SUBHEADING_LABEL_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
@@ -87,6 +89,8 @@ class CharacterTrainingFrame(ttk.Frame):
         self.walk: Walk | None = None
         self.dialog: CharacterDialog | None = None
         self.pictures_panel: CharacterPicturesPanel | None = None
+        self.reference_panel: CharacterReferencePanel | None = None
+        self.reference_actions = ReferenceActions(self, self._shelf, self._reference_saved)
         self.rating_dialog: PictureRatingDialog | None = None
         self._look: str | None = None
 
@@ -290,7 +294,7 @@ class CharacterTrainingFrame(ttk.Frame):
         for child in self.steps_frame.winfo_children():
             child.destroy()
         self._drawn = self.walk = self.next_button = self.save_choice_button = None
-        self.pictures_panel = None
+        self.pictures_panel = self.reference_panel = None
         self.step_buttons = []
 
     @staticmethod
@@ -338,6 +342,15 @@ class CharacterTrainingFrame(ttk.Frame):
             self._line(card, f"AI advice: {shown.step.advice}")
         if shown.step.step_id == "type":
             self._draw_choices(character, editable=editable)
+        if shown.step.step_id == "reference":
+            self.reference_panel = CharacterReferencePanel(
+                self.steps_frame,
+                self._shelf,
+                character,
+                lambda act, values: self.reference_actions.run(act, character, values),
+                editable=editable,
+            )
+            self.reference_panel.pack(fill="x", pady=(4, 8))
         if shown.gate:
             checks = self._group("Checklist")
             for line in shown.gate:
@@ -424,7 +437,9 @@ class CharacterTrainingFrame(ttk.Frame):
 
     def _on_next(self) -> None:
         action = self.walk.next.action_id if self.walk is not None else ""
-        if action == EDIT:
+        if action == EDIT and self.walk and self.walk.steps[1].state == DONE:
+            self.show_step(2)  # the set-up is done, so it is about the pictures
+        elif action == EDIT:
             self._on_edit()
         elif action in (PLAN, MAKE, RETRY, FILL) and self.walk is not None:
             if self.pictures_panel is None:
@@ -554,6 +569,10 @@ class CharacterTrainingFrame(ttk.Frame):
     def _saved(self, character: Character, message: str) -> None:
         self.status_var.set(message)
         self.open_character(character.character_id)
+
+    def _reference_saved(self, character: Character, message: str) -> None:
+        self._saved(character, message)
+        self.show_step(2)  # the tab stays where the pictures are
 
     def _on_archive(self) -> None:
         character, entry_id = self._rows.get(self._selected, (None, ""))

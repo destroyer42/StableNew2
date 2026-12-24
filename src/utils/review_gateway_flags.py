@@ -65,6 +65,7 @@ ANALYTICS: Final = "analytics"
 BACKEND_STATUS: Final = "backend_status"
 CHARACTER_PICTURES: Final = "character_pictures"
 CHARACTER_SET: Final = "character_set"
+CHARACTER_REFERENCE: Final = "character_reference"
 CHARACTER_STARTS: Final = "character_starts"
 CHARACTERS: Final = "characters"
 CHARACTER_COACH: Final = "character_coach"
@@ -161,6 +162,7 @@ ALL_FLAGS: Final = frozenset(
         BACKEND_STATUS,
         CHARACTER_PICTURES,
         CHARACTER_SET,
+        CHARACTER_REFERENCE,
         CHARACTER_STARTS,
         CHARACTERS,
         CHARACTER_COACH,

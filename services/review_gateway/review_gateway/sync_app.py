@@ -79,6 +79,7 @@ PAGE_LIMIT = 500
 #: control.
 #: ``character_pictures`` (CHAR-TRAIN-3B1): the ``character_pictures`` section and control.
 #: ``character_set`` (CHAR-TRAIN-3B2): the ``character_set`` section, and the control's acts ``missing`` and ``export``.
+#: ``character_reference`` (CTW-2): the ``character_reference`` section and control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
