@@ -87,7 +87,7 @@ function nothingText(answer) {
   return why.length ? `Nothing to make: ${why.join("; ")}.${hint}` : `Not possible: ${refusalText({ ...answer, control: CONTROL })}`;
 }
 
-// ``back(refusal)`` shows the form again (a refusal carries {text, tick}); ``ended()`` ends the selection once the PC
+// ``back(refusal)`` shows the form again (a refusal carries {text}); ``ended()`` ends the selection once the PC
 // has queued the clips or the request waits for it.
 export function askBatch(items, params, back, ended = () => {}) {
   const target = { items: refs(items) };

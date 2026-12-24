@@ -118,19 +118,6 @@ function toggleField(spec, chosen, unset) {
   };
 }
 
-// A tick that must be on to queue; its label is the PC's text. Only the owner ticks it: never what was used last,
-// never a recipe, never a suggestion.
-function attestField() {
-  const input = el("input", { type: "checkbox" });
-  return {
-    inputs: [input],
-    read: () => (input.checked ? true : undefined),
-    reset: () => (input.checked = false),
-    set: null,
-    unticked: () => !input.checked,
-  };
-}
-
 // A value the model locks: shown, never edited or sent.
 function fixedField(spec) {
   const input = el("input", { type: "text", value: known(spec.default) ? String(spec.default) : "", disabled: "" });
@@ -138,7 +125,7 @@ function fixedField(spec) {
 }
 
 const KINDS = {
-  choice: choiceField, seed: seedField, text: textField, toggle: toggleField, attest: attestField, fixed: fixedField,
+  choice: choiceField, seed: seedField, text: textField, toggle: toggleField, fixed: fixedField,
 };
 
 export function buildField(spec, chosen, unset = UNSET) {

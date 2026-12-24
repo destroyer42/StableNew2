@@ -147,8 +147,7 @@
     },
     "LTX-CW": {
       "route": "direct",
-      "why_direct": "LTX-2.5 needs the operator's per-job licence attestation; the batch inbox refuses it by design",
-      "requires_attestation": true,
+      "why_direct": "written as a direct arm when the batch inbox refused LTX-2.5; kept so the plan's arms and runs stay as they are",
       "workflow": "ltx25_distilled_i2v_v1",
       "version": "1.2.0",
       "source": "still",

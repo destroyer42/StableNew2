@@ -118,5 +118,5 @@ export function againBatchSheet(items, frame, ask, lines) {
     prompt: (value) => (prompt.value = value),
   };
   const hooks = { values: held, apply, ask, context: { batch: many, lines } };
-  frame(null, "rerun_clip", `Again with changes: ${many} clips`, fields, read, { reset: () => {} }, suggested, hooks);
+  frame(null, "rerun_clip", `Again with changes: ${many} clips`, fields, read, suggested, hooks);
 }

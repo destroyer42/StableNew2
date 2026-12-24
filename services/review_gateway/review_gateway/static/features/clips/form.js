@@ -196,35 +196,6 @@ export function variantPicker(keys, choices, changed, extra = null) {
   return { node, key: () => (sent ? sent() : vary.value), values: () => reader(), rebuild: build, offer, sync };
 }
 
-// The owner's confirmation (LTX-2.5): the PC's sentence, ticked for this one ask and never remembered. For a batch
-// (``count`` > 1) the one tick covers every clip, and the sheet says so beside the sentence (PB-2, OD-B8).
-export function confirmation(count = 1) {
-  const node = el("div", {});
-  let wanted = null; // {version, text}
-  let box = null;
-  const need = (attest) => {
-    if (attest?.version === wanted?.version) return;
-    wanted = attest || null;
-    box = wanted ? tickBox(wanted.text) : null;
-    const all = count > 1 ? [el("p", { class: "muted", text: `One tick for all ${count} clips.` })] : [];
-    node.replaceChildren(...(box ? [box.node, ...all] : []));
-  };
-  return {
-    node,
-    need,
-    // After a refusal that names the sentence (the sheet could not know it), and always unticked again.
-    reset: (refused) => {
-      if (refused) need({ version: refused.version, text: refused.help });
-      if (box) box.input.checked = false;
-    },
-    settings: () => {
-      if (!wanted) return { settings: {} };
-      if (!box.input.checked) return { problem: "Tick the confirmation first." };
-      return { settings: { licence_attestation: true, attestation_version: wanted.version } };
-    },
-  };
-}
-
 // -- shared by the Make a clip and Again with changes sheets ---------------------------------------------------------
 
 export const MAX_VARIANTS = 4;
@@ -265,12 +236,10 @@ export const negativeBox = (placeholder) => {
   return box;
 };
 
-// A sheet's request: its settings, the confirmation, and the variants asked for (or a problem to say first).
-export function ready(settings, tries, attest, ...boxes) {
+// A sheet's request: its settings and the variants asked for (or a problem to say first).
+export function ready(settings, tries, ...boxes) {
   const over = boxes.map((box) => box.problem?.()).find(Boolean);
   if (over) return { problem: over };
-  const confirmed = attest.settings();
-  if (confirmed.problem) return confirmed;
   const key = tries.key();
   const values = tries.values();
   if (key) {
@@ -278,11 +247,10 @@ export function ready(settings, tries, attest, ...boxes) {
     // VARY-HELPERS: the helper stays when it is the varied one. It says the phone chose the helpers, even "none".
     if (key !== "helper_1") delete settings[key];
   }
-  const all = { ...settings, ...confirmed.settings };
-  const used = Object.keys(all).length;
+  const used = Object.keys(settings).length;
   return {
     params: {
-      ...(used ? { settings: all, settings_version: SETTINGS_VERSION } : {}),
+      ...(used ? { settings, settings_version: SETTINGS_VERSION } : {}),
       ...(key ? { variants: { key, values } } : {}),
     },
   };

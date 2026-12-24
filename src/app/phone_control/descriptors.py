@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 #: ``fixed`` is shown read-only and never sent; ``default`` is the value and ``help`` why.
-KINDS = ("number", "integer", "choice", "seed", "text", "toggle", "attest", "fixed")
+KINDS = ("number", "integer", "choice", "seed", "text", "toggle", "fixed")
 #: The schema's transport bounds (design 5.1), not quotas.
 MAX_SETS = 40
 MAX_SETTINGS = 40

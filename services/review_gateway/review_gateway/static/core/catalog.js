@@ -70,7 +70,6 @@ const DETAILS = {
   app_shutting_down: "the PC is shutting down",
   compile_failed: "the PC could not prepare it",
   control_unavailable: "the PC does not offer this yet",
-  attest_required: "a confirmation tick is required",
   settings_stale: "the settings changed on the PC; ask again",
   assist_unavailable: "the AI on the PC is not available",
   not_registered: "the model or workflow version this was made with is not registered on the PC any more",

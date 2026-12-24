@@ -79,5 +79,5 @@ export function continueBatchSheet(items, frame, ask, lines) {
   const fit = () => Object.values(words).forEach((box) => box.fit());
   const fields = [words.motion.node, words.prompt.node, helped(words.negative.node, "video.negative_prompt"), negativeNote(items), note, helped(field("Start from", start.node), "video.continue.start_from"), helped(field("Length to add", length.node), "video.length"), helped(helpers.node, "video.helpers")];
   const hooks = { values: held, apply, shown: fit, ask, context: { batch: many, lines } };
-  frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { reset: () => {} }, { motion: (value) => words.motion.set(value) }, hooks);
+  frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { motion: (value) => words.motion.set(value) }, hooks);
 }

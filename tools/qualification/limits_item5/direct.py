@@ -1,6 +1,6 @@
 """The guarded direct runner for the arms the idle-GPU inbox cannot carry.
 
-Three arms cannot go through the inbox: LTX-2.5 (a per-job licence attestation that the inbox refuses by design), the pinned-
+Three arms cannot go through the inbox: LTX-2.5 (planned before the inbox took it), the pinned-
 memory arm (the catalog requires ``--disable-pinned-memory`` and the backend refuses a launch without it) and the TI2V keep-warm
 trial (the policy lives in the catalog). This runner is built the way ``ident_screen``'s is: it refuses unless the plan digest
 matches, refuses while StableNew, a Forge or a ComfyUI listens, writes a *submitted-once* marker before an arm's first run so an
@@ -76,7 +76,6 @@ def run_direct(
     guards: Guards | None = None,
     comfy_listening: Callable[[], bool] = _comfy_listening,
     arms: Sequence[str] = (),
-    attested: bool = False,
 ) -> DirectOutcome:
     """Run the direct arms in plan order. Raises ``RunRefused`` before anything starts; otherwise returns what happened."""
 
@@ -100,11 +99,7 @@ def run_direct(
     ready: list[str] = []
     for arm in chosen:
         spec = plan["arms"][arm]
-        reason = plan_mod.unbound_reason(plan, arm) or (
-            "needs --attest-ltx-licence (the operator's per-job attestation)"
-            if spec.get("requires_attestation") and not attested
-            else None
-        )
+        reason = plan_mod.unbound_reason(plan, arm)
         if reason:
             outcome.skipped[arm] = reason
             continue

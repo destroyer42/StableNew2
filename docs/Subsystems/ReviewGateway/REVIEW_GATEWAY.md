@@ -825,7 +825,7 @@ and `assist` are recorded as sent. **Reserved:** `rerun_clip` is accepted by the
 
 **Validation.** `phone_control/validate.py` is the one check of a descriptor set (`descriptors.py`): unknown key
 `setting_unknown`; wrong value or unlisted choice `setting_invalid`; a number outside bounds moved to the bound, noted
-`clamped`; text made one line and cut at its field's length; an unticked attestation `attest_required`; for a phone that
+`clamped`; text made one line and cut at its field's length; for a phone that
 drew an older set, removed keys are not applied and a key whose meaning changed is `settings_stale` (rework settings, still
 `settings_version` 1, never hit the older-set cases yet).
 
@@ -869,10 +869,9 @@ action}`), `item.result` (`{item}`, under a compare). **Topics:** `catalog:chang
 note}`), `queue:changed` (from the Queue tab, section 15).
 
 **Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`, `seed`,
-`text` (several lines above 400 characters), `toggle` ("As the image has it" when the PC gives no value), `attest` (never
-filled from last use, a recipe or a suggestion; its set opens expanded). `group: "advanced"` goes under **More**; `unit` is
+`text` (several lines above 400 characters), `toggle` ("As the image has it" when the PC gives no value). `group: "advanced"` goes under **More**; `unit` is
 shown with the label; an unknown kind is left out. `form:apply` fills the matching form and marks what it filled. The form
-returns `read()`, `unticked()`, `version`; the phone does not yet send `settings_version`.
+returns `read()`, `version`; the phone does not yet send `settings_version`.
 
 **Catalog sections** (`core/catalog.js`): `refreshSection(name)` reads `GET /api/catalog/{name}` at most once a minute, keeps
 the document in `localStorage` (`rg.section.<name>`) and sends `catalog:changed` when its revision changes; 404 drops it; a
@@ -1047,7 +1046,7 @@ publisher reads a clip's batch from its run manifest). The varied value is the f
 More info and compare.
 
 **LTX-2.5.** No tick: the licence is accepted once (`VIDEO_PIPELINE.md` 1.1.1) and `engines[].attest` is null; an older
-page's `licence_attestation` is dropped. The offline form never offers a "Show experimental" engine.
+page's `licence_attestation` is dropped. `attest_required` stays in the sync schema for an older PC; none is sent. The offline form never offers a "Show experimental" engine.
 
 **Phone** (`static/features/clips/`): Create > **Clip lab**, the **Make video**, **Continue clip** and **Again with
 changes** sheets, and variants compare (side by side or flip, Keep or Delete each, Keep all). Unchanged until the PC
@@ -1290,8 +1289,7 @@ the next cycle after `recipe_save` / `recipe_delete` (`SectionSource.due`).
 plain-text characters, no `/` or `\`), `for` (a form), `values`, `settings_version`, optional `item` (picture or clip
 whose settings are saved, `values` laid over). The picture is re-hashed (`source_changed`); recorded values come from its
 metadata (never its seed), its checkpoint binds the recipe; a clip's engine, length, preset and motion words come from its
-job. Values are checked against the PC's current set (`setting_unknown`, `setting_invalid`, clamped and said); a
-confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`; a
+job. Values are checked against the PC's current set (`setting_unknown`, `setting_invalid`, clamped and said). An image recipe with no picture and no earlier revision is `operation_unsupported`; a
 recipe keeps its form (`setting_invalid`) and model; a desktop profile may only be renamed. Same name for that form (and
 model), any case or spacing, makes its next revision ("Updates “…”", title "Update recipe"), never a second; the same
 name for another form is another recipe. Nothing is queued: confirm applies once per receipt id, answering
@@ -1651,7 +1649,7 @@ Design: [RECIPES-2](../../work_packages/RECIPES-2_phone_recipe_editor_design.md)
 
 **A clip recipe holds** everything its sheet held when saved: engine, length (when chosen), motion preset or step, motion
 words, scene and negative prompt, seed (number, or "same" on Again with changes), smoothing, helper LoRAs and strengths,
-and for Continue the hand-off (`sharpest` or `last`); never a confirmation tick or the moment on screen. Saving under a used
+and for Continue the hand-off (`sharpest` or `last`); never the moment on screen. Saving under a used
 name replaces it with what the sheet holds. Image recipes hold what they did.
 
 **New clip settings** (set version 1; keys only added): `negative` on `make_video` and `rerun_clip` (empty: as before; *not
@@ -1900,7 +1898,7 @@ picture's recorded one unless typed. Jobs carry `stablenew.batch.v1` (`batch_kin
 `admit_phone_records` call (end of queue, `NORMAL`, deterministic ids): all or none.
 
 * **Skipped, not refused:** `choice_unavailable`, `source_changed`, `not_an_image`, `prompt_required`, `no_change` (same bytes
-  twice), `compile_failed`. A request-wide setting error (`setting_invalid`, `setting_unknown`, `attest_required`,
+  twice), `compile_failed`. A request-wide setting error (`setting_invalid`, `setting_unknown`,
   `video_unavailable`) or every picture skipped refuses all (skipped list rides along). The skipped list is part of the
   compiled identity, so a differing confirm gets `summary_changed`.
 * **Warnings:** a summary carries ≤ 8 and Queue records each as accepted, so crop warnings fold into one. Known limit (also
@@ -2261,7 +2259,7 @@ lines: section 65), one request per clip (section 43's loop), one summary, one c
 Receipt has **Open Queue**; Again's jobs form group `Clips again · N clips`, Continue's none. **Wire** (additive):
 `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue`); `batch.actions` lists them for health feature
 `batch_clips`; `rerun_clip` with variants and batch is `operation_unsupported`. Deploy page, gateway, PC together.
-**Limits:** no licence tick in the batch Again sheet (that clip is refused alone); **Helpers** show unless a clip's info names
+**Limits:** **Helpers** show unless a clip's info names
 an engine without them (PC refuses per clip). **Tests:** `test_phone_batch_continue.py`, `phone_e2e/test_batch_continue.py`.
 
 ## 55. PHONE-RERUN: Run again for an image job

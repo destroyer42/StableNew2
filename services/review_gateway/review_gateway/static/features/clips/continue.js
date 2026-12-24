@@ -259,7 +259,7 @@ export function continueSheet(item, frame) {
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
   const fields = [kind.node, words.motion.node, status, more, extras, endRow];
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: held, apply, shown: fit });
+  frame(item, "continue_clip", "Continue clip", fields, read, fill, { values: held, apply, shown: fit });
   fitEnd();
   askForWords();
 }
