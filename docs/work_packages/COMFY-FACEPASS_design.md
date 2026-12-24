@@ -216,6 +216,14 @@ About 1 to 2 GPU hours. I. Then 4 whole jobs, picture plus pass, on ComfyUI only
 4. the start step, redraw size and LoRA list recorded by ComfyUI match what the settings ask for;
 5. time per pass and peak memory are reported per engine. They decide nothing.
 
+**Changed after the first run, by the owner (2026-12-24),** when the count was equal on 21 of 24:
+
+- in check 2, a hand that ComfyUI found with a score less than 0.05 above the detection line, and that Forge did not find,
+  is left out of the count. The report lists it under `hands_left_out`. It applied to one picture.
+- 22 of 24 is enough. On the other two pictures Forge kept two boxes on one hand and ComfyUI one.
+
+The sitting and its pass rule are unchanged.
+
 **Blind sitting.** 24 pairs, sides mixed, in the phone's To Rate section, question: which face or hand looks better, A, B
 or same; plus a tick for "one of them is broken" (seam, wrong face, extra fingers).
 

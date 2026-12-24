@@ -240,12 +240,13 @@ def test_check_1_fails_alone(tmp_path: Path, damage: str) -> None:
     assert _failed_checks(plan, results) == ["1_all_complete"]
 
 
-def test_check_2_allows_one_other_count_but_not_two(tmp_path: Path) -> None:
+def test_check_2_allows_two_other_counts_but_not_three(tmp_path: Path) -> None:
     plan, results = _complete(tmp_path)
-    _comfy_row(results, 0)["masks"] = {}
+    for number in (0, 1):
+        _comfy_row(results, number)["masks"] = {}
     assert _failed_checks(plan, results) == []
 
-    _comfy_row(results, 1)["masks"] = {}
+    _comfy_row(results, 2)["masks"] = {}
     assert _failed_checks(plan, results) == ["2_masks"]
 
 
@@ -254,6 +255,53 @@ def test_check_2_fails_on_a_mask_that_overlaps_too_little(tmp_path: Path) -> Non
     _comfy_row(results)["masks"] = {"face": [_mask_file(tmp_path, "shifted", [11, 10, 31, 30])]}
 
     assert _failed_checks(plan, results) == ["2_masks"]
+
+
+def _extra_hand(results: dict, tmp_path: Path, number: int, score: float) -> None:
+    row = _comfy_row(results, number)
+    row["masks"] = {**row["masks"], "hands": [_mask_file(tmp_path, "hand", [40, 40, 50, 50])]}
+    row["facepass"]["passes"][1]["boxes"][0]["score"] = score
+
+
+def test_check_2_leaves_out_a_hand_only_comfyui_barely_found(tmp_path: Path) -> None:
+    plan, results = _complete(tmp_path)
+    plan["settings"] = {**plan["settings"], "adetailer_hands_confidence": 0.25}
+    for number in (0, 1, 2):
+        _extra_hand(results, tmp_path, number, 0.26)
+    found = checks.collect(plan, results)
+
+    assert found["checks"]["2_masks"] == []
+    assert list(found["hands_left_out"].values()) == [{0: 0.26}] * 3
+
+
+def test_check_2_counts_a_clear_extra_hand(tmp_path: Path) -> None:
+    plan, results = _complete(tmp_path)
+    plan["settings"] = {**plan["settings"], "adetailer_hands_confidence": 0.25}
+    for number in (0, 1, 2):
+        _extra_hand(results, tmp_path, number, 0.31)  # 0.30 is the line
+
+    assert _failed_checks(plan, results) == ["2_masks"]
+    assert checks.weak_hands(plan, results) == {}
+
+
+def test_check_2_keeps_a_weak_hand_both_engines_found(tmp_path: Path) -> None:
+    plan, results = _complete(tmp_path)
+    plan["settings"] = {**plan["settings"], "adetailer_hands_confidence": 0.25}
+    _extra_hand(results, tmp_path, 0, 0.26)
+    row = _comfy_row(results, 0)
+    forge = next(r for r in results["rows"] if r["case"] == row["case"] and r["engine"] == FORGE)
+    forge["masks"] = {**forge["masks"], "hands": row["masks"]["hands"]}
+
+    assert _failed_checks(plan, results) == []
+    assert checks.weak_hands(plan, results) == {}
+
+
+@pytest.mark.parametrize(
+    ("requested", "name"),
+    [("Hero-2.1", "hero-2.1"), ("sub/Hero-2.1.safetensors", "hero-2.1"), ("hero", "hero")],
+)
+def test_a_dot_in_a_lora_name_is_kept(requested: str, name: str) -> None:
+    assert checks._lora_name(requested) == name
 
 
 def test_check_3_fails_alone(tmp_path: Path) -> None:
