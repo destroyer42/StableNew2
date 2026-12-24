@@ -58,10 +58,18 @@ jobs:
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
       env:  # the action runs each line of `run` as a bare command: no VAR=value prefixes there
         COVERAGE_FILE: coverage-data/coverage-shard-${{ matrix.shard }}.data
+        STABLENEW_FD_PROBE: ${{ github.workspace }}/fd-probe/shard-${{ matrix.shard }}.log
       with:
         run: |
-          mkdir -p coverage-data
+          mkdir -p coverage-data fd-probe
           python tools/ci/census_shards.py run-shard --shards 5 --index ${{ matrix.shard }} --out-dir census-shard-results -- --cov --cov-report=
+
+    - name: Upload descriptor probe (temporary)
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      with:
+        name: fd-probe-${{ matrix.shard }}
+        path: fd-probe/
 
     - name: Upload shard coverage data
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
