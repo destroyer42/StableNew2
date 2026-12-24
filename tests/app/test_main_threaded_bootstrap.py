@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import src.main as main_module
 from src.config.app_config import get_jsonl_log_config
 from src.gui import live_update_dialog, review_gateway_dialog, site_connection_dialog
+from src.gui.startup_scheduler import StartupScheduler
 from src.utils import start_outside_job
 
 
 class _FakeRoot:
     def __init__(self) -> None:
         self.after_calls: list[tuple[int, object]] = []
+        self.bound: dict[str, Callable[[object], object]] = {}
 
     def after(self, delay_ms: int, callback) -> None:
         self.after_calls.append((int(delay_ms), callback))
@@ -23,8 +26,8 @@ class _FakeRoot:
     def after_cancel(self, _ident) -> None:
         return None
 
-    def bind(self, *_args, **_kwargs) -> None:
-        return None
+    def bind(self, sequence, callback, **_kwargs) -> None:
+        self.bound[sequence] = callback
 
     def mainloop(self) -> None:
         return None
@@ -95,6 +98,10 @@ def test_main_bootstraps_live_app_in_threaded_mode(monkeypatch) -> None:
     monkeypatch.delenv("STABLENEW_AUTO_EXIT_SECONDS", raising=False)
 
     monkeypatch.setattr(start_outside_job, "_route_logged", False)
+    steps: dict[str, object] = {}
+    monkeypatch.setattr(
+        StartupScheduler, "add", lambda _self, name, step: steps.update({name: step})
+    )
 
     main_module.main()
 
@@ -112,6 +119,15 @@ def test_main_bootstraps_live_app_in_threaded_mode(monkeypatch) -> None:
         install_site_control.assert_called_once_with(
             fake_root, fake_controller, fake_window.header_zone, deferred=True
         )
+        # SITE-OFF-DEFAULT: the app start neither schedules nor starts the Site; the gateway keeps its place.
+        site = install_site_control.return_value
+        assert list(steps) == ["gateway-publish", "gpu-telemetry"]
+        assert steps["gateway-publish"] is install_gateway_control.return_value.start
+        site.start_default.assert_not_called()
+        site.open.assert_not_called()
+        site.shutdown.assert_called_once_with()
+        fake_root.bound["<<OpenOperatorSite>>"](None)
+        site.open.assert_called_once_with()
         install_gateway_control.assert_called_once_with(
             fake_root, fake_controller, fake_window.header_zone, deferred=True
         )

@@ -343,7 +343,7 @@ class SiteConnectionDialog:
         self._phone_dialog = PhoneReviewDialog(root, self._phone)
 
     def start_default(self) -> None:
-        """Enable pairing when the Windows app starts, with the existing output and pack scopes."""
+        """Enable pairing for this run of the app, with the existing output and pack scopes. ``open`` calls it."""
         if self._default_started:
             return
         self._default_started = True
@@ -412,7 +412,7 @@ class SiteConnectionDialog:
         if self.dialog is not None:
             self.dialog.lift()
             return
-        self.start_default()  # opened before the startup scheduler reached it: start now (idempotent)
+        self.start_default()  # SITE-OFF-DEFAULT: the app start does not; only the first opening does
         self._start()
         if self.connection is None:
             messagebox.showerror(
@@ -754,16 +754,14 @@ class SiteConnectionDialog:
 
 
 def install_site_connection_control(
-    root: tk.Tk, app: Any, header: ttk.Frame, *, deferred: bool = False
+    root: tk.Tk, app: Any, header: ttk.Frame, *, deferred: bool = True
 ) -> SiteConnectionDialog:
-    """Add the toolbar controls and return their lifecycle owner."""
+    """Add the toolbar controls and return their lifecycle owner. Nothing starts until the user opens it."""
     connection = SiteConnectionDialog(root, app)
     button = ttk.Button(
         header, text="Operator Site", style="Secondary.TButton", command=connection.open
     )
     button.grid(row=0, column=header.grid_size()[0], padx=4, pady=4)
-    if (
-        not deferred
-    ):  # AUDIT-23B: a deferred control is started by the startup scheduler (or by opening it)
+    if not deferred:
         root.after(0, connection.start_default)
     return connection
