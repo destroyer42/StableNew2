@@ -825,7 +825,7 @@ class JobRepository(JobHistoryStore):
             raise JobRepositoryError(f"Unknown job identity {job.job_id!r}")
         serial.guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence)
         if status == JobStatus.RUNNING:
-            serial.guard_serial_claim(connection, job.job_id)
+            serial.guard_serial_claim(connection, row)
         current = JobStatus(row["status"])
         if expected_status is not None and current != expected_status:
             raise JobStatusChanged(job.job_id, expected_status, current)

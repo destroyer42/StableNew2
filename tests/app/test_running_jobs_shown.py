@@ -27,6 +27,7 @@ from tests.app.test_queue_control_api import FakeApp, _job, cli
 from tests.app.test_queue_control_close import FakeWindow
 from tests.helpers.njr_factory import make_pipeline_njr
 from tests.helpers.review_gateway_fakes import validate_def
+from tests.helpers.two_workers import mac_job, run_on_mac
 
 
 def on_mac(job):
@@ -58,8 +59,8 @@ def body(env, *, workers: bool = True) -> dict:
 
 def two_running(env) -> None:
     """The Mac's job started first; the PC's is shown first all the same."""
-    env.add("mac-job", "pc-job", "next")
-    on_mac(env.jobs.job_queue.mark_running("mac-job"))
+    run_on_mac(env.jobs.job_queue, mac_job("mac-job"))
+    env.add("pc-job", "next")
     env.runner.current_job = env.jobs.job_queue.mark_running("pc-job")
 
 

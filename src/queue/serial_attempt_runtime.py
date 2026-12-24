@@ -120,6 +120,7 @@ class SerialRoutes:
         self._clock = clock
         self._waits: dict[str, tuple[float, float]] = {}  # target -> (not before, the pause so far)
         self.watch = MacHoldWatch()
+        self.refused = ""  # already in the log: an idle queue asks again every second
 
     def wait(self, target_id: str) -> float:
         """This worker could not be reached: ask it again after a pause that grows up to a limit."""
@@ -196,6 +197,15 @@ def refresh_serial_projection(queue: JobQueue) -> None:
     with queue._lock:
         queue._serial_attempt_ids = pending | unreadable
     queue.serial_routes.watch.observe(seen)
+
+
+def claim_refused(queue: JobQueue, job_id: str, reason: AttemptConflict) -> None:
+    """The database gave this job no worker. Says so once, and shows the queue the row it may have missed."""
+    message = f"{job_id} was not claimed: {reason}"
+    if queue.serial_routes.refused != message:
+        queue.serial_routes.refused = message
+        logger.warning(message)
+    refresh_serial_projection(queue)
 
 
 def _progress(queue: JobQueue, job_id: str) -> tuple[object, ...] | None:
