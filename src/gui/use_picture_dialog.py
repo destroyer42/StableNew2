@@ -17,6 +17,7 @@ from typing import Any
 from src.app.phone_control.plan import ActionRefused
 from src.controller.use_picture_service import (
     LARGER,
+    PART,
     Card,
     PictureSource,
     cards,
@@ -54,6 +55,7 @@ class UsePictureDialog(tk.Toplevel):
         source_path: Path,
         controller: Any,
         open_larger: Callable[[Path], None],
+        open_part: Callable[[Path], None],
         runner: BackgroundWorkRunner | None = None,
         source: PictureSource | None = None,
     ) -> None:
@@ -66,6 +68,7 @@ class UsePictureDialog(tk.Toplevel):
         self.source_path = Path(source_path)
         self._controller = controller
         self._open_larger = open_larger
+        self._open_part = open_part
         self._source = source or PictureSource(
             controller, self.source_path, model_entries(controller)
         )
@@ -181,10 +184,11 @@ class UsePictureDialog(tk.Toplevel):
             )
 
     def choose(self, key: str) -> None:
-        if key == LARGER:
+        editor = {PART: self._open_part, LARGER: self._open_larger}.get(key)
+        if editor is not None:  # the PC has its own editor for these two
             path = self.source_path
             self.close()
-            self._open_larger(path)
+            editor(path)
             return
         self._tool = key
         self.status.set(str(self._words["loading"]))

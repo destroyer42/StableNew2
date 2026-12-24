@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import threading
 import time
 from copy import deepcopy
@@ -236,3 +238,118 @@ def test_review_edit_mask_action_opens_only_one_still_image(tk_root, tmp_path, m
     review = single_tool_review([path, path])
     ReviewTabFrame._open_mask_editor(review)
     assert len(opened) == 1
+
+
+def turned_photo() -> bytes:
+    """Stored 192x128 with EXIF orientation 6: seen as 128x192, its stored left edge at the top."""
+
+    image = Image.new("RGB", (192, 128), "blue")
+    image.paste("red", (0, 0, 64, 128))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = io.BytesIO()
+    image.save(out, format="JPEG", exif=exif, quality=95)
+    return out.getvalue()
+
+
+@pytest.mark.gui
+def test_a_turned_photo_is_shown_painted_and_saved_the_way_it_is_seen(dialog, tk_root) -> None:
+    first, controller = dialog
+    path = first.source_path.with_name("turned.jpg")
+    path.write_bytes(turned_photo())
+    stored_mask = Image.new("L", (192, 128), 0)
+    stored_mask.paste(255, (0, 0, 32, 32))  # stored top left, which is seen at the top right
+    data = io.BytesIO()
+    stored_mask.save(data, format="PNG")
+    runner = BackgroundWorkRunner(spawn=lambda _, run: run(), dispatch=lambda done: done())
+    editor = MaskEditorDialog(
+        tk_root,
+        source_path=path,
+        controller=controller,
+        runner=runner,
+        suggested_mask=data.getvalue(),
+        suggested_source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    )
+    try:
+        editor.update()
+        assert editor.document is not None, editor.status.get()
+        assert editor.document.mask.size == editor._image.size == (128, 192)
+        red, _green, blue = editor._image.getpixel((64, 10))
+        assert red > 200 and blue < 60
+        assert editor.document.mask.getpixel((120, 10)) == 255
+        assert editor.document.mask.getpixel((5, 5)) == 0
+
+        editor.prompt.insert("1.0", "add a red flower")
+        editor.update()
+        editor.preview_button.invoke()
+        assert editor._preview is not None, editor.status.get()
+        job = editor._preview.job
+        source_data, mask_data = inputs.verified_inputs(
+            job.config["img2img"], job.input_image_paths[0]
+        )
+        with Image.open(io.BytesIO(source_data)) as frozen:
+            assert frozen.size == (128, 192) and frozen.getexif().get(0x0112, 1) == 1
+        with Image.open(io.BytesIO(mask_data)) as mask:
+            assert mask.size == (128, 192) and mask.getpixel((120, 10)) == 255
+        original = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert job.source.parent_artifact_id == f"sha256:{original}"
+        editor.queue_button.invoke()
+        controller.job_service.submit_njrs.assert_called_once()
+    finally:
+        editor._closed = True
+        editor.destroy()
+
+
+@pytest.mark.gui
+def test_a_turned_photo_changed_after_preview_is_not_queued(dialog, tk_root) -> None:
+    first, controller = dialog
+    path = first.source_path.with_name("turned.jpg")
+    path.write_bytes(turned_photo())
+    runner = BackgroundWorkRunner(spawn=lambda _, run: run(), dispatch=lambda done: done())
+    editor = MaskEditorDialog(tk_root, source_path=path, controller=controller, runner=runner)
+    try:
+        editor.update()
+        editor.document.paint((60, 60), (60, 60), 10)
+        editor.prompt.insert("1.0", "add a red flower")
+        editor.update()
+        editor.preview_button.invoke()
+        assert editor._preview is not None, editor.status.get()
+        path.write_bytes(png())
+        editor.queue_button.invoke()
+        controller.job_service.submit_njrs.assert_not_called()
+        assert "changed" in editor.status.get()
+    finally:
+        editor._closed = True
+        editor.destroy()
+
+
+@pytest.mark.gui
+def test_an_inspected_region_of_a_turned_photo_is_drawn_and_compiled_turned(
+    dialog, tk_root
+) -> None:
+    from src.review.correction_advice import GuidedReprocess
+    from src.review.findings import Action, Category, Region
+    from src.review.inspection import inspect_source
+
+    first, controller = dialog
+    path = first.source_path.with_name("turned.jpg")
+    path.write_bytes(turned_photo())
+    source = inspect_source(path, (1, 1)).source
+    guided = GuidedReprocess(
+        source, Action.MASK, Category.GENERAL, Region(0, 0, 32, 32), "sdxl", "forge_webui", "", ()
+    )
+    runner = BackgroundWorkRunner(spawn=lambda _, run: run(), dispatch=lambda done: done())
+    editor = MaskEditorDialog(
+        tk_root, source_path=path, controller=controller, runner=runner, guided=guided
+    )
+    try:
+        editor.update()
+        assert editor._region_box() == (96, 0, 128, 32)
+        editor.document.paint((110, 16), (110, 16), 10)
+        editor.prompt.insert("1.0", "add a red flower")
+        editor.update()
+        editor.preview_button.invoke()
+        assert editor._preview is not None, editor.status.get()
+    finally:
+        editor._closed = True
+        editor.destroy()

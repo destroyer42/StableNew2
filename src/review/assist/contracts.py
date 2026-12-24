@@ -4,8 +4,8 @@ Nothing here does I/O or imports a model library. Smart Review proposes a binary
 caption with object labels (Florence-2 Base FT) for ONE operator-selected image. A proposal is data held in memory; it
 changes no pixel, prompt, rating or queue until the operator explicitly accepts it.
 
-Coordinates are the pixels the existing mask editor shows and freezes: the Pillow-decoded stored pixels (EXIF rotation is
-recorded in the identity but not applied), so a mask is always the exact size of the edit source.
+Coordinates are the Pillow-decoded stored pixels (EXIF rotation is recorded in the identity but not applied). The mask
+editor shows a turned photo upright and turns an accepted mask with it.
 """
 
 from __future__ import annotations
