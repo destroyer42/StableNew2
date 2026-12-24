@@ -610,6 +610,33 @@ def _hermetic_auto_fit_detection(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _hermetic_memory_first_aid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OOM-FIRST-AID: no test unloads or restarts this PC's engines, or reads its processes for a leftover one.
+
+    The first aid then behaves as for an engine StableNew does not own. Its own tests pass a fake ``care``.
+    """
+
+    try:
+        import src.controller.memory_first_aid as first_aid_module
+    except Exception:  # pragma: no cover - isolation must never break collection
+        return
+
+    class _NothingOwned:
+        def __init__(self, *_args: object) -> None: ...
+
+        def unload(self, _engine: str) -> bool:
+            return False
+
+        restart = unload
+
+        def free_mib(self) -> None:
+            return None
+
+    monkeypatch.setattr(first_aid_module, "EngineCare", _NothingOwned)
+    monkeypatch.setattr(first_aid_module, "find_stray_engine", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_forge_host_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Exact Forge profiles (Klein, Z-Image, FLUX.1) warn below a 32-GB-class host, at Queue and at dispatch.
 

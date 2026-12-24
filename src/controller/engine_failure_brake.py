@@ -138,7 +138,9 @@ def certain_engine_error(
         or (assessment.http_status or 0) < 500
     ):
         text = ""
-    if not certain.safe_to_requeue or _made_a_segment(result):
+    if _made_a_segment(result):
+        certain = replace(certain, safe_to_requeue=False)
+    if not certain.safe_to_requeue:
         text = ""
     return engine, text, certain
 

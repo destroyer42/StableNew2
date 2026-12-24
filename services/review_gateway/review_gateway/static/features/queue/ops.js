@@ -26,9 +26,10 @@ const DONE = {
   inbox_approve: "Batch approved",
   inbox_cancel: "Batch cancelled",
   try_again: "Trying again",
+  stop_stray: "Leftover engine stopped",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", stop_stray: "Stop it", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -59,6 +60,12 @@ const REFUSED_DECIDE = {
   inbox_cancel: { ...REFUSED_INBOX, no_change: "That batch is already cancelled." },
 };
 
+// OOM-FIRST-AID: the leftover engine is always shown first; stopping it cannot be undone.
+const REFUSED_STRAY = {
+  choice_unavailable: "That engine is already gone.",
+  operation_unsupported: "The PC could not stop that engine.",
+};
+
 const refusal = (answer, table = null) =>
   (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -67,7 +74,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 export async function run({ op, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
   const deciding = Object.hasOwn(REFUSED_DECIDE, op);
-  const table = cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : null;
+  const table = cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : op === "stop_stray" ? REFUSED_STRAY : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},
@@ -140,7 +147,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     const summary = answer.receipt && answer.receipt.action_summary;
     if (answer.state === "refused" || !summary) return fail(refusal(answer, table));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || cancelling || deciding || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || cancelling || deciding || op === "stop_stray" || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }

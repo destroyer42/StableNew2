@@ -132,25 +132,31 @@ def test_holds_and_results_are_the_same_whatever_the_snapshot_does(make, trouble
     collect = {"none": lambda parts: None, "fails": _broken, "hangs": hang}[trouble]
     stack = make(lambda job: forge_error(), collect)
     stack.submit(*(image(name) for name in ("a", "b", "c", "d")))
+    snapshots: list[dict[str, Any]] = []
+    record = stack.coordinator._memory.record_failure
+    stack.coordinator._memory.record_failure = lambda job, **failure: (
+        snapshots.append(record(job, **failure)) or snapshots[-1]
+    )
     started = time.monotonic()
     stack.start()
     try:
-        # Today's brake: two jobs fail, the third goes back to its place and the engine is held.
-        wait_for(lambda: stack.queue.dispatch_summary()["held_admission"] == 2)
-        wait_for(lambda: stack.status("c") is JobStatus.QUEUED)
+        # An engine StableNew does not own: one job fails, the next goes back to its place and the engine is held.
+        wait_for(lambda: stack.queue.dispatch_summary()["held_admission"] == 3)
+        wait_for(lambda: stack.status("b") is JobStatus.QUEUED)
         assert time.monotonic() - started < 5
     finally:
         release.set()
-    assert stack.calls == ["a", "b", "c"]
+    assert stack.calls == ["a", "b"]
     assert [stack.status(name) for name in "abcd"] == [
         JobStatus.FAILED,
-        JobStatus.FAILED,
+        JobStatus.QUEUED,
         JobStatus.QUEUED,
         JobStatus.QUEUED,
     ]
-    first, second = (stack.queue.get_job(name) for name in "ab")
-    assert first.error_message == second.error_message == OOM
-    shown = [job.result["metadata"][SNAPSHOT_KEY]["status"] for job in (first, second)]
+    first = stack.queue.get_job("a")
+    assert first.error_message == OOM
+    assert first.result["metadata"][SNAPSHOT_KEY]["status"] == snapshots[0]["status"]
+    shown = [snapshot["status"] for snapshot in snapshots]
     # A stuck read keeps what it had, and is not stacked under a second one.
     assert (
         shown
@@ -160,12 +166,23 @@ def test_holds_and_results_are_the_same_whatever_the_snapshot_does(make, trouble
         assert first.result["metadata"][SNAPSHOT_KEY]["pc"] == {"free_mib": 1}
 
 
-def test_the_snapshot_is_taken_after_the_decision(make) -> None:
+def test_the_snapshot_is_taken_before_the_first_aid_frees_any_memory(make) -> None:
+    stack = make(lambda job: DONE, None)
+    order: list[str] = []
+    stack.coordinator._memory.record_failure = lambda job, **_: order.append("recorded")
+    stack.coordinator.first_aid._care.unload = lambda engine: bool(order.append(f"unload {engine}"))
+    job = image("a")
+    stack.submit(job)
+    stack.coordinator.assess(job, result=forge_error())
+    assert order == ["recorded", "unload Forge"]
+
+
+def test_any_other_failure_is_looked_at_after_the_decision(make) -> None:
     stack = make(lambda job: DONE, None)
     order: list[str] = []
     stack.coordinator._brake.assess = lambda job, **_: order.append("decided")
     stack.coordinator._memory.record_failure = lambda job, **_: order.append("recorded")
-    stack.coordinator.assess(image("a"), result=forge_error())
+    stack.coordinator.assess(image("a"), result=forge_error("KeyError: 'x'"))
     assert order == ["decided", "recorded"]
 
 

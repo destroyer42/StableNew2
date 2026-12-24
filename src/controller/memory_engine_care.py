@@ -63,7 +63,9 @@ class EngineCare:
 
             SVDService().clear_model_cache()
             return True
-        return engine == DIFFUSERS  # its process ends with each job, so its memory is already given back
+        return (
+            engine == DIFFUSERS
+        )  # its process ends with each job, so its memory is already given back
 
     def restart(self, engine: str) -> bool:
         """Restart the owned ``engine``. The in-app SVD cannot be restarted; Diffusers starts anew for each job."""

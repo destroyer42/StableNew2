@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from src.api.webui_failure_evidence import FailureCategory
 from src.controller.engine_failure_brake import (
     COMFY,
     FORGE,
@@ -41,9 +42,11 @@ from src.queue.job_queue import JobQueue
 from src.queue.memory_failure_snapshot import CARD, NOT_AVAILABLE, PC, failure_kind
 from src.queue.video_backend_failure import runs_on_comfy
 from src.utils import LogContext, log_with_ctx
-from src.utils import stray_engine_process as strays
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
 from src.utils.gpu_device_health import ProbeGate
+from src.utils.stray_engine_process import FAILED, GONE, StrayEngine
+from src.utils.stray_engine_process import find as find_stray_engine
+from src.utils.stray_engine_process import stop as stop_stray_engine
 
 logger = logging.getLogger(__name__)
 
@@ -129,8 +132,8 @@ class MemoryFirstAid:
         *,
         webui_manager: Callable[[], Any],
         care: Any | None = None,
-        find_stray: Callable[[], strays.StrayEngine | None] = strays.find,
-        stop_stray: Callable[[strays.StrayEngine], str] = strays.stop,
+        find_stray: Callable[[], StrayEngine | None] | None = None,
+        stop_stray: Callable[[StrayEngine], str] = stop_stray_engine,
         clock: Callable[[], float] = time.monotonic,
         wait_s: float = WAIT_S,
         look_s: float = _LOOK_S,
@@ -139,7 +142,7 @@ class MemoryFirstAid:
         self._queue = job_queue
         self._brake = brake
         self._care = care or EngineCare(webui_manager)
-        self._find_stray = find_stray
+        self._find_stray = find_stray or find_stray_engine
         self._stop_stray = stop_stray
         self._clock = clock
         self._wait_s = wait_s
@@ -153,7 +156,7 @@ class MemoryFirstAid:
         self._used_up: set[str] = set()
         #: Free card memory once the engine had given its memory back.
         self._idle_free: dict[str, int] = {}
-        self._stray: strays.StrayEngine | None = None
+        self._stray: StrayEngine | None = None
 
     # -- called by the outage coordinator -------------------------------------------------------------------------------
 
@@ -185,8 +188,6 @@ class MemoryFirstAid:
             return assessment
         if self._retry(job, engine):
             return assessment
-        if self._queue.is_dispatch_fenced():
-            return None
         self._explain(job, engine, snapshot, error, result, exc)
         self._restart_due.add(engine)
         if engine == SVD:  # in-app: only restarting StableNew restarts it
@@ -227,7 +228,7 @@ class MemoryFirstAid:
 
     # -- the operator's "Stop it" ------------------------------------------------------------------------------------
 
-    def stray(self) -> strays.StrayEngine | None:
+    def stray(self) -> StrayEngine | None:
         """The leftover engine found when the hold was placed; ``None`` once the hold or the engine is gone."""
 
         if self._stray is not None and self._queue.admission_hold_info(HOLD_OWNER) is None:
@@ -239,9 +240,9 @@ class MemoryFirstAid:
 
         stray = self.stray()
         if stray is None or (stray.pid, stray.created) != (pid, created):
-            return strays.GONE
+            return GONE
         outcome = self._stop_stray(stray)
-        if outcome != strays.FAILED:
+        if outcome != FAILED:
             self._stray = None
         self._log("stray_engine", f"{stray.engine} pid {stray.pid}: {outcome}", None)
         return outcome
@@ -261,7 +262,12 @@ class MemoryFirstAid:
         _engine, text, assessment = certain_engine_error(job, result, exc)
         if engine in (SVD, DIFFUSERS):
             # No engine to answer: the error itself names the memory, and nothing was produced.
-            known = kind in (CARD, PC) and assessment.safe_to_requeue
+            known = (
+                kind in (CARD, PC)
+                and assessment.safe_to_requeue
+                and assessment.category
+                not in (FailureCategory.TIMEOUT, FailureCategory.OUTCOME_UNKNOWN)
+            )
             text = str(exc if exc is not None else (result or {}).get("error") or "")
             return (engine if known else None), text, assessment
         return (engine if text else None), text, assessment
@@ -279,14 +285,16 @@ class MemoryFirstAid:
             logger.warning("Memory first aid: the retry could not be saved", exc_info=True)
             return False
         started = self._clock()
-        if not self._unload(job, engine, started):
+        if not self._unload(engine, started):
+            if self._queue.is_dispatch_fenced():
+                return True  # the app closes: its one retry comes after the next start
             self._log("unload_refused", name_of(engine), job.job_id)
             return False
         free = self._wait_for_memory(job, engine, started)
         self._log("retry", f"{name_of(engine)} was unloaded, {free} MiB free", job.job_id)
         return True
 
-    def _unload(self, job: Any, engine: str, started: float) -> bool:
+    def _unload(self, engine: str, started: float) -> bool:
         done: list[bool] = []
 
         def run() -> None:
