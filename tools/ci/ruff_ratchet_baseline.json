@@ -125,7 +125,6 @@
       "tests/controller/conftest.py",
       "tests/controller/test_app_controller_queue_control_150.py",
       "tests/controller/test_app_controller_ui_debounce.py",
-      "tests/controller/test_batch_operations_service_201.py",
       "tests/controller/test_default_runtime_ports_forge.py",
       "tests/controller/test_job_service_pause_active_job_150.py",
       "tests/controller/test_learning_controller_review_feedback.py",
