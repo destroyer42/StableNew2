@@ -1,9 +1,10 @@
 """PC-QUEUE-STATUS: the words of the queue status chip in the main window's navigation bar (no Tk calls).
 
 Two stacked lines. Line 1 is the state: ``Running · 1:36`` (elapsed time of the current job), ``Paused``, ``Held``,
-``Waiting`` or ``Idle``; while more than one job runs ``2 running``, with the first one's time. Line 2 is ``121 left · about 1 h 36 min``, or ``time unknown`` when the history behind the
-estimate is empty. The state names come from ``queue_status_contract`` (the Queue panel's own severities); the time
-estimate is ``job_summary_contract.estimate_queue``, read from the in-memory duration stats (no database query per tick);
+``Waiting`` or ``Idle``; while more than one job runs ``2 running``, with the first one's time. Line 2 is ``121 left ·
+about 1 h 36 min``, or ``time unknown`` when the history behind the estimate is empty. The state names come from
+``queue_status_contract`` (the Queue panel's own severities); the time estimate is
+``job_summary_contract.estimate_queue``, read from the in-memory duration stats (no database query per tick);
 a job with no history adds nothing and is never given a default stage time. The elapsed time is the running job's real start.
 """
 

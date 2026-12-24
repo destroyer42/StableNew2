@@ -678,7 +678,8 @@ class RunningJobPanelV2(ttk.Frame):
 
         # Get runtime status (dynamic execution state) from app state
         runtime_status = getattr(app_state, "runtime_status", None)
-        if self._other_jobs and getattr(runtime_status, "job_id", None) != running_job.job_id:
+        shown = getattr(running_job, "job_id", None)
+        if self._other_jobs and getattr(runtime_status, "job_id", None) != shown:
             runtime_status = None  # another job's progress never lands on this one
         self._runtime_status = runtime_status
 
