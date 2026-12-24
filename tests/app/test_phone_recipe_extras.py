@@ -17,10 +17,14 @@ from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.controller.recipe_extras_service import ModelSupport, RecipeFit, build_lookup
 from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
 from src.generation_profiles.extras import RecipeExtras
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.utils.lora_scanner import LoRAResource
 from tests.app.test_phone_control_flow import ControlEnv, _summary
 from tests.app.test_phone_control_packs import compiled, native, site  # noqa: F401 - fixtures
 from tests.app.test_phone_control_recipes import MODEL, service  # noqa: F401 - the fixture
+from tests.gui_v2.test_lora_menu_fit import _file
 from tests.helpers.review_gateway_fakes import validate_def
 
 EXTRAS = RecipeExtras("golden light", "blurry", (("detail", 0.6),))
@@ -202,6 +206,50 @@ def test_every_model_of_many_is_offered_every_lora_that_fits_it(world):
         model = section.body["models"][section.body["recipes"][recipe]["model"]]
         assert (model["loras"], model["not_listed"]) == lists[family]
         assert model["takes_negative"] is (family == "sdxl")
+
+
+@pytest.mark.parametrize(
+    ("model", "fits"),
+    [
+        (KLEIN_PROFILE_V1.transformer.filename, "klein"),
+        (latest_zimage_profile("").transformer.filename, "turbo"),
+    ],
+)
+def test_a_recipe_of_an_exact_model_is_offered_its_own_loras_and_can_be_saved(world, model, fits):
+    """The recipe holds the model's title ("FLUX.2 Klein 4B FP8"), which the fit check knew nothing about."""
+
+    files = [
+        _file("klein", "flux2_klein_4b"),
+        _file("turbo", "Z-Image-Turbo"),
+        _file("other", "SDXL 1.0"),
+        _file("silent"),
+    ]
+    found = {item.name: item for item in files}
+    fit = RecipeFit(scan=lambda: (found, SimpleNamespace(records_for=lambda _kind: ())))
+    world.handler = RecipeExtrasHandler(fit)
+    world.saved = world.service.save_custom("Exact", model, {"steps": 4})
+    assert world.saved.model.display_name != model
+
+    body = _section(world).body
+    offered = body["models"][body["recipes"][world.saved.profile_id]["model"]]
+    assert (offered["loras"], offered["not_listed"]) == ([fits], 3)
+
+    other = _refused(world, loras=[{"name": "other", "strength": 1}])
+    assert "does not fit this model" in other.result["why"]
+    _compile(world, loras=[{"name": fits, "strength": 0.7}], favorite=True).apply("r1")
+    assert world.latest().extras.loras == ((fits, 0.7),)
+    assert world.latest().model == world.saved.model
+    assert world.service.recipe_in_use(model).profile_id == world.saved.profile_id
+    entry = _section(world).body["recipes"][world.saved.profile_id]
+    assert entry["favorite"] is True and entry["revision"] == 2
+
+
+def test_a_recipe_of_klein_on_comfyui_says_that_it_takes_no_loras(world):
+    saved = world.service.save_custom("Comfy", KLEIN_COMFY_MODEL_NAME, {"steps": 4})
+    body = _section(world).body
+    model = body["models"][body["recipes"][saved.profile_id]["model"]]
+    assert model["takes_loras"] is False and model["loras"] == []
+    assert "This model takes no LoRAs." in model["notes"]
 
 
 def test_what_has_no_room_is_counted_and_shared_fairly(world):

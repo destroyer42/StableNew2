@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.controller.global_prompt_policy_service import overlay_current_policy
+from src.generation_profiles.contract import IDENTITY_EXACT, ModelIdentity
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.recipe_extras import AppliedRecipe, RecipeExtrasLookup
@@ -33,6 +34,15 @@ def _policy(model: str) -> Any:
     from src.pipeline.compile_evidence import CompileEvidence
 
     return CompileEvidence().policy_for(model)
+
+
+def recipe_model_name(model: ModelIdentity) -> str:
+    """The name a recipe's model is looked up by. An exact profile's ``display_name`` is its title ("FLUX.2 Klein 4B
+    FP8"), which no lookup knows: asked by it, the model was unknown, every LoRA fitted and no save was taken."""
+
+    return (
+        model.model_key if model.kind == IDENTITY_EXACT and model.model_key else model.display_name
+    )
 
 
 @dataclass(frozen=True)
@@ -207,4 +217,5 @@ __all__ = [
     "build_with_recipes",
     "preview_failed",
     "recipe_compile_options",
+    "recipe_model_name",
 ]

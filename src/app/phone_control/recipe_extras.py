@@ -24,7 +24,7 @@ from src.app.phone_control.plan import (
 )
 from src.app.phone_control.sections_recipes import MAX_RECIPES, MAX_SECTION_BYTES
 from src.app.review_gateway_protocol import ControlRequest, encode_json
-from src.controller.recipe_extras_service import RecipeFit
+from src.controller.recipe_extras_service import RecipeFit, recipe_model_name
 from src.generation_profiles.contract import (
     KIND_CUSTOM,
     GenerationProfile,
@@ -70,7 +70,7 @@ def _sendable(extras: RecipeExtras) -> bool:
 
 
 def is_favorite(service: Any, profile: GenerationProfile) -> bool:
-    used = service.recipe_in_use(profile.model.display_name)
+    used = service.recipe_in_use(recipe_model_name(profile.model))
     return used is not None and used.profile_id == profile.profile_id
 
 
@@ -103,7 +103,7 @@ def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
     truncated = False
     size = 200
     for profile in service.store.list_latest(KIND_CUSTOM):
-        model = profile.model.display_name
+        model = recipe_model_name(profile.model)
         if not _sendable(profile.extras):
             truncated = True  # edited on the PC only
             continue
@@ -207,7 +207,7 @@ class RecipeExtrasHandler(ControlHandler):
             raise ActionRefused("choice_unavailable")
         if params.get("revision") != profile.revision:
             raise ActionRefused("settings_stale")
-        model = profile.model.display_name
+        model = recipe_model_name(profile.model)
         extras = profile.extras
         sent = {key: params[key] for key in _EXTRAS_KEYS if key in params}
         if sent:

@@ -33,12 +33,31 @@ function whyNone(body, group, target) {
   return body.not_listed ? "No LoRA here can be picked from the phone." : "No LoRA is installed on this PC.";
 }
 
+// The names that hold what was typed, as buttons in ``list``: at most SHOWN, then how many more there are.
+export function showNames(list, names, typed, pick) {
+  const wanted = typed.trim().toLowerCase();
+  const matches = names.filter((name) => name.toLowerCase().includes(wanted));
+  list.replaceChildren(
+    ...matches.slice(0, SHOWN).map((name) => el("button", { type: "button", text: name, hook: "lora.option", onclick: () => pick(name) })),
+    ...(matches.length ? [] : [el("p", { class: "muted", text: "No LoRA has that name.", hook: "lora.none" })]),
+    ...(matches.length > SHOWN ? [el("p", { class: "muted", text: `${matches.length - SHOWN} more: type part of a name.` })] : []),
+  );
+}
+
+export function searchBox(changed) {
+  const find = el("input", { type: "search", class: "lora-find", placeholder: "Find a LoRA", "aria-label": "Find a LoRA", hook: "lora.find" });
+  find.addEventListener("input", changed);
+  // Return in the search box must not leave the sheet; the list is already filtered.
+  find.addEventListener("keydown", (event) => event.key === "Enter" && event.preventDefault());
+  return find;
+}
+
 // ``box``: the prompt's textarea. ``target``: {id?, name?, family?}, the checkpoint the LoRAs must fit.
 export function loraPicker(box, target) {
   const node = el("div", { class: "lora-picker", hook: "lora.picker" });
   const chosen = el("div", { "aria-live": "polite" });
   const said = el("p", { class: "error", role: "alert" });
-  const find = el("input", { type: "search", class: "lora-find", placeholder: "Find a LoRA", "aria-label": "Find a LoRA", hook: "lora.find" });
+  const find = searchBox(() => drawList());
   const list = el("div", { class: "lora-list", hook: "lora.list" });
   const about = el("p", { class: "muted", hook: "lora.about" });
   const add = el("details", { hook: "lora.add" }, [el("summary", { text: "Add a LoRA" }), find, list, about]);
@@ -111,14 +130,8 @@ export function loraPicker(box, target) {
       about.textContent = whyNone(body(), group, target);
       return;
     }
-    const wanted = find.value.trim().toLowerCase();
     const picked = new Set(lorasIn(box.value).map((tag) => tag.name.toLowerCase()));
-    const matches = names.filter((name) => name.toLowerCase().includes(wanted) && !picked.has(name.toLowerCase()));
-    list.replaceChildren(
-      ...matches.slice(0, SHOWN).map((name) => el("button", { type: "button", text: name, hook: "lora.option", onclick: () => pick(name) })),
-      ...(matches.length ? [] : [el("p", { class: "muted", text: "No LoRA has that name.", hook: "lora.none" })]),
-      ...(matches.length > SHOWN ? [el("p", { class: "muted", text: `${matches.length - SHOWN} more: type part of a name.` })] : []),
-    );
+    showNames(list, names.filter((name) => !picked.has(name.toLowerCase())), find.value, pick);
     about.textContent = [
       sure ? `These fit ${group.label}.` : `These fit ${group.label}. The run uses the PC's own checkpoint unless you choose one in its settings.`,
       group.note,
@@ -139,9 +152,6 @@ export function loraPicker(box, target) {
     chosen.querySelectorAll("input").forEach((input, place) => (input.value = String(tags[place].weight)));
   }
 
-  find.addEventListener("input", drawList);
-  // Return in the search box must not leave the sheet; the list is already filtered.
-  find.addEventListener("keydown", (event) => event.key === "Enter" && event.preventDefault());
   box.addEventListener("input", () => !writing && draw());
   node.append(chosen, said, add);
   draw();
