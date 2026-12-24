@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from PIL import Image
 
 from src.api import webui_runtime_identity as identity
 from src.assets.compatibility import (
@@ -19,6 +20,7 @@ from src.gui_v2.history_compare_model import recipe_differences
 from src.image_backends import comfy_klein_graphs, model_policy
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
+from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
@@ -431,3 +433,82 @@ def test_the_job_comparison_shows_the_choice_beside_the_engine(settings: dict) -
     rows = {row.field: row for row in recipe_differences(old, new)}
     assert rows["Backend chosen by"].child == "automatic"
     assert rows["Why this backend"].child.startswith("Forge, because")
+
+
+# KLEIN-REUSE-OLD-RECIPES: with ComfyUI fixed in Settings, the Forge Klein name of a recipe, pack or model list.
+
+
+@pytest.fixture
+def comfy_fixed(settings: dict[str, Any], klein_files: dict[str, Path]) -> dict[str, Any]:
+    settings["image_backend_default"] = "comfyui"
+    return settings
+
+
+@pytest.mark.parametrize("build", [cli, pc_run])
+def test_comfyui_fixed_runs_the_forge_klein_name_on_the_comfyui_entry(
+    comfy_fixed: dict, build: Any
+) -> None:
+    built = build(model=KLEIN)
+    assert engine(built) == "comfyui" and built.base_model == KLEIN_COMFY
+    assert profile_id(built) == "flux2_klein_4b_fp8_comfy"
+    assert KLEIN not in str(built.workload.config) + str(built.stages)
+    saved = built.provenance.metadata[ENGINE_CHOICE_KEY]
+    assert saved["mode"] == "fixed" and KLEIN in saved["reason"] and KLEIN_COMFY in saved["reason"]
+    assert names(built) == {"chosen": KLEIN, "runs": KLEIN_COMFY}
+    require_image_admission(built)
+    fresh = derive_njr(built, NjrDerivation(job_id="new", fresh=True))
+    assert (engine(fresh), fresh.base_model) == ("comfyui", KLEIN_COMFY)
+
+
+def test_comfyui_fixed_translates_a_klein_prompt_pack_job(
+    comfy_fixed: dict, tmp_path: Path
+) -> None:
+    pack = {"txt2img": {"model": KLEIN, "width": 1024, "height": 1024}}
+    (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
+    assert (engine(record), record.base_model) == ("comfyui", KLEIN_COMFY)
+
+
+@pytest.mark.parametrize(
+    ("changed", "words"),
+    [
+        ({"model": "flux-2-klein-9b-fp8.safetensors"}, "no ComfyUI version"),
+        ({"model": "flux-2-klein-4b-fp8-mine.safetensors"}, "no ComfyUI version"),
+        ({"model": KLEIN, "width": 640, "height": 640}, "sizes"),
+        ({"model": KLEIN, "prompt": "a cat <lora:detail:0.8>"}, "LoRA"),
+    ],
+)
+def test_comfyui_fixed_refuses_what_it_cannot_run_and_says_why(
+    comfy_fixed: dict, changed: dict, words: str
+) -> None:
+    with pytest.raises(OperationNotSupportedError, match=words) as refused:
+        pc_run(**changed)
+    assert "Forge or Automatic. Nothing was queued" in str(refused.value)
+
+
+def test_comfyui_fixed_refuses_missing_klein_files(
+    comfy_fixed: dict, klein_files: dict[str, Path]
+) -> None:
+    klein_files["vae"].unlink()
+    with pytest.raises(OperationNotSupportedError, match="VAE"):
+        cli(model=KLEIN)
+
+
+@pytest.mark.parametrize("setting", ["webui", "automatic"])
+def test_the_klein_name_is_left_alone_under_other_settings(
+    settings: dict, klein_files: dict[str, Path], setting: str
+) -> None:
+    settings["image_backend_default"] = setting
+    built = cli(model=KLEIN)
+    assert built.base_model == KLEIN and engine(built) != "comfyui"
+
+
+@pytest.mark.parametrize("stage", ["img2img", "upscale"])
+def test_comfyui_fixed_still_reworks_a_forge_klein_picture_on_forge(
+    comfy_fixed: dict, tmp_path: Path, stage: str
+) -> None:
+    picture = tmp_path / "in.png"
+    Image.new("RGB", (1024, 1024)).save(picture)
+    reworked = ReprocessJobBuilder().build_reprocess_job(
+        [str(picture)], [stage], config={"model": KLEIN}
+    )
+    assert engine(reworked) == "forge_webui" and reworked.base_model == KLEIN

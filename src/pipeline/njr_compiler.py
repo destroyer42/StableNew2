@@ -54,6 +54,7 @@ from src.pipeline.image_engine_choice import (
     followup_engine,
     image_engine_is_automatic,
     names_image_engine,
+    on_fixed_engine,
     recorded_engine_choice,
 )
 from src.pipeline.job_models_v2 import (
@@ -561,8 +562,11 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         _verify_frozen(record, draft.frozen)
     record = _with_sampling_lock(record, draft.requested_config)
     record = _with_few_step_face_pass(record)
-    if draft.engine_unnamed and image_engine_is_automatic():
-        record = with_automatic_engine(record)
+    if draft.engine_unnamed:
+        if image_engine_is_automatic():
+            record = with_automatic_engine(record)
+        else:
+            record = on_fixed_engine(record, rename=_with_model, stamp=_with_prompt_steps)
     record = _with_followup_engine(
         record, named=not (draft.engine_unnamed or draft.engine_inherited)
     )
@@ -590,7 +594,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
     if change.fresh:
         record = _with_sampling_lock(record, None)
         record = _with_few_step_face_pass(record)
-        if recorded_engine_choice(record) is not None:
+        if (recorded_engine_choice(record) or {}).get("mode") == "automatic":
             # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
             record = with_automatic_engine(record)
         record = _with_followup_engine(record, named=False)
