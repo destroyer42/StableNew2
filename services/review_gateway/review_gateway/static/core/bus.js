@@ -18,6 +18,7 @@ const TOPICS = Object.freeze([
   "tags:wanted", // (item, tags) an action says what is wrong with the item
   "rework:closed", // (item) the sheet of a rework was closed: review moves on
   "flow:admitted", // ({items, action}) the PC admitted a clip request (core/flow.js, the batch loop): Create > Recent lists it
+  "flow:waiting", // ({items, action, record?, reason?}) such a request was sent and is not admitted: out, or refused (core/flow.js)
   "action:asked", // ({node, item, action, recordId, step}) the PC was asked and has not answered
   // PHONE-CONTROL 4.2.
   "catalog:changed", // (name) a catalog section the PC publishes changed on this phone
