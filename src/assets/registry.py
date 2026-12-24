@@ -24,6 +24,16 @@ from src.assets.cache_diagnostics import (
     CheckpointStatus,
     RefreshCounters,
 )
+from src.assets.cache_file import (
+    READ_ATTEMPTS,
+    RETRY_AFTER_SECONDS,
+    CacheRead,
+    Signature,
+    last_good,
+    read_cache_file,
+    remove_abandoned_temp_files,
+    signature_of,
+)
 from src.assets.cache_lock import registry_cache_lock
 from src.assets.checkpoint_structure import STRUCTURE_CONTRACT, checkpoint_header_evidence
 from src.assets.compatibility import (
@@ -46,6 +56,7 @@ from src.assets.observation import (
     ScanLimits,
     observe_roots,
 )
+from src.assets.presence import is_gone
 from src.state.workspace_paths import workspace_paths
 
 _EXTENSIONS = frozenset({".bin", ".ckpt", ".onnx", ".pt", ".pth", ".safetensors"})
@@ -54,7 +65,6 @@ _EXTENSIONS = frozenset({".bin", ".ckpt", ".onnx", ".pt", ".pth", ".safetensors"
 _IMAGE_EXTENSIONS = frozenset({".jpeg", ".jpg", ".png", ".webp"})
 _CHUNK = 1024 * 1024
 _CACHE_VERSION = 2
-_SUPPORTED_CACHE_VERSIONS = (1, 2)
 #: Waits of 0.05 s, 0.1 s, ... between these tries: about 2 s before a held cache file is given up on for now.
 _REPLACE_ATTEMPTS = 10
 
@@ -328,6 +338,11 @@ class AssetRegistry:
         #: Alias cache keys (an unresolved path) re-keyed by the current refresh: alias -> resolved key.
         self._superseded_aliases: dict[str, str] = {}
         self._loaded = False
+        #: What the loaded entries were read from: the file's signature and the unsaved entries laid over it.
+        self._signature: Signature | None = None
+        self._overlay: dict[str, dict[str, Any]] | None = None
+        #: When a cache file that could not be read is tried again (monotonic seconds).
+        self._retry_at = 0.0
         self._snapshot = AssetRegistrySnapshot(())
         self._cache_state = CacheState.UNLOADED
         #: Accounting of the most recent ``refresh`` (kept even when that refresh was cancelled or failed).
@@ -416,6 +431,26 @@ class AssetRegistry:
                 return alias, candidate
         return None, None
 
+    def _moved_entry(
+        self, path: Path, kind: AssetKind, stat: os.stat_result
+    ) -> dict[str, Any] | None:
+        """A copy of the row of this same file at the place it was moved from, or ``None``.
+
+        A move keeps the name, the size and the modification time to the nanosecond, so the fingerprint rule that
+        trusts a row at an unchanged path trusts it here too, but only when the earlier file is gone and every such
+        row names the same bytes.
+        """
+
+        matches = [
+            entry
+            for entry in self._entries.values()
+            if entry.get("mtime_ns") == stat.st_mtime_ns
+            and self._identity_reason(entry, kind, stat) is CheckpointMiss.CURRENT
+            and Path(str(entry.get("path"))).name.casefold() == path.name.casefold()
+            and is_gone(Path(str(entry.get("path"))))
+        ]
+        return dict(matches[0]) if len({entry["sha256"] for entry in matches}) == 1 else None
+
     def verified_sha256(self, path: Path) -> str | None:
         """The cached SHA-256 of one exact file, only while its size/mtime fingerprint still matches; never hashes."""
 
@@ -484,8 +519,10 @@ class AssetRegistry:
         # not wait behind multi-GB checkpoint reads. Only cache commit is locked.
         self._loaded = False
         self._load()
-        # An unreadable-for-now cache is not an empty one: stop before paying for hashes that could not be published.
-        self._require_readable_cache()
+        # An unreadable-for-now cache is not an empty one. With no earlier copy to work from, stop before every file is
+        # hashed again; with one, go on and keep the new entries in memory until the file can be written.
+        if self._cache_state is CacheState.UNAVAILABLE and last_good(self.cache_path) is None:
+            raise TimeoutError("AssetRegistry cache is temporarily unreadable; retry Preview")
         counters = self.last_refresh = RefreshCounters()
         entries, computed, hits = self._prepare_refresh(
             kinds, checkpoint_paths, cancelled, progress, counters, read_only=not persist,
@@ -511,10 +548,6 @@ class AssetRegistry:
             self._snapshot = self._make_snapshot()
         return RefreshResult(self._snapshot, computed, hits, counters.snapshot())
 
-    def _require_readable_cache(self) -> None:
-        if self._cache_state is CacheState.UNAVAILABLE:
-            raise TimeoutError("AssetRegistry cache is temporarily unreadable; retry Preview")
-
     def _commit_entries(
         self,
         entries: dict[str, dict[str, Any]],
@@ -525,9 +558,9 @@ class AssetRegistry:
         """Merge verified entries into the latest persisted cache under the cross-process writer lock."""
 
         with registry_cache_lock(self.cache_path, cancelled=cancelled):
+            remove_abandoned_temp_files(self.cache_path)
             self._loaded = False
             self._load()
-            self._require_readable_cache()
             loaded = dict(
                 self._entries
             )  # entry dicts are replaced, never edited, so a shallow copy is enough
@@ -554,15 +587,25 @@ class AssetRegistry:
             unsaved = _UNSAVED.get(self.cache_path)
             if unsaved is None and self._cache_state is CacheState.OK and self._entries == loaded:
                 return
-            if self._save():
+            if self._cache_state is CacheState.UNREADABLE and not self._entries:
+                return  # a damaged file is worth more than an empty one
+            if self._cache_state is CacheState.UNAVAILABLE:
+                # What the file holds now is unknown, so it is not replaced.
+                logger.warning(
+                    "Asset registry cache not saved (%s cannot be read for now); keeping the entries in memory "
+                    "and trying again at the next save",
+                    self.cache_path.name,
+                )
+            elif self._save():
                 _UNSAVED.pop(self.cache_path, None)
+                self._overlay = None
                 return
             kept = {
                 key: value
                 for key, value in (unsaved or {}).items()
                 if prune_kinds is None or value.get("kind") not in prune_kinds
             }
-            _UNSAVED[self.cache_path] = {**kept, **entries}
+            self._overlay = _UNSAVED[self.cache_path] = {**kept, **entries}
 
     def _identity_reason(
         self, cached: dict[str, Any] | None, kind: AssetKind, stat: os.stat_result
@@ -620,10 +663,50 @@ class AssetRegistry:
         """Worker-only fingerprint check of one exact path; no directory traversal or hash."""
         return self.checkpoint_status(path).current
 
+    def files_without_evidence(
+        self, *, cancelled: Callable[[], bool] | None = None
+    ) -> tuple[ObservedFile, ...]:
+        """Files of the default kinds that have no current row: new, moved, changed, or read under an older row format.
+
+        Worker-only. Lists the folders and compares size and time with the rows; it opens no model file and writes
+        nothing. The result is what ``refresh(observed_files=...)`` takes.
+        """
+
+        self._load()
+        found = []
+        for kind, root in self.supported_roots():
+            if kind not in _DEFAULT_REFRESH_KINDS or self.webui_root is None or not root.is_dir():
+                continue
+            label = root.relative_to(self.webui_root).as_posix()
+            for path in root.rglob("*"):
+                if cancelled and cancelled():
+                    raise InterruptedError("Asset discovery cancelled")
+                if path.suffix.lower() not in _extensions_for(kind):
+                    continue
+                try:
+                    if not path.is_file() or not _contained(kind, root, path):
+                        continue
+                    stat = path.stat()
+                    _key, cached = self._cached_entry(path)
+                except OSError:
+                    continue  # vanished while listing: the next listing decides
+                current = self._identity_reason(cached, kind, stat) is CheckpointMiss.CURRENT
+                if current and kind is AssetKind.CHECKPOINT:
+                    current = cached is not None and _structure_is_current(cached)
+                if not current:
+                    found.append(
+                        ObservedFile(
+                            label, kind.value, str(path), path.relative_to(root).as_posix(),
+                            stat.st_size, stat.st_mtime_ns, path.suffix.lower(),
+                        )
+                    )
+        return tuple(found)
+
     def describe_cache(self) -> CacheDescription:
         """Read-only description of the persisted cache file; independent of (and not changing) in-memory state."""
 
-        state, version, entries = self._read_cache_file()
+        found = read_cache_file(self.cache_path)
+        state, version, entries = found.state, found.version, found.entries
         checkpoints = [
             item
             for item in entries.values()
@@ -779,6 +862,11 @@ class AssetRegistry:
                     if any(not item.resolve().is_relative_to(root.resolve()) for item in _sidecar_candidates(path)):
                         raise ValueError("Sidecar outside local library")
                 reason = self._identity_reason(cached, kind, stat)
+                if reason is CheckpointMiss.NO_ENTRY:
+                    cached = self._moved_entry(path, kind, stat)
+                    if cached is not None:
+                        cached.update(path=key, root=str(root.resolve()))
+                        found_key, reason = key, self._identity_reason(cached, kind, stat)
                 model_valid = reason is CheckpointMiss.CURRENT
                 # A reference image or auxiliary file has no sidecar contract: never searched for, read or fingerprinted.
                 sidecar_fields = (
@@ -891,45 +979,35 @@ class AssetRegistry:
             folders[:] = [name for name in folders if not (directory / name).is_junction()]
             yield from (directory / name for name in files)
 
-    def _read_cache_file(self) -> tuple[CacheState, int | None, dict[str, dict[str, Any]]]:
-        """Parse the persisted cache without touching in-memory state; says why when it yields nothing.
+    def _is_fresh(self) -> bool:
+        """Whether the loaded entries still are what the cache file holds: one ``stat``, no read."""
 
-        A *transient* read error (another process replacing the file, a scanner holding it open) is retried briefly
-        rather than being mistaken for an empty cache: an empty cache means every checkpoint is rehashed in full.
-        """
-
-        for attempt in range(4):
-            try:
-                text = self.cache_path.read_text(encoding="utf-8")
-            except FileNotFoundError:
-                return CacheState.MISSING, None, {}
-            except OSError:
-                if attempt == 3:
-                    return CacheState.UNAVAILABLE, None, {}
-                time.sleep(0.05 * (attempt + 1))
-                continue
-            try:
-                data = json.loads(text)
-            except (ValueError, TypeError):
-                return CacheState.UNREADABLE, None, {}
-            if not isinstance(data, dict):
-                return CacheState.UNREADABLE, None, {}
-            version = data.get("version")
-            version = version if isinstance(version, int) and not isinstance(version, bool) else None
-            if version not in _SUPPORTED_CACHE_VERSIONS:
-                return CacheState.UNSUPPORTED_VERSION, version, {}
-            entries = data.get("entries", {})
-            if not isinstance(entries, dict):
-                return CacheState.UNREADABLE, version, {}
-            return CacheState.OK, version, entries
-        return CacheState.UNAVAILABLE, None, {}  # pragma: no cover - the loop always returns
+        if not self._loaded:
+            return False
+        if self._cache_state is CacheState.UNAVAILABLE:
+            return time.monotonic() < self._retry_at
+        return (
+            _UNSAVED.get(self.cache_path) is self._overlay
+            and signature_of(self.cache_path) == self._signature
+        )
 
     def _load(self) -> None:
-        if self._loaded:
+        """Read the cache file, again whenever another registry or process has replaced it."""
+
+        if self._is_fresh():
             return
-        self._cache_state, _version, self._entries = self._read_cache_file()
-        if self._cache_state is not CacheState.UNAVAILABLE:
-            self._entries.update(_UNSAVED.get(self.cache_path, {}))
+        # A reload while the file is held may run on the UI thread: only the first read waits.
+        waiting = self._loaded and self._cache_state is CacheState.UNAVAILABLE
+        found = read_cache_file(self.cache_path, attempts=1 if waiting else READ_ATTEMPTS)
+        entries = found.entries
+        if found.state is CacheState.UNAVAILABLE:
+            self._retry_at = time.monotonic() + RETRY_AFTER_SECONDS
+            known: CacheRead | None = last_good(self.cache_path)
+            # Each entry is still checked against its file's size and time, so an older copy cannot vouch for new bytes.
+            entries = known.entries if known is not None else {}
+        overlay = _UNSAVED.get(self.cache_path)
+        self._cache_state, self._signature, self._overlay = found.state, found.signature, overlay
+        self._entries = {**entries, **(overlay or {})}
         self._snapshot = self._make_snapshot()
         # Set last: a registry shared with a worker thread is never seen half-loaded.
         self._loaded = True
@@ -976,6 +1054,7 @@ class AssetRegistry:
                     self._retry_os(lambda: shutil.copyfile(self.cache_path, backup))
                 except FileNotFoundError:
                     pass
+            published = signature_of(temporary)
             try:
                 self._retry_os(lambda: temporary.replace(self.cache_path), _REPLACE_ATTEMPTS)
             except PermissionError as exc:
@@ -991,7 +1070,7 @@ class AssetRegistry:
                 temporary.unlink(missing_ok=True)  # already gone after a successful replace
             except OSError:
                 logger.warning("Asset registry temp file %s could not be removed", temporary.name)
-        self._cache_state = CacheState.OK
+        self._cache_state, self._signature = CacheState.OK, published
         return True
 
     def _make_snapshot(self) -> AssetRegistrySnapshot:

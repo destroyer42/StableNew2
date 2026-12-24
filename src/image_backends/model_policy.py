@@ -35,6 +35,7 @@ from src.assets.flux_variant import (
     variant_from_architecture,
     variant_label,
 )
+from src.assets.presence import prefer_present
 from src.image_backends.comfy_ideogram46_profile import (
     Ideogram46Profile,
     ideogram46_policy_note,
@@ -1119,20 +1120,24 @@ class RegistryFamilyLookup:
         if self._model_paths is not None and exact is None:
             return None
         key = _model_key(model_name)
-        found = []
+        named: list[tuple[Any, list[Path]]] = []
         for record in registry.cached_snapshot().records_for(AssetKind.CHECKPOINT):
             if record.compatibility is None:
                 continue
-            if any(
-                (
+            paths = [
+                location.path
+                for location in record.locations
+                if location.kind is AssetKind.CHECKPOINT
+                and (
                     location.path == Path(exact)
                     if exact is not None
                     else _model_key(location.path.name) == key
                 )
-                for location in record.locations
-                if location.kind is AssetKind.CHECKPOINT
-            ):
-                found.append(record.compatibility)
+            ]
+            if paths:
+                named.append((record.compatibility, paths))
+        # The row of a file that was moved or deleted does not conflict with a present file.
+        found = [compatibility for compatibility, _paths in prefer_present(named, lambda item: item[1])]
         if not found:
             return None
         outcomes = {
