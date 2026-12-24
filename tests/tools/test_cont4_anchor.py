@@ -26,6 +26,7 @@ from src.app.batch_inbox.validator import parse_batch_bytes
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.policy_warnings import CODE_VIDEO_EXPERIMENTAL
+from src.video import handoff_frame
 from src.video.video_eval_rating_task import apply_answers, load_rating_specs, validate_spec
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from tools.acceptance import inbox_batch
@@ -36,13 +37,33 @@ from tools.qualification.cont4_anchor import plan as plan_mod
 from tools.qualification.cont4_anchor import sittings, verdict
 from tools.qualification.cont4_anchor.verdict import INCONCLUSIVE, NOT_SHOWN, PASS, PairTally
 
-pytestmark = pytest.mark.tool_nightly
+pytestmark = [pytest.mark.tool_nightly, pytest.mark.usefixtures("sharpness_once_per_picture")]
 
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "work_packages" / "CONT-4_continue_returns_to_original_picture.md"
 DIGEST = "035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c"
 CONT3_DIGEST = "161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719"
 SIZE = (480, 832)
+
+
+_SHARPNESS = handoff_frame.sharpness
+_SHARPNESS_ANSWERS: dict[bytes, float] = {}
+
+
+def _sharpness_once(path: str) -> float:
+    key = hashlib.sha256(Path(path).read_bytes()).digest()
+    if key not in _SHARPNESS_ANSWERS:
+        _SHARPNESS_ANSWERS[key] = _SHARPNESS(path)
+    return _SHARPNESS_ANSWERS[key]
+
+
+@pytest.fixture(scope="module")
+def sharpness_once_per_picture():
+    """The real measure, asked once for each frame's bytes: every test writes the same few hundred frames again."""
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(handoff_frame, "sharpness", _sharpness_once)
+        yield
 
 
 def _png(image: Image.Image) -> bytes:
@@ -627,11 +648,22 @@ def _built(
     return work, built
 
 
+@pytest.fixture(scope="module")
+def built_once(
+    tmp_path_factory: pytest.TempPathFactory, sharpness_once_per_picture: None
+) -> tuple[World, Path, dict[str, Any], list[int]]:
+    """One finished build, for the tests that only read it. A test that answers a sitting builds its own."""
+
+    tmp = tmp_path_factory.mktemp("cont4_built")
+    world, log = World(tmp), []
+    work, built = _built(world, tmp, log)
+    return world, work, built, log
+
+
 def test_the_three_sittings_are_8_pairs_16_singles_and_4_reach_pairs_and_pass_validation(
-    world: World, tmp_path: Path
+    built_once,
 ) -> None:
-    log: list[int] = []
-    work, built = _built(world, tmp_path, log)
+    _world, work, built, log = built_once
 
     assert (built["pairs"]["count"], built["reach"]["count"], built["single"]["items"]) == (
         8,
@@ -655,10 +687,8 @@ def test_the_three_sittings_are_8_pairs_16_singles_and_4_reach_pairs_and_pass_va
     assert 8 * 5 + 16 * 2 + 4 * 2 == 80  # the owner's answers
 
 
-def test_the_pairs_use_both_sides_and_the_single_clips_are_shuffled(
-    world: World, tmp_path: Path
-) -> None:
-    work, _built_ = _built(world, tmp_path)
+def test_the_pairs_use_both_sides_and_the_single_clips_are_shuffled(built_once) -> None:
+    _world, work, _built_, _log = built_once
 
     for name in ("pairs", "reach"):
         key = json.loads((work / "sittings" / name / "pairwise_key.json").read_text())["key"]
@@ -670,10 +700,8 @@ def test_the_pairs_use_both_sides_and_the_single_clips_are_shuffled(
     assert cases != sorted(cases)
 
 
-def test_nothing_the_phone_receives_names_an_arm_engine_or_case(
-    world: World, tmp_path: Path
-) -> None:
-    work, _built_ = _built(world, tmp_path)
+def test_nothing_the_phone_receives_names_an_arm_engine_or_case(built_once) -> None:
+    world, work, _built_, _log = built_once
     cases = [row[0] for row in world.plan["cases"]]
     hidden = [
         *cases,
@@ -710,8 +738,8 @@ def test_nothing_the_phone_receives_names_an_arm_engine_or_case(
     assert all(t.startswith("Continue check") for t in titles)
 
 
-def test_sittings_are_never_rebuilt_over_existing_answers(world: World, tmp_path: Path) -> None:
-    work, _built_ = _built(world, tmp_path)
+def test_sittings_are_never_rebuilt_over_existing_answers(built_once) -> None:
+    world, work, _built_, _log = built_once
 
     with pytest.raises(sittings.SittingRefused, match="never rebuilt"):
         sittings.build_sittings(
