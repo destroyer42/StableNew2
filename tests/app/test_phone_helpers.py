@@ -599,9 +599,7 @@ def test_a_new_clip_starts_at_81_frames_with_the_first_two_helpers_on_pc_and_pho
 
 def test_an_engine_without_helpers_keeps_its_own_start() -> None:
     others = [
-        item.spec
-        for item in engine_catalog().engines
-        if helper_lora_projection(item.spec) is None
+        item.spec for item in engine_catalog().engines if helper_lora_projection(item.spec) is None
     ]
     assert others
     assert all(default_helper_slots(spec) == [] for spec in others)
