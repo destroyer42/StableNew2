@@ -39,5 +39,6 @@ settings:
     name: Negative prompt
     what: "What this pass should avoid, for example extra fingers or muddy skin."
 related: [faces.adetailer.denoise, faces.adetailer.mask_blur, faces.adetailer.only_masked]
+covers: ["stage:adetailer"]
 checked: "2026-12-24"
 ---

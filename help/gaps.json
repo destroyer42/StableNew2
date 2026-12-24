@@ -1,0 +1,1620 @@
+{
+ "gaps": {
+  "services/review_gateway/review_gateway/static/core/lists.js": [
+   "phone text core.new_album_name: longest 80",
+   "phone text core.why_deleted_words: longest 200"
+  ],
+  "services/review_gateway/review_gateway/static/core/lorapicker.js": [
+   "phone number Weight of"
+  ],
+  "services/review_gateway/review_gateway/static/features/actions/actions.js": [
+   "phone input input: longest 200"
+  ],
+  "services/review_gateway/review_gateway/static/features/analytics/screen.js": [
+   "phone picker analytics.area: choices analytics.area",
+   "phone picker analytics.host: choices analytics.host",
+   "phone picker analytics.sort: choices ${hook}.sort",
+   "phone picker analytics.warm: choices analytics.warm",
+   "phone picker table: choices ${hook}.${key}"
+  ],
+  "services/review_gateway/review_gateway/static/features/assist/assist.js": [
+   "phone textarea What did you want?: longest 300"
+  ],
+  "services/review_gateway/review_gateway/static/features/batch/tweak.js": [
+   "phone checkbox Include picture",
+   "phone input inputs: choices 20 [a18a37cc]",
+   "phone select How: choices 6 [3ce4af10]"
+  ],
+  "services/review_gateway/review_gateway/static/features/characters/walk.js": [
+   "phone input characters"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/again.js": [
+   "phone chipRow Length",
+   "phone chipRow Motion",
+   "phone seedControl Seed",
+   "phone selectBox Motion preset: choices , As it was",
+   "phone wordsInput Motion words: choices Empty: as it was, 2000, 2000",
+   "phone wordsInput Prompt: choices Empty: as it was, 2000, 2000"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/again_batch.js": [
+   "phone chipRow Length",
+   "phone chipRow Motion",
+   "phone seedControl Seed",
+   "phone selectBox Motion preset: choices , As it was",
+   "phone wordsInput Motion words: choices Empty: each clip's own, 2000, 2000",
+   "phone wordsInput Prompt: choices Empty: each clip's own, 2000, 2000"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/again_engine.js": [
+   "phone selectBox clips.again_batch_helpers_ask: choices , without, leave",
+   "phone selectBox clips.again_engine: choices ",
+   "phone tickBox clips.again_without_helpers",
+   "phone tickBox clips.show_experimental"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/continue.js": [
+   "phone chipRow Length",
+   "phone chipRow Start from",
+   "phone growing Motion: choices Motion · what happens next, she sits down, 1000",
+   "phone growing Negative prompt: choices Negative prompt, Empty: the clip's own, 4000",
+   "phone growing Scene prompt: choices Scene prompt, Empty: the clip's own, 4000",
+   "phone selectBox clips.end_from_continue"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/continue_batch.js": [
+   "phone chipRow Length",
+   "phone chipRow Start from",
+   "phone growing Motion: choices Motion · what happens next, Empty: each clip's own",
+   "phone growing Negative prompt: choices Negative prompt, Empty: each clip's own",
+   "phone growing Scene prompt: choices Scene prompt, Empty: each clip's own"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/continue_motion.js": [
+   "phone chipRow clips.kind",
+   "phone chipRow clips.movement_length",
+   "phone number clips.movement_start: from 0; step 0.1"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/form.js": [
+   "phone selectBox How many seeds: choices 2, 2 seeds, 3, 3 seeds, 4, 4 seeds",
+   "phone selectBox Vary: choices , Nothing",
+   "phone tickBox build",
+   "phone wordsInput Negative prompt: choices 2000",
+   "phone wordsInput Variation: choices Variation ${n}, 300"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/helper_variants.js": [
+   "phone selectBox How many strengths: choices 2, 2 strengths, 3, 3 strengths, 4, 4 strengths",
+   "phone selectBox Variation strength",
+   "phone selectBox Vary the strength of",
+   "phone tickBox which"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/helpers.js": [
+   "phone selectBox select",
+   "phone selectBox strength: choices high, High, low, Low"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/lines.js": [
+   "phone text Motion line for: longest 300"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/ltx_lora.js": [
+   "phone selectBox LTX LoRA",
+   "phone selectBox LTX LoRA strength"
+  ],
+  "services/review_gateway/review_gateway/static/features/clips/sheets.js": [
+   "phone chipRow Length",
+   "phone seedControl Seed",
+   "phone selectBox Engine",
+   "phone selectBox Motion preset",
+   "phone tickBox Show experimental",
+   "phone wordsInput Motion words: choices she waves at the camera",
+   "phone wordsInput Prompt: choices 3 [511db412]"
+  ],
+  "services/review_gateway/review_gateway/static/features/create/packmodel.js": [
+   "phone checkbox create.extras"
+  ],
+  "services/review_gateway/review_gateway/static/features/create/packs.js": [
+   "phone checkbox Row",
+   "phone select Model: choices , none, Not identified, none, ",
+   "phone textarea positive: choices Prompt, Negative prompt, Prompt, Negative prompt"
+  ],
+  "services/review_gateway/review_gateway/static/features/create/packwords.js": [
+   "phone checkbox create.own_: choices text, negative"
+  ],
+  "services/review_gateway/review_gateway/static/features/create/units.js": [
+   "phone checkbox create.face.cfg",
+   "phone number boxes: from 0; step 0.05; choices 2, 2, 1, 1",
+   "phone select create.face.model",
+   "phone select picture: choices , None, Face reference, Pose, Face reference, Pose"
+  ],
+  "services/review_gateway/review_gateway/static/features/create/variations.js": [
+   "phone adder Add a variation to: choices 200, Add variation",
+   "phone adder New slot name: choices 64, Add slot",
+   "phone text What should vary: longest 300"
+  ],
+  "services/review_gateway/review_gateway/static/features/follow/screen.js": [
+   "phone text Seed: longest 10",
+   "phone textarea Appearance words: longest 2000"
+  ],
+  "services/review_gateway/review_gateway/static/features/harvest/scrub.js": [
+   "phone range Position: from 0; to 1; step any"
+  ],
+  "services/review_gateway/review_gateway/static/features/harvest/sheet.js": [
+   "phone text Movement: longest 40",
+   "phone text Name: longest 120"
+  ],
+  "services/review_gateway/review_gateway/static/features/learn/builder.js": [
+   "phone checkbox input",
+   "phone numberInput From",
+   "phone numberInput Step",
+   "phone numberInput To: choices 2",
+   "phone select Pictures per variation: choices 1, 0, 1, 0",
+   "phone select Vary"
+  ],
+  "services/review_gateway/review_gateway/static/features/models/screen.js": [
+   "phone select sort"
+  ],
+  "services/review_gateway/review_gateway/static/features/motionscene/save.js": [
+   "phone text motionscene.name: longest 120"
+  ],
+  "services/review_gateway/review_gateway/static/features/motionscene/use.js": [
+   "phone checkbox motionscene.consent"
+  ],
+  "services/review_gateway/review_gateway/static/features/pairing/pairing.js": [
+   "phone input Pairing code: longest 64",
+   "phone input Phone name: longest 64"
+  ],
+  "services/review_gateway/review_gateway/static/features/poseset/picker.js": [
+   "phone checkbox box"
+  ],
+  "services/review_gateway/review_gateway/static/features/prompt/prompt.js": [
+   "phone textarea input"
+  ],
+  "services/review_gateway/review_gateway/static/features/queued/request.js": [
+   "phone input input: longest 200"
+  ],
+  "services/review_gateway/review_gateway/static/features/rating/controls.js": [
+   "phone textarea Notes (optional): longest 1000"
+  ],
+  "services/review_gateway/review_gateway/static/features/rating/setup.js": [
+   "phone checkbox setup.use",
+   "phone range setup.size: from 0.03; to 0.5; step 0.01",
+   "phone select Motion ideas",
+   "phone textarea setup.prompt: longest 500"
+  ],
+  "services/review_gateway/review_gateway/static/features/recipes/editor.js": [
+   "phone numberBox input",
+   "phone numberBox number: choices integer, 0",
+   "phone select input: choices ",
+   "phone select input: choices on, On, off, Off, boolean, on, off, ",
+   "phone select mode: choices number, Number, number, number, keep, keep, ",
+   "phone text Recipe name: longest 60",
+   "phone textarea input: longest 400"
+  ],
+  "services/review_gateway/review_gateway/static/features/recipes/extras.js": [
+   "phone number Strength of LoRA: from -5; to 5; step 0.05",
+   "phone select LoRA: choices , Pick a LoRA",
+   "phone words Added to the negative prompt: choices recipes.extras_negative",
+   "phone words Added to the prompt: choices recipes.extras_positive"
+  ],
+  "services/review_gateway/review_gateway/static/features/recipes/list.js": [
+   "phone text New name: longest 60"
+  ],
+  "services/review_gateway/review_gateway/static/features/recipes/tools.js": [
+   "phone text Recipe name: longest 60"
+  ],
+  "services/review_gateway/review_gateway/static/features/say/say.js": [
+   "phone textarea say.box: longest 300"
+  ],
+  "services/review_gateway/review_gateway/static/features/upload/panel.js": [
+   "phone file upload.choose"
+  ],
+  "services/review_gateway/review_gateway/static/features/usepicture/tools.js": [
+   "phone select usepicture.model: choices ",
+   "phone textarea usepicture.words: longest 4000"
+  ],
+  "src/app/phone_control/clip_again.py": [
+   "phone setting smooth: default true",
+   "phone setting workflow_id"
+  ],
+  "src/app/phone_control/clip_sets.py": [
+   "phone setting duration_seconds: from 0.5; to 60.0; step 0.1",
+   "phone setting duration_seconds: step 0.1",
+   "phone setting less_motion: default false",
+   "phone setting more_motion: default false",
+   "phone setting motion",
+   "phone setting negative",
+   "phone setting preset",
+   "phone setting preset: default \"none\"",
+   "phone setting prompt",
+   "phone setting seed: default \"random\"",
+   "phone setting smooth: default true",
+   "phone setting workflow_id"
+  ],
+  "src/app/phone_control/continue_motion.py": [
+   "phone setting driver_frames",
+   "phone setting driver_start: from 0; to 3600; step 0.1; default 0",
+   "phone setting kind: default \"prompt\""
+  ],
+  "src/app/phone_control/continue_sets.py": [
+   "phone setting frame: default \"sharpest\"",
+   "phone setting frame_s: from 0; to 3600; step 0.01",
+   "phone setting motion",
+   "phone setting negative",
+   "phone setting prompt"
+  ],
+  "src/app/phone_control/paint_part.py": [
+   "phone setting checkpoint",
+   "phone setting denoise: from 0.05; step 0.05",
+   "phone setting mask_blur: from 0; step 1",
+   "phone setting padding: from 0; step 8",
+   "phone setting positive",
+   "phone setting tool: default \"part\""
+  ],
+  "src/app/phone_control/prompt_edit.py": [
+   "phone setting cfg: step 0.5",
+   "phone setting item['key']",
+   "phone setting mode",
+   "phone setting negative",
+   "phone setting positive",
+   "phone setting seed: default \"keep\"",
+   "phone setting steps: step 1"
+  ],
+  "src/app/phone_control/recipe_forms.py": [
+   "phone setting NAME_KEY",
+   "phone setting STRENGTH_KEY",
+   "phone setting f'{key}_{half}': from 0",
+   "phone setting key",
+   "phone setting smooth: default true"
+  ],
+  "src/app/phone_control/replay_job.py": [
+   "phone setting cfg: step 0.5",
+   "phone setting item['key']",
+   "phone setting seed: default \"keep\"",
+   "phone setting steps: step 1"
+  ],
+  "src/app/phone_control/run_pack.py": [
+   "phone setting adetailer",
+   "phone setting apply_global_negative_txt2img",
+   "phone setting apply_global_positive_txt2img",
+   "phone setting cfg_scale: step 0.5",
+   "phone setting face_lora",
+   "phone setting global_negative_prompt",
+   "phone setting global_positive_prompt",
+   "phone setting height",
+   "phone setting loop_count",
+   "phone setting model",
+   "phone setting sampler",
+   "phone setting scheduler",
+   "phone setting seed: default \"keep\"",
+   "phone setting steps",
+   "phone setting subseed",
+   "phone setting subseed_strength",
+   "phone setting upscale",
+   "phone setting vae",
+   "phone setting width"
+  ],
+  "src/app/phone_control/sections_follow.py": [
+   "phone setting align: default \"fit\"",
+   "phone setting duration_seconds: step 0.1",
+   "phone setting frame: default \"last\"",
+   "phone setting frame_s: from 0; to 86400; step 0.001",
+   "phone setting join_blend: from 0; step 1; default 0",
+   "phone setting motion_asset",
+   "phone setting motion_sha256",
+   "phone setting pose_cache",
+   "phone setting preset: default \"none\"",
+   "phone setting prompt",
+   "phone setting seed: default \"random\"",
+   "phone setting smooth: default true",
+   "phone setting whole_driver: default false"
+  ],
+  "src/app/phone_control/use_picture.py": [
+   "phone setting cfg: step 0.5",
+   "phone setting checkpoint",
+   "phone setting end: from 0.0; to 1.0; step 0.05; default 1.0",
+   "phone setting positive",
+   "phone setting seed: default \"random\"",
+   "phone setting start: from 0.0; to 1.0; step 0.05; default 0.0",
+   "phone setting steps: step 1",
+   "phone setting strength: from 0.0; to 2.0; step 0.05",
+   "phone setting tool"
+  ],
+  "src/gui/ai_preview_dialog.py": [
+   "Checkbutton auto_look_var: default false",
+   "Combobox model_var",
+   "Combobox remote_model"
+  ],
+  "src/gui/ai_suggestion_dialog.py": [
+   "Checkbutton Target slots: default false",
+   "Entry goal_var",
+   "Entry variety_goal_var",
+   "Radiobutton slots_mode_var: default \"values\"",
+   "Radiobutton variety_focus_var: choices direct, explore; default \"direct\"",
+   "Spinbox variety_count_var: from 1; to 6",
+   "Text detail_view",
+   "Text preview"
+  ],
+  "src/gui/artifact_metadata_inspector_dialog.py": [
+   "Text _diagnostics_text",
+   "Text _generation_text",
+   "Text _normalized_text",
+   "Text _raw_text",
+   "Text _review_text"
+  ],
+  "src/gui/base_generation_panel_v2.py": [
+   "Checkbutton _show_hidden_var"
+  ],
+  "src/gui/batch_builder_dialog.py": [
+   "Checkbutton adetailer_var",
+   "Checkbutton upscale_var",
+   "Checkbutton use_recipe_extras_var: default true",
+   "Checkbutton use_recipes_var: default true",
+   "Entry name_var",
+   "Listbox pack_list",
+   "Text summary"
+  ],
+  "src/gui/batch_model_picker.py": [
+   "Listbox listbox",
+   "Text body"
+  ],
+  "src/gui/batch_operations_panel_v2.py": [
+   "Combobox category_filter",
+   "Combobox status_filter",
+   "Text detail_text"
+  ],
+  "src/gui/batch_retry_dialog.py": [
+   "Checkbutton variable: default false"
+  ],
+  "src/gui/character_dialog.py": [
+   "Checkbutton adult_var",
+   "Checkbutton ai_var",
+   "Combobox build_phrase_var",
+   "Combobox class_word_var: choices woman, man",
+   "Combobox content_var: choices adult, sfw",
+   "Combobox name_var",
+   "Combobox notes_var",
+   "Combobox traits_var",
+   "Combobox trigger_var",
+   "Entry build_phrase_var",
+   "Entry class_word_var",
+   "Entry content_var",
+   "Entry name_var",
+   "Entry notes_var",
+   "Entry traits_var",
+   "Entry trigger_var",
+   "Listbox picture_list"
+  ],
+  "src/gui/engine_settings_dialog.py": [
+   "Checkbutton Chunk warning threshold:",
+   "Checkbutton Enable",
+   "Checkbutton Enable Dedupe",
+   "Checkbutton Keep LoRA positions",
+   "Checkbutton Log Before/After",
+   "Checkbutton Log Buckets",
+   "Checkbutton Optimize Negative",
+   "Checkbutton Optimize Positive",
+   "Checkbutton Preserve Unknown",
+   "Checkbutton Score-Based",
+   "Checkbutton _catalogue_source_var",
+   "Checkbutton _comfy_base_url_var",
+   "Checkbutton _frame_cleanup_var",
+   "Checkbutton _model_dir_var",
+   "Checkbutton _off_pc_dir_var",
+   "Checkbutton _output_dir_var",
+   "Checkbutton _webui_autostart_var",
+   "Checkbutton _webui_base_url_var",
+   "Checkbutton _webui_initial_timeout_var",
+   "Checkbutton _webui_retry_count_var",
+   "Checkbutton _webui_retry_interval_var",
+   "Checkbutton _webui_total_timeout_var",
+   "Checkbutton _webui_workdir_var",
+   "Entry Chunk warning threshold:",
+   "Entry _catalogue_source_var",
+   "Entry _comfy_base_url_var",
+   "Entry _model_dir_var",
+   "Entry _off_pc_dir_var",
+   "Entry _output_dir_var",
+   "Entry _webui_base_url_var",
+   "Entry _webui_initial_timeout_var",
+   "Entry _webui_retry_count_var",
+   "Entry _webui_retry_interval_var",
+   "Entry _webui_total_timeout_var",
+   "Entry _webui_workdir_var",
+   "Radiobutton _content_visibility_mode_var: choices nsfw, sfw",
+   "Radiobutton _image_backend_var: choices automatic, comfyui, webui",
+   "Radiobutton _runtime_var: choices a1111_webui, default"
+  ],
+  "src/gui/generation_profile_strip.py": [
+   "Checkbutton extras_var: default true",
+   "Combobox profile_var"
+  ],
+  "src/gui/guided_reprocess_dialog.py": [
+   "Combobox detector",
+   "Combobox mode: choices append, replace, modify; default \"append\"",
+   "Text prompt"
+  ],
+  "src/gui/guided_review_dialog.py": [
+   "Combobox _action",
+   "Combobox _category",
+   "Combobox _certainty",
+   "Combobox _confirmation",
+   "Combobox _outcome: choices unreviewed, improved, unchanged, worsened, uncertain; default \"unreviewed\"",
+   "Combobox _preference: choices unreviewed, prefer original, prefer result, no preference, uncertain; default \"unreviewed\"",
+   "Combobox _severity: default \"Not recorded\"",
+   "Entry _subjects",
+   "Listbox _rows",
+   "Text _observation"
+  ],
+  "src/gui/history_browser_panel_v2.py": [
+   "Combobox _status_var: choices Any, Completed, Failed, Cancelled, Queued, Running; default \"Any\"",
+   "Entry _from_var",
+   "Entry _pack_var",
+   "Entry _text_var",
+   "Entry _to_var"
+  ],
+  "src/gui/history_compare_dialog.py": [
+   "Checkbutton _changes_only: default false"
+  ],
+  "src/gui/job_history_panel_v2.py": [
+   "Checkbutton show_artifact_var: default false"
+  ],
+  "src/gui/klein_lora_selection_dialog.py": [
+   "Combobox shared: choices Independent choices, First compatible, Last compatible, None; default \"Independent choices\"",
+   "Combobox variable: choices First compatible, Last compatible, None"
+  ],
+  "src/gui/live_update_dialog.py": [
+   "Checkbutton Allow remote update (a phone with an admin grant can request"
+  ],
+  "src/gui/log_trace_panel_v2.py": [
+   "Checkbutton _auto_scroll: default true",
+   "Combobox _level_filter: choices ALL, INFO+, WARN+, ERROR",
+   "Entry _event_filter",
+   "Entry _job_filter",
+   "Entry _stage_filter",
+   "Entry _subsystem_filter",
+   "Text _log_text"
+  ],
+  "src/gui/mac_pilot_dialog.py": [
+   "Checkbutton enabled",
+   "Entry path",
+   "Text approval",
+   "Text output"
+  ],
+  "src/gui/main_window_v2.py": [
+   "Listbox packs_list",
+   "Text log_text"
+  ],
+  "src/gui/mask_editor_dialog.py": [
+   "Checkbutton keep_painted",
+   "Checkbutton only_masked: default true",
+   "Radiobutton erase: choices False, True; default false",
+   "Spinbox blur: from 0; step 1; default 4",
+   "Spinbox brush_size: from 1; to 512; default 40",
+   "Spinbox denoise: step 0.05; default 0.45",
+   "Spinbox padding: from 0; step 8; default 32",
+   "Text details",
+   "Text prompt"
+  ],
+  "src/gui/outpaint_dialog.py": [
+   "Checkbutton show_mask: default false",
+   "Spinbox blur: from 0; step 1; default 8",
+   "Spinbox bottom: from 0; step 8",
+   "Spinbox denoise: step 0.05; default 0.85",
+   "Spinbox left: from 0; step 8",
+   "Spinbox right: from 0; step 8",
+   "Spinbox top: from 0; step 8",
+   "Text details",
+   "Text prompt"
+  ],
+  "src/gui/output_settings_panel_v2.py": [
+   "Combobox output_route_var: choices Auto, Pipeline, Testing; default \"Auto\"",
+   "Combobox seed_mode_var: choices fixed, increment, random",
+   "Entry output_dir_var",
+   "Spinbox batch_size_var: from 1; to 99; step 1"
+  ],
+  "src/gui/panels_v2/api_failure_visualizer_v2.py": [
+   "Text _payload_text",
+   "Text _response_text"
+  ],
+  "src/gui/panels_v2/asset_readiness_tab_v2.py": [
+   "Text _text"
+  ],
+  "src/gui/panels_v2/batch_rows_v2.py": [
+   "Checkbutton hold_all_var: default false"
+  ],
+  "src/gui/panels_v2/debug_hub_panel_v2.py": [
+   "Checkbutton _scanner_enabled_var",
+   "Combobox _job_var",
+   "Spinbox _interval_var: from 5; to 300; step 5",
+   "Text _text",
+   "Text _text"
+  ],
+  "src/gui/panels_v2/history_variation_panel.py": [
+   "Entry cfg_var",
+   "Entry seed_var",
+   "Entry steps_var",
+   "Text negative_text",
+   "Text positive_text"
+  ],
+  "src/gui/panels_v2/job_explanation_panel_v2.py": [
+   "Text _metadata_text"
+  ],
+  "src/gui/panels_v2/operator_readiness_panel_v2.py": [
+   "Checkbutton dismiss_intro_var: default false"
+  ],
+  "src/gui/panels_v2/queue_panel_v2.py": [
+   "Checkbutton auto_run_var",
+   "Listbox job_listbox"
+  ],
+  "src/gui/preview_panel_v2.py": [
+   "Checkbutton _effective_visible_var: default false",
+   "Checkbutton _show_preview_var: default false",
+   "Text effective_text",
+   "Text negative_prompt_text",
+   "Text prompt_text",
+   "Text text_widget"
+  ],
+  "src/gui/prompt_adaptation_dialog.py": [
+   "Text adapted_text_widget",
+   "Text original_text_widget"
+  ],
+  "src/gui/review_batch_dialog.py": [
+   "Text details"
+  ],
+  "src/gui/review_gateway_dialog.py": [
+   "Checkbutton _allow_queue: default true",
+   "Checkbutton switch: default true",
+   "Combobox _stage_versions: choices Pair them with the final, Final only",
+   "Entry Address (host:port or the installer's https://host:port)",
+   "Entry Certificate SHA-256 fingerprint",
+   "Entry Phone app address (https://…)",
+   "Entry Sync secret"
+  ],
+  "src/gui/sidebar_panel_v2.py": [
+   "Checkbutton Create a new image (txt2img)",
+   "Checkbutton Run the legacy img2img pass",
+   "Checkbutton global_positive_enabled_var: default false",
+   "Checkbutton override_pack_config_var",
+   "Checkbutton var",
+   "Combobox pack_list_var",
+   "Entry global_positive_text_var",
+   "Entry prompt_text",
+   "Listbox pack_listbox",
+   "Radiobutton run_scope_var: choices from_selected, full, selected; default \"full\"",
+   "Text pack_preview_text"
+  ],
+  "src/gui/site_connection_dialog.py": [
+   "Checkbutton remember",
+   "Checkbutton share_configured",
+   "Entry code"
+  ],
+  "src/gui/site_phone_dialog.py": [
+   "Checkbutton native_review: default true",
+   "Checkbutton queue_submit: default false",
+   "Checkbutton rating",
+   "Entry code",
+   "Entry credential"
+  ],
+  "src/gui/smart_review_dialog.py": [
+   "Checkbutton florence2",
+   "Checkbutton sam2",
+   "Radiobutton mode: choices background, box, foreground; default \"foreground\"",
+   "Text caption_text"
+  ],
+  "src/gui/stage_cards_v2/adetailer_stage_card_v2.py": [
+   "Checkbutton _expanded_prompts: default false",
+   "Combobox _profile_var"
+  ],
+  "src/gui/stage_cards_v2/components.py": [
+   "Entry cfg_var: default \"7.0\"",
+   "Entry sampler_var",
+   "Entry seed_var: default \"-1\"",
+   "Entry steps_var: default \"20\"",
+   "Entry subseed_strength_var: default \"0.0\"",
+   "Entry subseed_var: default \"-1\"",
+   "Text text"
+  ],
+  "src/gui/steps_choice.py": [
+   "Combobox _text"
+  ],
+  "src/gui/use_picture_dialog.py": [
+   "Combobox model",
+   "Entry cfg",
+   "Entry end",
+   "Entry seed",
+   "Entry start",
+   "Entry steps",
+   "Entry strength",
+   "Text words"
+  ],
+  "src/gui/views/analytics_tab_v2.py": [
+   "Combobox combo",
+   "Combobox host: choices All hosts",
+   "Combobox matrix_area: choices image, video, gateway",
+   "Combobox wc",
+   "Entry _text",
+   "Entry matrix_text",
+   "Text overview_text"
+  ],
+  "src/gui/views/character_training_frame.py": [
+   "Checkbutton Body: Build and proportions. Leave it on for most characters",
+   "Checkbutton Face: Always on.",
+   "Checkbutton Feet and other anatomy: An extra group. Off at first.",
+   "Checkbutton Hands: Add these later, if the test shows hand problems.",
+   "Checkbutton show_archived_var: default false",
+   "Radiobutton type_var: choices character, face_only, outfit, setting, style; default \"character\"",
+   "Radiobutton use_var: choices stills, video; default \"stills\""
+  ],
+  "src/gui/views/compatibility_probe_dialog.py": [
+   "Checkbutton Recipes (choose 2–4)",
+   "Entry negative: default \"lowres, blurry, deformed, watermark, text\"",
+   "Entry prompt: default [ea597fc2]",
+   "ScrolledText text",
+   "Spinbox images: from 1; to 4; default 2"
+  ],
+  "src/gui/views/daily_ten_window.py": [
+   "Checkbutton enabled_var: default true",
+   "Entry note_var",
+   "Radiobutton score: choices -, 1, 2, 3, 4, 5; default \"-\""
+  ],
+  "src/gui/views/diagnostics_dashboard_v2.py": [
+   "Text _cleanup_text",
+   "Text _containers_text",
+   "Text _process_text",
+   "Text _thread_text",
+   "Text _ui_metrics_text",
+   "Text _watchdog_text"
+  ],
+  "src/gui/views/discovered_review_inbox_panel.py": [
+   "Radiobutton _status_filter_var: choices active, all, closed, ignored; default \"active\""
+  ],
+  "src/gui/views/embedding_experiment_design_frame.py": [
+   "Combobox channel_var",
+   "Combobox operation_var",
+   "Combobox original_var: choices (none: the tested position starts empty); default \"(none: the tested position starts empty)\"",
+   "Entry negative_var",
+   "Entry slots_var",
+   "Entry weight_var: default \"1.0\"",
+   "Listbox candidate_list",
+   "Listbox fixed_list",
+   "Listbox inventory_list"
+  ],
+  "src/gui/views/error_modal_v2.py": [
+   "Text context_widget",
+   "Text stack_widget"
+  ],
+  "src/gui/views/experiment_design_panel.py": [
+   "Checkbutton No enabled LoRAs in current prompt or runtime config: default false",
+   "Checkbutton Search:: default false",
+   "Combobox lora_selector_var",
+   "Combobox prompt_item_var",
+   "Combobox prompt_pack_var",
+   "Combobox prompt_source_var: choices pack, custom; default \"pack\"",
+   "Combobox stage_var: default \"txt2img\"",
+   "Combobox variable_var",
+   "Entry desc_var",
+   "Entry input_image_var",
+   "Entry name_var",
+   "Radiobutton lora_mode_var: choices comparison, strength; default \"strength\"",
+   "Radiobutton study_type_var: default \"Controlled Variable\"",
+   "Spinbox end_var: from 0.1; to 100.0; step 0.1; default 10.0",
+   "Spinbox images_var: from 1; to 10; default 1",
+   "Spinbox lora_end_var: from 0.0; to 2.0; step 0.1; default 1.5",
+   "Spinbox lora_fixed_strength_var: from 0.0; to 2.0; step 0.1; default 1.0",
+   "Spinbox lora_start_var: from 0.0; to 2.0; step 0.1; default 0.5",
+   "Spinbox lora_step_var: from 0.05; to 1.0; step 0.05; default 0.1",
+   "Spinbox start_var: from 0.1; to 100.0; step 0.1; default 1.0",
+   "Spinbox step_var: from 0.1; to 10.0; step 0.1; default 1.0",
+   "Text custom_prompt_text"
+  ],
+  "src/gui/views/grid_design_frame.py": [
+   "Combobox lora_var",
+   "Combobox mode_var: choices Values, Range; default \"Values\"",
+   "Combobox variable_var: choices CFG Scale, Steps, LoRA Strength",
+   "Entry end_var",
+   "Entry start_var",
+   "Entry step_var",
+   "Entry values_var"
+  ],
+  "src/gui/views/keep_rates_window.py": [
+   "Combobox factor_var: default \"Model\"",
+   "Combobox model_var"
+  ],
+  "src/gui/views/learning_analytics_panel.py": [
+   "Text summary_text"
+  ],
+  "src/gui/views/learning_baseline_editor.py": [
+   "Combobox var",
+   "Entry var"
+  ],
+  "src/gui/views/learning_preview_card.py": [
+   "ScrolledText prompt_text"
+  ],
+  "src/gui/views/learning_profile_publication.py": [
+   "Combobox _destination: choices New Learning profile; default \"New Learning profile\"",
+   "Entry _profile_name_var: default \"Learning findings\"",
+   "Text details"
+  ],
+  "src/gui/views/learning_review_panel.py": [
+   "Checkbutton animals",
+   "Checkbutton architecture",
+   "Checkbutton close_up",
+   "Checkbutton landscape",
+   "Checkbutton people",
+   "Listbox image_listbox",
+   "Listbox variant_summary_list",
+   "Radiobutton rating_var: default 0",
+   "Radiobutton var: default 0",
+   "ScrolledText metadata_text",
+   "ScrolledText slot_conclusion_text",
+   "Text notes_text",
+   "Text recommendations_text"
+  ],
+  "src/gui/views/learning_tab_frame_v2.py": [
+   "Checkbutton _learning_enabled_var",
+   "Checkbutton anatomy_issue: default false",
+   "Checkbutton bad_face: default false",
+   "Checkbutton good_composition: default false",
+   "Checkbutton good_face: default false",
+   "Checkbutton good_lighting: default false",
+   "Checkbutton keeper: default false",
+   "Checkbutton not_worth_upscaling: default false",
+   "Checkbutton prompt_drift: default false",
+   "Checkbutton strong_prompt_match: default false",
+   "Combobox _automation_mode_label_var: default \"Apply with confirm\"",
+   "Combobox _staged_face_tier_var: default \"medium\"",
+   "Combobox library_filter_var: choices Open, Closed, All; default \"Open\"",
+   "Text _staged_notes_text",
+   "Text _staged_source_negative_prompt_text",
+   "Text _staged_source_prompt_text"
+  ],
+  "src/gui/views/lora_composition_design_frame.py": [
+   "Combobox operation_var",
+   "Combobox original_var: choices (none: the tested position starts empty); default \"(none: the tested position starts empty)\"",
+   "Entry negative_var",
+   "Entry slots_var",
+   "Entry strength_var: default \"0.8\"",
+   "Listbox candidate_list",
+   "Listbox fixed_list",
+   "Listbox inventory_list"
+  ],
+  "src/gui/views/model_evidence_advanced.py": [
+   "ScrolledText details"
+  ],
+  "src/gui/views/model_evidence_proposals_dialog.py": [
+   "Combobox source",
+   "Combobox source: choices Custom qualification prompt; default \"Custom qualification prompt\"",
+   "ScrolledText details",
+   "Text negative",
+   "Text positive"
+  ],
+  "src/gui/views/model_evidence_window.py": [
+   "Entry filter",
+   "Entry repo",
+   "Entry revision"
+  ],
+  "src/gui/views/model_section_editor_dialog.py": [
+   "Checkbutton Own LoRAs (an empty list means no LoRAs)",
+   "Checkbutton Own embeddings (empty lists mean none)",
+   "Checkbutton Own negative prompt",
+   "Checkbutton Own prompt",
+   "Combobox family_combo",
+   "Combobox row_combo",
+   "Text Own negative prompt",
+   "Text Own prompt"
+  ],
+  "src/gui/views/motion_alignment_dialog.py": [
+   "Checkbutton mirror_var: default false",
+   "Combobox driver",
+   "Combobox kind_var: choices 7 [99140723]; default \"head\"",
+   "Combobox source",
+   "Entry driver",
+   "Entry driver",
+   "Entry driver_bounds_var",
+   "Entry frame_add_var",
+   "Entry frame_bounds_var",
+   "Entry scale_var: default \"1\"",
+   "Entry source",
+   "Entry source",
+   "Entry source_bounds_var",
+   "Entry tx_var: default \"0\"",
+   "Entry ty_var: default \"0\"",
+   "Listbox anchor_list",
+   "Radiobutton mode_var: choices overlay, side_by_side; default \"side_by_side\"",
+   "Radiobutton show_var: choices aligned, original; default \"aligned\"",
+   "Scale opacity_var: from 0.0; to 1.0; default 0.5",
+   "Text compat_text",
+   "Text explain_text",
+   "Text geometry_text",
+   "Text identity_text"
+  ],
+  "src/gui/views/motion_batch_dialog.py": [
+   "Checkbutton confirm_var: default false",
+   "Combobox camera_var: default \"Front\"",
+   "Combobox frames_var",
+   "Combobox mode_var: default \"Static camera\"",
+   "Combobox orient_var: default \"Portrait\"",
+   "Combobox policy_var",
+   "Combobox root_var: default \"Keep original root motion\"",
+   "Entry start_var: default \"0\""
+  ],
+  "src/gui/views/motion_conversion_dialog.py": [
+   "Combobox camera_var: default \"Front\"",
+   "Combobox frames_var",
+   "Combobox mode_var: default \"Static camera\"",
+   "Combobox orient_var: default \"Portrait\"",
+   "Combobox profile_var",
+   "Combobox root_var: default \"Keep original root motion\"",
+   "Entry name_var",
+   "Entry start_var: default \"0\"",
+   "Entry tags_var",
+   "Entry terms_var"
+  ],
+  "src/gui/views/motion_harvest_dialog.py": [
+   "Checkbutton good_for_motion",
+   "Combobox camera_movement: choices , static, pan, tilt, zoom, tracking, handheld, orbit, unknown",
+   "Combobox framing: choices , full_body, upper_body, partial, unknown",
+   "Combobox loop_suitability: choices , loopable, one_shot, unknown",
+   "Combobox motion_achieved: choices Not judged, Yes, No",
+   "Combobox motion_intensity: choices , low, medium, high, unknown",
+   "Combobox review_status: choices , unreviewed, reviewed, rejected",
+   "Combobox source_category: choices 6 [6e5005d7]",
+   "Combobox subject_kind: choices , human, nonhuman, unknown",
+   "Combobox viewpoint: choices , front, three_quarter, side, back, top_down, low_angle, unknown",
+   "Combobox visual_quality: choices , poor, fair, good, excellent, unknown",
+   "Entry end_pose",
+   "Entry end_var",
+   "Entry motion_direction",
+   "Entry motion_label",
+   "Entry name_var",
+   "Entry source_reference",
+   "Entry source_url",
+   "Entry start_pose",
+   "Entry start_var",
+   "Entry subject_count",
+   "Entry tags",
+   "Radiobutton cadence_var: choices native, normalized_24; default \"native\"",
+   "Radiobutton unit_var: choices frames, seconds; default \"frames\"",
+   "Scale frame_var: from 0; to 1; default 0.0",
+   "Text known_defects",
+   "Text quality_notes",
+   "Text reuse_conditions",
+   "Text source_text",
+   "Text usage_terms"
+  ],
+  "src/gui/views/motion_scene_window_v2.py": [
+   "Checkbutton consent_var: default false",
+   "Combobox scene_var",
+   "Entry library_name_var",
+   "Entry library_words_var",
+   "Entry name_var",
+   "Entry picture_var",
+   "Entry title_var: default \"Motion scene\"",
+   "Listbox asset_list",
+   "Text lines_text"
+  ],
+  "src/gui/views/movie_clips_tab_frame_v2.py": [
+   "Entry audio_path_var",
+   "Entry folder_var",
+   "Listbox image_list",
+   "Radiobutton source_mode_var: choices folder, manual; default \"folder\""
+  ],
+  "src/gui/views/next_test_dialog.py": [
+   "ScrolledText details",
+   "Text card_text"
+  ],
+  "src/gui/views/photo_optimize_editors.py": [
+   "Checkbutton Captured live Pipeline fields below. Groups select fields; u",
+   "Checkbutton Saved negative_prompt transformation",
+   "Checkbutton Saved prompt transformation",
+   "Checkbutton adetailer",
+   "Checkbutton geometry (explicit Custom override)",
+   "Checkbutton img2img",
+   "Checkbutton mask: default false",
+   "Checkbutton model",
+   "Checkbutton stages",
+   "Checkbutton upscale",
+   "Checkbutton vae",
+   "Combobox Checked = Apply; unchecked = Leave Unchanged. Editing here n",
+   "Combobox negative_prompt: choices append, replace, modify",
+   "Combobox prompt: choices append, replace, modify",
+   "Text body",
+   "Text negative_prompt",
+   "Text prompt"
+  ],
+  "src/gui/views/photo_optimize_layout.py": [
+   "Checkbutton show_archived_var",
+   "Checkbutton show_image_previews_var",
+   "Checkbutton stage_adetailer_var",
+   "Checkbutton stage_img2img_var",
+   "Checkbutton stage_upscale_var",
+   "Checkbutton upscale_face_restore_var",
+   "Combobox active_photo_combo",
+   "Combobox adetailer_model_var",
+   "Combobox adetailer_sampler_var",
+   "Combobox adetailer_scheduler_var",
+   "Combobox geometry_mode_var: choices auto, custom",
+   "Combobox img2img_sampler_var",
+   "Combobox img2img_scheduler_var",
+   "Combobox model_var",
+   "Combobox negative_mode_var: choices append, replace, modify",
+   "Combobox prompt_mode_var: choices append, replace, modify",
+   "Combobox upscale_face_restore_method_var: choices CodeFormer, GFPGAN",
+   "Combobox upscale_sampler_var",
+   "Combobox upscale_scheduler_var",
+   "Combobox upscale_upscaler_var",
+   "Combobox vae_var",
+   "Entry tags_var",
+   "Listbox assets_list",
+   "Listbox history_list",
+   "Radiobutton promotion_mode_var: choices image_only, recorded",
+   "Spinbox adetailer_cfg_var: from 1.0; to 30.0; step 0.1",
+   "Spinbox adetailer_confidence_var: from 0.0; to 1.0; step 0.01",
+   "Spinbox adetailer_denoise_var: from 0.0; to 1.0; step 0.01",
+   "Spinbox adetailer_steps_var: from 1; step 1",
+   "Spinbox batch_size_var: from 1; to 64; step 1",
+   "Spinbox batch_size_var: from 1; to 64; step 1",
+   "Spinbox img2img_cfg_var: from 1.0; to 30.0; step 0.1",
+   "Spinbox img2img_denoise_var: from 0.0; to 1.0; step 0.01",
+   "Spinbox img2img_height_var: from 0; to 4096; step 64",
+   "Spinbox img2img_steps_var: from 1; step 1",
+   "Spinbox img2img_width_var: from 0; to 4096; step 64",
+   "Spinbox upscale_denoise_var: from 0.0; to 1.0; step 0.01",
+   "Spinbox upscale_factor_var: from 1.0; to 8.0; step 0.1",
+   "Spinbox upscale_steps_var: from 1; step 1",
+   "Spinbox upscale_tile_size_var: from 0; to 4096; step 64",
+   "Text baseline_negative_text",
+   "Text baseline_prompt_text",
+   "Text current_negative_text",
+   "Text current_prompt_text",
+   "Text negative_delta_text",
+   "Text notes_text",
+   "Text prompt_delta_text"
+  ],
+  "src/gui/views/pipeline_tab_frame_v2.py": [
+   "Entry __init__"
+  ],
+  "src/gui/views/probe_verdict_dialog.py": [
+   "Combobox best: default true",
+   "Combobox lineage",
+   "Combobox picture_choice",
+   "Radiobutton runs",
+   "ScrolledText Compare the probe images in Experiment Library first. Then r",
+   "Text notes"
+  ],
+  "src/gui/views/prompt_slot_design_frame.py": [
+   "Combobox slot_var",
+   "Entry negative_var",
+   "Entry value_var",
+   "Entry variable",
+   "Listbox candidate_list"
+  ],
+  "src/gui/views/prompt_tab_frame_v2.py": [
+   "Checkbutton Dedupe",
+   "Checkbutton Enable",
+   "Checkbutton Keep LoRA positions",
+   "Checkbutton Log Before/After",
+   "Checkbutton Log Buckets",
+   "Checkbutton Negative",
+   "Checkbutton Positive",
+   "Checkbutton Preserve Unknown",
+   "Checkbutton Score-Based",
+   "Checkbutton _optimizer_diagnostics_var: default false",
+   "Checkbutton style_show_all_var: default false",
+   "Combobox style_lora_var: choices (None); default \"(None)\"",
+   "Combobox template_choice_var: default \"(No template)\"",
+   "Entry variable",
+   "Listbox _autocomplete_list",
+   "Listbox pack_listbox",
+   "Listbox slot_list",
+   "Spinbox Chunk Warn: from 1; to 64",
+   "Text editor",
+   "Text meta_text",
+   "Text negative_editor",
+   "Text template_preview"
+  ],
+  "src/gui/views/qualification_rating_card.py": [
+   "Checkbutton animals: default false",
+   "Checkbutton architecture: default false",
+   "Checkbutton close_up: default false",
+   "Checkbutton landscape: default false",
+   "Checkbutton people: default true",
+   "Radiobutton rating: default 0",
+   "Radiobutton var",
+   "Text notes"
+  ],
+  "src/gui/views/qualification_review_window.py": [
+   "Checkbutton individual",
+   "Combobox alternative",
+   "Text evidence"
+  ],
+  "src/gui/views/recipe_extras_dialog.py": [
+   "Entry name_var",
+   "Text negative_text",
+   "Text positive_text"
+  ],
+  "src/gui/views/recipes_tab_transfer_v2.py": [
+   "Text box"
+  ],
+  "src/gui/views/recipes_tab_v2.py": [
+   "Checkbutton helper_open: default false",
+   "Combobox filter_var: default \"All forms\"",
+   "Combobox new_var: choices New recipe..., Make a clip, Again with changes, Continue clip; default \"New recipe...\"",
+   "Combobox var",
+   "Entry name_var",
+   "Entry var",
+   "Text box",
+   "Text widget"
+  ],
+  "src/gui/views/review_face_match_v2.py": [
+   "Checkbutton _on: default false"
+  ],
+  "src/gui/views/review_lanes_v2.py": [
+   "Combobox lane_var: choices All lanes; default \"All lanes\""
+  ],
+  "src/gui/views/review_lists_window_v2.py": [
+   "Checkbutton Clip",
+   "Checkbutton Image",
+   "Combobox Default lane for a kept clip",
+   "Combobox Default lane for a kept image",
+   "Combobox rescue_action_var: default \"(no action)\"",
+   "Combobox rescue_lane_var: default \"(no rescue)\"",
+   "Entry album_var",
+   "Entry delete",
+   "Entry keep",
+   "Entry lanes"
+  ],
+  "src/gui/views/review_provenance_v2.py": [
+   "Text Prompts and provenance"
+  ],
+  "src/gui/views/review_reasons_v2.py": [
+   "Checkbutton var: default false",
+   "Entry note_var"
+  ],
+  "src/gui/views/review_single_edit_v2.py": [
+   "Checkbutton ideogram46_edit_var: default false",
+   "Checkbutton klein_edit_var: default false",
+   "Checkbutton qwen_edit_var: default false"
+  ],
+  "src/gui/views/review_tab_frame_v2.py": [
+   "Checkbutton group_by_model_var: default false",
+   "Checkbutton stage_adetailer_var: default true",
+   "Checkbutton stage_img2img_var: default false",
+   "Checkbutton stage_upscale_var: default false",
+   "Combobox adetailer_face_outcome_var",
+   "Combobox adetailer_hands_outcome_var",
+   "Combobox filter_var: choices Active, To review, Retained, Re-work, Archived, All; default \"Active\"",
+   "Combobox negative_mode_var: choices append, replace, modify; default \"append\"",
+   "Combobox prompt_mode_var: choices append, replace, modify; default \"append\"",
+   "Combobox quality_var: choices reject, poor, okay, good, excellent; default \"okay\"",
+   "Entry adetailer_outcome_note_var",
+   "Listbox images_list",
+   "Spinbox anatomy_rating_var: from 1; to 5; step 1; default 3",
+   "Spinbox batch_size_var: from 1; to 64; step 1; default 1",
+   "Spinbox composition_rating_var: from 1; to 5; step 1; default 3",
+   "Spinbox prompt_adherence_rating_var: from 1; to 5; step 1; default 3",
+   "Spinbox rating_var: from 1; to 5; step 1; default 3",
+   "Text current_negative_text",
+   "Text current_prompt_text",
+   "Text feedback_notes",
+   "Text negative_text",
+   "Text prompt_text"
+  ],
+  "src/gui/views/storyboard_compare_window_v2.py": [
+   "Scale slider: from 0; to 0"
+  ],
+  "src/gui/views/storyboard_panel_actions.py": [
+   "Entry notes_var",
+   "Entry title_var"
+  ],
+  "src/gui/views/storyboard_tab_frame_v2.py": [
+   "Checkbutton convert_var: default false",
+   "Checkbutton dropped_text_var: default \"Show dropped (0)\"",
+   "Checkbutton media_var: default false",
+   "Checkbutton show_thumbnails_var",
+   "Checkbutton show_viewer_var",
+   "Entry clip_var",
+   "Entry frames_var",
+   "Entry image_var",
+   "Entry title_var: default \"New storyboard\"",
+   "Entry version_var",
+   "Entry workflow_var",
+   "Listbox listbox",
+   "Radiobutton mode_var: choices parallel, sequential; default \"parallel\""
+  ],
+  "src/gui/views/svd_tab_frame_v2.py": [
+   "Entry source_folder_var",
+   "Entry source_image_var"
+  ],
+  "src/gui/views/video_eval_editor_dialog.py": [
+   "Checkbutton opt_in",
+   "Combobox backend: choices Video Workflow, Native SVD",
+   "Combobox baseline_arm",
+   "Combobox engine",
+   "Combobox output_format: choices mp4, gif, frames",
+   "Entry arm_id",
+   "Entry baseline_arm",
+   "Entry case_id",
+   "Entry decode_chunk_size",
+   "Entry end_anchor_path",
+   "Entry engine",
+   "Entry fps",
+   "Entry frame_count",
+   "Entry label",
+   "Entry motion_bucket_id",
+   "Entry motion_profile",
+   "Entry noise_aug_strength",
+   "Entry num_frames",
+   "Entry num_inference_steps",
+   "Entry pose_video_path",
+   "Entry seed",
+   "Entry suite_id",
+   "Entry tags",
+   "Entry var",
+   "Listbox entries",
+   "ScrolledText results",
+   "Text description",
+   "Text negative_prompt",
+   "Text prompt"
+  ],
+  "src/gui/views/video_eval_editor_motion.py": [
+   "Listbox listing"
+  ],
+  "src/gui/views/video_eval_motion_review_window.py": [
+   "Combobox case_var",
+   "Combobox left_var",
+   "Combobox right_var",
+   "Scale scale: from 0; to 1",
+   "Text info",
+   "Text notes"
+  ],
+  "src/gui/views/video_eval_panel_v2.py": [
+   "Combobox plan_combo",
+   "Combobox run_combo",
+   "ScrolledText content"
+  ],
+  "src/gui/views/video_experiment_review_window.py": [
+   "Combobox anatomy_object_integrity: choices , 1, 2, 3, 4, 5",
+   "Combobox choice_var",
+   "Combobox directed_motion_fidelity: choices , 1, 2, 3, 4, 5",
+   "Combobox outcome_var",
+   "Combobox overall_var: choices , 1, 2, 3, 4, 5",
+   "Combobox pref_var: default \"(no preference)\"",
+   "Combobox scene_stability: choices , 1, 2, 3, 4, 5",
+   "Combobox subject_consistency: choices , 1, 2, 3, 4, 5",
+   "Combobox temporal_continuity: choices , 1, 2, 3, 4, 5",
+   "Entry job_var",
+   "Entry pref_reason_var",
+   "Scale scrub: from 0; to 0",
+   "Text notes",
+   "Text overview_text"
+  ],
+  "src/gui/views/video_workflow_align_card_v2.py": [
+   "Checkbutton mirror_var: default false",
+   "Entry down_var: default \"0\"",
+   "Entry right_var: default \"0\"",
+   "Entry size_var: default \"100\"",
+   "Scale opacity_var: from 0.0; to 1.0"
+  ],
+  "src/gui/views/video_workflow_alignment_host.py": [
+   "Checkbutton unaligned_var"
+  ],
+  "src/gui/views/video_workflow_batch_panel_v2.py": [
+   "Checkbutton recursive_var: default true",
+   "Text preview_text"
+  ],
+  "src/gui/views/video_workflow_continue_many_v2.py": [
+   "Combobox helpers_var: choices Each clip's own, None, These, for all of them:; default \"Each clip's own\"",
+   "Combobox length_var: choices Each clip's own, 2 s, 3 s, 5 s",
+   "Combobox motion_var",
+   "Combobox negative_var",
+   "Combobox prompt_var",
+   "Combobox recipe_var: default \"No recipe\"",
+   "Combobox start_var: choices Sharpest near end, Last frame",
+   "Entry length_var",
+   "Entry motion_var",
+   "Entry negative_var",
+   "Entry prompt_var",
+   "Entry start_var",
+   "Text plan_view"
+  ],
+  "src/gui/views/video_workflow_continue_v2.py": [
+   "Scale frame_scale: from 0; to 0"
+  ],
+  "src/gui/views/video_workflow_controls_panel_v2.py": [
+   "Entry variable",
+   "Text text_widget"
+  ],
+  "src/gui/views/video_workflow_driver_card_v2.py": [
+   "Checkbutton enabled_var: default false",
+   "Combobox engine_var",
+   "Combobox length_var",
+   "Entry lead_in_var: default \"0.8\"",
+   "Entry prompt_var",
+   "Radiobutton mode_var: choices fit_driver, hold, lead_in, loop, ping_pong, slow; default \"fit_driver\""
+  ],
+  "src/gui/views/video_workflow_driver_library_picker_v2.py": [
+   "Checkbutton tagged_var"
+  ],
+  "src/gui/views/video_workflow_experiment_panel_v2.py": [
+   "Combobox variable_var: choices Nothing; default \"Nothing\"",
+   "Combobox widget",
+   "Entry variable",
+   "Text preview_text",
+   "Text widget"
+  ],
+  "src/gui/views/video_workflow_finish_panel_v2.py": [
+   "Checkbutton deflicker_var: default false",
+   "Checkbutton upscale_var: default false",
+   "Combobox direction_var",
+   "Combobox loop_var",
+   "Combobox smooth_factor_var",
+   "Combobox smooth_method_var",
+   "Combobox upscale_method_var",
+   "Entry deflicker_strength",
+   "Entry deflicker_threshold",
+   "Entry trim_end_var",
+   "Entry trim_start_var",
+   "Entry upscale_detail"
+  ],
+  "src/gui/views/video_workflow_helper_loras_v2.py": [
+   "Combobox helper: default \"None\"",
+   "Entry high",
+   "Entry low"
+  ],
+  "src/gui/views/video_workflow_helper_values_v2.py": [
+   "Combobox variable",
+   "Entry high",
+   "Entry low"
+  ],
+  "src/gui/views/video_workflow_layout_v2.py": [
+   "Radiobutton view_var"
+  ],
+  "src/gui/views/video_workflow_lora_library_v2.py": [
+   "Combobox strength_var",
+   "Entry name_var",
+   "Radiobutton expert_var: choices both, high, low"
+  ],
+  "src/gui/views/video_workflow_ltx_lora_v2.py": [
+   "Combobox name_var: default \"None\"",
+   "Entry strength_var"
+  ],
+  "src/gui/views/video_workflow_media_pane_v2.py": [
+   "Checkbutton show_media_var"
+  ],
+  "src/gui/views/video_workflow_motion_ideas_v2.py": [
+   "Listbox listbox"
+  ],
+  "src/gui/views/video_workflow_motion_intent_v2.py": [
+   "Combobox duration_var",
+   "Entry phrase_var",
+   "Radiobutton preset_var: default \"None\""
+  ],
+  "src/gui/views/video_workflow_motion_library_panel_v2.py": [
+   "Checkbutton achieved_only_var: default false",
+   "Checkbutton copy_var: default false",
+   "Checkbutton copy_var: default false",
+   "Checkbutton display_name",
+   "Checkbutton good_for_motion",
+   "Checkbutton good_var: default true",
+   "Checkbutton harvested_only_var: default false",
+   "Checkbutton quality_notes",
+   "Checkbutton reviewed_only_var: default false",
+   "Checkbutton tags",
+   "Combobox achieved_var: choices Not judged, Yes, No; default \"Not judged\"",
+   "Combobox cadence",
+   "Combobox camera_movement",
+   "Combobox camera_movement: choices static, pan, tilt, zoom, tracking, handheld, orbit, unknown",
+   "Combobox category_var",
+   "Combobox display_name",
+   "Combobox framing",
+   "Combobox framing: choices full_body, upper_body, partial, unknown",
+   "Combobox loop",
+   "Combobox loop_suitability: choices loopable, one_shot, unknown",
+   "Combobox motion_achieved: choices Not judged, Yes, No",
+   "Combobox motion_intensity",
+   "Combobox motion_intensity: choices low, medium, high, unknown",
+   "Combobox quality_notes",
+   "Combobox review",
+   "Combobox review_status: choices unreviewed, reviewed, rejected",
+   "Combobox source",
+   "Combobox source_category: choices 5 [0d3e0f3e]",
+   "Combobox subject_kind",
+   "Combobox subject_kind: choices human, nonhuman, unknown",
+   "Combobox tags",
+   "Combobox viewpoint",
+   "Combobox viewpoint: choices front, three_quarter, side, back, top_down, low_angle, unknown",
+   "Combobox visual_quality",
+   "Combobox visual_quality: choices poor, fair, good, excellent, unknown",
+   "Entry display_name",
+   "Entry end_pose",
+   "Entry label_var",
+   "Entry max_frames_var",
+   "Entry max_seconds_var",
+   "Entry min_frames_var",
+   "Entry min_seconds_var",
+   "Entry motion_direction",
+   "Entry motion_label",
+   "Entry quality_notes",
+   "Entry source_reference",
+   "Entry source_url",
+   "Entry start_pose",
+   "Entry subject_count",
+   "Entry tags",
+   "Entry tags_var",
+   "Radiobutton tag_var",
+   "Text artifacts",
+   "Text detail_text",
+   "Text display_name",
+   "Text known_defects",
+   "Text provenance_notes",
+   "Text quality_notes",
+   "Text reuse",
+   "Text reuse_conditions",
+   "Text tags",
+   "Text usage_terms"
+  ],
+  "src/gui/views/video_workflow_motion_prep_panel_v2.py": [
+   "Entry end_var",
+   "Entry start_var: default \"0\"",
+   "Radiobutton convert_var: choices False, True; default false"
+  ],
+  "src/gui/views/video_workflow_motion_readiness_panel_v2.py": [
+   "Text guidance_text"
+  ],
+  "src/gui/views/video_workflow_recipe_host.py": [
+   "Combobox pick_var: choices Recipes ▾; default \"Recipes ▾\""
+  ],
+  "src/gui/views/video_workflow_sections_v2.py": [
+   "Checkbutton show_experimental_var"
+  ],
+  "src/gui/views/video_workflow_sequence_panel_v2.py": [
+   "Combobox length_var",
+   "Entry clip_name_var",
+   "Entry keyframe_var",
+   "Entry prompt_var",
+   "Entry seed_var",
+   "Entry shot_label_var"
+  ],
+  "src/gui/views/video_workflow_source_card_v2.py": [
+   "Entry source_image_var",
+   "Radiobutton several_images_var: choices False, True"
+  ],
+  "src/gui/views/video_workflow_take_again_v2.py": [
+   "Entry motion",
+   "Entry negative",
+   "Entry prompt",
+   "Entry seconds",
+   "Entry seed"
+  ],
+  "src/gui/views/video_workflow_task_panel_v2.py": [
+   "Radiobutton task_var: choices animate, between_images, continue_clip, follow_clip, sequence"
+  ],
+  "src/gui/views/video_workflow_whole_driver_option_v2.py": [
+   "Checkbutton cache_var",
+   "Checkbutton enabled_var: default false",
+   "Spinbox blend_var: from 0; default \"0\""
+  ],
+  "src/gui/widgets/ai_card_list.py": [
+   "Checkbutton var: default true"
+  ],
+  "src/gui/widgets/controlnet_units_panel.py": [
+   "Checkbutton enabled_var: default true",
+   "Combobox ControlNet model (from models/ControlNet)",
+   "Combobox control_mode: choices Balanced, My prompt is more important, ControlNet is more important",
+   "Combobox modality_label_var",
+   "Combobox resize_mode: choices Just Resize, Crop and Resize, Resize and Fill",
+   "Combobox unit_var",
+   "Entry Reference map (pre-rendered, from models/OpenPose)",
+   "Spinbox guidance_end: from 0.0; to 1.0; step 0.05",
+   "Spinbox guidance_start: from 0.0; to 1.0; step 0.05",
+   "Spinbox weight: step 0.05"
+  ],
+  "src/gui/widgets/embedding_picker_panel.py": [
+   "Combobox Negative",
+   "Combobox Positive",
+   "Scale weight_var: from 0.0; to 1.5",
+   "Scale weight_var: from 0.0; to 1.5; default 1.0"
+  ],
+  "src/gui/widgets/global_negative_rows.py": [
+   "Checkbutton enabled_var",
+   "Entry text_var"
+  ],
+  "src/gui/widgets/lora_browser_dialog.py": [
+   "Checkbutton enabled",
+   "Entry strength"
+  ],
+  "src/gui/widgets/lora_keyword_dialog.py": [
+   "Text desc_text"
+  ],
+  "src/gui/widgets/lora_picker_panel.py": [
+   "Combobox lora_name_var"
+  ],
+  "src/gui/widgets/matrix_helper_widget.py": [
+   "Text Enter one option per line:"
+  ],
+  "src/gui/widgets/matrix_slot_picker.py": [
+   "Listbox listbox"
+  ],
+  "src/gui/widgets/matrix_tab_panel.py": [
+   "Checkbutton enable_var: default false",
+   "Combobox example_var",
+   "Combobox mode_var: choices fanout, sequential, random; default \"fanout\"",
+   "Entry name_entry",
+   "Entry seed_var",
+   "Entry values_entry",
+   "Spinbox limit_var: from 1; to 100; default 8",
+   "Text preview_text"
+  ],
+  "src/gui/widgets/media_inspector.py": [
+   "Checkbutton shown_var",
+   "Checkbutton shown_var"
+  ],
+  "src/gui/widgets/media_viewer_controls.py": [
+   "Radiobutton rating: default 0",
+   "Radiobutton rating_var: default 0",
+   "Spinbox rating_var: from 1; to 5; step 1"
+  ],
+  "src/gui/widgets/pose_set_dialog.py": [
+   "Checkbutton Body poses",
+   "Checkbutton Head angles",
+   "Entry height_var",
+   "Entry width_var"
+  ],
+  "src/gui/widgets/reference_map_browser.py": [
+   "Listbox listbox"
+  ],
+  "src/gui/widgets/reference_map_dialog.py": [
+   "Radiobutton type_var: choices canny, depth, openpose; default \"canny\""
+  ],
+  "src/gui/widgets/storyboard_continue_rows_v2.py": [
+   "Combobox seed_mode_var: choices Random, Fixed",
+   "Entry seed_var",
+   "MirroredText negative_entry",
+   "MirroredText prompt_entry"
+  ],
+  "src/gui/widgets/storyboard_motion_row_v2.py": [
+   "Combobox kind_var: choices Prompt-driven, Motion-driven; default \"Prompt-driven\"",
+   "Combobox length_var",
+   "Entry pose_end_percent",
+   "Entry pose_start_percent",
+   "Entry pose_strength",
+   "Entry reference_image_strength",
+   "Entry start_var: default \"0\""
+  ],
+  "src/gui/widgets/storyboard_viewer_v2.py": [
+   "Scale slider: from 0; to 0"
+  ],
+  "src/gui/widgets/task_navigation_bar_v2.py": [
+   "Checkbutton advanced_var",
+   "Radiobutton _destination_var: choices analytics, character_training, generate, learning, motion_library, movie_clips, photo_optimize, pipeline, prompt, recipes, review, storyboard, svd, video_workflow",
+   "Radiobutton _group_var: choices advanced, create, edit, learn, motion"
+  ],
+  "src/gui/worker_choice_bar.py": [
+   "Combobox choice: choices This PC, The Mac; default \"This PC\""
+  ]
+ },
+ "features": [
+  "pass:face_detail_wan_a14b_low",
+  "screen:#/",
+  "screen:#/analytics",
+  "screen:#/create",
+  "screen:#/create/clip",
+  "screen:#/create/item",
+  "screen:#/create/movement/:id",
+  "screen:#/create/movements",
+  "screen:#/create/pack/:id",
+  "screen:#/create/packs",
+  "screen:#/create/recent",
+  "screen:#/create/scene/:id",
+  "screen:#/create/scenes",
+  "screen:#/create/tests",
+  "screen:#/create/tests/picture",
+  "screen:#/create/upload",
+  "screen:#/follow",
+  "screen:#/harvest/:item",
+  "screen:#/kit",
+  "screen:#/lanes",
+  "screen:#/lanes/:id",
+  "screen:#/lanes/:id/:item",
+  "screen:#/learned",
+  "screen:#/learned/test/:id",
+  "screen:#/model/:id",
+  "screen:#/model/entry/:id",
+  "screen:#/models",
+  "screen:#/more",
+  "screen:#/pair/:code?",
+  "screen:#/queue",
+  "screen:#/rate/:task?/:item?",
+  "screen:#/recipes",
+  "screen:#/recipes/:id",
+  "screen:#/recipes/:id/copy",
+  "screen:#/recipes/new/:target",
+  "screen:#/requests",
+  "screen:#/run/:run",
+  "screen:#/section/:id",
+  "screen:#/settings",
+  "screen:#/triage/:run/:item?",
+  "screen:#/update",
+  "stage:img2img",
+  "stage:txt2img",
+  "tab:analytics",
+  "tab:character_training",
+  "tab:generate",
+  "tab:learning",
+  "tab:motion_library",
+  "tab:photo_optimize",
+  "tab:pipeline",
+  "tab:prompt",
+  "tab:recipes",
+  "tab:review",
+  "tab:storyboard",
+  "workflow:hunyuan_video15_i2v_480p_12step_v1",
+  "workflow:hunyuan_video15_i2v_480p_8step_v1",
+  "workflow:ltx25_distilled_flf_v1",
+  "workflow:ltx25_distilled_i2v_audio_v1",
+  "workflow:ltx25_distilled_i2v_v1",
+  "workflow:wan21_magref_i2v_v1",
+  "workflow:wan21_wanmove_i2v_v1",
+  "workflow:wan22_fun_control_5b_canny_i2v_v1",
+  "workflow:wan22_fun_control_5b_pose_i2v_v1",
+  "workflow:wan22_i2v_a14b_4step_ck_v1",
+  "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1",
+  "workflow:wan22_i2v_a14b_4step_full_picture_v1",
+  "workflow:wan22_i2v_a14b_4step_v1",
+  "workflow:wan22_i2v_a14b_flf_v1",
+  "workflow:wan22_i2v_a14b_svi",
+  "workflow:wan22_ti2v_5b_i2v_720p_v1",
+  "workflow:wan22_ti2v_5b_i2v_v1",
+  "workflow:wan_animate2_drive_continue_i2v_v1",
+  "workflow:wan_animate2_drive_i2v_v1",
+  "workflow:wan_animate2_prompt_i2v_v1"
+ ],
+ "none": {
+  "services/review_gateway/review_gateway/static/core/kit/page.js": {
+   "phone text demoSheet": "The page that shows the building blocks; nothing is set there"
+  },
+  "services/review_gateway/review_gateway/static/core/lorapicker.js": {
+   "phone search Find a LoRA": "A search box; its list shows at once what it does"
+  },
+  "services/review_gateway/review_gateway/static/features/analytics/screen.js": {
+   "phone search analytics.find": "A search box; its list shows at once what it does"
+  },
+  "services/review_gateway/review_gateway/static/features/create/packs.js": {
+   "phone search Find a pack": "A search box; its list shows at once what it does"
+  },
+  "services/review_gateway/review_gateway/static/features/models/screen.js": {
+   "phone search find": "A search box; its list shows at once what it does"
+  },
+  "src/gui/batch_model_picker.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/analytics_tab_v2.py": {
+   "Entry Find": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/embedding_experiment_design_frame.py": {
+   "Entry query_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/experiment_design_panel.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/lora_composition_design_frame.py": {
+   "Entry query_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/recipes_tab_v2.py": {
+   "Entry find_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/video_eval_editor_motion.py": {
+   "Entry query": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/video_workflow_driver_library_picker_v2.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/video_workflow_motion_library_panel_v2.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/widgets/lora_browser_dialog.py": {
+   "Entry query": "A search box; its list shows at once what it does"
+  },
+  "src/gui/widgets/lora_keyword_dialog.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/widgets/reference_map_browser.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
+  }
+ }
+}

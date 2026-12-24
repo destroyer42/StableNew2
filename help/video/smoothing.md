@@ -30,6 +30,7 @@ settings:
     phone_keys: [smooth_factor]
 where: "PC: Video Workflow, Smooth playback and Finish. Phone: Make a clip, finishing choices."
 related: [video.finishing, video.deflicker, video.clip_upscale]
+covers: ["pass:film_net_interpolation"]
 checked: "2026-12-23"
 ---
 

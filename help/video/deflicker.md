@@ -37,6 +37,7 @@ related: [video.finishing, video.smoothing, video.clip_upscale]
 links:
   - title: The Deflicker node in ComfyUI (source code)
     url: https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_video_deflicker.py
+covers: ["pass:video_deflicker"]
 checked: "2026-12-23"
 ---
 

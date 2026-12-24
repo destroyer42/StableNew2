@@ -14,6 +14,8 @@ Claude Code model + effort; Codex model + effort; why this is the lowest tier li
 
 ## Focused validation
 
+Help pages: <ids | N/A>
+
 ## Required CI
 
 ## Acceptance and evidence boundary

@@ -32,5 +32,6 @@ settings:
     name: Resize mode
     what: "How the source fits the size. Cropping keeps the composition; letterboxing keeps the whole picture."
 related: [video.svd.face_cleanup, video.svd.output]
+covers: ["tab:svd"]
 checked: "2026-12-24"
 ---

@@ -61,6 +61,11 @@ authorities and exact start state.
   when to look again. A limit whose origin is qualification or resource warns or swaps; it refuses only with a stated
   `refusal_reason`.
 
+## Help pages (every package that touches a setting or feature)
+
+- A new or changed setting or feature changes its page in `help/` in the same pull request; run
+  `python tools/help_wiki.py build` (`help/README.md`).
+
 ## Token-Efficient Validation Plan
 
 1. Run focused changed-behavior checks.
