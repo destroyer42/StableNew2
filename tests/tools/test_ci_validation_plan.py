@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "ci"))
 
 import validation_plan as vp  # noqa: E402
 
-pytestmark = pytest.mark.tool_nightly
+# Every plan here only reads the checkout, so the module shares one parse of each file (``ci_parse_cache``).
+pytestmark = [pytest.mark.tool_nightly, pytest.mark.usefixtures("shared_parses")]
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
@@ -93,7 +94,7 @@ def _outputs(path: Path) -> dict[str, str]:
 
 
 def _plan_in_process(tmp_path: Path, *args: str) -> dict[str, str]:
-    """The CLI's own ``main``, for the executable changes that cost a child process a fresh read of the checkout."""
+    """The CLI's own ``main``; ``..._records_shadow_...`` below runs the script as a real child process."""
 
     out = tmp_path / "out.txt"
     out.unlink(missing_ok=True)  # main appends, as it does to the workflow's file
@@ -101,18 +102,6 @@ def _plan_in_process(tmp_path: Path, *args: str) -> dict[str, str]:
     return _outputs(out)
 
 
-def _run_cli(tmp_path: Path, *args: str) -> dict[str, str]:
-    out = tmp_path / "out.txt"
-    script = ROOT / "tools" / "ci" / "validation_plan.py"
-    subprocess.run(
-        [sys.executable, str(script), *args, "--github-output", str(out)],
-        check=True,
-        capture_output=True,
-    )
-    return _outputs(out)
-
-
-@pytest.mark.usefixtures("shared_parses")
 def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> None:
     values = _plan_in_process(tmp_path, "--files", "src/queue/job_queue.py")
     assert values == {
@@ -159,17 +148,17 @@ def test_plan_cli_records_shadow_without_changing_execution_or_adding_routing_ou
 
 @pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
 def test_periodic_and_manual_events_are_always_a_full_census(tmp_path: Path, event: str) -> None:
-    values = _run_cli(tmp_path, "--event", event, "--files", "docs/x.md")
+    values = _plan_in_process(tmp_path, "--event", event, "--files", "docs/x.md")
     assert values["full_census"] == "true" and values["cheap_path"] == "false"
 
 
 def test_docs_only_main_push_is_cheap(tmp_path: Path) -> None:
-    values = _run_cli(tmp_path, "--event", "push", "--files", "STATUS.md", "docs/x.md")
+    values = _plan_in_process(tmp_path, "--event", "push", "--files", "STATUS.md", "docs/x.md")
     assert values["full_census"] == "false" and values["cheap_path"] == "true"
 
 
 def test_push_with_unavailable_history_fails_closed_to_full_census(tmp_path: Path) -> None:
-    values = _run_cli(tmp_path, "--event", "push", "--before", "0" * 40, "--head", "HEAD")
+    values = _plan_in_process(tmp_path, "--event", "push", "--before", "0" * 40, "--head", "HEAD")
     assert values["full_census"] == "true" and values["cheap_path"] == "false"
 
 
@@ -507,7 +496,7 @@ def test_the_census_is_never_narrowed_by_lane_scope() -> None:
 
 
 def test_a_docs_only_plan_emits_false_lane_outputs(tmp_path: Path) -> None:
-    values = _run_cli(tmp_path, "--files", "docs/x.md")
+    values = _plan_in_process(tmp_path, "--files", "docs/x.md")
     keys = ("full_census", "phone_e2e", "ffmpeg_lane", "windows_lane", "partial")
     assert {k: values[k] for k in keys} == dict.fromkeys(keys, "false")
 
