@@ -8,6 +8,9 @@ choice and its plain-word reason are saved in ``provenance.metadata[ENGINE_CHOIC
 An engine the job's own options name is a hand pick: the planner does not ask for a choice, and none is made or recorded.
 Learning experiments never ask either: their arms must share one engine, so under Automatic they run on the WebUI engine.
 
+With the engine fixed to ComfyUI, a new picture still naming Forge's Klein is renamed to ComfyUI's entry of the same
+files, or refused in plain words (``on_fixed_engine``).
+
 Under every setting, ``followup_engine`` moves a stage on an existing picture (upscale, face pass, image to image) off an
 engine that cannot run it, unless the operator named that engine for the new job.
 """
@@ -17,6 +20,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 from src.image_backends.backend_capabilities import capabilities_for
@@ -394,6 +398,75 @@ def reuse_for_new_picture(model: str, payload: Mapping[str, Any]) -> tuple[str, 
     )
 
 
+def _is_forge_klein_for_comfy(record: NormalizedJobRecord) -> bool:
+    """A new picture headed for ComfyUI under a Klein name that is not ComfyUI's own (recipe, pack or model list).
+
+    Work on an existing picture keeps its name: ``followup_engine`` moves it to Forge.
+    """
+
+    model = str(record.base_model or "")
+    stages = [stage for stage in record.stages if stage.enabled]
+    return (
+        record.workload_kind is WorkloadKind.IMAGE
+        and bool(stages)
+        and stages[0].stage_type == "txt2img"
+        and resolve_image_backend_id(thaw_json(record.workload.backend_options))
+        == COMFY_IMAGE_BACKEND_ID
+        and "klein" in model.lower()
+        and required_backend_for_model(model) is None
+    )
+
+
+def on_fixed_engine(
+    record: NormalizedJobRecord,
+    *,
+    rename: Callable[[NormalizedJobRecord, str, Mapping[str, Any]], NormalizedJobRecord],
+    stamp: Callable[[NormalizedJobRecord], NormalizedJobRecord],
+) -> NormalizedJobRecord:
+    """A job with no engine of its own, with ComfyUI fixed in Settings: Forge's Klein name is translated or refused.
+
+    Every other record is returned unchanged. ``rename`` and ``stamp`` are the compiler core's own steps. The only
+    mapping is ``klein_comfy_twin`` (the exact file name and its frozen Forge profile), so nothing is guessed.
+    """
+
+    if not _is_forge_klein_for_comfy(record):
+        return record
+    from src.pipeline.image_admission import require_image_admission
+
+    model = str(record.base_model)
+    image = thaw_json(record.workload.backend_options).get("image") or {}
+    twin = klein_comfy_twin(model, image.get("model_profile"))
+    if twin is None:
+        raise _klein_refusal(model, "StableNew has no ComfyUI version of this Klein model")
+    # A prompt tag would reach ComfyUI's Klein only to be refused at run time.
+    if not twin.max_loras and ("txt2img", "lora") in features_used(record):
+        raise _klein_refusal(model, "its Klein takes no LoRA")
+    mapped = rename(record, twin.model_name, twin.reference())
+    try:  # the queue's own check: settings, size, stages and ComfyUI's model files
+        require_image_admission(stamp(mapped))
+    except (ValueError, RuntimeError, LookupError, OSError) as exc:
+        # the first sentence only: the whole message stays short
+        raise _klein_refusal(model, str(exc).split(". ")[0] or type(exc).__name__) from exc
+    metadata = thaw_json(mapped.provenance.metadata)
+    metadata[ENGINE_CHOICE_KEY] = {
+        "mode": "fixed",
+        "engine": twin.backend_id,
+        "reason": f"ComfyUI is the chosen picture engine; {model} runs there as {twin.model_name}.",
+        "model": {"chosen": model, "runs": twin.model_name},
+    }
+    return replace(mapped, provenance=replace(mapped.provenance, metadata=metadata))
+
+
+def _klein_refusal(model: str, problem: str) -> OperationNotSupportedError:
+    message = (
+        f"ComfyUI is the chosen picture engine and {problem.rstrip('.')}. "
+        "Change that setting or set the picture engine to Forge or Automatic"
+    )
+    return OperationNotSupportedError(
+        OperationAssessment(model, False, (OperationProblem(STAGE_UNSUPPORTED, message),))
+    )
+
+
 def _missing_stages(engine: str, stages: Collection[str]) -> list[str]:
     """The stages ``engine`` cannot run; none for an engine StableNew does not know (its own runner judges it)."""
 
@@ -485,6 +558,7 @@ __all__ = [
     "followup_engine_id",
     "image_engine_is_automatic",
     "names_image_engine",
+    "on_fixed_engine",
     "recorded_engine_choice",
     "reuse_for_new_picture",
 ]
