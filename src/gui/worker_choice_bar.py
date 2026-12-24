@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import messagebox, ttk
@@ -14,6 +15,8 @@ from src.gui.view_contracts.background_work import (
     pooled_spawn,
 )
 from src.gui.view_contracts.serial_pilot import queue_mac_picture
+
+logger = logging.getLogger(__name__)
 
 THIS_PC = "This PC"
 THE_MAC = "The Mac"
@@ -29,16 +32,15 @@ class WorkerChoiceBar(ttk.Frame):
     def __init__(
         self,
         master: tk.Misc,
-        desk: Callable[[], Any],
+        panel: Any,
         *,
-        queued: Callable[[], None] = lambda: None,
         runner: BackgroundWorkRunner | None = None,
         ask: Callable[[str, str], bool] | None = None,
         label_style: str = "",
     ) -> None:
         super().__init__(master)
-        self._desk = desk
-        self._queued = queued
+        self._panel = panel  # the Preview panel: its controller and the jobs it shows
+        self._sent: list[str] = []
         self._runner = runner
         self._ask = ask or (lambda title, text: messagebox.askyesno(title, text, parent=self))
         self.working = False
@@ -61,11 +63,14 @@ class WorkerChoiceBar(ttk.Frame):
         if self.choice.get() == THIS_PC:
             self.status.set("")
             return False
-        desk = self._desk()
+        # The app makes the desk at startup, after this panel.
+        pilot = getattr(self._panel.controller, "mac_pilot_desk", None)
+        desk = getattr(pilot, "picture", None)
         if desk is None:
             self.status.set(NO_MAC)
             return True
         self.working = True
+        self._sent = self._shown_ids()
         self.box.configure(state=tk.DISABLED)
         self.status.set("Checking the job for the Mac…")
         if self._runner is None:
@@ -80,6 +85,10 @@ class WorkerChoiceBar(ttk.Frame):
         )
         return True
 
+    def _shown_ids(self) -> list[str]:
+        shown = getattr(self._panel.app_state, "preview_jobs", None) or []
+        return [str(getattr(record, "job_id", "")) for record in shown]
+
     def _done(self, outcome: WorkOutcome) -> None:
         self.working = False
         if not self.winfo_exists():
@@ -91,9 +100,23 @@ class WorkerChoiceBar(ttk.Frame):
         elif outcome.value:
             self.choice.set(THIS_PC)
             self.status.set(QUEUED)
-            self._queued()
+            # As Queue for this PC does. A second click must not queue the same job here as well.
+            if self._shown_ids() == self._sent:
+                self._panel._on_clear_draft()
         else:
             self.status.set("Nothing was queued.")
 
 
-__all__ = ["THE_MAC", "THIS_PC", "WorkerChoiceBar"]
+def queue_on_this_pc(controller: Any) -> None:
+    """The ordinary Add to Queue. The controller shows its own refusals."""
+    try:
+        add_to_queue_v2 = getattr(controller, "on_add_job_to_queue_v2", None)
+        if callable(add_to_queue_v2):
+            add_to_queue_v2()
+        else:
+            controller.on_add_to_queue()
+    except Exception as exc:
+        logger.debug("[PreviewPanel] add to queue error: %s", exc)
+
+
+__all__ = ["THE_MAC", "THIS_PC", "WorkerChoiceBar", "queue_on_this_pc"]

@@ -18,7 +18,7 @@
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
     "src/gui/main_window_v2.py": 2095,
-    "src/gui/preview_panel_v2.py": 1842,
+    "src/gui/preview_panel_v2.py": 1837,
     "src/gui/prompt_ai_suggestions.py": 2090,
     "src/gui/sidebar_panel_v2.py": 1660,
     "src/gui/views/experiment_design_panel.py": 2755,

@@ -102,6 +102,15 @@ class SerialRoutes:
         """The route the job itself names, or ``None``."""
         return self._routes.get(chosen_worker(record))
 
+    def holds(self, job: Job) -> bool:
+        """The job names a worker whose route is off, or that route's approval changed. It waits here for it;
+        it never runs on this PC."""
+        record = job._normalized_record
+        if not chosen_worker(record):
+            return False
+        route: Any = self.for_record(record)
+        return route is None or not route.accepts(record)
+
     def switch(self, target_id: str, route: SerialRoute | None) -> None:
         """One route on, or off with ``None``. The other route is not touched."""
         if target_id not in MAC_TARGETS or (route is not None and route.target_id != target_id):

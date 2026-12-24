@@ -39,7 +39,7 @@ from src.gui.view_contracts.workspace_density_contract import (
     preview_panel_stacked,
 )
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
-from src.gui.worker_choice_bar import WorkerChoiceBar
+from src.gui.worker_choice_bar import WorkerChoiceBar, queue_on_this_pc
 from src.gui_v2.effective_settings import EffectiveContext, project_effective_settings
 from src.gui_v2.prompt_optimizer_view import compiled_prompt_lines
 from src.pipeline.job_models_v2 import JobUiSummary, NormalizedJobRecord, UnifiedJobSummary
@@ -307,13 +307,7 @@ class PreviewPanelV2(ttk.Frame):
         )
         self.learning_metadata_label.pack(anchor=tk.W)
 
-        self.worker_bar = WorkerChoiceBar(
-            left_frame,
-            self._mac_picture_desk,
-            queued=self._after_mac_queue,
-            label_style=STATUS_LABEL_STYLE,
-        )
-        self._sent_to_mac: list[str] = []
+        self.worker_bar = WorkerChoiceBar(left_frame, self, label_style=STATUS_LABEL_STYLE)
         self.worker_bar.pack(fill=tk.X, pady=(12, 0))
         self.actions_frame = ttk.Frame(
             left_frame, style=SURFACE_FRAME_STYLE
@@ -1072,19 +1066,6 @@ class PreviewPanelV2(ttk.Frame):
         if cache_attr_name:
             setattr(self, cache_attr_name, value)
 
-    def _mac_picture_desk(self) -> Any | None:
-        """The app's Mac picture desk, made at startup after this panel."""
-        return getattr(getattr(self.controller, "mac_pilot_desk", None), "picture", None)
-
-    def _shown_job_ids(self) -> list[str]:
-        shown = getattr(self.app_state, "preview_jobs", None) or []
-        return [str(getattr(record, "job_id", "")) for record in shown]
-
-    def _after_mac_queue(self) -> None:
-        """Clear the queued draft, as Queue for this PC does. A second click must not queue it here as well."""
-        if self._sent_to_mac and self._shown_job_ids() == self._sent_to_mac:
-            self._on_clear_draft()
-
     def _on_add_to_queue(self) -> None:
         """Move the draft job into the queue."""
         if not self.controller:
@@ -1094,20 +1075,8 @@ class PreviewPanelV2(ttk.Frame):
             self.app_state.preview_jobs,
         ):
             return
-        if not self.worker_bar.working:
-            self._sent_to_mac = self._shown_job_ids()
-        if self.worker_bar.take():
-            return  # this job names the Mac; it is queued for the Mac or not at all
-        try:
-            add_to_queue_v2 = getattr(self.controller, "on_add_job_to_queue_v2", None)
-            if callable(add_to_queue_v2):
-                add_to_queue_v2()
-            else:
-                self.controller.on_add_to_queue()
-        except ValueError as exc:
-            logger.debug(f"[PreviewPanel] _on_add_to_queue validation error: {exc}")
-        except Exception as exc:
-            logger.debug(f"[PreviewPanel] _on_add_to_queue unexpected error: {exc}")
+        if not self.worker_bar.take():
+            queue_on_this_pc(self.controller)
 
     def _on_thumbnail_source_changed(self, path: str | None) -> None:
         button = getattr(self, "make_video_button", None)

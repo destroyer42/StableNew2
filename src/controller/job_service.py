@@ -471,9 +471,7 @@ class JobService:
         if len(set(job_ids)) != len(job_ids):
             raise ValueError("JobService.submit_njrs rejects duplicate job identities")
         if serial_preview is not None:
-            pilot: Any = self.job_queue.serial_routes.for_record(
-                batch[0]
-            )  # the job names its own route
+            pilot: Any = self.job_queue.serial_routes.for_record(batch[0])
             if pilot is None or len(batch) != 1 or not pilot.authorizes(serial_preview, batch[0]):
                 raise ValueError("Expected explicit PC pilot consent")
         for record in batch:

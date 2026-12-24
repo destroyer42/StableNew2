@@ -35,18 +35,30 @@ class Desk:
 @pytest.mark.gui
 def test_the_mac_is_asked_first_and_only_a_yes_queues(tk_root) -> None:
     desk, asked, answers = Desk(), [], [False, True]
+    cleared: list[int] = []
+    controller = SimpleNamespace(mac_pilot_desk=SimpleNamespace(picture=desk))
+    panel = SimpleNamespace(
+        controller=controller, app_state=None, _on_clear_draft=lambda: cleared.append(1)
+    )
     bar = WorkerChoiceBar(
         tk_root,
-        lambda: desk,
+        panel,
         runner=_work(),
         ask=lambda _title, text: asked.append(text) or answers.pop(0),
     )
     assert bar.choice.get() == THIS_PC and bar.take() is False and not asked
     bar.choice.set(THE_MAC)
     assert bar.take() is True
-    assert not desk.queued and bar.choice.get() == THE_MAC and "Nothing" in bar.status.get()
+    assert (
+        not desk.queued
+        and not cleared
+        and bar.choice.get() == THE_MAC
+        and "Nothing" in bar.status.get()
+    )
     assert bar.take() is True
-    assert desk.queued == [True] and asked == ["one picture, with its warning"] * 2
+    assert (
+        desk.queued == [True] and cleared == [1] and asked == ["one picture, with its warning"] * 2
+    )
     assert bar.choice.get() == THIS_PC and "Queued for the Mac" in bar.status.get()
     bar.destroy()
 
@@ -84,7 +96,7 @@ def test_a_job_queued_for_the_mac_leaves_preview_unless_it_changed(tk_root, chan
     panel._can_add_to_queue = lambda *_: True
     panel._on_preview_jobs_changed = lambda *_: None
     shown = ["job"]
-    panel._shown_job_ids = lambda: list(shown)
+    panel.worker_bar._shown_ids = lambda: list(shown)
 
     def yes(*_):
         if changed:

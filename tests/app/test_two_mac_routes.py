@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import replace
+from uuid import uuid4
 
 import pytest
 
@@ -68,9 +69,10 @@ def state(s) -> AttemptState:
 
 def slot_is_taken(s) -> bool:
     """A local job behind the open attempt cannot start: one job in total."""
-    s.service.queue.submit(pilot_job(s.tmp, "local", None))
+    name = f"local-{uuid4().hex}"
+    s.service.queue.submit(pilot_job(s.tmp, name, None))
     taken = s.service.queue.claim_next_job() is None
-    s.service.queue.cancel_if_queued("local")
+    s.service.queue.cancel_if_queued(name)
     return taken
 
 
@@ -84,7 +86,7 @@ def test_the_job_picks_its_route_and_registering_contacts_nothing(two) -> None:
     assert done.status == JobStatus.COMPLETED and len(s.mac.sent) == completions(s) == 1
     assert chosen_worker(done._normalized_record) == "mac_image"  # frozen, still there in History
     assert done._normalized_record.extra_metadata[CHOICE_KEY]["version"] == 1
-    assert summarize_job(done).type_label.endswith("on the Mac")
+    assert summarize_job(done._normalized_record.to_dict()).type_label.endswith("on the Mac")
     assert not s.local
 
 
@@ -223,6 +225,10 @@ def test_a_stop_at_every_state_keeps_the_slot_and_never_sends_twice(
     if settles:
         assert state(s) == AttemptState.COMPLETED
         assert len(pictures(s)) == completions(s) == 1
+        return
+    if fault == "prepared":  # no send mark, so it was never sent: a plain failure frees the slot
+        assert row(s.service).status == JobStatus.FAILED and not completions(s)
+        assert not slot_is_taken(s)
         return
     assert slot_is_taken(s) and not completions(s)
     release_mac_job(s.service.queue, JOB, confirmed=True)

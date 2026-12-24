@@ -63,10 +63,11 @@ def queue_mac_picture(
         if confirm_queue(preview.summary()) is not True:
             done(WorkOutcome(value=False))
             return
-        work.start(
-            "QueueMacPicture",
-            lambda: WorkOutcome(value=bool(desk.queue(preview, confirmed=True))),
-            done,
-        )
+
+        def send() -> WorkOutcome:
+            desk.queue(preview, confirmed=True)  # it raises when the job did not get into the queue
+            return WorkOutcome(value=True)
+
+        work.start("QueueMacPicture", send, done)
 
     work.start("PreviewMacPicture", lambda: WorkOutcome(value=desk.preview()), show)

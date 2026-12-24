@@ -46,7 +46,7 @@ from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
-from src.queue.serial_attempt import AttemptConflict, chosen_worker
+from src.queue.serial_attempt import AttemptConflict
 from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
@@ -524,16 +524,8 @@ class JobQueue(DispatchSlot):
     def _held_by_gpu_loss_locked(self, job: Job) -> bool:
         return self._gpu_quarantine is not None and self._assessment_locked(job).held_by_gpu_loss
 
-    def _held_by_worker_locked(self, job: Job) -> bool:
-        """The job names a worker whose route is off, or that route's approval changed. It waits; it never runs here."""
-        record = job._normalized_record
-        if not chosen_worker(record):
-            return False
-        route: Any = self.serial_routes.for_record(record)
-        return route is None or not route.accepts(record)
-
     def _held_by_admission_locked(self, job: Job) -> bool:
-        return self._held_by_worker_locked(job) or self._admission.holds(
+        return self.serial_routes.holds(job) or self._admission.holds(
             self._assessment_locked(job), job
         )
 
@@ -569,6 +561,7 @@ class JobQueue(DispatchSlot):
 
         with self._lock:
             queued = [job for job in self._jobs.values() if job.status == JobStatus.QUEUED]
+            here = [job for job in queued if not self.serial_routes.holds(job)]  # not the Mac's
             held = [job for job in queued if self._is_held_locked(job)]
             deferral = self._low_deferral_locked(queued)
             deferred = (
@@ -583,10 +576,8 @@ class JobQueue(DispatchSlot):
                 "held_serial": len(queued) if self._serial_attempt_ids else 0,
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
-                "held_worker": sum(1 for job in queued if self._held_by_worker_locked(job)),
-                "held_admission": sum(
-                    1 for job in queued if self._admission.holds(self._assessment_locked(job), job)
-                ),
+                "held_worker": len(queued) - len(here),
+                "held_admission": sum(1 for job in here if self._held_by_admission_locked(job)),
                 **self._admission.summary([(self._assessment_locked(job), job) for job in queued]),
                 "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
                 "held_batches": sorted(self._held_batches),
