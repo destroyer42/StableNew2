@@ -32,6 +32,6 @@ jobs:
       run: |
         for extra in "" "--cov --cov-report="; do
           echo "== extra: $extra"; rm -f /tmp/probe.log
-          xvfb-run -a python -m pytest -q $extra tests/queue/test_job_hygiene_report.py tests/queue/test_batch_catalog_201.py tests/app/test_phone_control_learning.py tests/queue/test_worker_choice.py || true
+          xvfb-run -a python -m pytest -q $extra tests/queue/test_job_hygiene_report.py tests/queue/test_batch_catalog_201.py tests/app/test_phone_control_learning.py tests/queue/test_worker_choice.py tests/tools/test_descriptor_hygiene.py || true
           cut -c1-1500 /tmp/probe.log | grep -v ^TEST
         done

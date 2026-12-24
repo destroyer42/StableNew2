@@ -13,6 +13,10 @@ import pytest
 from src.utils.log_paths import TEST_LOG_DIR_ENV
 from src.utils.settings_storage import resolve_settings_dir
 from tests.helpers import checkout_write_guard, fd_probe, hidden_test_windows, host_isolation
+from tests.helpers.descriptor_hygiene import (
+    pytest_warning_recorded,  # noqa: F401 - pytest finds the hook here
+    too_many_descriptors,
+)
 
 
 # --- Quiet local runs (PR-DEVEX-QUIET-LOCAL-TESTS) ----------------------------------------
@@ -140,10 +144,12 @@ gc.collect = _main_thread_only_collect
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_teardown(item, nextitem):
     yield  # every fixture finalizer runs here, so writes made during teardown are counted too
+    crowded = ""
     if nextitem is None or nextitem.path != item.path:
         _REAL_GC_COLLECT()
+        crowded = too_many_descriptors()
     fd_probe.after_test(item.nodeid, nextitem is None or nextitem.path != item.path)
-    message = _refused_checkout_writes()
+    message = "\n".join(filter(None, (_refused_checkout_writes(), crowded)))
     if message:
         pytest.fail(message, pytrace=False)
 
