@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from src.generation_profiles import characters
 from src.generation_profiles.characters import CharacterLora, CharacterShelf, setup_missing
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import (
@@ -191,3 +192,53 @@ def test_a_later_save_does_not_carry_the_phones_receipt(shelf: CharacterShelf) -
     phone = shelf.save(made.character_id, expected_revision=1, use="video", phone_receipt="r1")
     assert phone.phone_receipt == "r1"
     assert shelf.save(made.character_id, expected_revision=2, notes="pc").phone_receipt == ""
+
+
+def files(shelf: CharacterShelf) -> list[str]:
+    base = shelf.store.root
+    return sorted(str(path.relative_to(base)) for path in base.rglob("*") if path.is_file())
+
+
+def test_a_picture_that_cannot_be_read_stops_the_save_before_any_copy(
+    shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    made = shelf.create("Character A")
+    before = files(shelf)
+    text = tmp_path / "notes.png"
+    text.write_text("no picture", encoding="utf-8")
+
+    with pytest.raises(ProfileStoreError):
+        shelf.save(made.character_id, expected_revision=1, pictures=[picture(tmp_path, 1), text])
+
+    assert files(shelf) == before
+
+
+@pytest.mark.parametrize("fails", ["second copy", "record"])
+def test_a_save_that_fails_halfway_leaves_nothing(
+    shelf: CharacterShelf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: str
+) -> None:
+    kept = picture(tmp_path, 1)
+    made = shelf.create("Character A", pictures=[kept])
+    before = files(shelf)
+    real, calls = characters.atomic_publish_bytes, []
+
+    def copy(target: Path, data: bytes) -> None:
+        calls.append(target)
+        if fails == "second copy" and len(calls) == 2:
+            raise OSError("disk full")
+        real(target, data)
+
+    def record(*_args: object, **_more: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(characters, "atomic_publish_bytes", copy)
+    if fails == "record":
+        monkeypatch.setattr(characters, "atomic_publish_json", record)
+    # The first is already a reference: its copy is not this save's, so it stays.
+    pictures = [kept, picture(tmp_path, 2), picture(tmp_path, 3)]
+    with pytest.raises(ProfileStoreError, match="disk full"):
+        shelf.save(made.character_id, expected_revision=1, pictures=pictures)
+
+    assert len(calls) == 2
+    assert files(shelf) == before
+    assert shelf.latest(made.character_id) == made
