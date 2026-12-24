@@ -29,15 +29,15 @@ from src.generation_profiles.identity import ModelIdentityResolver
 from src.generation_profiles.research import research_profiles
 from src.generation_profiles.service import GenerationProfileService
 from src.generation_profiles.store import GenerationProfileStore
-from src.image_backends.forge_zimage_profile import (
-    ZIMAGE_BASE_POLICY_ID,
-    ZIMAGE_BASE_REASON,
-    is_zimage_base_name,
-    turbo_lock_for,
-)
+from src.image_backends.forge_zimage_profile import turbo_lock_for
 from src.image_backends.image_backend_types import ImageExecutionRequest
 from src.image_backends.model_policy import compile_model_policy, resolve_model_policy
 from src.image_backends.webui_family_backend import WebUIFamilyImageBackend
+from src.image_backends.zimage_base import (
+    ZIMAGE_BASE_POLICY_ID,
+    ZIMAGE_BASE_REASON,
+    is_zimage_base_name,
+)
 from src.pipeline.njr_core_v26 import StageConfig
 from src.pipeline.prompt_pack_job_builder import PromptPackNormalizedJobBuilder
 from src.utils.config import ConfigManager

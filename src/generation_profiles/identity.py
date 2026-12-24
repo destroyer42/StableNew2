@@ -19,7 +19,6 @@ from src.generation_profiles.contract import (
     IDENTITY_MODEL,
     ModelIdentity,
 )
-from src.image_backends.forge_zimage_profile import ZIMAGE_BASE_POLICY_ID
 from src.image_backends.model_policy import (
     EVIDENCE_REGISTRY,
     FAMILY_UNKNOWN,
@@ -28,6 +27,7 @@ from src.image_backends.model_policy import (
     RegistryFamilyLookup,
     resolve_model_policy,
 )
+from src.image_backends.zimage_base import ZIMAGE_BASE_POLICY_ID
 from src.utils.checkpoint_identity import checkpoint_key
 
 #: model name -> SHA-256 already recorded by the registry snapshot, or ``None`` (unknown or ambiguous).
