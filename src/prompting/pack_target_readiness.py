@@ -40,6 +40,7 @@ from src.prompting.prompt_adaptation import (
     adapt_prompt_for_target,
 )
 from src.prompting.prompt_compatibility import target_is_unverified, target_label
+from src.utils.negative_helpers_v2 import new_global_terms
 
 _MATRIX_MARKER = re.compile(r"\[\[\s*([^\[\]\n]+?)\s*\]\]")
 _MAX_VARIANTS = 64
@@ -74,13 +75,20 @@ class PackReadiness:
         return self.structure.valid and not self.refusals
 
     def lines(self) -> tuple[str, ...]:
-        out = [f"Evaluated: {self.evaluated}.", "Structure: valid." if self.structure.valid else "Structure: INVALID."]
+        out = [
+            f"Evaluated: {self.evaluated}.",
+            "Structure: valid." if self.structure.valid else "Structure: INVALID.",
+        ]
         out.extend(f"  - {item}" for item in (*self.structure.errors, *self.structure.warnings))
         out.append(self.target_label)
         if not self.target_checked:
-            out.append("  - No exact capability evidence for this target; nothing is claimed or refused here.")
+            out.append(
+                "  - No exact capability evidence for this target; nothing is claimed or refused here."
+            )
         out.extend(f"  - Will be refused: {item}" for item in self.refusals)
-        out.extend(f"  - Will be adapted at compile (pack unchanged): {item}" for item in self.notes)
+        out.extend(
+            f"  - Will be adapted at compile (pack unchanged): {item}" for item in self.notes
+        )
         if self.limits:
             out.append(self.limits)
         return tuple(out)
@@ -108,8 +116,12 @@ def validate_pack_structure(pack: Any) -> PackStructure:
         multi = getattr(prompt_slot, "controlnet_units", None)
         if multi is not None:
             if getattr(prompt_slot, "openpose", None) is not None:
-                errors.append(f"Slot {int(prompt_slot.index) + 1}: choose either legacy OpenPose or ordered ControlNet units")
-            errors.extend(f"Slot {int(prompt_slot.index) + 1}: {problem}" for problem in unit_problems(multi))
+                errors.append(
+                    f"Slot {int(prompt_slot.index) + 1}: choose either legacy OpenPose or ordered ControlNet units"
+                )
+            errors.extend(
+                f"Slot {int(prompt_slot.index) + 1}: {problem}" for problem in unit_problems(multi)
+            )
         raw = getattr(prompt_slot, "openpose", None)
         if raw is None:
             continue
@@ -162,12 +174,31 @@ def _klein_comfy_negative_refusal(
     return None
 
 
-def _saved_negative(preset: Mapping[str, Any]) -> str:
-    """The pack's saved negative prompt, which a job puts before each row's own."""
+def _saved_negative(preset: Mapping[str, Any], default: str = "") -> str:
+    """The negative prompt a job puts before each row's own: the pack's saved one, else the application default."""
 
     nested = preset.get("txt2img")
     section: Mapping[str, Any] = nested if isinstance(nested, Mapping) else preset
-    return str(section.get("negative_prompt") or "").strip()
+    value = section["negative_prompt"] if "negative_prompt" in section else default
+    return str(value or "").strip()
+
+
+def job_negatives(config_manager: Any, switch: Mapping[str, Any] | None = None) -> dict[str, str]:
+    """What a new job adds around a pack's negative, as ``assess_pack_readiness`` keywords. Read-only.
+
+    ``switch`` is the live global negative (``enabled``, ``text``); without one the saved setting counts.
+    """
+
+    if switch is None:
+        switch = {
+            "enabled": config_manager.get_global_negative_enabled(),
+            "text": config_manager.get_global_negative_prompt(),
+        }
+    section = config_manager.resolve_config().get("txt2img") or {}
+    return {
+        "global_negative": str(switch.get("text") or "").strip() if switch.get("enabled") else "",
+        "default_negative": str(section.get("negative_prompt") or "").strip(),
+    }
 
 
 def _saved_geometry(preset: Mapping[str, Any]) -> tuple[int | None, int | None]:
@@ -188,6 +219,8 @@ def assess_pack_readiness(
     dirty: bool,
     render_text: Callable[[Any], str] = lambda slot: str(getattr(slot, "text", "") or ""),
     lora_resolver: Any = None,
+    global_negative: str = "",
+    default_negative: str = "",
 ) -> PackReadiness:
     """Evaluate one in-memory pack against one selected target. Pure; mutates nothing."""
 
@@ -203,7 +236,9 @@ def assess_pack_readiness(
                 width, height = size
         assessment = assess_operation(
             policy,
-            OperationRequest(stages=("txt2img",), backend_id=backend_id, width=width, height=height),
+            OperationRequest(
+                stages=("txt2img",), backend_id=backend_id, width=width, height=height
+            ),
         )
         refusals.extend(problem.message for problem in assessment.problems)
 
@@ -214,7 +249,15 @@ def assess_pack_readiness(
     }
     adapted: set[str] = set()
     incomplete = False
-    preset_negative = _saved_negative(getattr(pack, "preset_data", {}) or {})
+    preset_negative = _saved_negative(getattr(pack, "preset_data", {}) or {}, default_negative)
+    # The global words as this target's compile would write them (only a model that takes them gets any).
+    global_words = (
+        adapt_prompt_for_target(
+            policy, PromptAdaptationInput(positive_text="", negative_text=global_negative)
+        ).negative_text.strip()
+        if global_negative and policy.global_negative_applies
+        else ""
+    )
     for slot in getattr(pack, "slots", []) or []:
         text = render_text(slot)
         negative = str(getattr(slot, "negative", "") or "")
@@ -239,10 +282,11 @@ def assess_pack_readiness(
         if plan.adaptable and not plan.complete:
             incomplete = True
         if isinstance(profile, KleinComfyProfile) and profile.supports_negative_prompt:
+            own = ", ".join(part for part in (preset_negative, plan.negative_text.strip()) if part)
             message = _klein_comfy_negative_refusal(
                 profile,
                 plan.positive_text,
-                ", ".join(part for part in (preset_negative, plan.negative_text.strip()) if part),
+                ", ".join(part for part in (new_global_terms(global_words, own), own) if part),
                 matrix_values,
             )
             if message:
@@ -268,22 +312,30 @@ def assess_pack_readiness(
         declared = getattr(slot, "controlnet_units", None)
         if units_enabled(declared):
             try:  # owner decision Q2: observed runs count per ControlNet modality
-                modalities = tuple(unit.modality for unit in parse_units(declared) if unit.settings.enabled)
+                modalities = tuple(
+                    unit.modality for unit in parse_units(declared) if unit.settings.enabled
+                )
             except ValueError:
                 modalities = ()
-            unit_sdxl = controlnet_sdxl_target(policy, model_name, str(backend_id or ""), modalities)
+            unit_sdxl = controlnet_sdxl_target(
+                policy, model_name, str(backend_id or ""), modalities
+            )
             units_target = (
                 assess_openpose_target(unit_sdxl.policy, backend_id) if unit_sdxl.allowed else None
             )
             if units_target is None or not units_target.executable:
-                reason = unit_sdxl.block or (units_target.message if units_target is not None else "")
+                reason = unit_sdxl.block or (
+                    units_target.message if units_target is not None else ""
+                )
                 refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {reason}")
             elif unit_sdxl.warning is not None:
                 units_warned = True
         raw = getattr(slot, "openpose", None)
         if raw is None or declaration_problems(raw) or not declaration_enabled(raw):
             continue  # invalid declarations are structural errors; disabled ones are not executed
-        rescued = openpose_target.reason in ("conflicting_evidence", "family") and sdxl.allowed  # N1b warning
+        rescued = (
+            openpose_target.reason in ("conflicting_evidence", "family") and sdxl.allowed
+        )  # N1b warning
         if openpose_target.blocked and not rescued:
             refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {openpose_target.message}")
         elif openpose_target.status == OPENPOSE_TARGET_UNVERIFIED or rescued:

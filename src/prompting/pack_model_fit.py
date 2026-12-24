@@ -131,6 +131,8 @@ def pack_model_fit(
     model_name: str | None = None,
     backend_id: str | None = None,
     lora_resolver: Any = None,
+    global_negative: str = "",
+    default_negative: str = "",
 ) -> PackFit:
     """The mark and left-out list of one pack for one model. Pure; ``rows`` are never changed."""
 
@@ -151,6 +153,8 @@ def pack_model_fit(
         backend_id=backend_id,
         dirty=False,
         lora_resolver=lora_resolver,
+        global_negative=global_negative,
+        default_negative=default_negative,
     )
     if readiness.refusals or not readiness.structure.valid:
         return PackFit(MARK_CANNOT_RUN, reasons=(*readiness.structure.errors, *readiness.refusals))

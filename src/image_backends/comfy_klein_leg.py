@@ -409,6 +409,9 @@ class KleinComfyLegMixin:
         )
         negative = str(request.negative_prompt or "").strip()
         nag = profile.nag.to_dict() if profile.nag is not None and negative else None
+        # Which global words the compile added (only new jobs record any); the same names SDXL's manifest uses.
+        provenance = request.context_metadata.get("provenance")
+        global_words = (provenance or {}).get("global_negative")
         metadata: dict[str, Any] = {
             "name": target.stem,
             "stage": request.stage_name,
@@ -424,6 +427,14 @@ class KleinComfyLegMixin:
             else request.prompt,
             "original_negative_prompt": str(request.negative_prompt or ""),
             "final_negative_prompt": negative,
+            **(
+                {
+                    "global_negative_applied": True,
+                    "global_negative_terms": str(global_words["terms"]),
+                }
+                if global_words
+                else {}
+            ),
             **(
                 {"input_image": str(request.input_image_path)} if evidence.get("references") else {}
             ),
