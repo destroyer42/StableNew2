@@ -128,7 +128,8 @@ class BackendHoldRow(ttk.Frame):
             outcome = self._stopped.pop()
             self._stopping = False
             self._say(STRAY_MESSAGES[outcome], "info" if outcome == STOPPED else "warning")
-        self._stray = stray_engine(self._service()) if info is not None else None
+        service = self._service()
+        self._stray = stray_engine(service) if info is not None and service is not None else None
         if info is not None:
             text = f"{info['reason']}. {info['remedy']}."
             if self._stray is not None:
