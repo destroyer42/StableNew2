@@ -62,6 +62,7 @@ PC_NOTICES: Final = "pc_notices"
 QUEUE_ORDER: Final = "queue_order"
 ITEM_SOUND: Final = "item_sound"
 ANALYTICS: Final = "analytics"
+BACKEND_STATUS: Final = "backend_status"
 CHARACTER_STARTS: Final = "character_starts"
 CHARACTERS: Final = "characters"
 CHARACTER_COACH: Final = "character_coach"
@@ -151,6 +152,7 @@ ALL_FLAGS: Final = frozenset(
         QUEUE_ORDER,
         ITEM_SOUND,
         ANALYTICS,
+        BACKEND_STATUS,
         CHARACTER_STARTS,
         CHARACTERS,
         CHARACTER_COACH,

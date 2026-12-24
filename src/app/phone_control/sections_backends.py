@@ -19,10 +19,11 @@ from datetime import UTC, datetime
 from typing import Any, Final
 
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
-FEATURE: Final = "backend_status"
+FEATURE: Final = gateway_flags.BACKEND_STATUS
 SECTION: Final = "backend_status"
 #: The colour the desktop gives an engine that is running.
 _RUNNING: Final = "green"
@@ -47,7 +48,8 @@ class BackendSection:
             return ()
         try:
             forge, comfy = source.collect()
-        except Exception as error:  # noqa: BLE001 - a busy or closing app is read again next time
+        except (AttributeError, TypeError, ValueError, KeyError, RuntimeError, OSError) as error:
+            # A busy or closing app is read again next time.
             log.debug("The engine states were not read for the phone (%s)", type(error).__name__)
             return ()
         service = getattr(self._app, "resource_service", None)
