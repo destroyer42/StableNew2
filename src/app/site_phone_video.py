@@ -248,13 +248,15 @@ def build_phone_sequence(
     driver_path: str,
     prepared: Mapping[int, Mapping[str, Any] | None],
     registry: DefaultWorkflowRegistryPort | None = None,
+    **scene: Any,
 ) -> tuple[Any, Callable[[], None]]:
     """``(the built job, its re-check before admission)`` for a whole-driver clip (ANIM-LONG) of ``plan`` on ``source``.
 
     The same freezing and checks as :func:`build_phone_clip`, but the job is the ONE sequence NJR of the plan: each
     part's prepared driver window is in ``prepared`` (by part index) and re-verified here against its recorded bytes
-    (``require_current`` checks them again before admission).  Nothing is queued.  Refusals are closed
-    ``SiteOutputError`` codes."""
+    (``require_current`` checks them again before admission).  ``scene`` is what a motion scene adds
+    (``PreparedScene.job_inputs``: a driver clip per part, the clip's name and the plan's origin).  Nothing is queued.
+    Refusals are closed ``SiteOutputError`` codes."""
 
     registry = registry or DefaultWorkflowRegistryPort()
     builder = VideoWorkflowNjrBuilder(
@@ -289,6 +291,7 @@ def build_phone_sequence(
             prepared=prepared,
             lineage=lineage,
             check_frozen=keep,
+            **scene,
         )
     except SiteOutputError:
         raise

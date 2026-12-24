@@ -95,6 +95,8 @@ PAGE_LIMIT = 500
 #: outlines, depth or face), its ``result.use_picture`` and the ``use_picture`` section.
 #: ``paint_part`` (PHONE-PICTURE-TOOLS slice 2): the ``paint_part`` section and ``params.drawing`` (what was painted over
 #: a picture, as strokes) on ``use_picture``.
+#: ``motion_scene`` (MOTION-SCENE): the ``motion_scene_save`` control (save a clip's whole movement), the
+#: ``motion_scene`` item action (run a saved movement with this picture), their results and the ``motion_scenes`` section.
 #: ``model_pages`` (MODEL-PAGE): the ``model_pages`` sections (what the PC knows about each picture model).
 #: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
 #: ``item_settings`` (MORE-INFO-2): the ``item_settings`` control (More info's full prompt and settings, prepare

@@ -20,6 +20,7 @@ from src.video.motion_library.scenes import MotionSceneError, MotionSceneStore, 
 from src.video.sequence_admission import verify_segment_drivers
 from src.video.sequence_plan import ROOT_PARENT, SequencePlan
 from src.video.storyboard_cut import CutFrame, CutManifest, CutRange
+from src.video.storyboard_tree import StoryboardTreeError
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_DRIVE_ID
 from tests.controller.test_pr_vid_story_380_submission import (
     RecordingService,
@@ -242,31 +243,52 @@ def test_the_made_scene_reaches_the_queue_as_one_job(
     assert all(segment.driver is None for segment in frozen.segments)
 
 
-def _boards(paths: list[str], *, kind: str = "image", state: str = "completed") -> Any:
+def _boards(
+    paths: list[str], *, kind: str = "image", state: str = "completed", job_id: str = ""
+) -> Any:
+    """A finished row of three; with ``kind="clip"`` its first part is the clip the Storyboard starts from."""
+
+    first = kind == "clip"
+    names = [ROOT_PARENT, "t1", "t2"] if first else ["t0", "t1", "t2"]
     takes = tuple(
-        SimpleNamespace(take_id=f"t{n}", parent_id=f"t{n - 1}" if n else ROOT_PARENT, prompt=words)
-        for n, words in enumerate(WORDS)
-    )
+        SimpleNamespace(take_id=name, parent_id=before, prompt=words)
+        for name, before, words in zip(names, [ROOT_PARENT, *names], WORDS, strict=False)
+    )[first:]
     # The third take continued from frame 71 of the second one's clip.
-    ranges = (("t0", 0, 80, 0), ("t1", 81, 150, 1), ("t2", 151, 230, 1))
+    ranges = ((names[0], 0, 80, 0), ("t1", 81, 150, 1), ("t2", 151, 230, 1))
     cut = CutManifest(
         fps=16,
         width=480,
         height=832,
         frames=tuple(CutFrame(f"{n}.png", "a" * 64) for n in range(231)),
         ranges=tuple(CutRange(o, s, e, "native", t) for o, s, e, t in ranges),
-        lead_in_frames=0,
+        lead_in_frames=151 if first else 0,  # the last take was its own job
         job_id="j",
     )
+    root_job = SimpleNamespace(
+        result={"metadata": {"video_workflow_artifact": {"primary_path": paths[0]}}},
+        _normalized_record=SimpleNamespace(
+            stage_chain=(SimpleNamespace(stage_type="video_workflow", extra={"prompt": WORDS[0]}),)
+        ),
+    )
+
+    def original(_tree: Any) -> Any:
+        if first:
+            raise StoryboardTreeError("no original picture")
+        return SimpleNamespace(path="original.png")
+
     return SimpleNamespace(
         store=SimpleNamespace(
-            load=lambda _id: SimpleNamespace(root=SimpleNamespace(kind=kind), takes=takes)
+            load=lambda _id: SimpleNamespace(root=SimpleNamespace(kind=kind, job_id=job_id), takes=takes)
         ),
         project=lambda _tree: {
-            f"t{n}": SimpleNamespace(clip_path=path, state=state) for n, path in enumerate(paths)
+            name: SimpleNamespace(clip_path=path, state=state)
+            for name, path in zip(names, paths, strict=True)
+            if name != ROOT_PARENT
         },
         parent_cut=lambda _tree, _take: cut,
-        original_picture=lambda _tree: SimpleNamespace(path="original.png"),
+        job_repository=lambda: SimpleNamespace(get_job_model=lambda _id: root_job),
+        original_picture=original,
     )
 
 
@@ -291,9 +313,29 @@ def test_a_finished_row_becomes_parts_as_far_as_the_cut_plays_them(scene: Any) -
     assert [s.frame_count for s in _frozen(scene.jobs).segments] == [121, 105, 121]
 
 
+def test_a_row_that_continued_a_clip_keeps_that_clip_as_part_one(scene: Any) -> None:
+    # What every Continue on the phone makes: the first clip is the Storyboard's root, each later one its own job.
+    boards = _boards(scene.paths, kind="clip", job_id="first")
+    draft = _drafting(scene, None).draft_from_take("s1", "t2", boards=boards)
+
+    assert [part.frames for part in draft.parts] == [81, 71, 81]
+    assert [part.words for part in draft.parts] == list(WORDS)
+    assert list(draft.clips.values()) == scene.paths
+    assert draft.picture == ""  # keeping the movement does not need the old picture
+
+
+def test_a_scene_saved_twice_under_one_id_is_kept_once(scene: Any) -> None:
+    clips = {part.sha256: "" for part in scene.saved.parts}
+    draft = SceneDraft(scene.saved.parts, clips, "")
+    first = scene.service.save_draft("Phone", draft, scene_id="f" * 32)
+
+    assert scene.service.save_draft("Phone", draft, scene_id="f" * 32) == first
+    assert [item.name for item in scene.service.scenes()] == ["Walk", "Phone"]
+
+
 def test_a_row_that_cannot_be_kept_says_why(scene: Any) -> None:
     for boards, words in (
-        (_boards(scene.paths, kind="clip"), "starts from a clip"),
+        (_boards(scene.paths, kind="clip"), "a clip StableNew did not make"),
         (_boards(scene.paths, state="running"), "not finished"),
         (_boards(["", *scene.paths[1:]]), "clip of part 1 is missing"),
     ):
