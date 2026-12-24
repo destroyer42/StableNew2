@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.photo_optimize.paths import io_path
 from src.queue.job_database_backup import (
     KEEP_OFF_DISK_COPIES,
     MIN_AGE,
@@ -512,9 +513,8 @@ def _made_here(copy: Path) -> bool:
 def _long(path: Path) -> Path:
     """Windows refuses paths over 260 characters without this prefix; some record names are that long."""
 
-    if os.name != "nt" or len(os.path.abspath(path)) < 240:
-        return path
-    return Path("\\\\?\\" + os.path.abspath(path))
+    whole = os.path.abspath(path)
+    return io_path(whole) if len(whole) >= 240 else path
 
 
 def _describe(skipped: list[dict[str, str]]) -> str:
@@ -637,6 +637,6 @@ def _remove(path: Path) -> None:
         return
     try:
         whole = os.path.abspath(path)  # prefixed so that long names inside can be removed too
-        shutil.rmtree("\\\\?\\" + whole if os.name == "nt" else whole)
+        shutil.rmtree(io_path(whole, force=True))
     except OSError:
         logger.warning("Could not remove %s", path, exc_info=True)
