@@ -192,7 +192,6 @@ A refusal by runtime admission (`recovery_classification = runtime_admission_ref
 - Surfaces: `OperatorReadinessService` lists the `gpu_device` record first while quarantined; the WebUI outage message says when GPU jobs are held.
 - ComfyUI video or picture: a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job with no ComfyUI start is requeued unless it has output.
 - No proof: the first failed start returns its job (once), the next holds ComfyUI work (`video_backend_hold.py`). Try again: `try_video_backend_again`. Auto re-check: 3 trial starts (2, 5, 8 min) in the slot (`dispatch_slot.py`); none if autostart is off. Quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
-- Failure brake (`engine_failure_brake.py`): three quick, identical engine errors in a row hold work in memory. All on one model with a model-loading error: only that model's jobs on that engine (`job_model_key.py`; a clip's model is its workflow and version). Any other or unclear cause, or a second model with the same error: the whole engine. Try again or a restart releases.
 
 ### 9.1 Survivor telemetry (observation only)
 
