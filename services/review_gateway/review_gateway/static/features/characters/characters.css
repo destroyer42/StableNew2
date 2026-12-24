@@ -15,7 +15,7 @@
 
 /* CHAR-TRAIN-3B1: the picture plan */
 .character-table { overflow-x: auto; }
-.character-table table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.character-table table { border-collapse: collapse; width: 100%; font-size: var(--text-s); }
 .character-table th, .character-table td { padding: 0.3rem 0.4rem; text-align: right; }
 .character-table th:first-child, .character-table td:first-child { text-align: left; }
 .character-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0; }

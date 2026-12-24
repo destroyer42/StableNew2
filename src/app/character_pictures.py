@@ -12,17 +12,20 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from src.app.face_match.scorer import IdentScorer
+from src.app.face_match.scorer import IdentScorer, ScoreFailed, ScoreStopped
 from src.app.face_match.store import FaceMatchStore
 from src.app.review_gateway_ratings import default_rating_folder
 from src.app.review_gateway_store import _local_state_dir
-from src.characters.training_pictures import Scorer, TrainingPictures
+from src.characters.training_pictures import READ_ERRORS, Scorer, TrainingPictures
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.review_batch_service import review_output_dir
 from src.generation_profiles.characters import CharacterShelf
+from src.utils.thread_registry import get_thread_registry
 
 log = logging.getLogger(__name__)
 _WORKING = threading.Lock()
+#: Set when the app closes: a long scoring stops instead of holding the close up.
+_CLOSING = threading.Event()
 
 
 ReadEntries = Callable[[Sequence[str]], Mapping[str, Any]]
@@ -68,7 +71,14 @@ def face_scorer() -> Scorer | None:
     scorer = IdentScorer()
     if not scorer.installed():
         return None
-    return lambda path, references: scorer.score(path, references, lambda: False).score
+
+    def score(path: Path, references: Sequence[Path]) -> float | None:
+        try:
+            return scorer.score(path, references, _CLOSING.is_set).score
+        except ScoreFailed as error:
+            raise RuntimeError("the face match could not score a picture") from error
+
+    return score
 
 
 def take_results(
@@ -82,23 +92,28 @@ def take_results(
     if not character_ids or not _WORKING.acquire(blocking=False):
         return None
 
+    registry = get_thread_registry()
+    forget = registry.add_shutdown_listener(_CLOSING.set)
+
     def work() -> None:
         try:
             found = scorer()
             for character_id in character_ids:
+                if _CLOSING.is_set():
+                    return
                 pictures.sync(character_id, found)
-        except Exception:  # noqa: BLE001 - asked again at the next look
+        except (ScoreStopped, *READ_ERRORS):  # asked again at the next look
             log.warning("The training pictures were not taken in", exc_info=True)
         finally:
+            forget()
             _WORKING.release()
 
-    thread = threading.Thread(target=work, name="character-pictures", daemon=True)
     try:
-        thread.start()
-    except RuntimeError:
+        return registry.spawn(work, name="character-pictures", purpose="training pictures' results")
+    except RuntimeError:  # the app is closing
+        forget()
         _WORKING.release()
         return None
-    return thread
 
 
 __all__ = ["connected", "face_scorer", "submitter", "take_results"]

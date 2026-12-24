@@ -15,6 +15,8 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -55,6 +57,8 @@ from src.video.video_eval_rating_task import (
 )
 
 log = logging.getLogger(__name__)
+#: What reading job history or scoring a picture can fail with.
+READ_ERRORS = (OSError, RuntimeError, ValueError, sqlite3.Error)
 
 STEP = "training_stills"
 MADE_CHOICES = (50, 100, 150)
@@ -355,6 +359,7 @@ class TrainingPictures:
         return Batch(character, run, tuple(due), records, retry)
 
     def _record(self, character: Character, run: StepRun, item: Mapping[str, Any]) -> Any:
+        from src.pipeline.njr_compiler import NjrDerivation, derive_njr
         from src.pipeline.reprocess_builder import ReprocessJobBuilder
 
         tool = run.rows[item["id"]]["tool"]
@@ -375,7 +380,7 @@ class TrainingPictures:
             raise StepRefused(f"Nothing was queued: {plain(exc, 300)}") from exc
         [record] = plan.jobs
         provenance = replace(record.provenance, seed=int(item["seed"]))
-        return replace(record, provenance=provenance)
+        return derive_njr(record, NjrDerivation(job_id=record.job_id, provenance=provenance))
 
     def queue(self, batch: Batch, submit: Submit, records: Sequence[Any] | None = None) -> StepRun:
         """Give each row its job, then submit the jobs. ``records`` are the same jobs with a phone request's own ids."""
@@ -403,9 +408,10 @@ class TrainingPictures:
         self.runs.change_rows(character_id, STEP, run.run_id, reserve, start=True)
         try:
             submit(records or batch.records)
-        except Exception:
-            self._take_back(character_id, run.run_id, ours, before)
-            raise
+        finally:
+            # A refusal frees the rows; a stop of the app does not, because the jobs may still be on their way.
+            if isinstance(sys.exc_info()[1], Exception):
+                self._take_back(character_id, run.run_id, ours, before)
         return self.newest(character_id) or run
 
     def _take_back(
@@ -420,7 +426,7 @@ class TrainingPictures:
         try:
             if self.lookup(list(ours.values())):
                 return
-        except Exception:  # noqa: BLE001 - unknown is not "not admitted"; the rows are then listed with Retry
+        except READ_ERRORS:  # unknown is not "not admitted"; the rows are then listed with Retry
             log.warning("Job history could not say whether a batch was admitted; its rows stay")
             return
 
@@ -503,7 +509,7 @@ class TrainingPictures:
         for key in keys:
             try:
                 score = scorer(Path(run.rows[key]["file"]), [reference])
-            except Exception as error:  # noqa: BLE001 - the order is a help; the sitting must come without it
+            except READ_ERRORS as error:  # the order is a help; the sitting must come without it
                 log.warning("The training pictures are not sorted (%s)", type(error).__name__)
                 return {}
             if score is not None:

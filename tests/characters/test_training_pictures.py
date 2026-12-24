@@ -264,6 +264,25 @@ def test_a_scorer_that_fails_leaves_the_sitting_unsorted(bench: Bench) -> None:
     assert not any("score" in row for row in run.rows.values())
 
 
+def test_closing_the_app_during_the_scoring_leaves_the_sitting_for_the_next_look(
+    bench: Bench,
+) -> None:
+    from src.app.face_match.scorer import ScoreStopped
+
+    bench.pictures.make_plan(bench.cid)
+    bench.queue()
+    bench.finish()
+
+    def closing(_path: Path, _references: Any) -> float:
+        raise ScoreStopped
+
+    with pytest.raises(ScoreStopped):
+        bench.pictures.sync(bench.cid, closing)
+    assert not count(bench.run().rows).unrated
+    run = bench.pictures.sync(bench.cid)
+    assert run is not None and count(run.rows).unrated
+
+
 @pytest.mark.parametrize("on_pc", [True, False])
 def test_answers_from_either_screen_come_back(bench: Bench, on_pc: bool) -> None:
     bench.pictures.make_plan(bench.cid)
