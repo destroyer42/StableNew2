@@ -17,6 +17,7 @@ from typing import Any
 
 from src.app.phone_control import (
     ai_looks,
+    character_pictures,
     characters,
     face_match,
     picture_loras,
@@ -190,6 +191,8 @@ def section_sources(
         *face_match.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         # CHAR-TRAIN-2B and CTW-1: the characters, their steps and the coach's walkthrough.
         *characters.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
+        # CHAR-TRAIN-3B1: the plan and batches of each character's training pictures.
+        *character_pictures.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         # REFPACK-MOTION-LIB: each character's start picture (a gateway that lists ``character_starts``).
         SectionSource(
             lambda: (

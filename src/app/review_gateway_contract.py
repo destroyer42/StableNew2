@@ -231,6 +231,17 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "character_pictures": frozenset(
+        {
+            "character",
+            "act",
+            "run",
+            "made",
+            "outfits",
+            "places",
+            "rows",
+        }
+    ),
     "character_plan": frozenset(
         {
             "character",
@@ -352,6 +363,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "character_pictures": frozenset(
+        {
+            "",
+        }
+    ),
     "character_plan": frozenset(
         {
             "",
@@ -454,6 +470,7 @@ SECTION_NAME = re.compile(
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
     r"|backend_status"
+    r"|character_pictures"
     r"|character_starts"
     r"|characters"
     r"|face_match"

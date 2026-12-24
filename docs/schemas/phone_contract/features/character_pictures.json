@@ -1,0 +1,669 @@
+{
+  "about": "CHAR-TRAIN-3B1: the picture plan of each character, its batches, and what was made, kept and rejected.",
+  "gateway_features": [
+    "character_pictures"
+  ],
+  "controls": {
+    "character_pictures": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    }
+  },
+  "sections": {
+    "character_pictures": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "character_picture_view": {
+      "description": "One character's training pictures in the words both screens show. next are the rows the next batch queues, failed the rows Retry queues, off the rows left out. task is the oldest sitting that waits in To Rate. No path, no prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "editable",
+        "made",
+        "made_choices",
+        "outfits",
+        "settings",
+        "lines",
+        "table",
+        "next",
+        "off",
+        "failed",
+        "task"
+      ],
+      "properties": {
+        "run": {
+          "type": "string",
+          "pattern": "^(run-[0-9]{4,9})?$"
+        },
+        "editable": {
+          "type": "boolean"
+        },
+        "made": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "made_choices": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "outfits": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "settings": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "table": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "planned",
+              "front",
+              "three_quarter",
+              "side",
+              "made",
+              "kept",
+              "rejected"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "planned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "front": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "three_quarter": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "side": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "made": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "kept": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "rejected": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
+            }
+          }
+        },
+        "next": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 400
+              }
+            }
+          }
+        },
+        "off": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 400
+              }
+            }
+          }
+        },
+        "failed": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text",
+              "reason"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        },
+        "task": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9-]{0,79})?$"
+        }
+      }
+    },
+    "section_body_character_pictures": {
+      "description": "CHAR-TRAIN-3B1: the picture plan of each character that has one. empty is what a character without a plan shows; left_out names the characters whose plan did not fit in the section. A character hidden by the PC's SFW mode is not listed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "empty",
+        "characters",
+        "left_out"
+      ],
+      "properties": {
+        "empty": {
+          "$ref": "#/$defs/character_picture_view"
+        },
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "run",
+              "editable",
+              "made",
+              "made_choices",
+              "outfits",
+              "settings",
+              "lines",
+              "table",
+              "next",
+              "off",
+              "failed",
+              "task"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "^(run-[0-9]{4,9})?$"
+              },
+              "editable": {
+                "type": "boolean"
+              },
+              "made": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "made_choices": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "outfits": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              },
+              "settings": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              },
+              "lines": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "table": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "planned",
+                    "front",
+                    "three_quarter",
+                    "side",
+                    "made",
+                    "kept",
+                    "rejected"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "planned": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "front": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "three_quarter": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "side": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "made": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "kept": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "rejected": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    }
+                  }
+                }
+              },
+              "next": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  }
+                }
+              },
+              "off": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  }
+                }
+              },
+              "failed": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "text",
+                    "reason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 400
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 300
+                    }
+                  }
+                }
+              },
+              "task": {
+                "type": "string",
+                "pattern": "^([a-z0-9][a-z0-9-]{0,79})?$"
+              }
+            }
+          }
+        },
+        "left_out": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      }
+    },
+    "control_params_character_pictures": {
+      "description": "CHAR-TRAIN-3B1: the training pictures of one character. plan makes the picture plan (made, outfits, places); off and on switch rows; queue and retry queue exactly the named rows as picture edits. run is the plan the phone showed (empty: none); another one, or other rows than the PC would queue, refuses settings_stale with the PC's words in why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "act": {
+          "enum": [
+            "plan",
+            "off",
+            "on",
+            "queue",
+            "retry"
+          ]
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^(run-[0-9]{4,9})?$"
+        },
+        "made": {
+          "enum": [
+            50,
+            100,
+            150
+          ]
+        },
+        "outfits": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "places": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "act",
+              "run"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "plan"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "made",
+              "outfits",
+              "places"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "rows"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "off",
+                  "on",
+                  "queue",
+                  "retry"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rows"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "made"
+                  ]
+                },
+                {
+                  "required": [
+                    "outfits"
+                  ]
+                },
+                {
+                  "required": [
+                    "places"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_character_pictures": {
+      "description": "The plan as it is now, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^(run-[0-9]{4,9})?$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    }
+  }
+}

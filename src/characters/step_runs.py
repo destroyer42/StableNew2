@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
+from src.characters import picture_rows
 from src.generation_profiles.characters import (
     Character,
     CharacterShelf,
@@ -39,6 +40,7 @@ FAILED = "failed"
 CANCELLED = "cancelled"
 STATES = (NOT_STARTED, RUNNING, WAITING, DONE, FAILED, CANCELLED)
 ENDED_STATES = (DONE, FAILED, CANCELLED)
+STALE = "Job history could not be read, so this may be out of date."
 _RUN_RE = re.compile(r"^run-(\d{4,})$")
 
 #: Job ids -> job status value (``queued``, ``completed`` ...) for the ids job history still knows.
@@ -70,7 +72,6 @@ STEPS: tuple[CharacterStep, ...] = (
     CharacterStep(
         "training_stills",
         "Training stills",
-        unavailable="making, rating and exporting the pictures is not built",
     ),
     CharacterStep(
         "training_clips",
@@ -122,6 +123,8 @@ class StepRun:
     created_at: str = ""
     updated_at: str = ""
     schema_version: int = SCHEMA_VERSION
+    #: CHAR-TRAIN-3B1: what happened to each planned picture, by its plan id (``picture_rows``). Only that step has any.
+    rows: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Any) -> StepRun:
@@ -136,8 +139,9 @@ class StepRun:
             values["inputs"] = StepInputs(**inputs)
             values["job_ids"] = tuple(data["job_ids"])
             values["outputs"] = tuple(data["outputs"])
+            values["rows"] = {str(key): dict(row) for key, row in data.get("rows", {}).items()}
             run = cls(**values)
-        except (KeyError, TypeError, ValueError) as exc:
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"not a readable step run: {exc}") from exc
         if run.state not in STATES:
             raise ValueError(f"unknown state {run.state!r}")
@@ -154,21 +158,52 @@ class StepView:
     run: StepRun | None = None
 
 
-def current_run(run: StepRun, lookup: JobLookup | None) -> StepRun:
+def _current_pictures(run: StepRun, lookup: JobLookup | None, now: str) -> StepRun:
+    """The training pictures: made in several batches, so the state comes from the rows and not from the jobs alone."""
+
+    known: Mapping[str, str] | None = None
+    if lookup is not None:
+        try:
+            known = lookup(run.job_ids)
+        except (OSError, sqlite3.Error, RuntimeError, ValueError):  # said, never guessed
+            known = None
+    if known is not None:
+        run = replace(run, rows=picture_rows.with_status(run.rows, known, now))
+    counts = picture_rows.count(run.rows)
+    if counts.queued or counts.sorting:
+        state = RUNNING
+        reason = f"{counts.queued} pictures still to come; {counts.made} are made."
+        if not counts.queued:
+            reason = run.reason or "The new pictures are being sorted for To Rate."
+        if known is None:
+            reason = STALE
+    elif counts.unrated:
+        state, reason = WAITING, f"{counts.unrated} pictures wait in To Rate."
+    elif counts.failed:
+        state, reason = FAILED, f"{counts.failed} pictures were not made."
+    elif counts.left:
+        state, reason = WAITING, f"{counts.left} pictures of the plan are not made yet."
+    else:
+        state, reason = DONE, ""
+    return replace(run, state=state, reason=reason)
+
+
+def current_run(run: StepRun, lookup: JobLookup | None, now: str = "") -> StepRun:
     """``run`` with a stored ``running`` replaced by what job history says now. Nothing is written."""
 
     if run.state != RUNNING:
         return run
+    if run.rows:
+        return _current_pictures(run, lookup, now)
     total = len(run.job_ids)
     if not total:
         return replace(run, state=FAILED, reason="The run stopped before it had any jobs.")
-    stale = "Job history could not be read, so this may be out of date."
     if lookup is None:
-        return replace(run, reason=stale)
+        return replace(run, reason=STALE)
     try:
         known = lookup(run.job_ids)
     except (OSError, sqlite3.Error, RuntimeError, ValueError):  # said, never guessed
-        return replace(run, reason=stale)
+        return replace(run, reason=STALE)
     states = [str(known.get(job_id, "missing")) for job_id in run.job_ids]
     if any(state in ("queued", "running") for state in states):
         return replace(run, reason=f"{states.count('completed')} of {total} jobs finished")
@@ -224,7 +259,9 @@ class StepRunStore:
     def load(
         self, character_id: str, step: str, run_id: str, lookup: JobLookup | None = None
     ) -> StepRun:
-        return current_run(self._stored(character_id, step, run_id), lookup)
+        return current_run(
+            self._stored(character_id, step, run_id), lookup, self._shelf.store.now()
+        )
 
     def _run_ids(self, character_id: str, step: str) -> list[str]:
         folder = self._folder(character_id, step)
@@ -273,7 +310,7 @@ class StepRunStore:
             raise ProfileStoreError(f"Could not save {run.step} {run.run_id}: {exc}") from exc
         return run
 
-    def _ready_character(self, character_id: str) -> Character:
+    def require_ready(self, character_id: str) -> Character:
         """The newest revision, or a refusal: no step starts before set-up, with both confirmations, is done."""
 
         character = self._shelf.latest(character_id)
@@ -288,10 +325,20 @@ class StepRunStore:
         return character
 
     def _new_run(
-        self, character_id: str, step: str, inputs: StepInputs, repeated_from: str = ""
+        self,
+        character_id: str,
+        step: str,
+        inputs: StepInputs,
+        repeated_from: str = "",
+        replacing: str = "",
+        rows: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> StepRun:
         ids = self._run_ids(character_id, step)
         number = int(ids[-1][4:]) + 1 if ids else 1
+        if replacing:
+            if self._stored(character_id, step, replacing).state != NOT_STARTED:
+                raise StepRefused(f"{replacing} has already started.")
+            number = int(replacing[4:])
         now = self._shelf.store.now()
         return self._write(
             StepRun(
@@ -302,6 +349,7 @@ class StepRunStore:
                 repeated_from=repeated_from,
                 created_at=now,
                 updated_at=now,
+                rows=dict(rows or {}),
             )
         )
 
@@ -315,12 +363,16 @@ class StepRunStore:
         seeds: Iterable[int] = (),
         recipe: str = "",
         settings: Mapping[str, Any] | None = None,
+        rows: Mapping[str, Mapping[str, Any]] | None = None,
+        replacing: str = "",
     ) -> StepRun:
-        """A new run in ``not_started``, with its input files hashed. Refused before set-up is finished."""
+        """A new run in ``not_started``, with its input files hashed. Refused before set-up is finished.
+
+        ``replacing`` names a run that has not started; the new one takes its place."""
 
         home = self._shelf.home(character_id).resolve()
         self._folder(character_id, step)
-        self._ready_character(character_id)
+        self.require_ready(character_id)
         named = []
         for item in files:  # hashed before the lock: an input may be a large file
             path = Path(item).resolve()
@@ -333,7 +385,7 @@ class StepRunStore:
                 InputFile(path.relative_to(home).as_posix() if inside else str(path), digest)
             )
         with self._shelf.store.state.lock:
-            character = self._ready_character(character_id)
+            character = self.require_ready(character_id)
             inputs = StepInputs(
                 character.revision,
                 tuple(named),
@@ -342,7 +394,7 @@ class StepRunStore:
                 recipe,
                 dict(settings or {}),
             )
-            run = self._new_run(character_id, step, inputs)
+            run = self._new_run(character_id, step, inputs, replacing=replacing, rows=rows)
         self._shelf.store.state.wrote()
         return run
 
@@ -363,8 +415,9 @@ class StepRunStore:
         if problems:
             raise StepRefused(f"This run cannot be repeated: {'; '.join(problems)}.")
         with self._shelf.store.state.lock:
-            self._ready_character(character_id)
-            run = self._new_run(character_id, step, old.inputs, repeated_from=run_id)
+            self.require_ready(character_id)
+            tools = {key: {"tool": row.get("tool", "")} for key, row in old.rows.items()}
+            run = self._new_run(character_id, step, old.inputs, run_id, rows=tools)
         self._shelf.store.state.wrote()
         return run
 
@@ -402,7 +455,42 @@ class StepRunStore:
             if changed.state == RUNNING and not changed.job_ids:
                 raise StepRefused("A run cannot be running without its job ids.")
             if run.state == NOT_STARTED and changed.state in (RUNNING, WAITING, DONE):
-                self._ready_character(character_id)
+                self.require_ready(character_id)
+            self._write(changed)
+        self._shelf.store.state.wrote()
+        return changed
+
+    def change_rows(
+        self,
+        character_id: str,
+        step: str,
+        run_id: str,
+        change: Callable[[dict[str, dict[str, Any]]], str | None],
+        *,
+        start: bool = False,
+    ) -> StepRun:
+        """Change the rows of a run under the lock; ``change`` may raise to refuse, and then nothing is written.
+
+        What ``change`` returns is the run's reason (``None`` keeps it). ``start`` is for rows that get jobs: the
+        character must be ready, and the run is ``running`` from then on."""
+
+        with self._shelf.store.state.lock:
+            run = self._stored(character_id, step, run_id)
+            if start:
+                self.require_ready(character_id)
+            rows = {key: dict(row) for key, row in run.rows.items()}
+            said = change(rows)
+            jobs = [str(row["job"]) for row in rows.values() if row.get("job")]
+            changed = replace(
+                run,
+                rows=rows,
+                state=RUNNING if start else run.state,
+                reason=run.reason if said is None else said,
+                job_ids=tuple(dict.fromkeys([*run.job_ids, *jobs])),
+            )
+            if changed == run:
+                return run
+            changed = replace(changed, updated_at=self._shelf.store.now())
             self._write(changed)
         self._shelf.store.state.wrote()
         return changed

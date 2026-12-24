@@ -1,12 +1,13 @@
 // CHAR-TRAIN-2B and CTW-1: "Characters" under More. The PC's characters and, for each, the training walkthrough
-// (walk.js): the steps, what the coach says, what is missing and what to do next. What is trained is chosen here;
-// rating goes to To Rate, and the rest is the PC's. Nothing here starts a job. From an older PC or gateway, and for a
+// (walk.js): the steps, what the coach says, what is missing and what to do next. What is trained is chosen here, the
+// training pictures are planned and queued here (pictures.js), and rating goes to To Rate; the rest is the PC's. From an older PC or gateway, and for a
 // character without a walk, it is the six training steps, read only: a step the app cannot do yet says why. With no
 // "characters" section (an older PC, or the gateway's feature off) the row is not shown.
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { PICTURES } from "./pictures.js";
 import { walkNodes } from "./walk.js";
 
 const NAME = "characters";
@@ -30,6 +31,16 @@ async function untilSaved(id, revision) {
   }
 }
 
+// After a plan, a switch or a batch: the PC sends its new list by itself; it is read until it is another one.
+async function untilChanged() {
+  const before = section(PICTURES)?.revision;
+  for (let left = SAVED_TRIES; left; left -= 1) {
+    await Promise.all([refreshSection(PICTURES, 0), refreshSection(NAME, 0)]);
+    if (section(PICTURES)?.revision !== before) return;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
 function showWalk(one, at, message = "") {
   render([
     el("h2", { text: one.name }),
@@ -39,6 +50,7 @@ function showWalk(one, at, message = "") {
       open: (number) => showWalk(one, number),
       again: (why) => showCharacter(one.id, at, why),
       saved: (revision) => void untilSaved(one.id, revision),
+      changed: () => void untilChanged(),
     }),
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", hook: "characters.back", text: "Back", onclick: showList }),
@@ -132,7 +144,7 @@ const row = () =>
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await refreshSection(NAME);
+  if (canQueue()) await Promise.all([refreshSection(NAME), refreshSection(PICTURES)]);
 }
 
 export default {

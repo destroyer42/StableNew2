@@ -113,6 +113,17 @@ EXAMPLES = {
             "use": "stills",
         },
     ),
+    # CHAR-TRAIN-3B1: one batch of a character's training pictures; no target.
+    "character_pictures": (
+        {},
+        {
+            "step": "prepare",
+            "character": "char-a",
+            "act": "queue",
+            "run": "run-0001",
+            "rows": ["r001", "r002"],
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},

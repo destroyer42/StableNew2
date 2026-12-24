@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from src.characters import picture_rows
 from src.characters.step_runs import (
     CANCELLED,
     DONE,
@@ -149,6 +150,7 @@ STEPS = (
         (
             "Keep: clearly the same person, sharp, the right number of fingers.",
             "Reject when in doubt. 50 good pictures beat 80 mixed ones.",
+            "Look twice at close-ups and full-body pictures: the edit tool often misses a change of distance.",
             f"You may train early from {KEEPS_EARLY} kept pictures. The result is weaker.",
         ),
     ),
@@ -213,6 +215,10 @@ class NextAction:
 
 EDIT = "edit_character"
 RATE = "rate"
+#: The three actions of the training pictures (CHAR-TRAIN-3B1).
+PLAN = "plan_pictures"
+MAKE = "make_pictures"
+RETRY = "retry_pictures"
 
 
 @dataclass(frozen=True)
@@ -287,6 +293,9 @@ def gate(
         return (_counted("Approved angles", _outputs(run), ANGLES_NEEDED),)
     if step_id == "pictures":
         ended = run is not None and run.state in (WAITING, DONE)
+        if run is not None and run.rows:
+            counts = picture_rows.count(run.rows)
+            return (_counted("Pictures made", counts.made, counts.planned - counts.off),)
         return (GateLine("Every picture of the batch is made", ended),)
     if step_id == "rate":
         return (
@@ -305,6 +314,31 @@ def gate(
         ready = any(lora.kind == character.use for lora in character.loras)
         return (GateLine("A checkpoint and a strength are chosen", ready),)
     raise ValueError(f"unknown step {step_id!r}")
+
+
+def _from_rows(step_id: str, run: StepRun) -> tuple[str, str, str]:
+    """State, label and note of "make the pictures" or "rate" from the plan's own rows."""
+
+    counts = picture_rows.count(run.rows)
+    wanted = counts.planned - counts.off
+    if step_id == "rate":
+        rated = counts.kept + counts.rejected
+        state = WAITING if counts.unrated else NOT_STARTED
+        if rated and not counts.unrated and not (counts.left or counts.queued or counts.sorting):
+            state = DONE
+        note = f"{counts.kept} kept, {counts.rejected} rejected." if rated else ""
+        if counts.unrated:
+            note = f"{counts.unrated} pictures wait for your answer. {note}".strip()
+        return state, STATE_LABELS[state], note
+    if counts.queued or counts.sorting:
+        return RUNNING, STATE_LABELS[RUNNING], run.reason
+    if counts.failed:
+        note = f"{counts.failed} pictures were not made."
+        return FAILED, STATE_LABELS[FAILED], note
+    if counts.left:
+        label = "Partly made" if counts.made else "Planned"
+        return NOT_STARTED, label, f"{counts.made} of {wanted} pictures are made."
+    return DONE, STATE_LABELS[DONE], ""
 
 
 def _state(step_id: str, view: StepView, character: Character) -> str:
@@ -326,7 +360,9 @@ def _state(step_id: str, view: StepView, character: Character) -> str:
 
 
 def _current(steps: Sequence[WalkStep]) -> WalkStep:
-    """Set-up first, then what waits for the owner, then what runs, then the first step that is not done."""
+    """Set-up first, then what waits for the owner, then what runs, then the first step that is not done.
+
+    A step that is not built is passed over when a later one can be done."""
 
     if steps[1].state != DONE:
         return steps[1]
@@ -334,10 +370,35 @@ def _current(steps: Sequence[WalkStep]) -> WalkStep:
         for step in steps:
             if step.state == state:
                 return step
-    return next((step for step in steps if step.state not in (DONE, NOT_NEEDED)), steps[-1])
+    left = [step for step in steps if step.state not in (DONE, NOT_NEEDED)]
+    # "Rate" opens by itself when a batch is made; before that there is nothing to do in it.
+    can = [step for step in left if step.label != NOT_BUILT and step.step.step_id != "rate"]
+    # What follows the last finished step is where the work is, also when an earlier step was not built then.
+    last = max(step.number for step in steps if step.state == DONE)
+    return next(iter([*can, *(step for step in left if step.number > last), *left]), steps[-1])
 
 
-def next_action(character: Character, current: WalkStep, missing_pictures: int = 0) -> NextAction:
+def _picture_action(character: Character, current: WalkStep, run: StepRun | None) -> NextAction:
+    """What to press in "make the training pictures" when no batch is in the queue."""
+
+    if run is None or not run.rows:
+        text = "It shows what will be made. Nothing is queued."
+        have = len(character.references)
+        if have < REFERENCES_ADVISED:
+            text += f" You have {have} reference picture(s); {REFERENCES_ADVISED} are better."
+        return NextAction(PLAN, "Make the picture plan", text, True)
+    if current.state == FAILED:
+        return NextAction(RETRY, "Look at the failed pictures", current.note, True)
+    count = min(picture_rows.count(run.rows).left, picture_rows.BATCH)
+    return NextAction(MAKE, f"Make the next {count}", current.note, True)
+
+
+def next_action(
+    character: Character,
+    current: WalkStep,
+    missing_pictures: int = 0,
+    pictures: StepRun | None = None,
+) -> NextAction:
     """The one thing to do now, for the main button of both screens."""
 
     if current.step.step_id == "reference":
@@ -354,6 +415,10 @@ def next_action(character: Character, current: WalkStep, missing_pictures: int =
         return NextAction(RATE, "Rate in To Rate", "The results wait for your answer.", True)
     if current.state == RUNNING:
         return NextAction("wait", "Wait for the queue", current.note or "The jobs are running.")
+    if current.step.step_id == "pictures" and (
+        current.state == NOT_STARTED or (pictures and pictures.rows)
+    ):
+        return _picture_action(character, current, pictures)
     if current.state in (FAILED, CANCELLED):
         said = current.note or "The jobs did not finish."
         return NextAction("look", f"{current.step.title}: {current.label.lower()}", said)
@@ -376,14 +441,18 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
     """What both screens draw for ``character``; ``views`` is ``StepRunStore.overview`` of it."""
 
     stored = {view.step.step_id: view for view in views}
-    kept = _outputs(stored["training_stills"].run)
+    pictures = stored["training_stills"].run
+    planned = pictures if pictures is not None and pictures.rows else None
+    kept = picture_rows.count(planned.rows).kept if planned else _outputs(pictures)
     missing = shelf.missing_pictures(character)
     steps = []
     for number, step in enumerate(STEPS, start=1):
         view = stored[step.stored]
         state = _state(step.step_id, view, character)
         label, note = STATE_LABELS[state], view.detail if state == view.state else ""
-        if step.step_id == "type":
+        if planned and step.stored == "training_stills":
+            state, label, note = _from_rows(step.step_id, planned)
+        elif step.step_id == "type":
             note = ""
         elif state == NOT_STARTED and view.step.unavailable:
             label, note = NOT_BUILT, f"Not built yet: {view.step.unavailable}."
@@ -395,7 +464,7 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
         lines = gate(character, step.step_id, view.run, kept=kept, missing_pictures=missing)
         steps.append(WalkStep(number, step, state, label, note, lines))
     current = _current(steps)
-    return Walk(tuple(steps), current.number, next_action(character, current, missing))
+    return Walk(tuple(steps), current.number, next_action(character, current, missing, pictures))
 
 
 def plan_line(character: Character) -> str:
@@ -411,9 +480,12 @@ __all__ = [
     "FOCUS",
     "KEEPS_EARLY",
     "KEEPS_NEEDED",
+    "MAKE",
     "NOT_BUILT",
     "NOT_NEEDED",
+    "PLAN",
     "RATE",
+    "RETRY",
     "STATE_LABELS",
     "STEPS",
     "TYPES",
