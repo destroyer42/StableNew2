@@ -47,9 +47,7 @@ def _app(
 ) -> Any:
     return SimpleNamespace(
         backend_status_source=_Source(forge, comfy),
-        resource_service=SimpleNamespace(
-            models_from_saved_copy=saved, saved_lists=_Lists(stamp)
-        ),
+        resource_service=SimpleNamespace(models_from_saved_copy=saved, saved_lists=_Lists(stamp)),
     )
 
 
@@ -65,7 +63,11 @@ READY = WebUIConnectionState.READY
     ("facts", "state", "problem"),
     [
         (ForgeFacts(connection=READY), "running", False),
-        (ForgeFacts(connection=READY, model_state="loaded", model_name="secret"), "model loaded", False),
+        (
+            ForgeFacts(connection=READY, model_state="loaded", model_name="secret"),
+            "model loaded",
+            False,
+        ),
         (ForgeFacts(connection=WebUIConnectionState.CONNECTING), "starting", False),
         (ForgeFacts(), "not running", False),
         (ForgeFacts(planned_stop_reason="comfy"), "stopped for ComfyUI job", False),
@@ -113,7 +115,9 @@ def test_an_engine_that_stopped_says_when_it_was_last_read_running() -> None:
 
 
 def test_a_running_forge_with_a_live_list_marks_nothing() -> None:
-    body = _body(BackendSection(_app(ForgeFacts(connection=READY), stamp=NOW - 50), clock=lambda: NOW))
+    body = _body(
+        BackendSection(_app(ForgeFacts(connection=READY), stamp=NOW - 50), clock=lambda: NOW)
+    )
 
     assert "saved_model_list" not in body
 

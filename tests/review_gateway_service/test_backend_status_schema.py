@@ -32,7 +32,9 @@ def check(body: dict) -> None:
 
 
 def test_the_real_section_is_valid() -> None:
-    app = SimpleNamespace(backend_status_source=BackendStatusSource(comfy_manager_getter=lambda: None))
+    app = SimpleNamespace(
+        backend_status_source=BackendStatusSource(comfy_manager_getter=lambda: None)
+    )
 
     (section,) = BackendSection(app).sections()
 
