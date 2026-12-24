@@ -46,7 +46,7 @@ from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
-from src.queue.serial_attempt import AttemptConflict
+from src.queue.serial_attempt import AttemptConflict, pc_first
 from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
@@ -713,16 +713,12 @@ class JobQueue(DispatchSlot):
     def pause_running_job(self) -> Job | None:
         self.pause()
         with self._lock:
-            return next(
-                (job for job in self._jobs.values() if job.status == JobStatus.RUNNING), None
-            )
+            return self._running_locked(None)
 
     def resume_running_job(self) -> Job | None:
         self.resume()
         with self._lock:
-            return next(
-                (job for job in self._jobs.values() if job.status == JobStatus.RUNNING), None
-            )
+            return self._running_locked(None)
 
     def cancel_running_job(
         self,
@@ -828,6 +824,10 @@ class JobQueue(DispatchSlot):
                 return list(self._jobs.values())
             return [job for job in self._jobs.values() if job.status == status_filter]
 
+    def running_jobs(self) -> list[Job]:
+        """Every RUNNING job, this PC's first. At most one today; ``serial_attempt.worker_of_job`` names its worker."""
+        return pc_first(self.list_jobs(JobStatus.RUNNING))
+
     def list_active_jobs_ordered(self) -> list[Job]:
         """Return running + queued jobs in display order.
 
@@ -835,12 +835,11 @@ class JobQueue(DispatchSlot):
         """
         with self._lock:
             running_jobs = [job for job in self._jobs.values() if job.status == JobStatus.RUNNING]
-            queued_jobs = [
+            return running_jobs + [
                 self._jobs[jid]
                 for _, _, jid in self._get_ordered_queued_jobs()
                 if jid in self._jobs
             ]
-            return running_jobs + queued_jobs
 
     def get_job(self, job_id: str) -> Job | None:
         with self._lock:
@@ -877,7 +876,8 @@ class JobQueue(DispatchSlot):
         if job_id is not None:
             job = self._jobs.get(job_id)
             return job if job is not None and job.status == JobStatus.RUNNING else None
-        return next((job for job in self._jobs.values() if job.status == JobStatus.RUNNING), None)
+        jobs = self._jobs.values()
+        return next(iter(pc_first(job for job in jobs if job.status == JobStatus.RUNNING)), None)
 
     def _commit_transition(
         self,

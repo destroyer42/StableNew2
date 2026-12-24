@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from typing import Any
@@ -82,6 +82,19 @@ def worker_of(record: Any) -> str:
     """``local`` (this PC), ``mac`` or ``unreadable``, whichever Mac route it names."""
     chosen = chosen_worker(record)
     return UNREADABLE if chosen == UNREADABLE else "mac" if chosen else "local"
+
+
+def worker_of_job(job: Any) -> str:
+    """``worker_of`` for a queue job. One without a record is this PC's, as everywhere else in the queue."""
+    return worker_of(getattr(job, "_normalized_record", None))
+
+
+def pc_first[T](jobs: Iterable[T]) -> list[T]:
+    """The same jobs with this PC's in front; otherwise their order is kept.
+
+    The one order of every ``running_jobs()``, so a reader that can show or stop only one job takes the PC's.
+    """
+    return sorted(jobs, key=lambda job: worker_of_job(job) != "local")
 
 
 def worker_words(chosen: str) -> str:
