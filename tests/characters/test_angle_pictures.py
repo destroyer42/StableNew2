@@ -16,6 +16,7 @@ from src.characters.angle_rows import ANGLES, BY_ID, Action, angle_of, gate_met
 from src.characters.step_runs import NOT_STARTED, StepRefused, StepRun
 from src.characters.training_pictures import TrainingPictures
 from src.generation_profiles.characters import Character, CharacterShelf
+from src.image_backends import comfy_qwen_edit
 from tests.characters.test_training_pictures import READY, Bench
 
 EVERY = tuple(angle.angle_id for angle in ANGLES)
@@ -216,8 +217,10 @@ def test_an_angle_without_an_approved_picture_gets_four_more(bench: AngleBench) 
 
 
 def test_when_all_are_rejected_the_other_editor_or_a_better_front_is_offered(
-    bench: AngleBench,
+    bench: AngleBench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The Qwen edit's model files are on the owner's PC, not on a test machine.
+    monkeypatch.setattr(comfy_qwen_edit, "qwen_edit_files_problem", lambda *_a: None)
     first = bench.press()
     bench.answer(())
     other, better = bench.offered()
