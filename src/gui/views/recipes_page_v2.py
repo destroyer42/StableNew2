@@ -76,7 +76,7 @@ class RecipesPageFrameV2(ttk.Frame):
         #: Nothing remembered and nothing chosen yet: Clips is shown when there are no image recipes.
         self._undecided = remembered not in self._frames
         self._current = IMAGES if self._undecided else remembered
-        self.tabs.select(self._frames[self._current])
+        self._select(self._current)
         self.tabs.bind("<<NotebookTabChanged>>", self._on_tab_changed, add="+")
         self.bind("<Map>", self._on_map, add="+")
         attach_help(self.tabs, HELP_ID)
@@ -87,11 +87,14 @@ class RecipesPageFrameV2(ttk.Frame):
         shown = self.tabs.select()
         return next(name for name, frame in self._frames.items() if str(frame) == shown)
 
+    def _select(self, name: str) -> None:
+        self.tabs.select(self._frames[name])
+
     def show_tab(self, name: str) -> None:
         """Show ``name`` because someone asked for it, and remember it."""
 
         self._undecided = False
-        self.tabs.select(self._frames[name])
+        self._select(name)
         self._on_tab_changed()
 
     def _on_tab_changed(self, _event: Any = None) -> None:
@@ -109,7 +112,7 @@ class RecipesPageFrameV2(ttk.Frame):
             self._undecided = False
             if not count:
                 self._current = CLIPS  # the app's choice, not the person's: it is not remembered
-                self.tabs.select(self.clips)
+                self._select(CLIPS)
 
     def _on_map(self, event: Any) -> None:
         """The shown tab reads itself; the other one is read too, for its count."""
