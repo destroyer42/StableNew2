@@ -7,7 +7,7 @@ import tkinter as tk
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 from typing import Any
 
 from src.controller.app_controller_services.pack_model_batch_service import batch_identity
@@ -49,8 +49,17 @@ from src.gui.view_contracts.review_workspace_contract import (
     ReviewWorkspaceSession,
     ViewFilter,
     item_key,
-    selection_label_text,
+    media_count_text,
     undo_rating_text,
+)
+from src.gui.views.review_clip_rules_v2 import (
+    CLIP_METADATA_TEXT,
+    CLIP_PROMPT_TEXT,
+    MIXED_REASON_TEXT,
+    PictureToolGate,
+    clip_reason,
+    one_media,
+    refuse_clips,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_last_decision_v2 import (
@@ -58,6 +67,7 @@ from src.gui.views.review_last_decision_v2 import (
     LastDecisionStrip,
     build_viewer_rating,
 )
+from src.gui.views.review_open_v2 import OpenItems
 from src.gui.views.review_picture_actions_v2 import add_picture_actions
 from src.gui.views.review_provenance_v2 import ProvenanceArea
 from src.gui.views.review_reasons_v2 import save_discard_reasons
@@ -83,12 +93,12 @@ from src.review.archive import (
     ArchiveOutcome,
     active_input_paths,
     archive_file,
-    archive_root,
     archived_reason,
     configured_output_root,
     job_queue_of,
     restore_file,
 )
+from src.review.clip_job import clip_decision_job, is_clip
 from src.review.effective_prompt import (
     EffectivePromptView,
     format_provenance,
@@ -105,6 +115,7 @@ from src.review.review_evidence import (
     save_disposition,
     save_inspection,
 )
+from src.review.review_lanes import media_of
 from src.review.review_lineage import (
     batch_of_job_reader,
     repository_of,
@@ -115,14 +126,11 @@ from src.review.workflow_adapter import (
     ReviewWorkspaceHandoff,
 )
 from src.review.workspace_io import (
-    MAX_FOLDER_IMAGES,
     CompareImageError,
-    FolderScan,
     ImageContext,
     PreparedCompare,
     load_image_context,
     prepare_compare,
-    scan_image_folder,
 )
 from src.utils.image_metadata import extract_embedded_metadata
 
@@ -143,8 +151,8 @@ _ALT_MASK = (
 )
 
 
-class ReviewTabFrame(SingleEditChoice, ttk.Frame):
-    """MVP tab for reviewing existing images and reprocessing with prompt edits."""
+class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
+    """MVP tab for reviewing existing images and clips and reprocessing with prompt edits."""
 
     def __init__(
         self,
@@ -280,6 +288,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         self._provenance_view: EffectivePromptView | None = None
         self._writer: Any = None
         self._batch_of_job: Any = None
+        self._job_of_clip: Callable[[Path], str] | None = None
+        self._picture_tools = PictureToolGate()
         self._poll_id: str | None = None
         self._last_session_message = ""
         self._batch_saves = 0
@@ -346,7 +356,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         self.open_button.grid(row=0, column=0, sticky="w", padx=(0, 6))
         attach_tooltip(
             self.open_button,
-            "Open the images to review: a folder, files, the outputs of a recent job, or the outputs of a "
+            "Open the images and clips to review: a folder, files, the outputs of a recent job, or the outputs of a "
             "Review or Video batch. Nothing is copied or changed.",
         )
 
@@ -419,6 +429,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
                 repository=self._review_repository,
                 storyboards=lambda: storyboards_of(self.app_controller),
                 output_root=lambda: self._output_root(),
+                shown_media=lambda: media_of(str(self._selected_image_path or ".png")),
             ),
         )
 
@@ -440,7 +451,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         body.rowconfigure(0, weight=1)
         self._body_frame = body
 
-        left = ttk.LabelFrame(body, text="Images", style="Dark.TLabelframe", padding=8)
+        left = ttk.LabelFrame(body, text="Images and clips", style="Dark.TLabelframe", padding=8)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         left.columnconfigure(0, weight=1)
         left.rowconfigure(0, weight=1)
@@ -1209,85 +1220,6 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             stages.append("upscale")
         return stages
 
-    def _on_select_images(self) -> None:
-        files = filedialog.askopenfilenames(
-            title="Select images to review/reprocess",
-            filetypes=[
-                ("Image files", "*.png *.jpg *.jpeg *.webp"),
-                ("All files", "*.*"),
-            ],
-        )
-        if not files:
-            return
-        self._set_selected_images([Path(f) for f in files])
-
-    def _on_select_folder(self) -> None:
-        folder = filedialog.askdirectory(title="Select folder with images")
-        if not folder:
-            return
-        # The dialog and this capture stay on the UI thread; the recursive walk runs on a worker, a newer folder
-        # request (or any other accepted selection) supersedes it, and nothing is published until it is current.
-        root = Path(folder)
-        token = self._revisions.begin_folder_scan()
-        revisions = self._revisions
-        skip = (archive_root(self._output_root()),)
-        self.selection_label.config(text=f"Scanning {root.name or root} for images...")
-        self._work.submit(
-            "review:folder-scan",
-            lambda: scan_image_folder(
-                root, is_cancelled=lambda: not revisions.is_current_folder_scan(token), skip=skip
-            ),
-            on_result=lambda scan: self._publish_folder_scan(token, scan),
-            on_error=lambda exc: self._folder_scan_failed(token, root, exc),
-            name="review-folder-scan",
-            purpose="Enumerate a Review folder without blocking Tk",
-        )
-
-    def _restore_selection_label(self) -> None:
-        self.selection_label.config(
-            text=selection_label_text(
-                len(self._session.items),
-                len(self._session.visible_items()),
-                FILTER_LABELS[self._session.filter],
-            )
-        )
-
-    def _publish_folder_scan(self, token: SelectionToken, scan: FolderScan) -> None:
-        if not self._revisions.is_current_folder_scan(token) or scan.cancelled:
-            return
-        self._restore_selection_label()
-        skipped = (
-            f" {len(scan.unreadable)} folder(s) could not be read and were skipped."
-            if scan.unreadable
-            else ""
-        )
-        if scan.too_many:
-            self.workflow_hint_label.config(
-                text=(
-                    f"{scan.root} holds more than {MAX_FOLDER_IMAGES:,} images, so nothing was loaded. "
-                    "Choose a subfolder."
-                )
-            )
-            return
-        if not scan.paths:
-            self.workflow_hint_label.config(
-                text=(
-                    f"No PNG, JPEG or WebP images were found under {scan.root}; "
-                    f"Review's selection was left as it was.{skipped}"
-                )
-            )
-            return
-        self._set_selected_images(list(scan.paths), folder=scan.root)
-        if skipped:
-            self.workflow_hint_label.config(text=f"Loaded {len(scan.paths)} image(s).{skipped}")
-
-    def _folder_scan_failed(self, token: SelectionToken, root: Path, error: Exception) -> None:
-        if not self._revisions.is_current_folder_scan(token):
-            return
-        self._restore_selection_label()
-        reason = getattr(error, "strerror", None) or type(error).__name__
-        self.workflow_hint_label.config(text=f"Could not scan {root}: {reason}")
-
     def _begin_selection_context(self, handoff: ReviewWorkspaceHandoff | None) -> None:
         """An incoming selection was accepted: outstanding work of the old context is stale, its claims are gone."""
 
@@ -1604,6 +1536,9 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         path = self._selected_image_path
         if path is None:
             return
+        if is_clip(path):
+            self._feedback_status_var.set(clip_reason("Compare", [path]))
+            return
         if not PIL_AVAILABLE:
             messagebox.showinfo("Viewer unavailable", "Large compare viewer requires Pillow.")
             return
@@ -1642,7 +1577,9 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         path = self._selected_image_path
         if path is None:
             return
-        if self._compare_mode == "latest_derived":
+        if is_clip(path):
+            self._hide_compare_media()  # stepped onto a clip: it plays in the preview
+        elif self._compare_mode == "latest_derived":
             self._open_latest_derived_compare(show_errors=False)
         elif self._compare_mode == "partner" and self._open_partner_compare(path):
             return
@@ -1674,7 +1611,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         if self._show_archived_image(path):
             return
         self._selected_image_path = path
-        self.face_match_line.show(path)
+        self.face_match_line.show(None if is_clip(path) else path)
         self._selected_image_sha256 = ""
         self._reset_rating_controls()
         if self._rating_status_shown:
@@ -1723,7 +1660,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         ):
             return False
         self._selected_image_path = path
-        self.face_match_line.show(path)
+        self.face_match_line.show(None if is_clip(path) else path)
         self._selected_image_sha256 = facts.digest
         self._reset_rating_controls()
         self._image_ready = False
@@ -1784,7 +1721,10 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         self._apply_content_visibility_mode()
         self._refresh_prompt_diff()
         if not context.metadata_ok:
-            self.meta_label.config(text=f"Metadata: {context.metadata_status}")
+            clip = is_clip(context.path)
+            self.meta_label.config(
+                text=CLIP_METADATA_TEXT if clip else f"Metadata: {context.metadata_status}"
+            )
             return
         preview_prompt = context.prompt.strip()
         if len(preview_prompt) > 120:
@@ -2299,6 +2239,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         if not selected:
             messagebox.showwarning("No selection", "Select one or more images to import.")
             return
+        if refuse_clips(self, "Send to Learning", selected):
+            return
         importer = getattr(learning_controller, "import_review_images_to_staged_curation", None)
         if not callable(importer):
             messagebox.showerror(
@@ -2482,6 +2424,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
                 "Select one or more images in the Images list first.",
             )
             return
+        if refuse_clips(self, "Manage Selected Photos", paths):
+            return
         main_window = getattr(self.app_controller, "main_window", None)
         if main_window is None:
             messagebox.showerror("Manage Selected Photos", "The main window is not available.")
@@ -2525,6 +2469,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         self._batch_of_job = (
             batch_of_job_reader(repository, batch_identity) if repository is not None else None
         )
+        self._job_of_clip = partial(clip_decision_job, repository=repository)
         return self._writer
 
     def _output_root(self) -> Path:
@@ -2574,6 +2519,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             artifact_sha256=digest or None,
             source_job_id=job_id,
             batch_of_job=self._batch_of_job,
+            job_of_clip=self._job_of_clip,
             metadata=extra or None,
         )
 
@@ -2790,8 +2736,11 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         self._decision_bar.set_shown(self.restore_button, archived)
         restorable = archived and connected and session.decide_state(key, "restore").enabled
         self.restore_button.configure(state="normal" if restorable else "disabled")
+        self._lanes.sync_media()
+        self._picture_tools.refresh(self)
+        shown = self._selected_image_path
         self.save_rating_button.configure(
-            state="normal" if self._selected_image_path is not None else "disabled"
+            state="normal" if shown is not None and not is_clip(shown) else "disabled"
         )
         highlighted = len(self._highlighted_image_paths())
         self.apply_selected_button.configure(
@@ -2902,9 +2851,14 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             return False
         self._bind_writer()
         targets = self._discard_targets(key) if disposition == "discard" else [key]
-        if len(targets) > 1 and not self._confirm_discard(len(targets)):
+        media = one_media(targets)
+        if reason and not media:
+            self._feedback_status_var.set(MIXED_REASON_TEXT)
             return False
-        if self._rating_touched and self._selected_image_path is not None:
+        counted = f"{len(targets)} images" if media == "image" else media_count_text(targets)
+        if len(targets) > 1 and not self._confirm_discard(len(targets), counted):
+            return False
+        if self._rating_touched and self._selected_image_path is not None and not is_clip(key):
             self._save_feedback()  # a rating set before the decision is saved with it
         item = self._session.item(key)
         held = self._session.facts_of(key).hold
@@ -2923,8 +2877,9 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
                 return False
             self._undo_order.append("decision")
         if disposition == "discard" and item is not None and not reason:
-            title = item.name if len(targets) == 1 else f"{len(targets)} images"
-            self.reason_row.show(targets, title, self._lanes.lists, "image")
+            if media:  # images and clips have their own reasons; the Deleted lane takes them later
+                title = item.name if len(targets) == 1 else counted
+                self.reason_row.show(targets, title, self._lanes.lists, media)
         self._lanes.refresh_soon()
         self._advance_after_decision(key)
         return True
@@ -2944,14 +2899,14 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         highlighted = [item_key(path) for path in self._highlighted_image_paths()]
         return highlighted if len(highlighted) > 1 and key in highlighted else [key]
 
-    def _confirm_discard(self, count: int) -> bool:
+    def _confirm_discard(self, count: int, counted: str) -> bool:
         hook = self._confirm_discard_hook
         if callable(hook):
             return bool(hook(count))
         return bool(
             messagebox.askyesno(
-                "Discard images?",
-                f"Move {count} images to the archive folder? Each can be restored (Undo or Restore); "
+                "Discard images?" if counted.endswith("images") else "Discard?",
+                f"Move {counted} to the archive folder? Each can be restored (Undo or Restore); "
                 "nothing is deleted.",
                 parent=self.preview.viewer_window or self,
             )
@@ -3060,7 +3015,9 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         view = self._provenance_view
         if view is None:
             text = (
-                "No recorded prompts for this image."
+                CLIP_PROMPT_TEXT
+                if is_clip(self._selected_image_path or "")
+                else "No recorded prompts for this image."
                 if self._image_ready
                 else "Loading prompts..."
                 if self._selected_image_path is not None
@@ -3300,6 +3257,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
                 "Send to Video Workflow",
                 "Select one or more images in the Images list first.",
             )
+            return
+        if refuse_clips(self, "Make Video", paths):
             return
         main_window = getattr(self.app_controller, "main_window", None)
         if main_window is None:
@@ -3683,6 +3642,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         if self._selected_image_path is None:
             messagebox.showwarning("No image", "Select an image first.")
             return
+        if refuse_clips(self, "Save rating", [self._selected_image_path]):
+            return
         learning_controller = self._resolve_learning_controller()
         if learning_controller is None:
             messagebox.showerror(
@@ -3753,6 +3714,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         targets = self._highlighted_image_paths()
         if not targets:
             messagebox.showwarning("No selection", "Select one or more images in the list.")
+            return
+        if refuse_clips(self, "Apply rating", targets):
             return
         # Everything the worker needs is read from Tk here; hashing, metadata reads and the saves run off the
         # Tk thread, and the status is published when they finish.
@@ -3860,6 +3823,8 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
         export = getattr(learning_controller, "write_review_rating_into_file", None)
         if path is None or not callable(export):
             messagebox.showwarning("Write rating", "Select an image with a saved rating first.")
+            return
+        if refuse_clips(self, "Write rating to file", [path]):
             return
         if path.suffix.lower() == ".png":
             message = (

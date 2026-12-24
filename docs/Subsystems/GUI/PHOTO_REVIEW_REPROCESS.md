@@ -329,30 +329,30 @@ Design: `docs/work_packages/REVIEW-LANES_triage_chips_and_lanes.md` (5.3, 6.1, 6
 decision; nothing here queues anything or adds a store.
 
 - **Decisions.** Retain writes the default lane (`review_lane`, Gallery unless the lists say otherwise); **Lane ▾**
-  retains into a chosen lane. **Discard because** has a button per image Delete reason: one click discards with it and
-  asks nothing. After a plain Discard an optional **Why?** row offers the reasons, and Other with a note; Save adds one
-  more Discard row with `review_reasons` (the file is not moved again; Undo still takes back the discard). Re-work stays
+  retains into a chosen lane. **Discard because** has a button per Delete reason: one click discards with it.
+  After a plain Discard an optional **Why?** row offers the reasons, and Other with a note; Save adds one
+  more Discard row with `review_reasons` (no second move; Undo still takes back the discard). Re-work stays
   a `rework` row and is listed in Rework, on the desk. `ReviewLists.choose` drops and records an unknown or retired id
   (`src/review/review_desk_lanes.py`). `save_disposition` takes these members as `metadata`, then calls
-  `review_lanes.note_decision`, so the lane index (a projection of the evidence) follows.
+  `review_lanes.note_decision`, so the lane index (a projection) follows.
 - **Lane filter and lane view** (set bar): every lane with its count of unfinished items, and Finished (last 7
   days), read from the lane index on the worker. A lane lists up to 500 items (newest first) with Show in Review, Move
   to ▾ and Mark done (each a new Retain row), Open in Reprocess (Rework), Open in Storyboard (the clip's job from
   repository evidence, `StoryboardSubmissionService.create_from_clip`, then done) and Harvest Motion… (a saved motion
-  window makes the item done). A Gallery upload or a decided rework result shows as
-  done on the phone only.
+  window makes the item done). A Gallery upload or decided rework result shows as done on the phone only.
 - **Deleted lane** (last in the filter; `src/gui/views/review_reasons_v2.py`, `src/review/review_desk_deleted.py`): what
-  is discarded and still in the archive, "No reason yet" first. Reasons… gives or changes reasons and note (an untouched
-  note is kept, an emptied one cleared), Restore puts the file back and retains it in the default lane, Open file shows
+  is discarded and still in the archive, "No reason yet" first. Reasons… gives or changes reasons and note (an emptied
+  note is cleared), Restore puts the file back and retains it in the default lane, Open file shows
   the archived copy. Never a move target.
 - **Lists window.** "Review reasons and lanes…" (Settings, and **Lists…** beside the lane filter;
   `src/gui/views/review_lists_window_v2.py` over the Tk-free `src/review/review_lists_editor.py`): Delete reasons,
-  Keep reasons and Lanes with Image and Clip columns, Add, Rename, Hide, Retire, Move up and down, Delete (a built-in
-  is refused; a saved custom entry is retired so its id is never reused), the rescue of a custom Delete reason, the
+  Keep reasons and Lanes with Image and Clip columns, Add, Rename, Hide, Retire, Move up and down, Delete (not a
+  built-in; a saved custom entry is retired, so its id is never reused), the rescue of a custom Delete reason, the
   default lane per media, the album list and "Used by" (current decisions naming each entry). Save writes
-  `review_lists.json` in the settings folder atomically; the phone gets it with the next publish.
-- **Not yet.** Stage pairs on the desktop (design 6.3) wait for LANES-H; the Media filter of the wireframe is not
-  built (the Review set holds images; clips are listed only in the lane view).
+  `review_lists.json` atomically; the phone gets it with the next publish.
+- **Not yet.** Stage pairs on the desktop (design 6.3, waits for LANES-H); the wireframe's Media filter.
+- **Clips in the list.** Listed and decided like images (the folder limit counts both), with their own lanes and
+  reasons. Tools that need an image are off and say why (`review_clip_rules_v2.py`).
 
 ## 4. Batch operations (Queue-side "Batches" view)
 
