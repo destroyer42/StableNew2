@@ -146,7 +146,9 @@ def test_a_skip_in_a_tool_test_needs_its_own_ceiling_raised(
     assert _check(repo) == 1
     assert 'set "tool_ceiling": 1 on line 3 of' in capsys.readouterr().out
 
-    raised = _baseline(note="one tool test").replace('"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1')
+    raised = _baseline(note="one tool test").replace(
+        '"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1'
+    )
     _write(repo, "tools/ci/skip_baseline.json", raised)
     assert _check(repo) == 0
 
