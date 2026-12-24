@@ -10,7 +10,7 @@ import io
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -103,6 +103,8 @@ class MacImageRequest:
     output_prefix: str
     width: int
     height: int
+    #: The job's own resolved settings, under the names this PC's records use.
+    settings: Mapping[str, Any] = field(hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +151,7 @@ def _slots(
     checkpoint: MacCheckpoint,
     attempt_id: str,
     family_lookup: FamilyLookup | None,
-) -> SdxlGraphSlots:
+) -> tuple[SdxlGraphSlots, dict[str, Any]]:
     """The values the Windows ComfyUI leg would use for this job, by that leg's own functions."""
     _refuse_syntax(record.positive_prompt, "prompt")
     _refuse_syntax(record.negative_prompt, "negative prompt")
@@ -191,7 +193,7 @@ def _slots(
     if plan.loras or plan.embeddings:
         raise MacImageRefusal("The Mac route carries no LoRA and no embedding")
     namespace = sha256(canonical_bytes([record.job_id, attempt_id]))
-    return SdxlGraphSlots(
+    slots = SdxlGraphSlots(
         checkpoint=checkpoint.file,
         positive=plan.positive,
         negative=plan.negative,
@@ -207,6 +209,18 @@ def _slots(
         vae="",
         filename_prefix=f"stablenew/sdxl_{namespace}",
     )
+    return slots, {
+        "model": plan.checkpoint,
+        "steps": plan.steps,
+        "width": plan.width,
+        "height": plan.height,
+        "sampler_name": plan.sampler_label,
+        "scheduler": plan.scheduler_label,
+        "cfg_scale": plan.cfg_scale,
+        "clip_skip": plan.clip_skip,
+        "seed": plan.seed,
+        "vae": plan.vae,
+    }
 
 
 def compile_mac_image(
@@ -235,7 +249,7 @@ def compile_mac_image(
         if record is None or snapshot["job_id"] != job_id or record.job_id != job_id:
             raise MacImageRefusal("The stored job does not match the requested one")
         _admit(record)
-        slots = _slots(record, checkpoint, attempt_id, family_lookup)
+        slots, settings = _slots(record, checkpoint, attempt_id, family_lookup)
     except MacImageRefusal:
         raise
     except (SdxlComfyError, ComfySdxlMappingError) as exc:
@@ -263,6 +277,7 @@ def compile_mac_image(
         slots.filename_prefix,
         slots.width,
         slots.height,
+        settings,
     )
 
 

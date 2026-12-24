@@ -1,4 +1,4 @@
-"""MAC-PROMPTPACK-IMAGE, package 3: consent, ownership and dispatch. Real queue and worker, fake Mac."""
+"""MAC-PROMPTPACK-IMAGE, packages 3 and 4: consent, dispatch and collection. Real queue and worker, fake Mac."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 from src.app.runtime_stack import build_queue_stack
 from src.controller.job_service import JobService
@@ -23,6 +24,7 @@ from src.queue.serial_attempt import (
 from src.queue.serial_attempt_repository import read_attempt, read_binding_snapshot
 from src.queue.serial_attempt_runtime import SerialRoute, take_slot
 from src.queue.video_backend_failure import runs_on_comfy
+from src.services import mac_image_collector, mac_image_link
 from src.services.mac_image_consent import (
     CHECKPOINT_FILES,
     CHECKPOINT_SHA256,
@@ -32,11 +34,13 @@ from src.services.mac_image_consent import (
 from src.services.mac_image_link import MacImageObservation
 from src.services.mac_image_request import MacCheckpoint, MacImageRefusal
 from src.services.mac_image_route import MacImageRoute
-from src.services.serial_pilot import release_mac_job
+from src.services.serial_pilot import awaiting_receipt, release_mac_job
+from src.state.output_routing import classify_njr_output_route, get_output_route_root
+from src.utils.image_metadata import extract_embedded_metadata
 from src.video.serial_mac_forward import MacApproval
 from src.video.serial_result_contract import sha256
 from tests.helpers.serial_pilot import pilot_job
-from tests.services.test_mac_image_request import JOB, _record
+from tests.services.test_mac_image_request import JOB, _png, _record
 
 PINS = MacApproval("a" * 64, 15001, 15002, "b" * 64, "c" * 64, "d" * 64, 1024)
 CHECKPOINT = MacCheckpoint(CHECKPOINT_FILES[0], CHECKPOINT_SHA256)
@@ -73,6 +77,9 @@ class FakeMac:
         self.lose_answer = False
         self.receives = True
         self.outcome = "succeeded"
+        self.body = self.named = _png()
+        self.copies = 1
+        self.drop_picture = False
 
     def observe(self, *, deadline):
         self.calls.append("observe")
@@ -110,10 +117,17 @@ class FakeMac:
                     "node_id": "9",
                     "type": "output",
                     "name": f"{prefix}_00001_.png",
-                    "sha256": sha256(b"picture"),
+                    "sha256": sha256(self.named),
                 }
-            ]
+            ] * self.copies
         return json.dumps(data).encode()
+
+    def picture(self, channel_id, prompt_id, name, *, limit, deadline):
+        self.calls.append("picture")
+        assert prompt_id in self.known and name.endswith("_00001_.png")
+        if self.drop_picture:
+            raise ConnectionResetError("private transport details")
+        return self.body
 
     def close(self):
         self.calls.append("close")
@@ -126,11 +140,13 @@ def join(runner) -> None:
 
 
 @pytest.fixture
-def stack(tmp_path):
+def stack(tmp_path, monkeypatch):
     mac = FakeMac()
     # No local pipeline collaborators: any local render or cleanup would fail.
+    pipeline = object.__new__(PipelineRunner)
+    monkeypatch.setattr(PipelineRunner, "_pack_folder_cache", {})
     route = MacImageRoute(
-        object.__new__(PipelineRunner),
+        pipeline,
         APPROVAL,
         lambda: mac,
         enabled=True,
@@ -177,7 +193,7 @@ def stack(tmp_path):
 
 
 def run(s) -> None:
-    preview = s.route.preview(_record())
+    preview = s.route.preview(_record(path_output_dir=str(s.tmp / "output")))
     assert s.route.queue_preview(s.service, preview, confirmed=True) == [JOB]
     assert s.service.run_next_now()
     join(s.service.runner)
@@ -187,7 +203,28 @@ def row(service):
     return service.history_store.get_job_model(JOB)
 
 
-def test_one_confirmed_picture_is_sent_once_and_waits_for_its_collector(stack) -> None:
+def pictures(s) -> list:
+    return sorted((s.tmp / "output").rglob("*.png"))
+
+
+def completions(s) -> int:
+    return sum(entry.status == JobStatus.COMPLETED for entry in s.history)
+
+
+def recheck(service) -> None:
+    assert service.runner.reconcile_serial()
+    join(service.runner)
+
+
+def held(s, reason) -> None:
+    """The slot stays taken, the owner reads our reason, and nothing is asked again by itself."""
+    assert row(s.service).status == JobStatus.RUNNING
+    assert reason in s.route.holds[JOB] and "private" not in s.route.holds[JOB]
+    assert not awaiting_receipt(s.service.job_queue, JOB)
+    assert not s.local and len(s.mac.sent) == 1 and not completions(s)
+
+
+def test_one_confirmed_picture_is_sent_once_and_lands_once(stack) -> None:
     s = stack
     run(s)
     # The checkpoint is read again in the observation right before the one send.
@@ -203,12 +240,158 @@ def test_one_confirmed_picture_is_sent_once_and_waits_for_its_collector(stack) -
         prompt_id,
         graph,
     )
-    assert attempt.state == AttemptState.RECEIPT_READY
-    assert row(s.service).status == JobStatus.RUNNING
-    assert "cannot bring it back yet" in s.route.holds[JOB]
+    assert attempt.state == AttemptState.COMPLETED
+    assert s.mac.calls.count("picture") == 1 and JOB not in s.route.holds
+    done = row(s.service)
+    assert done.status == JobStatus.COMPLETED and completions(s) == 1
+    # The PC's own place and names: run folder, picture, manifest beside it, StableNew's records inside.
+    (picture,) = pictures(s)
+    (variant,) = done.result["variants"]
+    manifest = picture.parent / "manifests" / f"{picture.stem}.json"
+    assert picture.parent.parent == get_output_route_root(
+        s.tmp / "output", classify_njr_output_route(done._normalized_record)
+    )
+    assert variant["path"] == str(picture) and variant["manifest_path"] == str(manifest)
+    assert done.result["output_dir"] == str(picture.parent)
+    assert done.result["metadata"]["replay_descriptor"]["primary_path"] == str(picture)
+    saved = json.loads(manifest.read_text(encoding="utf-8"))
+    assert saved["mac_image"]["picture_sha256"] == sha256(s.mac.body)
+    assert (saved["model"], saved["seed"], saved["config"]["steps"]) == ("local_name", 7, 20)
+    read = extract_embedded_metadata(picture)
+    assert read.status == "ok" and read.payload["job_id"] == JOB
+    with Image.open(picture) as image:
+        assert image.size == (64, 96)
+    assert not (s.tmp / "stablenew-mac-staging").exists()
     s.service.queue.submit(pilot_job(s.tmp, "local", None))
-    assert s.service.queue.claim_next_job() is None  # one slot for the PC and the Mac
-    assert not s.local and not any(e.status == JobStatus.COMPLETED for e in s.history)
+    assert s.service.queue.claim_next_job().job_id == "local"  # the slot is free again
+    assert not s.local
+
+
+def test_a_dropped_picture_is_fetched_again_after_a_restart_and_never_sent_again(stack) -> None:
+    s = stack
+    s.mac.drop_picture = True
+    run(s)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.RECEIPT_READY
+    assert not pictures(s) and not completions(s)
+    assert awaiting_receipt(s.service.job_queue, JOB)  # a lost connection may come back
+    s.mac.drop_picture = False
+    s.reopen()
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.COMPLETED
+    assert len(pictures(s)) == len(s.mac.sent) == completions(s) == 1
+
+
+def _stop_before_history(s, monkeypatch) -> None:
+    """The picture is published, then the app stops before the History write."""
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            mac_image_collector.MacPictureCollector,
+            "_result",
+            lambda *_: (_ for _ in ()).throw(MacImageRefusal("stopped")),
+        )
+        run(s)
+    assert len(pictures(s)) == 1 and not completions(s)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.RECEIPT_READY
+    s.mac.calls.clear()
+
+
+def test_a_finished_publication_completes_after_a_restart_without_the_mac(
+    stack, monkeypatch
+) -> None:
+    s = stack
+    _stop_before_history(s, monkeypatch)
+    before = pictures(s)[0].read_bytes()
+    s.reopen()
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.COMPLETED
+    assert not s.mac.calls  # not even a connection
+    assert pictures(s)[0].read_bytes() == before and completions(s) == 1
+
+
+@pytest.mark.parametrize("damage", ["picture", "manifest", "receipt"])
+def test_a_wrong_file_in_its_place_is_never_replaced(stack, monkeypatch, damage) -> None:
+    s = stack
+    _stop_before_history(s, monkeypatch)
+    (picture,) = pictures(s)
+    manifest = picture.parent / "manifests" / f"{picture.stem}.json"
+    if damage == "picture":
+        picture.write_bytes(_png(mode="L"))
+    elif damage == "manifest":
+        manifest.unlink()
+    else:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["mac_image"]["receipt"]["receipt_sha256"] = "0" * 64
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+    before = picture.read_bytes()
+    s.service = s.reopen()
+    held(s, "saved picture" if damage == "picture" else "another file")
+    assert not s.mac.calls and pictures(s)[0].read_bytes() == before
+
+
+def test_a_stop_between_manifest_and_picture_is_finished_with_one_picture(
+    stack, monkeypatch
+) -> None:
+    s = stack
+
+    def full(*_):
+        raise OSError(28, "private path")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mac_image_collector, "_publish_new", full)
+        run(s)
+    held(s, "could not be saved")
+    assert not pictures(s) and len(list((s.tmp / "output").rglob("*.json"))) == 1
+    recheck(s.service)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.COMPLETED
+    assert len(pictures(s)) == completions(s) == 1
+
+
+def test_another_picture_under_the_same_name_is_kept(stack, monkeypatch) -> None:
+    s = stack
+    publish = mac_image_collector._publish_new
+
+    def taken(staged, target):
+        target.write_bytes(b"someone else's")
+        publish(staged, target)
+
+    monkeypatch.setattr(mac_image_collector, "_publish_new", taken)
+    run(s)
+    held(s, "saved picture")
+    assert [path.read_bytes() for path in pictures(s)] == [b"someone else's"]
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"body": _png((64, 64))}, "not the one the Mac's receipt names"),
+        ({"body": _png((64, 64)), "named": _png((64, 64))}, "another size"),
+        ({"copies": 2}, "exactly one picture"),
+        ({"copies": 0}, "exactly one picture"),
+    ],
+)
+def test_a_picture_that_fails_a_check_is_not_published(stack, change, reason) -> None:
+    s = stack
+    for name, value in change.items():
+        setattr(s.mac, name, value)
+    run(s)
+    held(s, reason)
+    assert not pictures(s) and s.mac.calls.count("picture") <= 1
+
+
+def test_a_picture_over_the_limit_is_refused(stack, monkeypatch) -> None:
+    monkeypatch.setattr(mac_image_link, "MAX_PICTURE_BYTES", len(stack.mac.body) - 1)
+    run(stack)
+    held(stack, "too large")
+    assert not pictures(stack)
+
+
+def test_a_receipt_that_changed_during_a_restart_is_refused(stack) -> None:
+    s = stack
+    s.mac.drop_picture = True
+    run(s)
+    s.mac.drop_picture, s.mac.body = False, _png((64, 96), kind="PNG") + b"x"
+    s.mac.named = s.mac.body
+    s.service = s.reopen()
+    held(s, "changed its receipt")
+    assert not pictures(s)
 
 
 def test_a_failed_mac_render_fails_the_job_and_frees_the_slot(stack) -> None:
@@ -230,9 +413,9 @@ def test_a_lost_answer_is_looked_up_and_never_sent_again(stack, restart) -> None
     if restart:
         s.reopen()
     else:
-        assert s.service.runner.reconcile_serial()
-        join(s.service.runner)
-    assert read_attempt(s.mac.repo, JOB).state == AttemptState.RECEIPT_READY
+        recheck(s.service)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.COMPLETED
+    assert len(pictures(s)) == completions(s) == 1
     assert s.mac.calls.count("submit") == s.mac.calls.count("lookup") == 1
 
 

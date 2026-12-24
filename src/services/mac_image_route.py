@@ -1,4 +1,4 @@
-"""The picture route in the queue's one serial slot (MAC-PROMPTPACK-IMAGE, package 3).
+"""The picture route in the queue's one serial slot (MAC-PROMPTPACK-IMAGE, packages 3 and 4).
 
 It shares the worker, the slot, the attempt record and the owner's release with the video pilot, and the
 two are never on together. Nothing in the app builds it yet: there is no setting and no SSH connector.
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
-from contextlib import closing
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 from uuid import uuid4
@@ -18,10 +18,12 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.job_model import Job, JobStatus
 from src.queue.serial_attempt import (
     IMAGE_TARGET,
+    AttemptAcknowledgement,
     AttemptConflict,
     AttemptReceipt,
     AttemptState,
     ReceiptOutcome,
+    SerialAttempt,
 )
 from src.queue.serial_attempt_repository import read_binding_snapshot
 from src.queue.serial_attempt_runtime import (
@@ -30,6 +32,7 @@ from src.queue.serial_attempt_runtime import (
     reconcile_serial_attempts,
     refresh_serial_projection,
 )
+from src.services.mac_image_collector import MacPictureCollector
 from src.services.mac_image_consent import (
     MacImageApproval,
     MacImagePreview,
@@ -39,7 +42,8 @@ from src.services.mac_image_consent import (
     registry_sha256,
 )
 from src.services.mac_image_link import MacImageConnector, MacImageLink
-from src.services.serial_attempt_service import SerialAttemptService
+from src.services.mac_image_request import MacImageRefusal, MacImageRequest
+from src.services.serial_attempt_service import ReceiptReader, SerialAttemptService
 from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
 from src.video.serial_mac_forward import MacLinkHold
 
@@ -52,13 +56,20 @@ _NOT_FOUND = (
     "The Mac does not know this picture. That does not prove it was never sent, so StableNew does not send "
     "it again. Look at ComfyUI on the Mac before you release the job."
 )
-_NOT_COLLECTED = "The picture is finished on the Mac. This version cannot bring it back yet."
+_NOT_SAVED = (
+    "The picture could not be saved on this PC. Check the free space and that StableNew may write in the "
+    "output folder, then press 'Check again'."
+)
+_REFUSED = (
+    "Mac picture: {reason}. It was not added to History and is not sent again. Press 'Check again' once; if "
+    "this stays, look at ComfyUI on the Mac before you release the job."
+)
 
 
-class _NoCollection:
-    """Until the collector exists, a finished picture keeps the job held and never reaches History."""
+class _NoMac:
+    """For the pass that looks on this PC first."""
 
-    def read_validated_publication(self, receipt: AttemptReceipt) -> dict[str, Any] | None:
+    def read_receipt(self, acknowledgement: AttemptAcknowledgement) -> AttemptReceipt | None:
         return None
 
 
@@ -80,6 +91,7 @@ class MacImageRoute(SerialRoute):
     receipt_poll_seconds: float = 5.0
     busy: threading.Lock = field(default_factory=threading.Lock, compare=False)
     holds: dict[str, str] = field(default_factory=dict, compare=False)
+    refused: set[str] = field(default_factory=set, compare=False)
 
     def preview(self, record: NormalizedJobRecord) -> MacImagePreview:
         if self.enabled is not True:
@@ -122,6 +134,8 @@ class MacImageRoute(SerialRoute):
             ):
                 raise AttemptConflict("Runner record differs from durable admission")
             link = MacImageLink(service, request, self.approval, connector, clock=self.clock)
+            # Where the picture will go is settled first, so a folder problem never follows a send.
+            collector = self._collector(queue, request)
             # A Mac that cannot take the job fails it plainly here, before any attempt exists.
             link.preflight()
             if stopping():
@@ -130,7 +144,7 @@ class MacImageRoute(SerialRoute):
             with queue._transition_lock:
                 refresh_serial_projection(queue)
             link.dispatch(stopping=stopping)
-            self._read(queue, job.job_id, stopping, link)
+            self._read(queue, job.job_id, stopping, link, collector)
             row = queue.repository.get_job_model(job.job_id)
             if row is None or row.status == JobStatus.RUNNING:
                 raise MacLinkHold("Awaiting exact Mac evidence")
@@ -138,11 +152,12 @@ class MacImageRoute(SerialRoute):
                 row.job_id,
                 row.status == JobStatus.COMPLETED,
                 row.error_message,
-                (row.result or {}).get("artifacts", []),
+                (row.result or {}).get("variants", []),
                 [],
             )
 
         self.holds.pop(job.job_id, None)
+        self.refused.discard(job.job_id)
         if job._normalized_record is None:
             raise AttemptConflict("Missing frozen Mac picture job")
         # The runner's token type differs from run_njr's annotation; the serial branch never uses it.
@@ -158,6 +173,7 @@ class MacImageRoute(SerialRoute):
     def recover(self, queue: JobQueue, job_id: str, stopping: Callable[[], bool]) -> None:
         """One read pass for a sent picture, also after a lost answer or a restart. Never sends."""
         self.holds.pop(job_id, None)
+        self.refused.discard(job_id)
         service = self._service(queue)
         attempt = service.recovery(job_id).attempt
         if attempt.state not in (
@@ -177,24 +193,80 @@ class MacImageRoute(SerialRoute):
         request = bind_mac_image(
             read_binding_snapshot(queue.repository, job_id), job_id, attempt.identity.attempt_id
         )
+        with self._explained(job_id):
+            collector = self._collector(queue, request)
+            if attempt.state == AttemptState.RECEIPT_READY:
+                # Saved before a stop, or failed on the Mac: this PC can finish it without the Mac.
+                attempt = self._reconcile(queue, job_id, _NoMac(), collector)
+                if attempt.state != AttemptState.RECEIPT_READY or attempt.receipt is None:
+                    return
+                collector.read_validated_publication(attempt.receipt)  # a wrong file ends it here
         with closing(self.connect()) as connector:
             link = MacImageLink(service, request, self.approval, connector, clock=self.clock)
             if attempt.state == AttemptState.DISPATCH_UNKNOWN and not link.find_lost_send():
                 self.holds[job_id] = _NOT_FOUND
                 return
-            self._read(queue, job_id, stopping, link)
+            self._read(queue, job_id, stopping, link, collector)
+
+    def _collector(self, queue: JobQueue, request: MacImageRequest) -> MacPictureCollector:
+        row = queue.repository.get_job_model(request.identity.job_id)
+        if row is None or row._normalized_record is None:
+            raise AttemptConflict("Missing frozen Mac picture job")
+        return MacPictureCollector(self.pipeline, row._normalized_record, request, row.started_at)
+
+    def _reconcile(
+        self,
+        queue: JobQueue,
+        job_id: str,
+        receipts: ReceiptReader,
+        collector: MacPictureCollector,
+    ) -> SerialAttempt:
+        """The queue's own fenced pass. It alone writes the attempt and History."""
+        reconcile_serial_attempts(
+            queue, SerialRecoveryAdapters(IMAGE_TARGET, receipts, collector, enabled=True)
+        )
+        return self._service(queue).recovery(job_id).attempt
 
     def _read(
-        self, queue: JobQueue, job_id: str, stopping: Callable[[], bool], link: MacImageLink
+        self,
+        queue: JobQueue,
+        job_id: str,
+        stopping: Callable[[], bool],
+        link: MacImageLink,
+        collector: MacPictureCollector,
     ) -> None:
         if stopping():
             return
-        adapters = SerialRecoveryAdapters(IMAGE_TARGET, link, _NoCollection(), enabled=True)
-        reconcile_serial_attempts(queue, adapters)
-        attempt = self._service(queue).recovery(job_id).attempt
-        if (
-            attempt.state == AttemptState.RECEIPT_READY
-            and attempt.receipt is not None
-            and attempt.receipt.outcome == ReceiptOutcome.SUCCEEDED
-        ):
-            self.holds[job_id] = _NOT_COLLECTED
+        with self._explained(job_id):
+            attempt = self._reconcile(queue, job_id, link, collector)
+            if link.refusal is not None:
+                raise link.refusal
+            receipt = attempt.receipt
+            if (
+                attempt.state != AttemptState.RECEIPT_READY
+                or receipt is None
+                or receipt.outcome != ReceiptOutcome.SUCCEEDED
+                or stopping()
+            ):
+                return
+            # What is already here is checked before anything is fetched. A wrong file is never replaced.
+            if collector.read_validated_publication(receipt) is None:
+                collector.publish(receipt, *link.fetch_picture(receipt))
+            self._reconcile(queue, job_id, link, collector)
+
+    @contextmanager
+    def _explained(self, job_id: str) -> Iterator[None]:
+        """Our own words for a refusal or a disk error, also after a send."""
+        try:
+            yield
+        except MacImageRefusal as exc:
+            self._refuse(job_id, _REFUSED.format(reason=str(exc).rstrip(".")))
+            raise
+        except OSError:
+            self._refuse(job_id, _NOT_SAVED)
+            raise
+
+    def _refuse(self, job_id: str, line: str) -> None:
+        """Waiting cannot mend this, so the queue stops asking until the owner checks again."""
+        self.holds[job_id] = line
+        self.refused.add(job_id)

@@ -21,6 +21,7 @@ from src.queue.serial_attempt import (
 )
 from src.services.mac_image_consent import MacImageApproval
 from src.services.mac_image_request import (
+    MAX_PICTURE_BYTES,
     MacImageRefusal,
     MacImageRequest,
     MacPicture,
@@ -31,6 +32,8 @@ from src.services.serial_attempt_service import SerialAttemptService
 from src.video.serial_mac_forward import OBSERVATION_SECONDS, MacLinkHold
 from src.video.serial_result_contract import sha256
 
+#: One bounded picture over the owner's own network.
+PICTURE_SECONDS = 60.0
 _CHANNEL = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _TRANSPORT = (OSError, ValueError, TypeError, EOFError, LookupError)
 
@@ -118,6 +121,12 @@ class MacImageConnector(Protocol):
 
     def receipt(self, channel_id: str, prompt_id: str, *, deadline: float) -> bytes: ...
 
+    def picture(
+        self, channel_id: str, prompt_id: str, name: str, *, limit: int, deadline: float
+    ) -> bytes:
+        """The one finished picture, read once. Stops with an error past ``limit`` bytes. Read-only."""
+        ...
+
     def close(self) -> None: ...
 
 
@@ -149,6 +158,8 @@ class MacImageLink:
         self._clock = clock
         self._channel_id: str | None = None
         self.picture: MacPicture | None = None
+        #: Why the last receipt was refused. The queue's read pass logs that error but does not pass it on.
+        self.refusal: MacImageRefusal | None = None
 
     def _observe(self, start: float, *, reading: bool = False) -> str:
         try:
@@ -225,6 +236,7 @@ class MacImageLink:
 
     def read_receipt(self, acknowledgement: AttemptAcknowledgement) -> AttemptReceipt | None:
         """``None`` while the Mac still renders. A receipt that differs from the stored one is refused."""
+        self.refusal = None
         pinned = self._pinned(acknowledgement)
         start = self._clock()
         channel = self._observe(start, reading=True)
@@ -234,9 +246,36 @@ class MacImageLink:
             )
         except _TRANSPORT:
             raise MacLinkHold("Mac read unavailable") from None
-        found = read_receipt(self._request, raw)
-        receipt = None if found is None else found[0]
-        if pinned is not None and receipt != pinned:
-            raise MacImageRefusal("The Mac changed its receipt")
+        try:
+            found = read_receipt(self._request, raw)
+            receipt = None if found is None else found[0]
+            if pinned is not None and receipt != pinned:
+                raise MacImageRefusal("The Mac changed its receipt")
+        except MacImageRefusal as exc:
+            self.refusal = exc
+            raise
         self.picture = None if found is None else found[1]
         return receipt
+
+    def fetch_picture(self, receipt: AttemptReceipt) -> tuple[MacPicture, bytes]:
+        """One bounded read of the picture that the stored receipt names. The caller checks the bytes."""
+        if self.picture is None and self.read_receipt(receipt.acknowledgement) != receipt:
+            raise MacImageRefusal("The Mac changed its receipt")
+        picture = self.picture
+        if picture is None or picture.acknowledgement != receipt.acknowledgement:
+            raise MacImageRefusal("The receipt names no picture")
+        start = self._clock()
+        channel = self._observe(start, reading=True)
+        try:
+            body = self._connector.picture(
+                channel,
+                receipt.acknowledgement.prompt_id,
+                picture.name,
+                limit=MAX_PICTURE_BYTES,
+                deadline=start + PICTURE_SECONDS,
+            )
+        except _TRANSPORT:
+            raise MacLinkHold("Mac read unavailable") from None
+        if type(body) is not bytes or len(body) > MAX_PICTURE_BYTES:
+            raise MacImageRefusal("The Mac's picture is too large")
+        return picture, body
