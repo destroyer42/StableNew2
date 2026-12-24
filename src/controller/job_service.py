@@ -31,7 +31,7 @@ from src.queue.job_history_store import JobHistoryStore
 from src.queue.job_model import Job, JobExecutionMetadata, JobStatus, RetryAttempt
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
-from src.queue.serial_attempt import pc_first
+from src.queue.serial_attempt import pc_first, worker_of_job
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope, serialize_envelope
@@ -995,9 +995,10 @@ class JobService:
 
         queue_batch.publish_queue_update(self)
 
-        # PR-CORE1-D21B: Activity hook for runner
-        if hasattr(self, "_on_runner_activity") and self._on_runner_activity:
-            self._on_runner_activity()
+        # PR-CORE1-D21B: Activity hook for runner. The clock is this PC's, so a Mac job does not tick it.
+        hook = getattr(self, "_on_runner_activity", None)
+        if hook and worker_of_job(job) == "local":
+            hook()
 
     def _start_watchdog(self, job: Job) -> None:
         if job_service_shutdown.is_shutting_down(self) or not self._watchdog_config.enabled:

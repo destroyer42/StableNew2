@@ -433,6 +433,13 @@ def _gateway_video_of_job(app: Any) -> Any:
     return video_of_job_reader(lambda: repository_of(app))
 
 
+def _runner_busy(app: Any) -> bool:
+    """A job runs on any computer. Updates and restarts wait for all of them (FARM-2A)."""
+    runner = getattr(getattr(app, "job_service", None), "runner", None)  # may be replaced
+    running = getattr(runner, "running_jobs", None)
+    return bool(callable(running) and running())
+
+
 def build_review_gateway_sync(
     app: Any,
     *,
@@ -500,10 +507,7 @@ def build_review_gateway_sync(
     )
 
     def busy() -> bool:
-        runner = getattr(
-            getattr(app, "job_service", None), "runner", None
-        )  # read through: may be replaced
-        return bool(getattr(runner, "current_job_id", None))
+        return _runner_busy(app)
 
     owner: list[Sync] = []
 
@@ -630,10 +634,7 @@ def build_live_update_service(
     queue = job_queue_of(app)
 
     def busy() -> bool:
-        runner = getattr(
-            getattr(app, "job_service", None), "runner", None
-        )  # read through: may be replaced
-        if getattr(runner, "current_job_id", None):
+        if _runner_busy(app):
             return True
         lister = getattr(queue, "list_jobs", None)
         return bool(callable(lister) and lister(status_filter=JobStatus.RUNNING))
@@ -667,11 +668,7 @@ def build_remote_update(app: Any, service: Any, *, spawn: Callable[..., None] | 
         if queue is None:
             return "unknown", 0
         queued = len(queue.list_jobs(status_filter=JobStatus.QUEUED))
-        runner = getattr(getattr(app, "job_service", None), "runner", None)
-        running = bool(getattr(runner, "current_job_id", None)) or bool(
-            queue.list_jobs(status_filter=JobStatus.RUNNING)
-        )
-        if running:
+        if _runner_busy(app) or queue.list_jobs(status_filter=JobStatus.RUNNING):
             return "running", queued
         paused = getattr(queue, "is_paused", None)
         if callable(paused) and paused():

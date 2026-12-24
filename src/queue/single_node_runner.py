@@ -21,7 +21,7 @@ from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
-from src.queue.serial_attempt import AttemptConflict, targeted
+from src.queue.serial_attempt import AttemptConflict, targeted, worker_of_job
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.dispatch_marks import recording
@@ -932,11 +932,15 @@ class SingleNodeJobRunner:
                     time.sleep(REPROCESS_JOB_COOLDOWN_SECONDS)
         return
 
+    def _note_activity(self, job: Job | None) -> None:
+        """Tick the watchdog's clock. It is this PC's: a Mac job must not hide a stall here."""
+        if self._on_activity and worker_of_job(job) == "local":
+            self._on_activity()
+
     def run_once(self, job: Job) -> dict | None:
         """Synchronously execute a single job (used by Run Now)."""
         # PR-CORE1-D21B: Activity after dequeue
-        if self._on_activity:
-            self._on_activity()
+        self._note_activity(job)
         if job is None:
             return None
         self._invoked_job_id = None
@@ -957,8 +961,7 @@ class SingleNodeJobRunner:
                 self._settle_cancel(job)
                 return None
             # PR-CORE1-D21B: Activity before running job
-            if self._on_activity:
-                self._on_activity()
+            self._note_activity(job)
             if targeted(job._normalized_record):
                 self._serial_work(job)
                 return job.result
@@ -1010,8 +1013,7 @@ class SingleNodeJobRunner:
                 extra_fields={"status": notify_status.value},
             )
             # PR-CORE1-D21B: Activity after running job
-            if self._on_activity:
-                self._on_activity()
+            self._note_activity(job)
             self._notify(job, notify_status)
             self._after_failure(decision)
             return canonical_result
@@ -1023,8 +1025,7 @@ class SingleNodeJobRunner:
                 self._settle_cancel(job, exc=exc)
                 return None
             # PR-CORE1-D21B: Activity on exception
-            if self._on_activity:
-                self._on_activity()
+            self._note_activity(job)
             logger.error("Job %s failed with error: %s", job.job_id, exc, exc_info=True)
             decision = self._observe_failure(job, exc=exc)
             if self._restore_if_undispatched(job, decision):

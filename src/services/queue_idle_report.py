@@ -1,4 +1,4 @@
-"""Log why nothing is running while jobs are queued (RUN-LEAN).
+"""Log why nothing is running on this PC while jobs are queued (RUN-LEAN).
 
 The owner queues a day of work and walks away, so an idle queue has to leave evidence. This only observes: it never
 claims, releases, pauses or starts anything. It runs on the watchdog thread rather than the queue worker, because
@@ -12,6 +12,7 @@ from typing import Any
 
 from src.queue.admission_holds import GPU_PROBE_OWNER
 from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import pc_jobs
 from src.utils.logger import LogContext, log_with_ctx
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,8 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
         return f"idle-batch work is waiting for the owner's work first ({summary['deferred_low_reason']})"
     if summary["eligible"] == 0 and summary.get("held_batch"):
         return "only held batches are waiting"
+    if queue.list_jobs(status_filter=JobStatus.RUNNING):  # not this PC's, or nobody would ask
+        return "a job is running on the Mac, and only one job runs at a time"
     if getattr(job_controller, "_deferred_autostart", False) is True:
         return "waiting for the WebUI to become ready after start-up"
     if not getattr(job_service, "auto_run_enabled", True):
@@ -90,8 +93,11 @@ class QueueIdleReporter:
 
     def _observe(self, now: float, job_service: Any, job_controller: Any) -> None:
         queue = job_service.job_queue
-        queued = len(queue.list_jobs(status_filter=JobStatus.QUEUED))
-        if queued == 0 or queue.list_jobs(status_filter=JobStatus.RUNNING):
+        waiting = queue.list_jobs(status_filter=JobStatus.QUEUED)
+        running = queue.list_jobs(status_filter=JobStatus.RUNNING)
+        # While the Mac works, only this PC's own waiting jobs make this PC idle.
+        queued = len(pc_jobs(waiting) if running else waiting)
+        if queued == 0 or pc_jobs(running):
             if self._reason is not None and self._idle_since is not None:
                 self._log(
                     logging.INFO,
@@ -109,9 +115,10 @@ class QueueIdleReporter:
         if reason == self._reason and now - self._reported_at < self._repeat_s:
             return
         self._reason, self._reported_at = reason, now
+        where = " on this PC" if running else ""
         self._log(
             logging.WARNING,
-            f"QUEUE_IDLE | {queued} job(s) queued and nothing has run for {idle_s:.0f}s: {reason}",
+            f"QUEUE_IDLE | {queued} job(s) queued and nothing has run{where} for {idle_s:.0f}s: {reason}",
             queued,
             idle_s=int(idle_s),
             reason=reason,
