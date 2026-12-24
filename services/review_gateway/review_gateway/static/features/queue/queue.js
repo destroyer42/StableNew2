@@ -140,7 +140,7 @@ const button = (text, op, job, options = {}) =>
     ...options,
   });
 
-// IG-5: Hold or Resume of one idle-GPU inbox batch; ``id`` is the inbox's batch id.
+// IG-5: Hold, Resume, Approve or Cancel of one idle-GPU inbox batch; ``id`` is the inbox's batch id.
 const batchButton = (text, op, id) =>
   el("button", {
     type: "button",
@@ -194,7 +194,7 @@ function waitingRows(jobs, queue) {
 }
 
 // IG-5: the PC's idle-GPU inbox batches (queue.batches, from the same rows its Queue panel draws). Absent from an older
-// PC or while its inbox is off: nothing is drawn. Cancel and Approve stay on the PC.
+// PC or while its inbox is off: nothing is drawn. Approve and Cancel only where the PC says so (an older one does not).
 function countsLine(counts) {
   if (!counts) return "";
   const parts = [`${counts.waiting} waiting`, `${counts.running} running`, `${counts.done} done`];
@@ -209,6 +209,8 @@ function batchRow(batch) {
   const buttons = [
     batch.can_hold ? batchButton("Hold", "hold", batch.id) : null,
     batch.can_resume ? batchButton("Resume", "resume", batch.id) : null,
+    batch.can_approve ? batchButton("Approve", "inbox_approve", batch.id) : null,
+    batch.can_cancel ? batchButton("Cancel batch", "inbox_cancel", batch.id) : null,
   ].filter(Boolean);
   return el("section", { class: "run queue-row queue-batch", "data-batch": batch.id }, [
     el("h2", { text: batch.label }),

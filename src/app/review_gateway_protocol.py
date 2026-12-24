@@ -175,9 +175,9 @@ MAX_LANE_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS  # per ``lane_op`` and per phone 
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
-#: IG-5: an idle-GPU inbox batch's own id (``[a-z0-9][a-z0-9._-]{0,63}``), the target of ``queue_op`` ``hold`` and ``resume`` only.
+#: IG-5: an idle-GPU inbox batch's own id (``[a-z0-9][a-z0-9._-]{0,63}``), the target of the inbox ops only.
 _INBOX_BATCH_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
-INBOX_QUEUE_OPS = frozenset({"hold", "resume"})
+INBOX_QUEUE_OPS = frozenset({"hold", "resume", "inbox_approve", "inbox_cancel"})
 _MAX_ITEMS = 200
 _MAX_DEPTH = 3
 #: ``queue`` (RG-160) is the one step of a request made while the PC was away: compiled and admitted on arrival.
@@ -605,7 +605,7 @@ def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef |
         return body, None  # many items: the control's handler resolves them
     if kind == "batch":  # PB-5: a batch's id, as the phone has it (a uuid, or the hex of one)
         body = _object(value, {"batch"})
-        # ``_control_request`` holds every op but IG-5's hold and resume to ``_BATCH_ID`` once it has the op.
+        # ``_control_request`` holds every op but the inbox ops to ``_BATCH_ID`` once it has the op.
         return {
             "batch": _text(body["batch"], _BATCH_ID if control != "queue_op" else _INBOX_BATCH_ID)
         }, None
