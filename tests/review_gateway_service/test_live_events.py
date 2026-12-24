@@ -354,6 +354,24 @@ def test_a_rating_task_is_told_when_it_can_be_opened(paired) -> None:
     assert told(paired, lambda: rating_samples.publish(paired, task)) == set()
 
 
+def test_the_pc_answer_to_a_rating_set_is_told_once(paired) -> None:
+    task = rating_samples.pair_task()
+    rating_samples.publish(paired, task)
+    for item_id in ("p01", "p02"):
+        answer = {"item_id": item_id, "clip_id": "", "values": {"motion": "A", "stable": "A"}}
+        path = f"/api/rating/tasks/{task['task_id']}/answers"
+        assert paired.phone.post(path, json=answer).is_success
+    key = {"idempotency_key": "told-once-test-0001"}
+    sent = paired.phone.post(f"/api/rating/tasks/{task['task_id']}/submit", json=key).json()
+    answer = rating_samples.acknowledgement(sent["submission_id"])
+
+    def acknowledge() -> None:
+        assert paired.sync.post("/sync/v1/rating-acknowledgements", json=answer).is_success
+
+    assert told(paired, acknowledge) == {"lists"}
+    assert told(paired, acknowledge) == set()
+
+
 # --- the counters -------------------------------------------------------------------------------------------------
 
 

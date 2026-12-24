@@ -215,6 +215,26 @@ function go(next) {
   location.hash = `#/rate/${encodeURIComponent(current.task_id)}/${next}`;
 }
 
+// PHONE-RATING-STATE: what Submit says is what the gateway's reply says, not only that something was sent.
+const REPLIES = { submitted: "reply_submitted", applied: "reply_applied", refused: "reply_refused" };
+
+// The gateway takes no more for this set (409 already_submitted, or 404 once the PC withdrew it): ask where it stands.
+async function takenNoMore(taskId, error) {
+  if (error.status === 404) return t("rating.reply_closed");
+  const set = await api(`/api/rating/tasks/${encodeURIComponent(taskId)}`).catch((failed) =>
+    failed.status === 404 ? { state: "done" } : null,
+  );
+  if (set?.state === "submitted") return t("rating.reply_already_sent");
+  if (set?.state === "done") return t(set.received ? "rating.reply_already_applied" : "rating.reply_closed");
+  return t("rating.reply_not_taken");
+}
+
+// Only from this sitting's own screen: one opened while the answers were being sent stays.
+function leave(taskId) {
+  const [, page, shown] = location.hash.split("/");
+  if (page === "rate" && shown && decodeURIComponent(shown) === taskId) location.hash = "#/rate";
+}
+
 async function submit(button) {
   const task = current;
   const ask = isSetup(task)
@@ -231,14 +251,20 @@ async function submit(button) {
       return;
     }
     submitKey = submitKey || idempotencyKey();
-    await api(`/api/rating/tasks/${encodeURIComponent(task.task_id)}/submit`, { idempotency_key: submitKey });
+    const path = `/api/rating/tasks/${encodeURIComponent(task.task_id)}/submit`;
+    const { state } = await api(path, { idempotency_key: submitKey });
     submitKey = null;
-    // Only from this sitting's own screen: one opened while the answers were being sent stays.
-    const [, page, shown] = location.hash.split("/");
-    if (page === "rate" && shown && decodeURIComponent(shown) === task.task_id) location.hash = "#/rate";
-    toast("Submitted. The PC records it when it next syncs.");
+    leave(task.task_id);
+    toast(t(`rating.${REPLIES[state] || "reply_not_taken"}`));
   } catch (error) {
-    toast(error.reason || (error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again."));
+    if (error.status === 404 || error.code === "already_submitted") {
+      submitKey = null;
+      const words = await takenNoMore(task.task_id, error);
+      leave(task.task_id);
+      toast(words);
+    } else {
+      toast(error.reason || (error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again."));
+    }
   } finally {
     button.disabled = false;
     updateFooter();
