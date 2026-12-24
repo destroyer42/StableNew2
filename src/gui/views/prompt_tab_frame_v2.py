@@ -1890,12 +1890,11 @@ class PromptTabFrame(ttk.Frame):
     def _assess_pack_readiness(self, pack, dirty: bool):
         projection = self._model_projection
         policy = projection.policy if projection is not None else resolve_model_policy(None)
-        model_name = projection.model_name if projection is not None else None
         return assess_pack_readiness(
             pack,
             policy,
-            model_name=model_name,
-            backend_id=new_job_image_backend_id(model_name),
+            model_name=projection.model_name if projection is not None else None,
+            backend_id=new_job_image_backend_id(getattr(projection, "model_name", None)),
             dirty=dirty,
             render_text=render_prompt_slot_text,
             lora_resolver=self._target_resolver(),
