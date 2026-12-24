@@ -211,8 +211,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     // Every clip of a group carries the same helpers, so every engine that would run must take them.
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
-    helpers.show(allTake);
-    helpers.startWith(allTake && (running.length ? running : [engine]).every((candidate) => candidate?.supports?.includes("default_helpers")));
+    helpers.show(allTake, running.length ? running : [engine]); // a new clip's default helpers come with them
     ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
     const ends = endsOnPicture(engine);

@@ -1597,9 +1597,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         interpolation = state.get("interpolation")
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
         self.finish_panel.restore(state.get("finishing"), state.get("interpolation"))
-        # likewise: none chosen. A form saved on an engine without helpers never said anything about them.
-        if "helper_loras" in state or self.helper_loras_panel.projection:
-            self.helper_loras_panel.restore(state.get("helper_loras"))
+        self.helper_loras_panel.restore_saved(state)  # likewise: none chosen
         self.ltx_lora_panel.restore(state.get("ltx_loras"))
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))

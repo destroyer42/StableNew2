@@ -135,7 +135,7 @@ def default_helper_slots(spec: Any) -> list[dict[str, Any]]:
     if not accepts_helper_loras(spec) or frames.get("default") != DEFAULT_HELPER_FRAMES:
         return []
     return [
-        {"helper": item.helper_id, **{half: item.default_strength for half in HALVES}}
+        {"helper": item.helper_id, **dict.fromkeys(HALVES, item.default_strength)}
         for item in WAN_HELPER_LORAS[:MAX_HELPER_SLOTS]
     ]
 

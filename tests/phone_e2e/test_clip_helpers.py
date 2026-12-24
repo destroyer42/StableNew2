@@ -119,8 +119,12 @@ def again_sheet(phone, gateway, info: dict[str, Any]) -> None:
     expect(phone.get_by_role("heading", name="Again with changes")).to_be_visible()
 
 
+def slot(phone, number: int):
+    return phone.get_by_label(f"Helper {number}", exact=True)
+
+
 def pick(phone, number: int, value: str) -> None:
-    phone.get_by_label(f"Helper {number}", exact=True).select_option(value)
+    slot(phone, number).select_option(value)
 
 
 def strength(phone, number: int, half: str):
@@ -142,9 +146,9 @@ def fits(phone) -> None:
 
 def test_make_a_clip_picks_two_helpers_and_their_strengths(phone, gateway) -> None:
     make_sheet(phone, gateway)
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("none")
+    expect(slot(phone, 1)).to_have_value("none")
     expect(strength(phone, 1, "high")).to_be_hidden()
-    expect(phone.get_by_label("Helper 2", exact=True)).to_be_hidden()
+    expect(slot(phone, 2)).to_be_hidden()
 
     pick(phone, 1, "helper-a")
     expect(strength(phone, 1, "high")).to_have_value("0.9")  # the PC's default
@@ -184,9 +188,9 @@ def test_a_workflow_without_helpers_hides_the_choice(phone, gateway) -> None:
     phone.get_by_label("Show experimental").check()
     phone.get_by_label("Engine").select_option(LTX)
 
-    expect(phone.get_by_label("Helper 1", exact=True)).to_be_hidden()
+    expect(slot(phone, 1)).to_be_hidden()
     phone.get_by_label("Engine").select_option(FULL)
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("helper-low")
+    expect(slot(phone, 1)).to_have_value("helper-low")
     assert asked(phone, gateway)["settings"] == {"helper_1": "helper-low", "helper_1_low": 0.5}
 
 
@@ -197,10 +201,10 @@ def test_engine_variants_hide_helpers_unless_every_engine_takes_them(phone, gate
     phone.get_by_text("Try variations").click()
     phone.get_by_label("Vary").select_option("workflow_id")
     phone.get_by_role("checkbox", name="A14B full picture").check()
-    expect(phone.get_by_label("Helper 1", exact=True)).to_be_visible()
+    expect(slot(phone, 1)).to_be_visible()
     phone.get_by_role("checkbox", name="LTX-2.5").check()
 
-    expect(phone.get_by_label("Helper 1", exact=True)).to_be_hidden()
+    expect(slot(phone, 1)).to_be_hidden()
     expect(phone.get_by_text("No helpers: not every chosen engine takes them.")).to_be_visible()
     phone.get_by_label(TICK["text"]).check()
     assert not any(key.startswith("helper") for key in asked(phone, gateway)["settings"])
@@ -250,19 +254,19 @@ def test_the_pcs_reason_is_shown_and_the_choice_kept(phone, gateway) -> None:
     )
 
     expect(phone.get_by_text(f"Not possible: {why}")).to_be_visible()
-    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("helper-a")
+    expect(slot(phone, 2)).to_have_value("helper-a")
 
 
 def test_again_starts_from_the_clips_helpers(phone, gateway) -> None:
     was = [{"id": "helper-a", "high": 0.7, "low": 0}, {"id": "helper-b", "high": 0.55, "low": 0.4}]
     again_sheet(phone, gateway, {"model_name": TAKES, "helpers": was})
 
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("helper-a")
+    expect(slot(phone, 1)).to_have_value("helper-a")
     expect(strength(phone, 1, "high")).to_have_value("0.7")
     expect(strength(phone, 1, "low")).to_have_value("0")
-    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("helper-b")
+    expect(slot(phone, 2)).to_have_value("helper-b")
     expect(strength(phone, 2, "high")).to_have_value("0.55")  # a desktop value between steps
-    expect(phone.get_by_label("Helper 1", exact=True).locator("option")).to_have_count(4)
+    expect(slot(phone, 1).locator("option")).to_have_count(4)
     fits(phone)
 
     assert asked(phone, gateway) == {"step": "prepare"}  # unchanged: the PC keeps them
@@ -294,7 +298,7 @@ def test_again_sends_a_changed_choice(phone, gateway, change, settings) -> None:
 
 def test_again_on_a_clip_that_says_no_helpers_starts_as_it_was(phone, gateway) -> None:
     again_sheet(phone, gateway, {"model_name": TAKES})
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("")
+    expect(slot(phone, 1)).to_have_value("")
     pick(phone, 1, "helper-b")
 
     assert asked(phone, gateway)["settings"] == {
@@ -307,7 +311,7 @@ def test_again_on_a_clip_that_says_no_helpers_starts_as_it_was(phone, gateway) -
 def test_again_hides_helpers_for_a_workflow_without_them(phone, gateway) -> None:
     again_sheet(phone, gateway, {"model_name": "ltx25_distilled_i2v_v1 1.0.0"})
 
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_count(0)
+    expect(slot(phone, 1)).to_have_count(0)
 
 
 def test_continue_offers_no_helpers(phone, gateway) -> None:
@@ -318,7 +322,7 @@ def test_continue_offers_no_helpers(phone, gateway) -> None:
     open_action(phone, "Continue clip")
 
     expect(phone.get_by_role("heading", name="Continue clip")).to_be_visible()
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_count(0)
+    expect(slot(phone, 1)).to_have_count(0)
     # Only the untouched prepare that reads the clip's prompts: nothing the owner did not ask.
     (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
     assert opened["action_request"]["params"] == {"step": "prepare"}
@@ -455,8 +459,8 @@ def test_a_new_clip_starts_with_the_pcs_default_helpers_and_they_can_be_changed(
     publish_engines(gateway, default=True)
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
-    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("helper-a")
-    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("helper-b")
+    expect(slot(phone, 1)).to_have_value("helper-a")
+    expect(slot(phone, 2)).to_have_value("helper-b")
     expect(strength(phone, 1, "high")).to_have_value("0.9")
     expect(strength(phone, 2, "low")).to_have_value("0.6")
     fits(phone)
@@ -479,7 +483,7 @@ def test_a_new_clips_default_helpers_can_be_taken_off(phone, gateway) -> None:
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
     pick(phone, 1, "helper-b")  # it moves up: a helper is used once
-    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("none")
+    expect(slot(phone, 2)).to_have_value("none")
     pick(phone, 2, "none")
     pick(phone, 1, "none")
 

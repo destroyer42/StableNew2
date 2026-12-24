@@ -170,6 +170,12 @@ class HelperLorasPanel(ttk.Frame):
         self._write(value)
         self._on_change()
 
+    def restore_saved(self, state: Mapping[str, Any]) -> None:
+        """A saved form keeps its choice, "none" included. One saved on an engine without helpers said nothing."""
+
+        if "helper_loras" in state or self._projection:
+            self.restore(state.get("helper_loras"))
+
     def _write(self, value: Any) -> None:
         slots = [item for item in value or () if isinstance(item, Mapping)]
         helpers = {item["id"]: item for item in self._projection.get("helpers") or ()}

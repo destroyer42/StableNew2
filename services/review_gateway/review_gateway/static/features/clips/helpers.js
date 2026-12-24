@@ -30,7 +30,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   if (!catalog?.helpers?.length) {
     const none = { key: "helpers", label: "Helper LoRAs", reason: "this PC offers no helper LoRAs here" };
     const set = (wanted) => ({ filled: false, skipped: Object.keys(wanted).some(isHelperKey) ? [none] : [] });
-    return { node: null, show: () => {}, startWith: () => {}, settings: () => ({}), all: () => ({}), slots: () => [], set, suggest: set };
+    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), slots: () => [], set, suggest: set };
   }
   const unknown = keep && !was;
   const known = (id) => catalog.helpers.find((helper) => helper.id === id);
@@ -108,8 +108,11 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   draw();
   // A new clip's rows start at the PC's default helpers until something else says what they hold.
   let fresh = !keep;
-  const startWith = (defaults) => {
-    if (!fresh) return;
+  // ``engines``: the ones that would run; every one must start a new clip with helpers.
+  const show = (visible, engines) => {
+    node.hidden = !visible;
+    if (!fresh || !engines) return;
+    const defaults = visible && engines.every((engine) => engine?.supports?.includes("default_helpers"));
     rows.forEach((each, position) => {
       const helper = defaults ? catalog.helpers[position] : null;
       each.select.value = helper ? helper.id : NONE;
@@ -201,5 +204,5 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const only = loose.length === given.length;
     return { filled: found.filled && !only, skipped: [...found.skipped, ...loose.map((key) => lost(key, t("clips.no_helper")))] };
   };
-  return { node, show: (visible) => (node.hidden = !visible), startWith, settings, all, slots, set, suggest };
+  return { node, show, settings, all, slots, set, suggest };
 }
