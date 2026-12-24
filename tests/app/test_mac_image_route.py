@@ -24,13 +24,13 @@ from src.queue.serial_attempt import (
 from src.queue.serial_attempt_repository import read_attempt, read_binding_snapshot
 from src.queue.serial_attempt_runtime import SerialRoute, take_slot
 from src.queue.video_backend_failure import runs_on_comfy
+from src.services import mac_image_collector, mac_image_link
 from src.services.mac_image_consent import (
     CHECKPOINT_FILES,
     CHECKPOINT_SHA256,
     MacImageApproval,
     bind_mac_image,
 )
-from src.services import mac_image_collector, mac_image_link
 from src.services.mac_image_link import MacImageObservation
 from src.services.mac_image_request import MacCheckpoint, MacImageRefusal
 from src.services.mac_image_route import MacImageRoute
