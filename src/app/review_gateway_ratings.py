@@ -80,8 +80,7 @@ ENCODE_SECONDS_PER_CYCLE = 20.0
 MOBILE_EDGE = 1280
 #: The ranking grid's tiles: three to a phone's width.
 THUMB_EDGE = 400
-# The phone lays out a choice item with more pictures than this two to a row (task.js): a large probe sitting.
-MANY_CLIPS = 6
+MANY_CLIPS = 6  # task.js shows a choice item with more two to a row: a large probe sitting
 #: Near lossless: the owner is judging these clips, so the phone copy must not add artifacts of its own.
 RATING_CRF = 18
 DESK_NOTE = "Rated on the PC."
@@ -507,9 +506,11 @@ class RatingTaskSync:
         log.warning("A cached phone copy does not decode and was removed to be made again")
         target.unlink(missing_ok=True)
 
-    def _thumbnail(self, rendition: Path) -> tuple[Path, dict[str, Any]] | None:
-        """The small copy of a picture's phone copy; ``None`` leaves the phone showing the phone copy."""
-
+    def _small_copy(self, files: dict[str, Path], variant: dict[str, Any] | None) -> Any:
+        """A picture's small copy, added to ``files``; ``None`` leaves the phone showing the phone copy."""
+        if not variant or variant["content_type"] != "image/webp":
+            return None
+        rendition = files[variant["sha256"]]
         target = rendition.with_name(f"{rendition.stem}-thumb.webp")
         if not target.is_file() or not verify_rating_image(target):
             partial = target.with_name(f"part-{os.getpid()}-{secrets.token_hex(6)}-{target.name}")
@@ -519,13 +520,14 @@ class RatingTaskSync:
                 self._install(partial, target)
             finally:
                 partial.unlink(missing_ok=True)
-        variant = {
+        small = {
             "sha256": file_digest(target),
             "bytes": target.stat().st_size,
             "content_type": "image/webp",
         }
         self._made.add(target.name)
-        return target, variant
+        files[small["sha256"]] = target
+        return small
 
     def _manifest(
         self,
@@ -560,15 +562,6 @@ class RatingTaskSync:
             files[variant["sha256"]] = target
             return variant
 
-        def small_copy(variant: dict[str, Any] | None) -> dict[str, Any] | None:
-            if not variant or variant["content_type"] != "image/webp":
-                return None
-            small = self._thumbnail(files[variant["sha256"]])
-            if not small:
-                return None
-            files[small[1]["sha256"]] = small[0]
-            return small[1]
-
         # Only a ranking with per-picture criteria is shown as a grid (the phone's grid.js).
         grid = spec.kind == "ranking" and any(c.get("scope") == "clip" for c in spec.criteria)
         items = []
@@ -581,7 +574,7 @@ class RatingTaskSync:
             if item.get("reference"):
                 entry["reference"] = media(item["reference"])
                 if reference_thumbs and spec.kind == "ranking":
-                    if small := small_copy(entry["reference"]):
+                    if small := self._small_copy(files, entry["reference"]):
                         entry["reference_thumb"] = small
             entry["clips"] = []
             many = spec.kind == "choice" and len(item.get("clips", [])) > MANY_CLIPS
@@ -590,7 +583,7 @@ class RatingTaskSync:
                 variant = clip["media"]
                 if mark_sound and variant and clip_has_sound(files[variant["sha256"]]):
                     clip["has_sound"] = True
-                if thumbs and (grid or many) and (small := small_copy(variant)):
+                if thumbs and (grid or many) and (small := self._small_copy(files, variant)):
                     clip["thumb"] = small
                 entry["clips"].append(clip)
             items.append(entry)
