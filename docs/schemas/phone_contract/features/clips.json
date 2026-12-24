@@ -6,7 +6,8 @@
     "batch_clips",
     "clip_motion",
     "clip_ltx_lora",
-    "clip_end_picture"
+    "clip_end_picture",
+    "clip_times"
   ],
   "actions": {
     "make_video": {
@@ -327,6 +328,19 @@
                       "type": "integer",
                       "minimum": 1
                     }
+                  },
+                  "times": {
+                    "description": "CLIP-LENGTH-COST: about how long each of presets_frames takes on this PC. Sent, with default_time, only to a gateway that lists the clip_times feature.",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 24
+                    }
+                  },
+                  "default_time": {
+                    "type": "string",
+                    "maxLength": 24
                   }
                 }
               },
