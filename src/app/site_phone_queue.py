@@ -89,8 +89,8 @@ class PhoneQueueView:
 
     def _queued_cause(self, job_id: str) -> str | None:
         queue = self._jobs.queue
-        if queue.is_gpu_quarantined():
-            return "gpu_quarantine"
+        if queue.is_gpu_quarantined() and queue.is_job_held_by_gpu_loss(job_id):
+            return "gpu_quarantine"  # not for a job of the Mac: this PC's card has no part in it
         if queue.is_webui_held() and queue.is_job_held_by_webui(job_id):
             return "backend_hold"  # BUG-FORGE-WAIT: a video or Comfy job is not waiting for Forge
         if queue.is_paused():

@@ -10,8 +10,9 @@ failure also holds the queue's ComfyUI jobs. A job refused because automatic sta
 Forge and other work keeps running. That hold is one of the queue's admission holds, and the WebUI admission re-check
 says nothing about it. Two things release it: the operator's "Try again" on the PC and the phone (``try_again``) or a
 restart, and an automatic re-check that really starts ComfyUI, sees it answer and stops it again. The re-check runs only
-while it holds the queue's dispatch slot (``JobQueue.try_reserve_dispatch``), so ComfyUI never starts beside a running
-job and no job starts beside it. "Try again", a pause and the application's close cancel a re-check that is under way.
+while it holds this PC's dispatch slot (``JobQueue.try_reserve_dispatch``), so ComfyUI never starts beside a running
+job of this PC and none starts beside it. A job of the Mac is not held, and it may start meanwhile. "Try again", a
+pause and the application's close cancel a re-check that is under way.
 A release is a trial, not a promise: the next ComfyUI start that fails puts the hold straight back, with the job
 returned to the queue, and after an automatic release only the operator can lift that second hold, so nothing loops.
 A GPU quarantine is a different hold and still wins: ``try_again`` never touches it.
@@ -215,7 +216,7 @@ class VideoBackendHold:
                 self._pending = self._schedule(BUSY_RECHECK_S, lambda: self._recheck(generation))
 
     def _recheck_in_slot(self, generation: int) -> bool:
-        """The try itself, while the queue claims nothing. Returns whether no counted next try is needed."""
+        """The try itself, while the queue claims no job of this PC. Returns whether no counted next try is needed."""
 
         token = _RecheckToken(self._queue)
         with self._lock:

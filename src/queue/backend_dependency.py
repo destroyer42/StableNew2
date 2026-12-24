@@ -23,7 +23,7 @@ from src.image_backends.image_backend_types import (
     FORGE_IMAGE_BACKEND_ID,
     resolve_image_backend_id,
 )
-from src.queue.serial_attempt import picture_bound
+from src.queue.serial_attempt import VIDEO_TARGET, chosen_worker, picture_bound, worker_of
 
 _WEBUI_IMAGE_BACKENDS = frozenset({A1111_IMAGE_BACKEND_ID, FORGE_IMAGE_BACKEND_ID})
 #: Image backends proven to run without the WebUI: frozen id -> (the stages it can execute, reason code). Each declares a
@@ -52,10 +52,18 @@ class BackendDependency(str, Enum):
     REQUIRES_WEBUI = "requires_webui"
     INDEPENDENT_VIDEO = "independent_video"
     INDEPENDENT_IMAGE = "independent_image"
+    #: Its worker is the Mac: no engine, model or graphics card of this PC has a part in it (FARM-2B).
+    NOT_ON_THIS_PC = "not_on_this_pc"
     UNRESOLVED = "unresolved_dependency"
 
 
-_INDEPENDENT = frozenset({BackendDependency.INDEPENDENT_VIDEO, BackendDependency.INDEPENDENT_IMAGE})
+_INDEPENDENT = frozenset(
+    {
+        BackendDependency.INDEPENDENT_VIDEO,
+        BackendDependency.INDEPENDENT_IMAGE,
+        BackendDependency.NOT_ON_THIS_PC,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,9 +85,9 @@ class DependencyAssessment:
 
     @property
     def held_by_gpu_loss(self) -> bool:
-        """Whether a GPU device-loss quarantine must keep this job queued (everything not proven GPU-free)."""
+        """Whether a loss of this PC's GPU must keep this job queued (all its work that is not proven GPU-free)."""
 
-        return not self.gpu_free
+        return not self.gpu_free and self.dependency is not BackendDependency.NOT_ON_THIS_PC
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -164,8 +172,14 @@ def _classify_dependency(
 def classify_record(record: Any) -> DependencyAssessment:
     """Classify an immutable ``NormalizedJobRecord`` without touching it."""
 
+    if worker_of(record) == "mac":
+        # Decided by the job's frozen worker alone, before its stages: the video pilot's look like this PC's.
+        pilot = chosen_worker(record) == VIDEO_TARGET
+        return DependencyAssessment(
+            BackendDependency.NOT_ON_THIS_PC, "serial_video" if pilot else "serial_picture"
+        )
     if picture_bound(record):
-        # Consented for the Mac: this PC's ComfyUI never runs it, so an outage or a start of it is not its concern.
+        # Nobody can read its worker. It is never taken for the Mac's, so this PC's graphics card holds still hold it.
         return DependencyAssessment(BackendDependency.INDEPENDENT_IMAGE, "serial_picture")
     workload = getattr(record, "workload", None)
     stages = [
