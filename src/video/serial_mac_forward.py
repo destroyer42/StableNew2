@@ -19,6 +19,11 @@ class MacLinkHold(AttemptConflict):
     """No usable observation. Retain Windows ownership and never infer remote failure."""
 
 
+class MacUnreachable(MacLinkHold):
+    """No channel to the Mac: refused, dropped or too slow. It says nothing about what was sent; the stored
+    attempt does. A Mac that answers but is not ready, or is not the approved one, is not this."""
+
+
 def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 

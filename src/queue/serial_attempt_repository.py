@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from src.queue.serial_attempt import (
+    CHOICE_KEY,
     CONSENT_KEY,
     IMAGE_TARGET,
     AttemptAcknowledgement,
@@ -34,11 +35,18 @@ KEY = "serial_attempt"
 # Existing v1 readers check this value for equality on writable open. This
 # reserved value denotes v1 with pending work that older writers cannot own.
 SERIAL_WRITER_VERSION = -150
-_CONSENT_KEY = f'"{CONSENT_KEY}":'
+#: Either mark makes a job another worker's. One with a damaged consent still has its choice, and the reverse.
+_WORKER_KEYS = (f'"{CONSENT_KEY}":', f'"{CHOICE_KEY}":')
+#: In the result of a job whose unreadable record the owner released: that record, as it was.
+UNREADABLE_RECORD = "unreadable_attempt"
+
+
+def _names_worker(snapshot: str) -> bool:
+    return any(key in snapshot for key in _WORKER_KEYS)
 
 
 def fence_writer(connection: sqlite3.Connection, snapshot: str | None = None) -> None:
-    if snapshot is None or _CONSENT_KEY in snapshot:
+    if snapshot is None or _names_worker(snapshot):
         connection.execute(
             "UPDATE repository_metadata SET value=? WHERE key='schema_version' AND value='1'",
             (str(SERIAL_WRITER_VERSION),),
@@ -47,12 +55,12 @@ def fence_writer(connection: sqlite3.Connection, snapshot: str | None = None) ->
 
 def release_writer(connection: sqlite3.Connection, snapshot: str | None = None) -> None:
     """Same transaction as the last terminal write, including pre-claim cancellation."""
-    if snapshot is not None and _CONSENT_KEY not in snapshot:
+    if snapshot is not None and not _names_worker(snapshot):
         return
     rows = connection.execute(
         "SELECT execution_metadata, njr_snapshot FROM jobs WHERE status IN ('running','queued')"
     )
-    if any(has_serial_attempt(row[0]) or _CONSENT_KEY in row[1] for row in rows):
+    if any(has_serial_attempt(row[0]) or _names_worker(row[1]) for row in rows):
         return
     connection.execute(
         "UPDATE repository_metadata SET value='1' WHERE key='schema_version' AND value=?",
@@ -324,6 +332,67 @@ def release_attempt(
             serial_attempt_fence=expected,
             result={"success": False, "run_id": expected.identity.job_id},
             error_message=error_message,
+        )
+    repository._emit(entry)
+    return committed
+
+
+def withdraw_unsent(repository: JobRepository, job_id: str) -> bool:
+    """Drop an attempt that never sent. The send mark is stored before the send, so ``PREPARED`` proves it."""
+    with repository.transaction() as connection:
+        row = _row(connection, job_id)
+        if not has_serial_attempt(row["execution_metadata"]):
+            return True
+        if _read(row).state != AttemptState.PREPARED:
+            return False
+        _strip(connection, row)
+        return True
+
+
+def _strip(connection: sqlite3.Connection, row: sqlite3.Row) -> None:
+    try:
+        metadata = _metadata(row["execution_metadata"])
+    except AttemptConflict:
+        metadata = {}  # not JSON any more; the caller keeps the text
+    metadata.pop(KEY, None)
+    connection.execute(
+        "UPDATE jobs SET execution_metadata = ?, updated_at = ? WHERE job_id = ?",
+        (
+            json.dumps(metadata, sort_keys=True, separators=(",", ":")),
+            datetime.utcnow().isoformat(),
+            row["job_id"],
+        ),
+    )
+
+
+def release_unreadable(repository: JobRepository, job_id: str) -> Job:
+    """The owner's second confirmation: end a job whose attempt record nobody can read. Never sent again.
+
+    The old text stays in the job's result. Refused for a record that can be read: that has its own release.
+    """
+    from src.queue.job_model import JobStatus
+
+    with repository.transaction() as connection:
+        row = _row(connection, job_id)
+        raw = str(row["execution_metadata"])
+        if row["status"] != "running" or not has_serial_attempt(raw):
+            raise AttemptConflict("There is no open Mac job to release")
+        try:
+            _read(row)
+        except AttemptConflict:
+            pass
+        else:
+            raise AttemptConflict("This record can be read; use the ordinary release")
+        _strip(connection, row)
+        job = repository._row_to_job(_row(connection, job_id), connection)
+        committed, entry = repository._apply_transition(
+            connection,
+            job,
+            JobStatus.FAILED,
+            expected_status=JobStatus.RUNNING,
+            result={"success": False, "run_id": job_id, UNREADABLE_RECORD: raw[:8000]},
+            error_message="Released by the owner; StableNew could not read its record of the Mac job, so "
+            "what the Mac did is unknown. Not sent again",
         )
     repository._emit(entry)
     return committed

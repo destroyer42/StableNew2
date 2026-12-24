@@ -577,6 +577,7 @@ class JobQueue(DispatchSlot):
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_worker": len(queued) - len(here),
+                "held_mac_wait": sum(1 for job in queued if self.serial_routes.pausing(job)),
                 "held_admission": sum(1 for job in here if self._held_by_admission_locked(job)),
                 **self._admission.summary([(self._assessment_locked(job), job) for job in queued]),
                 "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
@@ -996,7 +997,7 @@ class JobQueue(DispatchSlot):
             heapq.heapify(kept)
             self._queue = kept
 
-    def _commit_return(self, job: Job, action: str, *, counter: int | None) -> None:
+    def _commit_return(self, job: Job, action: str, *, counter: int | None, **reset: Any) -> None:
         candidate = self._candidate(
             job,
             progress=0.0,
@@ -1004,6 +1005,7 @@ class JobQueue(DispatchSlot):
             error_message=None,
             error_envelope=None,
             result=None,
+            **reset,
         )
         candidate.execution_metadata.last_control_action = action
         candidate.execution_metadata.return_to_queue_count += 1

@@ -113,22 +113,6 @@ def test_a_route_that_is_off_after_a_restart_holds_the_job(two, only) -> None:
     assert not s.mac.calls and not s.local
 
 
-def test_before_intent_an_unreachable_mac_fails_the_job_and_sends_nothing(two, monkeypatch) -> None:
-    s = two
-
-    def gone(*, deadline):
-        raise ConnectionRefusedError("private transport details")
-
-    monkeypatch.setattr(s.mac, "observe", gone)
-    run(s)
-    for _ in range(2):
-        assert row(s.service).status == JobStatus.FAILED
-        assert "private" not in str(row(s.service).error_message)
-        assert not owns_serial_attempt(s.mac.repo, JOB)
-        assert not s.mac.sent and not s.local
-        restart(s)
-
-
 def test_before_intent_a_stop_right_after_the_claim_never_runs_here(two) -> None:
     s = two
     s.route.queue_preview(s.service, s.route.preview(_record()), confirmed=True)

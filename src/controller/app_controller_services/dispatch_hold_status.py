@@ -11,7 +11,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, mac_picture_words
+from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, mac_age_words, mac_picture_words
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,9 @@ WEBUI_HINT = "waiting for the WebUI to prove ready again"
 FORGE_WAIT_HINT = "with autostart on, it starts by itself when their turn comes"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
+MAC_WAIT_HINT = (
+    "nothing was sent and they never run on this PC; StableNew asks again by itself, at most 10 minutes later"
+)
 WORKER_HINT = (
     "they never run on this PC. In Engine Settings, open Mac pilot and press Save to start the Mac route "
     "with the same approval, or cancel them"
@@ -48,8 +51,14 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
             f"{held_serial} waiting for the job on the Mac to end - if it does not end by itself, "
             f"{MAC_JOB_WAY_OUT}"
         )
+        if summary.get("serial_age"):
+            parts.append(str(summary["serial_age"]))
         if summary.get("serial_hold"):
             parts.append(str(summary["serial_hold"]).rstrip("."))
+    held_mac_wait = min(int(summary.get("held_mac_wait") or 0), held_worker)
+    if held_mac_wait > 0:
+        parts.append(f"{held_mac_wait} waiting because the Mac cannot be reached ({MAC_WAIT_HINT})")
+        held_worker -= held_mac_wait
     if held_worker > 0:
         parts.append(
             f"{held_worker} waiting for the Mac: its route is off, or its approval changed ({WORKER_HINT})"
@@ -98,7 +107,13 @@ def describe_dispatch_hold(queue: Any) -> str:
     if not callable(summary_of):
         return ""
     try:
-        return format_dispatch_hold({**summary_of(), "serial_hold": mac_picture_words(queue)})
+        return format_dispatch_hold(
+            {
+                **summary_of(),
+                "serial_hold": mac_picture_words(queue),
+                "serial_age": mac_age_words(queue),
+            }
+        )
     except Exception:
         logger.exception("Dispatch hold summary unavailable")
         return ""

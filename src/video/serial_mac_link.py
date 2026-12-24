@@ -24,6 +24,7 @@ from src.video.serial_mac_forward import (
     MacForward,
     MacLinkHold,
     MacObservation,
+    MacUnreachable,
 )
 from src.video.serial_result_contract import (
     MAX_FRAME_BYTES,
@@ -130,7 +131,9 @@ class SerialMacLink:
             raise MacLinkHold("Synthetic request changed")
         try:
             self._observe(self._clock())
-        except (OSError, ValueError, TypeError, EOFError):
+        except (OSError, EOFError):
+            raise MacUnreachable("Mac observation unavailable") from None
+        except (ValueError, TypeError):
             raise MacLinkHold("Mac observation unavailable") from None
 
     def dispatch(

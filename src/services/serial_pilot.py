@@ -28,6 +28,7 @@ from src.queue.serial_attempt_repository import (
     read_attempt,
     read_binding_snapshot,
     release_attempt,
+    release_unreadable,
 )
 from src.queue.serial_attempt_runtime import (
     SerialRecoveryAdapters,
@@ -35,11 +36,17 @@ from src.queue.serial_attempt_runtime import (
     attempt_route,
     reconcile_serial_attempts,
     refresh_serial_projection,
+    return_unsent,
 )
 from src.services.serial_attempt_service import SerialAttemptService
 from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
 from src.video.serial_attempt_binding import fixture_output_prefix, fixture_payload
-from src.video.serial_mac_forward import MacApproval, MacConnector, MacLinkHold
+from src.video.serial_mac_forward import (
+    MacApproval,
+    MacConnector,
+    MacLinkHold,
+    MacUnreachable,
+)
 from src.video.serial_mac_link import SerialMacLink
 from src.video.serial_preview import (
     PREPARED,
@@ -63,6 +70,14 @@ _FOLDERS_REFUSED = (
     "The clip cannot be collected: the output folder and the private folder for unfinished Mac clips "
     "must be two separate, real folders on one drive of this PC. Correct the output folder, restart "
     "StableNew, then press 'Check again'."
+)
+
+
+#: The second question, the same words on the PC and the phone.
+UNREADABLE_QUESTION = (
+    "StableNew cannot read its record of this Mac job. It does not know whether the job was sent. The Mac may "
+    "still be working on it, or may have finished it, and a result there is not collected. Releasing it records "
+    "the job as failed, never sends it again and lets the queue go on."
 )
 
 
@@ -156,8 +171,8 @@ class SerialPilot(SerialRoute):
             link = SerialMacLink(
                 service, identity, self.approval, forward, enabled=True, clock=self.clock
             )
-            # Refuse an unreachable Mac or a fence before any attempt exists: the job then
-            # fails plainly instead of holding the slot as a PREPARED attempt.
+            # Refuse here, before any attempt exists: the job then fails plainly, or waits for a Mac
+            # that cannot be reached, instead of holding the slot as a PREPARED attempt.
             link.preflight()
             if stopping():
                 raise MacLinkHold("Dispatch fenced")
@@ -265,12 +280,20 @@ def _concerns(record: object, target: str | None) -> bool:
     return target is None or chosen_worker(record) in (target, UNREADABLE, "")
 
 
+def _held_record(queue: JobQueue, job_id: str) -> object:
+    """``None`` when the row itself cannot be read; the job then concerns both routes."""
+    try:
+        return getattr(queue.get_job(job_id), "_normalized_record", None)
+    except (AttemptConflict, TypeError, ValueError, sqlite3.Error):
+        return None
+
+
 def held_mac_jobs(queue: JobQueue, target: str | None = None) -> list[str]:
     """Jobs with an unfinished attempt, all of them or those of one route. Projection only."""
     return sorted(
         job_id
         for job_id in queue._serial_attempt_ids
-        if _concerns(getattr(queue.get_job(job_id), "_normalized_record", None), target)
+        if _concerns(_held_record(queue, job_id), target)
     )
 
 
@@ -288,21 +311,68 @@ def open_mac_jobs(queue: JobQueue, target: str | None = None) -> list[str]:
     return sorted(found)
 
 
-def release_mac_job(queue: JobQueue, job_id: str, *, confirmed: bool) -> None:
-    """The owner checked the Mac: record the attempt as failed and free the queue. No Mac contact."""
+def unreadable_mac_job(queue: JobQueue, job_id: str) -> bool:
+    """An open Mac job whose stored attempt nobody can read. Only its own, second confirmation releases it."""
+    try:
+        read_attempt(queue.repository, job_id)
+    except AttemptConflict:
+        return owns_serial_attempt(queue.repository, job_id)
+    return False
+
+
+def release_mac_job(
+    queue: JobQueue, job_id: str, *, confirmed: bool, unreadable: bool = False
+) -> None:
+    """The owner checked the Mac: record the attempt as failed and free the queue. No Mac contact.
+
+    ``unreadable`` is the second confirmation, for a record that cannot be read. It releases no other."""
     if confirmed is not True:
         raise AttemptConflict("Release needs the owner's confirmation")
-    route = attempt_route(queue, job_id)
+    damaged = unreadable_mac_job(queue, job_id)
+    if damaged is not (unreadable is True):
+        raise AttemptConflict(
+            UNREADABLE_QUESTION if damaged else "This job has changed. Look at it again."
+        )
+    route = None if damaged else attempt_route(queue, job_id)
     busy = route.busy if route is not None else threading.Lock()
     if not busy.acquire(blocking=False):
         raise AttemptConflict("StableNew is talking to the Mac right now. Try again in a moment.")
     try:
         with queue.repository.defer_emissions(), queue._transition_lock:
-            release_attempt(queue.repository, read_attempt(queue.repository, job_id))
+            if damaged:
+                release_unreadable(queue.repository, job_id)
+                logger.warning("Mac job %s released by the owner without a readable record", job_id)
+            else:
+                release_attempt(queue.repository, read_attempt(queue.repository, job_id))
             refresh_serial_projection(queue)
     finally:
         busy.release()
     queue._notify_state_listeners()
+
+
+def _waits_for_mac(
+    queue: JobQueue, job: Job, pilot: SerialRoute, exc: Exception, stopping: Callable[[], bool]
+) -> bool:
+    """An unreachable Mac and nothing sent: the job waits in the queue. A pressed Cancel still ends it."""
+    if not isinstance(exc, MacUnreachable):
+        queue.serial_routes.answered(pilot.target_id)
+        return False
+    try:
+        closing = queue.is_dispatch_fenced()
+        # The pause starts first, so nothing can claim the job again before it is set.
+        pause = queue.serial_routes.wait(pilot.target_id)
+        if not return_unsent(queue, job.job_id, wait=closing or not stopping()):
+            return False
+    except (AttemptConflict, OSError, RuntimeError, ValueError, TypeError, sqlite3.Error):
+        logger.exception("Mac job %s could not go back to waiting", job.job_id)
+        return False
+    pilot.holds.pop(job.job_id, None)
+    logger.warning(
+        "Mac job %s waits: the Mac cannot be reached, nothing was sent. Next look in %.0f s",
+        job.job_id,
+        pause,
+    )
+    return True
 
 
 def settle_serial(
@@ -325,6 +395,7 @@ def settle_serial(
                     pilot.recover(queue, job.job_id, stopping)
                 else:
                     pilot.execute(queue, job, stopping)
+                queue.serial_routes.answered(pilot.target_id)
             except PublicationProbeUnavailable:
                 if not isinstance(pilot, SerialPilot):
                     raise
@@ -342,7 +413,10 @@ def settle_serial(
         LookupError,
         AttributeError,
         sqlite3.Error,
-    ):
+    ) as exc:
+        if not recovery and pilot is not None:
+            if _waits_for_mac(queue, job, pilot, exc, stopping):
+                return
         # Do not include remote text, paths or payloads in the log or History.
         if not recovery and not owns_serial_attempt(queue.repository, job.job_id):
             queue.publish_result(

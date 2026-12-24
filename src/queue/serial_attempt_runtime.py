@@ -5,12 +5,25 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from src.queue.serial_attempt import IMAGE_TARGET, MAC_TARGETS, AttemptConflict, chosen_worker
-from src.queue.serial_attempt_repository import pending_attempt_ids, read_attempt
+from src.queue.job_model import JobStatus
+from src.queue.mac_hold_watch import MacHoldWatch
+from src.queue.serial_attempt import (
+    IMAGE_TARGET,
+    MAC_TARGETS,
+    AttemptConflict,
+    chosen_worker,
+    worker_of,
+)
+from src.queue.serial_attempt_repository import (
+    pending_attempt_ids,
+    read_attempt,
+    withdraw_unsent,
+)
 from src.services.serial_attempt_service import (
     PublicationReader,
     ReceiptReader,
@@ -54,6 +67,14 @@ def mac_picture_words(queue: object, job_id: str | None = None) -> str:
     return next((holds[found] for found in wanted if found in held and found in holds), "")
 
 
+def mac_age_words(queue: object) -> str:
+    """How long the open Mac job is open, and what is wrong once a limit has passed. No database read."""
+    routes = getattr(queue, "serial_routes", None)
+    if not isinstance(routes, SerialRoutes):
+        return ""
+    return "; ".join(hold.late or hold.age_words() for hold in routes.watch.holds())
+
+
 @dataclass(frozen=True)
 class SerialRecoveryAdapters:
     """Explicit caller-owned bounded readers for the original target. No settings activation."""
@@ -62,6 +83,11 @@ class SerialRecoveryAdapters:
     receipts: ReceiptReader
     publications: PublicationReader
     enabled: bool = False
+
+
+#: Pauses between two looks at a Mac that cannot be reached, doubling from the first to the longest.
+FIRST_PAUSE_SECONDS = 30.0
+MAX_PAUSE_SECONDS = 600.0
 
 
 class SerialRoute:
@@ -89,8 +115,26 @@ class SerialRoutes:
     job at a time. A job whose route is missing here is held or refused; it never runs on this PC.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._routes: dict[str, SerialRoute] = {}
+        self._clock = clock
+        self._waits: dict[str, tuple[float, float]] = {}  # target -> (not before, the pause so far)
+        self.watch = MacHoldWatch()
+
+    def wait(self, target_id: str) -> float:
+        """This worker could not be reached: ask it again after a pause that grows up to a limit."""
+        _until, last = self._waits.get(target_id, (0.0, 0.0))
+        pause = min(MAX_PAUSE_SECONDS, last * 2 or FIRST_PAUSE_SECONDS)
+        self._waits[target_id] = (self._clock() + pause, pause)
+        return pause
+
+    def answered(self, target_id: str) -> None:
+        self._waits.pop(target_id, None)
+
+    def pausing(self, job: Job) -> bool:
+        """The job waits because its worker could not be reached a moment ago."""
+        until, _pause = self._waits.get(chosen_worker(job._normalized_record), (0.0, 0.0))
+        return self._clock() < until
 
     def __bool__(self) -> bool:
         return bool(self._routes)
@@ -106,10 +150,10 @@ class SerialRoutes:
         """The job names a worker whose route is off, or that route's approval changed. It waits here for it;
         it never runs on this PC."""
         record = job._normalized_record
-        if not chosen_worker(record):
+        if worker_of(record) == "local":
             return False
         route: Any = self.for_record(record)
-        return route is None or not route.accepts(record)
+        return route is None or not route.accepts(record) or self.pausing(job)
 
     def switch(self, target_id: str, route: SerialRoute | None) -> None:
         """One route on, or off with ``None``. The other route is not touched."""
@@ -119,6 +163,7 @@ class SerialRoutes:
         if route is not None:
             routes[target_id] = route
         self._routes = routes  # replaced whole: readers hold no lock
+        self.answered(target_id)
 
 
 def attempt_route(queue: JobQueue, job_id: str) -> SerialRoute | None:
@@ -133,19 +178,52 @@ def refresh_serial_projection(queue: JobQueue) -> None:
         previous = queue._serial_attempt_ids
         queue._serial_attempt_ids = previous | pending  # fail closed if projection fails
     unreadable: set[str] = set()
+    seen: dict[str, tuple[Any, tuple[object, ...] | None]] = {}
     for job_id in previous | pending:
         try:
             row = queue.repository.get_job_model(job_id)
         except (AttemptConflict, TypeError, ValueError, sqlite3.Error):
             logger.exception("Serial attempt %s requires action; cannot project its row", job_id)
             unreadable.add(job_id)
+            seen[job_id] = (None, None)
             continue
         if row is not None:
             with queue._lock:
                 job = queue._jobs.get(job_id) or row
                 queue._project_locked(job, row)
+            if job_id in pending:
+                seen[job_id] = (row.started_at, _progress(queue, job_id))
     with queue._lock:
         queue._serial_attempt_ids = pending | unreadable
+    queue.serial_routes.watch.observe(seen)
+
+
+def _progress(queue: JobQueue, job_id: str) -> tuple[object, ...] | None:
+    try:
+        attempt = read_attempt(queue.repository, job_id)
+    except (AttemptConflict, TypeError, ValueError):
+        return None
+    return attempt.identity.attempt_id, attempt.revision
+
+
+def return_unsent(queue: JobQueue, job_id: str, *, wait: bool) -> bool:
+    """The Mac could not be reached. Without a stored send mark nothing was sent: drop the attempt, and with
+    ``wait`` put the job back in its place in the queue. False: something may have been sent, or no such job."""
+    with queue.repository.defer_emissions(), queue._transition_lock:
+        if not withdraw_unsent(queue.repository, job_id):
+            return False
+        refresh_serial_projection(queue)
+        if not wait:
+            return False
+        with queue._lock:
+            job = queue._running_locked(job_id)
+            counter = queue._claimed_counters.get(job_id)
+        if job is None:
+            return False
+        # It did not start: its age counts from the claim that reaches the Mac.
+        queue._commit_return(job, "mac_unreachable_wait", counter=counter, started_at=None)
+    queue._notify_status(job, JobStatus.QUEUED)
+    return True
 
 
 def reconcile_serial_attempts(queue: JobQueue, adapters: SerialRecoveryAdapters | None) -> None:

@@ -319,6 +319,8 @@ class SingleNodeJobRunner:
         """Wait for work; when only held work remains (a hold or the GPU quarantine), wait longer (no hot spin)."""
         try:
             held_only = False
+            if getattr(self.job_queue, "_serial_attempt_ids", None):
+                self.job_queue.serial_routes.watch.holds()  # logs a job past a limit, once
             # The full summary is O(queue): only build it while a hold or quarantine can be the reason for idling.
             if self.job_queue.is_webui_held() or any(
                 getattr(self.job_queue, name, lambda: False)()
@@ -610,6 +612,7 @@ class SingleNodeJobRunner:
                 if self._stop_event.wait(min(poll, max(0.0, deadline - time.monotonic()))):
                     break
                 settle_serial(self.job_queue, job, closing, recovery=True)
+                self.job_queue.serial_routes.watch.holds()  # logs a job past a limit, once
             if job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
                 self.job_queue._notify_status(job, job.status)
                 self._notify(job, job.status)
