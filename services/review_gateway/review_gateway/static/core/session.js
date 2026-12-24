@@ -1,6 +1,7 @@
 // What this phone may do: the session's grants, read once.
 
 import { api } from "./api.js";
+import { bus } from "./bus.js";
 
 let scopes = null; // the session's grants, read once
 
@@ -13,16 +14,25 @@ export const forgetScopes = () => {
 // Screens ask at once, all of them: they share the one read that is on its way.
 let reading = null;
 
+// PHONE-CREATE-REDRAW: told once, here, when what canQueue() answers changes. A read that fails holds nothing and tells
+// nobody.
+function hold(list) {
+  const before = canQueue();
+  scopes = list;
+  if (canQueue() !== before) bus.emit("session:grants");
+  return scopes;
+}
+
 // PHONE-UX-21B: the grants the start-up call (or the last one, saved) named.
 export const setScopes = (list) => {
-  scopes = Array.isArray(list) ? list : null;
+  hold(Array.isArray(list) ? list : null);
 };
 export const heldScopes = () => scopes;
 
 export async function loadScopes() {
   if (scopes !== null) return scopes;
   reading ??= api("/api/session")
-    .then((session) => (scopes = session.scopes || []))
+    .then((session) => hold(session.scopes || []))
     .catch(() => [])
     .finally(() => {
       reading = null;
