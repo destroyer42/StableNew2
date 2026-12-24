@@ -16,13 +16,11 @@ from playwright.sync_api import expect
 from tests.phone_e2e import test_pack_units as units
 from tests.phone_e2e import test_pack_variations as variations
 from tests.phone_e2e.harness import hook
-from tests.phone_e2e.sizes import viewport
+from tests.phone_e2e.sizes import SMALL, viewport
 from tests.phone_e2e.test_engine_info import open_make_a_clip
 from tests.phone_e2e.test_follow import open_follow_from_a_movement
 from tests.phone_e2e.test_recipe_editor import SEA, names, publish_editor, recipes_screen
 from tests.phone_e2e.test_run_pack import RUN_SET, put_section
-
-NARROW = (360, 740)
 
 FORM = """() => [...document.querySelectorAll('input, select, textarea')]
   .map((one) => [one.getAttribute('aria-label'), one.type === 'checkbox' ? one.checked : one.value])"""
@@ -75,7 +73,7 @@ def open_and_close(phone, help_id: str) -> None:
 
 
 def test_make_a_clip_has_a_button_for_each_page_and_none_for_a_hidden_field(phone, gateway) -> None:
-    phone.set_viewport_size(viewport(NARROW))
+    phone.set_viewport_size(viewport(SMALL))
     wanted = ("video.engine", "video.length", "video.motion_preset", "video.vary")
     help_is(phone, *map(page, (*wanted, "video.end_picture")))
     open_make_a_clip(phone, gateway, info=False)
@@ -91,7 +89,7 @@ def test_make_a_clip_has_a_button_for_each_page_and_none_for_a_hidden_field(phon
 
 
 def test_follow_a_movement_has_buttons_beside_its_choices(phone, gateway) -> None:
-    phone.set_viewport_size(viewport(NARROW))
+    phone.set_viewport_size(viewport(SMALL))
     help_is(phone, page("motion.align"), page("motion.length"))
     open_follow_from_a_movement(phone, gateway)
 
@@ -106,7 +104,7 @@ def test_a_pack_row_has_a_button_for_its_variations(phone, gateway) -> None:
     variations.publish_slot_pack(gateway)
     help_is(phone, page("prompts.pack.variations"))
     variations.edit_row_one(phone, gateway)
-    phone.set_viewport_size(viewport(NARROW))
+    phone.set_viewport_size(viewport(SMALL))
 
     open_and_close(phone, "prompts.pack.variations")
     assert fits(phone)
@@ -143,11 +141,11 @@ def test_a_recipe_editor_has_buttons_and_keeps_what_was_typed(phone, gateway) ->
         page("prompts.recipe.revision"),
         page("video.negative_prompt", ("negative",)),
     )
-    phone.set_viewport_size(viewport(NARROW))
+    phone.set_viewport_size(viewport(SMALL))
     publish_editor(gateway, [SEA])
     recipes_screen(phone, gateway, 1)
-    names(phone).filter(has_text="Sea").click()
-    phone.get_by_role("textbox", name="Motion words").fill("bows")
+    names(phone).first.click()
+    phone.locator("[aria-label='Motion words']").fill("bows")
 
     for help_id in ("video.negative_prompt", "prompts.recipe.revision"):
         open_and_close(phone, help_id)
