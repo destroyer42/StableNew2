@@ -75,7 +75,7 @@ from src.gui_v2.style_consistency_view import (
     describe_style,
     selector_empty_state,
 )
-from src.image_backends.image_backend_types import configured_image_backend_id
+from src.image_backends.image_backend_types import new_job_image_backend_id
 from src.image_backends.model_policy import resolve_model_policy
 from src.prompting.pack_target_readiness import assess_pack_readiness
 from src.prompting.prompt_adaptation import PromptAdaptationInput, adapt_prompt_for_target
@@ -1894,7 +1894,7 @@ class PromptTabFrame(ttk.Frame):
             pack,
             policy,
             model_name=projection.model_name if projection is not None else None,
-            backend_id=configured_image_backend_id(),
+            backend_id=new_job_image_backend_id(getattr(projection, "model_name", None)),
             dirty=dirty,
             render_text=render_prompt_slot_text,
             lora_resolver=self._target_resolver(),

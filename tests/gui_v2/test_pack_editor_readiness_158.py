@@ -136,7 +136,9 @@ def tab(tk_root: tk.Tk, tmp_path: Path, monkeypatch):
     frame.target_lora_resolver = _resolver({})
     boxes = Mock()
     monkeypatch.setattr(prompt_tab_frame_v2, "messagebox", boxes)
-    monkeypatch.setattr(prompt_tab_frame_v2, "configured_image_backend_id", lambda: "forge_webui")
+    monkeypatch.setattr(
+        prompt_tab_frame_v2, "new_job_image_backend_id", lambda _model: "forge_webui"
+    )
     frame.boxes = boxes
     yield frame
     frame.destroy()
