@@ -56,14 +56,15 @@ from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 CONTROL = "run_pack"
 #: PMF-2: the gateway feature for the ``pack_settings`` section (an older gateway would refuse its name).
-SETTINGS_FEATURE = "pack_settings"
+SETTINGS_FEATURE = gateway_flags.PACK_SETTINGS
 #: QWEN20-STEPS-CHOICE: the gateway feature and section of the two step choices.
-STEPS_FEATURE = "step_choices"
+STEPS_FEATURE = gateway_flags.STEP_CHOICES
 SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).

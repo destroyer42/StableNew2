@@ -17,9 +17,10 @@ from typing import Any
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json, utc_text
 from src.review.ai_looks import NO_SUGGESTION, NOT_LOOKED, SUGGESTION, LookIndex, LookView
+from src.utils import review_gateway_flags as gateway_flags
 
 #: The gateway feature that takes the section; an older gateway is sent none.
-AI_LOOKS_FEATURE = "ai_looks"
+AI_LOOKS_FEATURE = gateway_flags.AI_LOOKS
 SECTION = "ai_looks"
 #: As many of the newest published pictures as are asked about; the section's size then cuts it.
 NEWEST_PICTURES = 2000

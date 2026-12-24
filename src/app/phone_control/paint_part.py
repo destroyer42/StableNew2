@@ -20,13 +20,14 @@ from src.app.phone_control.validate import plain_words, validate_settings
 from src.app.review_gateway_protocol import ActionInput
 from src.app.site_media_files import SiteOutputError
 from src.controller.masked_edit_service import MaskEditSettings
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
 ACTION = "use_picture"
 TOOL = "part"
-FEATURE = "paint_part"
+FEATURE = gateway_flags.PAINT_PART
 TITLE = "Change a part"
 SETTINGS_VERSION = 1
 MAX_MODELS = 200

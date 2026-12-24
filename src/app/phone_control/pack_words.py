@@ -50,13 +50,14 @@ from src.app.phone_control.validate import unsafe_file_tag
 from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.promptpacks.model_sections import FAMILY_NAMES, KNOWN_FAMILIES, may_have_section
 from src.promptpacks.section_write import PackChanged, RowGone, write_row_words
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.atomic_io import atomic_write_text
 
 log = logging.getLogger(__name__)
 
 CONTROL = "pack_words_save"
 #: The gateway feature for the control and both sections.
-FEATURE = "pack_words"
+FEATURE = gateway_flags.PACK_WORDS
 #: Beside the sync ledger: one small file a finished save, by receipt id (never its words).
 RESULT_FOLDER = "pack_words"
 LIMITS = {"text": 4000, "negative": 2000}

@@ -18,13 +18,14 @@ from PIL import Image
 from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.item_files import resolve_item
 from src.app.phone_control.plan import ActionRefused, ControlContext
+from src.utils import review_gateway_flags as gateway_flags
 
 ID_KEY: Final = "end_library_id"
 SHA_KEY: Final = "end_sha256"
 #: The engine entry's ``supports`` token: the clip form then asks for the end picture.
 SUPPORTS_TOKEN: Final = "end_picture"
 #: The gateway flag: only a page that asks for the end picture is offered these engines.
-END_FEATURE: Final = "clip_end_picture"
+END_FEATURE: Final = gateway_flags.CLIP_END_PICTURE
 SHOWN: Final = "the picture you chose"
 
 NEEDED: Final = (

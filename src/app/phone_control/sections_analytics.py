@@ -20,9 +20,10 @@ from src.analytics import catalogue_view as cv
 from src.analytics import model_catalogue as mc
 from src.app.phone_control.plan import Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.file_cache import FileCache
 
-FEATURE: Final = "analytics"
+FEATURE: Final = gateway_flags.ANALYTICS
 SECTION: Final = "analytics"
 _MAX_PAGES: Final = 200
 _MAX_TEXT: Final = 8000

@@ -35,27 +35,28 @@ from src.review.review_lanes import (
     lane_state,
 )
 from src.review.review_lists import CLIP, DELETED_LANE, IMAGE, MAX_NOTE, ReviewLists
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.storyboard_cuts import read_job
 from src.video.storyboard_import import recorded_output_paths
 
 log = logging.getLogger(__name__)
 
 #: The gateway feature that takes ``unavailable`` on a lane item.
-UNAVAILABLE_FEATURE = "lane_item_unavailable"
+UNAVAILABLE_FEATURE = gateway_flags.LANE_ITEM_UNAVAILABLE
 #: LANE-FREE: the gateway takes verdict ``hold`` and ``held`` on a lane item.
-LANE_HOLD_FEATURE = "lane_hold"
+LANE_HOLD_FEATURE = gateway_flags.LANE_HOLD
 #: PHONE-MOTION: the gateway takes the ``motion_harvest`` control, and ``review_lists`` may say this PC does too.
-MOTION_HARVEST_FEATURE = "motion_harvest"
+MOTION_HARVEST_FEATURE = gateway_flags.MOTION_HARVEST
 #: CLIP-REVIEW CR-4: the gateway takes the ``use_frame`` control, and ``review_lists`` may say this PC does too.
-USE_FRAME_FEATURE = "use_frame"
+USE_FRAME_FEATURE = gateway_flags.USE_FRAME
 #: MORE-INFO-2: the gateway takes the ``item_settings`` control, and ``review_lists`` may say this PC does too.
-ITEM_SETTINGS_FEATURE = "item_settings"
+ITEM_SETTINGS_FEATURE = gateway_flags.ITEM_SETTINGS
 #: CLIP-OPEN-SOURCE: the gateway takes ``start_picture`` on that control, and the list may say this PC does too.
-START_PICTURE_FEATURE = "start_picture"
+START_PICTURE_FEATURE = gateway_flags.START_PICTURE
 #: DELETE-OWN-LANE: the gateway takes the "Deleted" lane and ``note`` on its items.
-DELETED_FEATURE = "lane_item_note"
+DELETED_FEATURE = gateway_flags.LANE_ITEM_NOTE
 #: PHONE-REDO-ENGINE: the gateway takes ``again`` on that control, and the list may say this PC does too.
-AGAIN_ENGINE_FEATURE = "clip_again_engine"
+AGAIN_ENGINE_FEATURE = gateway_flags.CLIP_AGAIN_ENGINE
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
