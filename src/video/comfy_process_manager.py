@@ -580,14 +580,26 @@ class ComfyProcessManager:
         except Exception as exc:
             if self.owns_process:
                 waited = time.monotonic() - waiting_since
-                raise ComfyLaunchFailed(
-                    self._startup_failure_detail(base_url, exc, waited_seconds=waited)
-                ) from exc
+                # The message first: it reads the live process and its output.
+                detail = self._startup_failure_detail(base_url, exc, waited_seconds=waited)
+                if not self._became_ready:
+                    self._stop_never_ready()
+                raise ComfyLaunchFailed(detail) from exc
             raise
         if ready and self.owns_process and not self._became_ready:
             self._became_ready = True
             log_request_guard_state(base_url, self._owned_nodes)
         return ready
+
+    def _stop_never_ready(self) -> None:
+        """Stop an owned child that never got ready, so it does not keep its memory. Never raises."""
+
+        try:
+            # Not ``stop()``: that would make a start in progress think someone else asked it to give up.
+            with self._starts.process_lock:
+                self._stop_locked(5.0, "never became ready")
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            logger.warning("Could not stop the ComfyUI that never became ready", exc_info=True)
 
     def ensure_running(
         self,

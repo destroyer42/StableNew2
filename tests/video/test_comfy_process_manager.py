@@ -505,6 +505,57 @@ def test_a_runtime_that_already_served_gets_the_normal_limit(monkeypatch) -> Non
     with pytest.raises(ComfyLaunchFailed):
         manager.check_health()
     assert clock.now - since <= 185
+    assert manager.owns_process is True  # it served, so a later failed check is not a failed start
+
+
+@pytest.mark.parametrize(
+    ("server_up_at", "exit_code", "state"),
+    [
+        (NEVER, 3, "process=exited (return code 3)"),
+        (NEVER, None, "process=alive"),
+        (10, None, "process=alive"),
+    ],
+    ids=["exits", "never-answers", "answers-never-ready"],
+)
+def test_a_failed_start_leaves_no_owned_process(
+    monkeypatch, server_up_at, exit_code, state
+) -> None:
+    _Clock(monkeypatch, server_up_at=server_up_at, ready_at=NEVER)
+    launch = _FakeManaged.start
+
+    def start(managed):
+        process = launch(managed)
+        process._returncode = exit_code
+        managed._stderr.append("out of memory")
+        return process
+
+    monkeypatch.setattr(_FakeManaged, "start", start)
+    manager = _manager(ComfyProcessConfig(command=["python", "main.py"]))
+    monkeypatch.setattr(manager, "_start_exit_watch", lambda *_args: None)
+    monkeypatch.setattr(manager, "_observe_activity", lambda _pid: None)
+
+    with pytest.raises(ComfyLaunchFailed) as caught:
+        manager.ensure_running()
+
+    (managed,) = _FakeManaged.instances
+    assert managed.stopped is True
+    assert manager.owns_process is False
+    assert state in str(caught.value)
+    assert "stderr_tail=['out of memory']" in str(caught.value)
+
+
+def test_a_running_child_that_never_got_ready_is_replaced_and_its_successor_stopped(
+    monkeypatch,
+) -> None:
+    clock = _Clock(monkeypatch, server_up_at=NEVER, ready_at=NEVER)
+    manager = _starting_manager(monkeypatch, lambda _pid: (int(clock.now), 0, 0))
+
+    # The manager's own stop must not read as "someone stopped this start".
+    with pytest.raises(ComfyLaunchFailed, match="did not become ready"):
+        manager.ensure_running()
+
+    assert [managed.stopped for managed in _FakeManaged.instances] == [True, True]
+    assert manager.owns_process is False
 
 
 def test_tree_activity_changes_when_a_process_works() -> None:
