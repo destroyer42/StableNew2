@@ -9,6 +9,8 @@ both or neither (:func:`mark_for_choice` -> the take marks).
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,10 +23,13 @@ from src.controller.continue_clip import (
     inspect_continuation,
 )
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
+from src.state import remake_pairs
 from src.video.motion_intent import compose_prompt, frames_for_duration
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_requests import ContinueResult
 from src.video.storyboard_tree import StoryboardTree
+
+log = logging.getLogger(__name__)
 
 #: What may change on a take (the rest of a clip's settings need a single clip).
 TAKE_CHANGE_KEYS = frozenset({"prompt", "motion", "negative", "duration_seconds", "seed"})
@@ -172,26 +177,55 @@ def mark_take(service: StoryboardSubmissionService, job_id: str, mark: str) -> b
     return True
 
 
-#: Remakes the desktop queued this run, per Storyboard: ``(original take id, remake take id)``.  The phone pairs
-#: through its ledger; the desktop keeps the pairs here until the owner settles them (a restart forgets them, the
-#: takes and their marks stay).
-_PENDING: dict[str, list[tuple[str, str]]] = {}
-
-
 def remember_remake(storyboard_id: str, original_take: str, remake_take: str) -> None:
-    pairs = _PENDING.setdefault(storyboard_id, [])
-    if (original_take, remake_take) not in pairs:
-        pairs.append((original_take, remake_take))
+    """Pair a remake the desktop queued with its original until the owner settles them (the phone pairs through its
+    ledger).  The pairs are saved, so a restart keeps them (:mod:`src.state.remake_pairs`)."""
+
+    remake_pairs.default_store().add(storyboard_id, original_take, remake_take)
 
 
 def pending_remakes(storyboard_id: str) -> tuple[tuple[str, str], ...]:
-    return tuple(_PENDING.get(storyboard_id, ()))
+    return tuple(
+        (original, remake)
+        for found, original, remake in remake_pairs.default_store().all()
+        if found == storyboard_id
+    )
 
 
 def forget_remake(storyboard_id: str, original_take: str, remake_take: str) -> None:
-    pairs = _PENDING.get(storyboard_id, [])
-    if (original_take, remake_take) in pairs:
-        pairs.remove((original_take, remake_take))
+    remake_pairs.default_store().forget(storyboard_id, original_take, remake_take)
+
+
+def _pair_is_gone(service: StoryboardSubmissionService, pair: tuple[str, str, str]) -> bool:
+    """The Storyboard or one of the two takes no longer exists, or none of a take's jobs does."""
+
+    storyboard_id, *take_ids = pair
+    root = service.store.root
+    if not (root / f"{storyboard_id}.json").exists():
+        return root.is_dir()  # a folder that is not there (a drive away) proves nothing
+    takes = {take.take_id: take for take in service.store.load(storyboard_id).takes}
+    if any(take_id not in takes for take_id in take_ids):
+        return True
+    repository = service.job_repository()
+    return any(
+        takes[take_id].attempts
+        and all(repository.get_job(job_id) is None for job_id in takes[take_id].attempts)
+        for take_id in take_ids
+    )
+
+
+def prune_remakes(service: StoryboardSubmissionService) -> None:
+    """Forget the pairs nobody can settle any more.  A pair that cannot be checked is kept."""
+
+    store = remake_pairs.default_store()
+    for pair in store.all():
+        try:
+            gone = _pair_is_gone(service, pair)
+        except (OSError, ValueError, KeyError, RuntimeError, sqlite3.Error) as error:
+            log.debug("A remade take was not checked (%s)", type(error).__name__)
+            continue
+        if gone:
+            store.forget(*pair)
 
 
 def settle_takes(
@@ -224,6 +258,7 @@ __all__ = [
     "forget_remake",
     "mark_take",
     "pending_remakes",
+    "prune_remakes",
     "remember_remake",
     "remake_of",
     "remake_take",

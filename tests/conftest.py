@@ -489,6 +489,17 @@ def _isolate_global_prompt_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_remake_pairs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pytest never reads or writes the desktop's saved remake pairs under the checkout's ``state/``."""
+
+    from src.state import remake_pairs
+
+    monkeypatch.setattr(
+        remake_pairs, "DEFAULT_PATH", tmp_path.with_name(tmp_path.name + "-RemakePairs") / "p.json"
+    )
+
+
+@pytest.fixture(autouse=True)
 def _isolate_app_settings_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Pytest never reads or writes the operator's per-user ``settings.json`` (or its two companion files).
 

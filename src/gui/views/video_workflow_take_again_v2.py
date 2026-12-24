@@ -17,6 +17,7 @@ from typing import Any
 from src.controller.continue_clip import ClipContinuation, ContinueRefused, branched_take
 from src.controller.take_again import (
     TakeAgainRefused,
+    prune_remakes,
     remake_of,
     remake_take,
     remember_remake,
@@ -257,6 +258,7 @@ class TakeAgainHost:
         self._on_status("Queueing the new take...")
 
         def work() -> WorkOutcome:
+            prune_remakes(service)  # on the worker: it reads Storyboards and jobs
             return WorkOutcome(value=remake_take(service, clip, change))
 
         def finish(outcome: WorkOutcome) -> None:

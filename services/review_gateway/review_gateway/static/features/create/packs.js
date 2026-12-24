@@ -11,7 +11,7 @@ import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
-import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, negativeCostLine } from "./packfit.js";
+import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
@@ -98,7 +98,7 @@ export async function showPacks(view) {
     groups.push(...entries.map((entry) => entry.button));
   }
   show("Prompt packs", true, el("section", { class: "pack-list", "aria-label": "Packs" }, [
-    picker ? el("label", { class: "pack-model" }, [el("span", { text: "Model " }), picker]) : null,
+    ...modelRows(picker),
     listed.length > FILTER_ABOVE ? filter : null,
     ...groups,
   ]));
