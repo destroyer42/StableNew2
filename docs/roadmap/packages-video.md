@@ -179,18 +179,6 @@ Own node: uses VIDEO-05A's.
 Merge: wait for the owner's review.
 ```
 
-### VIDEO-10B. Time-to-Move run (report item 10)
-
-```
-Work package VIDEO-10B: does the drag move what it should. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1) and VIDEO-10A merged.
-Design: six pictures, one subject drag and one camera move each, at 4 steps. Timings, one blind sitting: followed the path, and looks right.
-Done looks like: a report and ratings, and whether it is worth a UI.
-Risk: medium.
-Own node: uses VIDEO-10A's.
-Merge: no PR.
-```
-
 ## Held, not written
 
 - **VIDEO-14, StoryMem (report item 14):** waits for VIDEO-05B. If SVI Pro passes gate 2, StoryMem may not be needed. Its licence is CC BY-NC (non-commercial), and it would be a port of a wrapper node.
