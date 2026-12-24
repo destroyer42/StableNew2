@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import io
-from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
 import src.gui.mask_editor_dialog as mask_module
-from src.controller.app_controller import AppController
 from src.gui.mask_editor_dialog import MaskEditorDialog
 from src.gui.stage_cards_v2.advanced_txt2img_stage_card_v2 import AdvancedTxt2ImgStageCardV2
 from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscaleStageCardV2
@@ -95,10 +93,7 @@ def test_the_hires_model_is_saved_by_its_real_name_and_shown_by_its_label(tk_roo
 )
 def test_the_mask_editor_opens_with_the_img2img_cards_mask_mode(dialog, tk_root, mode, keeps):  # noqa: F811
     first, controller = dialog
-    cards = SimpleNamespace(_collect_current_stage_configs=lambda: {"img2img": {"mask_mode": mode}})
-    controller.masked_edit_keeps_painted_part = (
-        lambda: AppController.masked_edit_keeps_painted_part(cards)
-    )
+    controller._collect_current_stage_configs = lambda: {"img2img": {"mask_mode": mode}}
     runner = BackgroundWorkRunner(spawn=lambda _, target: target(), dispatch=lambda call: call())
     for proposed, expected in ((None, keeps), (b"proposed", False)):
         editor = MaskEditorDialog(

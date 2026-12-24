@@ -7,7 +7,7 @@ import logging
 import random
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +23,7 @@ from src.api.healthcheck import (
     wait_for_webui_ready,
 )
 from src.api.types import GenerateError, GenerateErrorCode, GenerateOutcome, GenerateResult
+from src.api.upscaler_requests import UpscalerRequestsMixin
 from src.api.webui_runtime_identity import WebUIRuntimeIdentity, probe_runtime_identity
 from src.utils import LogContext, get_logger, log_with_ctx
 from src.utils.api_failure_store_v2 import record_api_failure
@@ -316,7 +317,7 @@ def _extract_http_500_application_signature(response_snippet: str | None) -> str
     return " | ".join(part for part in parts if part).lower()
 
 
-class SDWebUIClient:
+class SDWebUIClient(UpscalerRequestsMixin):
     """Client for interacting with Stable Diffusion WebUI API"""
 
     _option_keys: set[str] | None
@@ -1663,91 +1664,6 @@ class SDWebUIClient:
         logger.info("Upscaling completed successfully")
         return data
 
-    #: Whether the extras endpoint applies the face restore visibilities (Forge accepts and ignores them).
-    extras_face_restore_supported = True
-
-    @contextmanager
-    def scoped_upscaler_tile(self, tile_size: int) -> Iterator[str | None]:
-        """Run the body with this upscaler tile size, then put the engine's own back.
-
-        The extras endpoint takes no tile size, so the engine's option is written around the request. Yields ``None``
-        when it applies, else why it does not; the body runs either way.
-        """
-
-        try:
-            options = self.get_options()
-        except (RuntimeError, ValueError, requests.RequestException) as exc:
-            yield f"the engine's options could not be read ({exc})"
-            return
-        before = {key: options[key] for key in ("ESRGAN_tile", "DAT_tile") if key in options}
-        if not before:
-            yield "this engine has no tile size option"
-            return
-        if all(value == tile_size for value in before.values()):
-            yield None
-            return
-        refused = self._write_tile_options(dict.fromkeys(before, tile_size))
-        try:
-            yield refused
-        finally:
-            # Also after a failed write: it may have reached the engine.
-            if problem := self._write_tile_options(before):
-                logger.warning(
-                    "Could not put the engine's tile size back to %s: %s", before, problem
-                )
-
-    def _write_tile_options(self, values: dict[str, Any]) -> str | None:
-        can_send, reason = self._await_options_write_allowed()
-        if not can_send:
-            return f"the engine's options may not be written now ({reason})"
-        try:
-            with self._request_context(
-                "post", "/sdapi/v1/options", json=values, timeout=15
-            ) as response:
-                return None if response is not None else "the engine did not take the tile size"
-        except (RuntimeError, requests.RequestException) as exc:
-            return f"the engine did not take the tile size ({exc})"
-
-    def upscale_images(
-        self,
-        images_base64: list[str],
-        upscaler: str,
-        upscaling_resize: float,
-        gfpgan_visibility: float = 0.0,
-        codeformer_visibility: float = 0.0,
-        codeformer_weight: float = 0.5,
-        timeout: float | None = None,
-    ) -> list[str]:
-        """Upscale several pictures in one request, in order. Raises unless every picture came back."""
-
-        if unavailable := self._unavailable_upscaler_reason(upscaler):
-            raise WebUIPayloadValidationError(unavailable)
-        payload = {
-            "resize_mode": 0,
-            "upscaling_resize": upscaling_resize,
-            "upscaler_1": upscaler,
-            "imageList": [
-                {"data": _format_as_data_url(image), "name": f"{index}.png"}
-                for index, image in enumerate(images_base64)
-            ],
-            "gfpgan_visibility": gfpgan_visibility,
-            "codeformer_visibility": codeformer_visibility,
-            "codeformer_weight": codeformer_weight,
-        }
-        with self._request_context(
-            "post",
-            "/sdapi/v1/extra-batch-images",
-            json=payload,
-            stage="upscale",
-            policy=UPSCALE_RETRY_POLICY,
-            timeout=timeout or UPSCALE_SINGLE_IMAGE_TIMEOUT * len(images_base64),
-        ) as response:
-            data = response.json() if response is not None else {}
-        images = data.get("images") if isinstance(data, dict) else None
-        if not isinstance(images, list) or len(images) != len(images_base64):
-            raise ValueError("the engine did not return one picture for each input")
-        return images
-
     def upscale_image(
         self,
         image_base64: str,
@@ -2170,9 +2086,8 @@ class SDWebUIClient:
     def _unavailable_upscaler_reason(self, upscaler: str) -> str | None:
         """Why the extras upscale cannot use ``upscaler``, or ``None`` (also when the endpoint's list is unreadable).
 
-        The product default is "4xUltrasharp_4xUltrasharpV10"; "R-ESRGAN 4x+" is A1111's name and the managed Forge lists
-        it only when a file named ``R-ESRGAN 4x+.pth`` is in models/ESRGAN (the managed Forge names upscalers by filename;
-        LIM-ZUP listed Lanczos, Nearest, 4xUltrasharp_4xUltrasharpV10, ESRGAN_4x). Nothing is substituted.
+        "R-ESRGAN 4x+" is A1111's name; the managed Forge names upscalers by filename and lists it only when a file named
+        ``R-ESRGAN 4x+.pth`` is in models/ESRGAN. Nothing is substituted.
         """
 
         try:

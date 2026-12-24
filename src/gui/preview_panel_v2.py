@@ -39,13 +39,13 @@ from src.gui.view_contracts.workspace_density_contract import (
     preview_panel_stacked,
 )
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
+from src.gui_v2.card_setting_projection import (
+    job_setting_lines,
+    job_stage_names,
+    pack_setting_lines,
+)
 from src.gui_v2.effective_settings import EffectiveContext, project_effective_settings
 from src.gui_v2.prompt_optimizer_view import compiled_prompt_lines
-from src.pipeline.card_settings import (
-    card_setting_lines,
-    hires_request_settings,
-    upscale_request_settings,
-)
 from src.pipeline.job_models_v2 import JobUiSummary, NormalizedJobRecord, UnifiedJobSummary
 from src.state.workspace_paths import workspace_paths
 from src.utils.atomic_io import atomic_write_text
@@ -1315,18 +1315,7 @@ class PreviewPanelV2(ttk.Frame):
         lines.append(f"  Batch Size: {batch_size}, Iterations: {n_iter} ({images_per_job} images)")
 
         # Stages
-        stages = []
-        if getattr(job, "stage_chain", None):
-            stage_names = [
-                s.get("name", "?") if isinstance(s, dict) else s.stage_type
-                for s in job.stage_chain
-                if isinstance(s, dict) or s.enabled
-            ]
-            stages = stage_names
-        else:
-            stages = ["txt2img"]  # default
-
-        lines.append(f"  Stages: {' → '.join(stages)}")
+        lines.append(f"  Stages: {' → '.join(job_stage_names(job))}")
 
         # Special features
         features = []
@@ -1336,19 +1325,7 @@ class PreviewPanelV2(ttk.Frame):
             features.append(f"Hires Fix ({hr_upscaler} @ {hr_scale}x)")
         if config.get("refiner_checkpoint"):
             features.append(f"Refiner ({config.get('refiner_checkpoint')})")
-        features.extend(
-            card_setting_lines(
-                config,
-                next(
-                    (
-                        stage.extra
-                        for stage in getattr(job, "stage_chain", None) or ()
-                        if getattr(stage, "stage_type", "") == "upscale" and stage.enabled
-                    ),
-                    None,
-                ),
-            )
-        )
+        features.extend(job_setting_lines(job))
         if features:
             lines.append(f"  Features: {', '.join(features)}")
 
@@ -1405,13 +1382,7 @@ class PreviewPanelV2(ttk.Frame):
         if txt2img_config.get("refiner_checkpoint", config.get("refiner_checkpoint")):
             refiner = txt2img_config.get("refiner_checkpoint", config.get("refiner_checkpoint"))
             features.append(f"Refiner ({refiner})")
-        upscale = (config.get("upscale") or {}) if stage_flags.get("upscale") else {}
-        features.extend(
-            card_setting_lines(
-                hires_request_settings(txt2img_config),
-                {**upscale, **upscale_request_settings(upscale)},
-            )
-        )
+        features.extend(pack_setting_lines(config, txt2img_config, stage_flags))
         if features:
             lines.append(f"  Features: {', '.join(features)}")
 

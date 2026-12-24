@@ -1938,11 +1938,6 @@ class AppController:
             log=self._append_log,
         )
 
-    def masked_edit_keeps_painted_part(self) -> bool:
-        """Whether the img2img card's Mask mode is "keep"; Review's mask editor opens with that choice."""
-        card = self._collect_current_stage_configs().get("img2img") or {}
-        return str(card.get("mask_mode") or "").strip().lower() == "keep"
-
     def set_main_window(self, main_window: Any) -> None:
         """Set the main window and wire GUI callbacks."""
         if main_window is not getattr(self, "main_window", None):

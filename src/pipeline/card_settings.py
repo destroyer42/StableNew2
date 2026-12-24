@@ -16,6 +16,8 @@ FACE_RESTORER_KEY = "upscale_face_restorer"
 BATCH_REQUEST_KEY = "upscale_batch_request"
 #: Added per picture by the upscale handler, never frozen: the inputs that may share this picture's request.
 BATCH_UPCOMING_KEY = "upscale_batch_upcoming"
+#: Likewise: one dict for the whole stage run, holding pictures that came back with an earlier one, by input path.
+BATCH_RESULTS_KEY = "upscale_batch_results"
 REDRAW_UPSCALER_KEY = "upscale_redraw_upscaler"
 HIRES_MODEL_KEY = "hr_second_pass_model"
 
@@ -48,6 +50,20 @@ def upscale_request_settings(section: Mapping[str, Any] | None) -> dict[str, Any
     elif mode == "img2img" and _text(section.get("upscaler")):
         result[REDRAW_UPSCALER_KEY] = _text(section.get("upscaler"))
     return result
+
+
+def upscale_stage_extra(section: Mapping[str, Any]) -> dict[str, Any]:
+    """What a pack job freezes for its ``upscale`` stage."""
+
+    keys = (
+        "upscaler",
+        "upscale_mode",
+        "upscaling_resize",
+        "gfpgan_visibility",
+        "codeformer_visibility",
+        "codeformer_weight",
+    )
+    return {**{key: section.get(key) for key in keys}, **upscale_request_settings(section)}
 
 
 def hires_request_settings(section: Mapping[str, Any] | None) -> dict[str, Any]:

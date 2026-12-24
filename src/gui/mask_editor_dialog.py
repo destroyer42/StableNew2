@@ -18,6 +18,7 @@ from src.controller.masked_edit_service import (
     MaskEditPreview,
     MaskEditSettings,
     bind_history_lineage,
+    keeps_painted_part,
     prepare_mask_edit,
 )
 from src.controller.review_batch_service import review_output_dir
@@ -104,12 +105,8 @@ class MaskEditorDialog(tk.Toplevel):
         self.padding = tk.IntVar(value=32)
         self.only_masked = tk.BooleanVar(value=True)
         # Preset from the img2img card's Mask mode, for a mask painted here: a proposed mask marks what to change.
-        preset = getattr(controller, "masked_edit_keeps_painted_part", None)
         self.keep_painted = tk.BooleanVar(
-            value=guided is None
-            and suggested_mask is None
-            and preset is not None
-            and preset() is True
+            value=guided is None and suggested_mask is None and keeps_painted_part(controller)
         )
         self.status = tk.StringVar(value="Loading source…")
         self._build()

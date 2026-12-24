@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.experiment_naming import build_learning_filename_prefix
-from src.pipeline.card_settings import BATCH_REQUEST_KEY, BATCH_UPCOMING_KEY
+from src.pipeline.card_settings import BATCH_REQUEST_KEY, BATCH_RESULTS_KEY, BATCH_UPCOMING_KEY
 from src.pipeline.image_performance import ImagePerformanceTrace, observe_cleanup
 from src.pipeline.njr_core_v26 import thaw_json
 from src.utils.file_io import build_safe_image_name
@@ -240,6 +240,7 @@ class PerImageStageHandler(StageHandler):
                 )
                 ctx.metadata["adaptive_refinement"].setdefault("image_decisions", [])
 
+        batch_results: dict[str, Any] = {}
         prompt_row = _prompt_row(njr)
         base_prefix = f"{name}_p{prompt_row + 1:02d}_v{njr.variant_index + 1:02d}"
         matrix_values = _matrix_values(njr)
@@ -280,8 +281,8 @@ class PerImageStageHandler(StageHandler):
             stage_config = config_dict
             extra = config_dict.get("extra") or {}
             if extra.get(BATCH_REQUEST_KEY) and not refinement_enabled:
-                upcoming = {BATCH_UPCOMING_KEY: [str(path) for path in paths[img_idx + 1 :]]}
-                stage_config = {**config_dict, "extra": {**extra, **upcoming}}
+                extra = {**extra, BATCH_UPCOMING_KEY: [str(path) for path in paths[img_idx + 1 :]]}
+                stage_config = {**config_dict, "extra": {**extra, BATCH_RESULTS_KEY: batch_results}}
             image_refinement_payload: dict[str, Any] | None = None
             if spec.refinement_modes:
                 stage_config = dict(stage_config)

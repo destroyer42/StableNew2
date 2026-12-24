@@ -735,7 +735,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         shown = self.hires_model_var.get().strip()
         if self.hires_use_base_model_var.get():
             return shown
-        return self._model_name_map.get(shown, shown)
+        return str(self._model_name_map.get(shown, shown))
 
     def _build_hires_model_values(self) -> list[str]:
         """Build list of models for hires selector, with 'Use base model' as default."""

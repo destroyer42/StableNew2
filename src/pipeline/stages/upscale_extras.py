@@ -14,6 +14,7 @@ from requests import HTTPError  # type: ignore[import-untyped]
 
 from src.pipeline.card_settings import (
     BATCH_REQUEST_KEY,
+    BATCH_RESULTS_KEY,
     BATCH_UPCOMING_KEY,
     FACE_RESTORER_KEY,
     UPSCALER_TILE_KEY,
@@ -82,7 +83,9 @@ def send_extras_upscale(
                     "Forge repairs faces only when the upscale redraws the picture (img2img mode)",
                 )
             )
-    held = self._upscale_batch_results
+    held = config.get(BATCH_RESULTS_KEY)
+    if held is None:
+        held = {}
     waiting = held.pop(str(input_path), None)
     if waiting is not None and waiting[0] == request:
         return {"image": waiting[1]}, warnings
