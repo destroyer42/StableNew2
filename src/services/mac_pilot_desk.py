@@ -12,11 +12,11 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-from src.queue.serial_attempt import VIDEO_TARGET, AttemptConflict, AttemptState
+from src.queue.serial_attempt import IMAGE_TARGET, VIDEO_TARGET, AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
-from src.queue.serial_attempt_runtime import RELEASE_BUTTON, require_slot, take_slot
+from src.queue.serial_attempt_runtime import RELEASE_BUTTON, SerialRoute, require_slot, take_slot
 from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
 from src.video.serial_mac_forward import MacApproval
@@ -25,11 +25,17 @@ from src.video.serial_result_collector import _no_links
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
     from src.queue.single_node_runner import SingleNodeJobRunner
+    from src.services.mac_image_desk import MacImageDesk
     from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 
 logger = logging.getLogger(__name__)
 
 SETTING = "mac_pilot"
+IMAGE_SETTING = "mac_image"
+BOTH_ON = (
+    "The Mac video pilot and the Mac picture route are both switched on, so neither runs. Switch one "
+    "off, then press Save for the other."
+)
 _OPEN_JOB = (
     "A Mac job is still open. It can only be collected with the approval values it was queued "
     "with, so they cannot change now. Finish, cancel or release that job first."
@@ -133,6 +139,13 @@ class LazyPipeline:
 class MacPilotDesk:
     """Every method may block on a file, the database or ssh: never call one on the Tk thread."""
 
+    setting: ClassVar[str] = SETTING
+    other_setting: ClassVar[str] = IMAGE_SETTING
+    target: ClassVar[str] = VIDEO_TARGET
+    name: ClassVar[str] = "Mac pilot"
+    #: The picture controls, shown in the same window. Only the app sets them.
+    picture: MacImageDesk | None = None
+
     def __init__(
         self,
         service: JobService,
@@ -163,13 +176,17 @@ class MacPilotDesk:
         return cast("SingleNodeJobRunner", self.service.runner)
 
     def stored(self) -> dict[str, Any]:
-        raw = self._config.get_setting(SETTING, None)
+        raw = self._config.get_setting(self.setting, None)
         data = raw if isinstance(raw, dict) else {}
         return {
             "enabled": data.get("enabled") is True,
             "settings_path": str(data.get("settings_path") or ""),
             "approval": str(data.get("approval") or ""),
         }
+
+    def _other_is_on(self) -> bool:
+        raw = self._config.get_setting(self.other_setting, None)
+        return isinstance(raw, dict) and raw.get("enabled") is True
 
     def attach(self) -> bool:
         """Build the pilot when the setting is on, and look once at a job left open. Else nothing."""
@@ -178,8 +195,11 @@ class MacPilotDesk:
             return False
         queue = self.service.job_queue
         self._hold = ""
+        if self._other_is_on():
+            self._hold = BOTH_ON
+            raise AttemptConflict(BOTH_ON)
         try:
-            take_slot(queue, VIDEO_TARGET, self._build(stored))
+            take_slot(queue, self.target, self._build(stored))
         except StagingHold as hold:
             self._hold = str(hold)
             raise
@@ -187,7 +207,7 @@ class MacPilotDesk:
         queue._notify_state_listeners()
         return True
 
-    def _build(self, values: dict[str, Any]) -> SerialPilot:
+    def _build(self, values: dict[str, Any]) -> SerialRoute:
         settings = MacSettings.load(values["settings_path"])
         approval = parse_approval(values["approval"])
         if (approval.listener_port, approval.destination_port) != (
@@ -220,11 +240,13 @@ class MacPilotDesk:
         if open_mac_jobs(queue):
             raise AttemptConflict(_OPEN_JOB)
         if values["enabled"]:
-            require_slot(queue, VIDEO_TARGET)
+            require_slot(queue, self.target)
+            if self._other_is_on():
+                raise AttemptConflict("The other Mac route is on. Switch it off first.")
         pilot = self._build(values) if values["enabled"] else None
-        if not self._config.update_settings({SETTING: values}):
+        if not self._config.update_settings({self.setting: values}):
             raise OSError("The settings file could not be saved")
-        take_slot(queue, VIDEO_TARGET, pilot)
+        take_slot(queue, self.target, pilot)
         self._hold = ""
 
     def check(self, settings_path: str) -> str:
@@ -262,23 +284,28 @@ class MacPilotDesk:
             last = last or self._reason(job_id)
             if queue.serial_pilot is None:
                 if last:
-                    raise AttemptConflict(f"The Mac pilot is not running.\n{last}")
+                    raise AttemptConflict(f"The {self.name} is not running.\n{last}")
                 raise AttemptConflict(
-                    "The Mac pilot is not running, so nobody can ask the Mac. Press Save to start "
+                    f"The {self.name} is not running, so nobody can ask the Mac. Press Save to start "
                     f"it, or look at ComfyUI on the Mac and press '{RELEASE_BUTTON}'."
                 )
             attempt = read_attempt(queue.repository, job_id)
             if attempt.state in (AttemptState.PREPARED, AttemptState.DISPATCH_UNKNOWN):
                 if queue.serial_pilot.busy.locked():
                     raise AttemptConflict("StableNew is sending this job right now. Wait a moment.")
+                if queue.serial_pilot.finds_lost_send:
+                    continue  # a read can settle it: the picture helper can look up our own id
                 raise AttemptConflict(
                     "The Mac never confirmed this job, so there is no result to look up, and it is "
                     "not sent again. Look at ComfyUI on the Mac, then press "
                     f"'{RELEASE_BUTTON}'."
                 )
         if not self._runner.recheck_serial():
-            raise AttemptConflict("There is no open Mac job to look at, or the Mac pilot is off.")
-        looking = "Looking at the Mac again. The job updates by itself when the clip is there."
+            raise AttemptConflict(
+                f"There is no open Mac job to look at, or the {self.name} is off."
+            )
+        thing = "picture" if self.target == IMAGE_TARGET else "clip"
+        looking = f"Looking at the Mac again. The job updates by itself when the {thing} is there."
         return f"{looking}\nLast time: {last}" if last else looking
 
     def release(self, *, confirmed: bool) -> str:
@@ -305,4 +332,9 @@ def start_mac_pilot(app: Any) -> MacPilotDesk | None:
     except (AttemptConflict, OSError, ValueError, TypeError) as exc:
         why = exc if isinstance(exc, StagingHold) else type(exc).__name__
         logger.warning("Mac pilot stays off: %s", why)
+    if desk.picture is not None:
+        try:
+            desk.picture.attach()
+        except (AttemptConflict, OSError, ValueError, TypeError) as exc:
+            logger.warning("Mac picture route stays off: %s", type(exc).__name__)
     return desk

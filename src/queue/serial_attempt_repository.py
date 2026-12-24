@@ -294,7 +294,12 @@ def finish_attempt(
     return committed
 
 
-def release_attempt(repository: JobRepository, expected: SerialAttempt) -> Job:
+def release_attempt(
+    repository: JobRepository,
+    expected: SerialAttempt,
+    *,
+    error_message: str = "Released by the owner after checking the Mac; not sent again",
+) -> Job:
     """The owner looked at the Mac: end the attempt as a failed job. Never resends or requeues."""
     from src.queue.job_model import JobStatus
 
@@ -311,7 +316,7 @@ def release_attempt(repository: JobRepository, expected: SerialAttempt) -> Job:
             expected_status=JobStatus.RUNNING,
             serial_attempt_fence=expected,
             result={"success": False, "run_id": expected.identity.job_id},
-            error_message="Released by the owner after checking the Mac; not sent again",
+            error_message=error_message,
         )
     repository._emit(entry)
     return committed

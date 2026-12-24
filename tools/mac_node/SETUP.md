@@ -85,10 +85,10 @@ Engine Settings > Mac pilot… (everything is off until you switch it on):
 
 ## One PromptPack picture: prepared, not deployed
 
-**Do none of this yet.** The picture helper `tools/mac_node/stablenew_mac_image.py` is only a file in
-this repository. It is not on the Mac, its key does not exist, and the app has no switch that uses
-it. It needs Richard's review first, and then the owner's specific approval of the new access. The
-approval of the video helper above does not cover it.
+**Do none of this yet.** The app side is ready and switched off. The picture helper
+`tools/mac_node/stablenew_mac_image.py` is only a file in this repository: it is not on the Mac and
+its key does not exist. It needs Richard's review first, and then the owner's specific approval of
+the new access. The approval of the video helper above does not cover it.
 
 The two helpers are separate: another file, another key, another line in `~/.ssh/authorized_keys`,
 another approval. Nothing in the steps above changes, and the test clip works with or without this.
@@ -108,18 +108,42 @@ After both approvals:
    `~/stablenew-image/`, and make an empty folder `staging` in it that only the Mac account can
    open (`chmod 700`). Keep what is in there: it is how the helper knows that a picture was already
    sent. Without it the same picture could be made twice.
-3. **A key of its own.** On the PC, a new key pair used for nothing else. Never reuse the pilot's key.
-4. **Its key line** in `~/.ssh/authorized_keys`, one line, next to the video line:
+3. **A key of its own**, on the PC, used for nothing else. Never reuse the pilot's key.
+   `ssh-keygen -t ed25519 -f <picture key file> -N "" -C stablenew-image`
+4. **A settings file of its own** (JSON, outside the repository), all fields required:
+   `host, user, ssh_port, key_file, known_hosts_file, remote_python, helper_path, comfy_root,
+   comfy_port, checkpoint_file, staging`. `key_file` is the key of step 3, `helper_path` the picture
+   helper, `staging` its staging folder; paths on the Mac are full paths. `known_hosts_file` may be
+   the pinned file of step 7 above: it is the same Mac.
+5. **Its key line.** Print it on the PC, from the StableNew folder:
+   `python -m src.services.mac_image_ssh key-line --settings <picture settings file>`
+   and add it to `~/.ssh/authorized_keys` on the Mac, one line, next to the video line. It looks like:
    `restrict,command="<python> <image helper> forced --comfy-root <comfy root> --comfy-port <comfy port> --checkpoint-file <file name> --staging <staging folder>" ssh-ed25519 AAAA... stablenew-image`
    As with the video line, `command=` means the key can start only this helper with exactly these
    values. It has no `port-forwarding`, `permitopen` or `permitlisten`: this helper talks to
-   ComfyUI itself, so the PC needs no tunnel. No tool prints this line yet.
-5. **Its own approval.** The describe command answers the checkpoint's name and SHA-256, the
-   helper's own SHA-256, and digests of ComfyUI's version and of its nodes. The owner compares and
-   accepts these values. The Mac's answer never approves itself.
+   ComfyUI itself, so the PC needs no tunnel. If you change the settings file, print the line again.
+6. **Run the check** (read-only, sends no picture):
+   `python -m src.services.mac_image_ssh check --settings <picture settings file>`
+   The first run reads the whole checkpoint, which takes minutes. Always run it before the first
+   picture: a send waits only seconds for this answer and is refused if the file was not read yet.
+7. **Its own approval.** The check prints six `name=value` lines: the checkpoint's name and SHA-256,
+   the helper's own SHA-256, the Mac's host key, and digests of ComfyUI's version and of its nodes.
+   The owner compares and accepts these values. The Mac's answer never approves itself.
+8. **Switch it on:** Engine Settings > Mac pilot… > **Picture**. Choose the settings file, paste the
+   six lines, tick "Use the Mac for one picture at a time" and Save. The test clip and the picture
+   cannot both be on: switch one off first. If both are on in the settings, both stay off.
+9. **Send one picture.** Put one PromptPack SDXL job in the Preview panel, then "Send the picture in
+   Preview to the Mac". It shows exactly what will be sent; nothing is queued until you confirm.
+
+**The picture helper does not report free memory or other AI programs**, unlike the video helper.
+StableNew checks that ComfyUI is idle; close other heavy programs on the Mac yourself.
+
+If the connection drops during a send, the job stays open and the app says that it does not know
+whether the Mac got it. "Check again" only looks; nothing is ever sent twice. Look in ComfyUI on
+the Mac, then use "I checked the Mac: release this job" if it is not there.
 
 To undo only this: delete the `stablenew-image` line and the `~/stablenew-image/` folder on the
-Mac, and the key pair on the PC. The plan and what the live test must check are in
+Mac, and the key pair and the picture settings file on the PC; switch the Picture tab off. The plan and what the live test must check are in
 `docs/work_packages/MAC-PROMPTPACK-IMAGE_plan.md`.
 
 ## Undo everything

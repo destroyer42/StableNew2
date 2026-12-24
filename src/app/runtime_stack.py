@@ -880,7 +880,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
 
         config = ConfigManager()
     output_root = Path(configured_output_root(config)).absolute()
-    return MacPilotDesk(
+    desk = MacPilotDesk(
         app.job_service,
         config,
         LazyPipeline(app.pipeline_controller._create_runtime_pipeline_runner),
@@ -890,6 +890,16 @@ def build_mac_pilot_desk(app: Any) -> Any:
         ),
         output_root=output_root,
     )
+    from src.services.mac_image_desk import LazyRunner, MacImageDesk
+
+    desk.picture = MacImageDesk(
+        app.job_service,
+        config,
+        LazyRunner(app.pipeline_controller._create_runtime_pipeline_runner),
+        # What the owner sees in the Preview panel, untouched. Reading it compiles nothing.
+        shown=lambda: list(getattr(getattr(app, "app_state", None), "preview_jobs", None) or []),
+    )
+    return desk
 
 
 def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
