@@ -72,12 +72,14 @@ def _engine_hold(
 def _model_hold(kind: str, comfy: bool):
     key, label = job_model(MAKE[kind]("model"))
     assert key
-    return (
-        lambda q: q.hold_model_dispatch(
+
+    def put(q: JobQueue):
+        q.hold_model_dispatch(
             reason="x", model_key=key, model=label, owner="model", comfy_only=comfy
-        ),
-        lambda q: q.release_admission_dispatch("model"),
-    )
+        )
+        return q.admission_hold_infos("model")  # placing it answers nothing
+
+    return put, lambda q: q.release_admission_dispatch("model")
 
 
 #: name -> (place, release, the readable jobs it keeps back)
