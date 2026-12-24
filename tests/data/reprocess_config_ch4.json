@@ -565,7 +565,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -584,7 +585,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -643,7 +645,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1106,7 +1109,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1138,7 +1142,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1236,7 +1241,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1398,7 +1404,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1431,7 +1438,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1528,7 +1536,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1725,7 +1734,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1771,7 +1781,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",
@@ -1907,7 +1918,8 @@
         "upscaler": "R-ESRGAN 4x+",
         "upscale_by": 1.5,
         "tile_size": 256,
-        "denoising_strength": 0.2
+        "denoising_strength": 0.2,
+        "upscaler_tile_size": 256
       },
       "upscale_denoising_strength": 0.2,
       "upscaler": "R-ESRGAN 4x+",

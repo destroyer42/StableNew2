@@ -254,7 +254,7 @@ def test_the_care_pass_makes_the_copy_and_shows_a_failure(tmp_path, monkeypatch)
 
     root, warnings, log = _start(database)
     _first_pass(root)
-    assert any("User data backed up to" in line for line in log)
+    assert any("User data backed up to" in line and "archived" in line for line in log)
     assert len(copies(tmp_path / "backups" / "user-data")) == 1
 
     shutil.rmtree(tmp_path / "backups" / "user-data")
@@ -366,7 +366,85 @@ def test_default_sources_name_the_picture_folders(tmp_path):
         "photo-optimize-old": "originals",
         "phone-uploads": "all",
         "identity-references": "all",
+        "phone-uploads-archived": "all",
     }
+
+
+# --- archived phone uploads --------------------------------------------------------------------------------------------
+
+
+def _phone_sources(tmp_path: Path, monkeypatch) -> tuple[Path, list[Source]]:
+    from src.review import archive
+
+    output = tmp_path / "output"
+    monkeypatch.setattr(archive, "configured_output_root", lambda *_: output)
+    wanted = ("phone-uploads", "phone-uploads-archived")
+    return output, [item for item in default_sources(tmp_path) if item.label in wanted]
+
+
+def _discard(output: Path, name: str, data: bytes) -> Path:
+    """An upload moved to the archive the way Review's Discard does it."""
+
+    from src.review.archive import archive_file
+
+    upload = _write(output / "phone_uploads" / "2026-12" / name, data)
+    outcome = archive_file(upload, output_root=output, protected_roots=())
+    assert outcome.status == "moved" and not upload.exists()
+    return Path(outcome.target)
+
+
+def test_archived_phone_uploads_are_copied_go_off_the_pc_and_restore(tmp_path, monkeypatch):
+    output, sources = _phone_sources(tmp_path, monkeypatch)
+    _write(output / "phone_uploads" / "2026-12" / "kept.png", b"kept")
+    archived = _discard(output, "gone.png", b"archived")
+
+    outcome = _run(tmp_path, sources)
+    sent = _off(tmp_path, _share(tmp_path))
+
+    name = "phone-uploads-archived/2026-12/gone.png"
+    assert outcome.status == "made" and outcome.detail == ""
+    assert _names(outcome.path) == {"phone-uploads/2026-12/kept.png", name}
+    assert sent.status == "made" and (sent.path / name).read_bytes() == b"archived"
+    manifest = _manifest(outcome.path)
+    archived.unlink()
+    origin = Path(manifest["sources"]["phone-uploads-archived"])
+    shutil.copyfile(outcome.path / name, origin / "2026-12" / "gone.png")
+    assert archived.read_bytes() == b"archived"
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_a_missing_or_empty_upload_archive_is_fine(tmp_path, monkeypatch, empty):
+    output, sources = _phone_sources(tmp_path, monkeypatch)
+    _write(output / "phone_uploads" / "2026-12" / "kept.png", b"kept")
+    if empty:
+        (output / "_archive" / "phone_uploads").mkdir(parents=True)
+
+    outcome = _run(tmp_path, sources)
+
+    assert outcome.status == "made" and outcome.detail == ""
+    assert _names(outcome.path) == {"phone-uploads/2026-12/kept.png"}
+
+
+def test_a_locked_archived_upload_is_left_out_and_copied_next_time(tmp_path, monkeypatch):
+    output, sources = _phone_sources(tmp_path, monkeypatch)
+    _write(output / "phone_uploads" / "2026-12" / "kept.png", b"kept")
+    _discard(output, "busy.png", b"busy")
+    copy_bytes = backup._copy_bytes
+
+    def locked(source, target, closing):
+        if source.name == "busy.png":
+            raise PermissionError(13, "Permission denied")
+        return copy_bytes(source, target, closing)
+
+    monkeypatch.setattr(backup, "_copy_bytes", locked)
+    first = _run(tmp_path, sources)
+    monkeypatch.setattr(backup, "_copy_bytes", copy_bytes)
+    second = _run(tmp_path, sources, now=NOW + timedelta(days=1))
+
+    name = "phone-uploads-archived/2026-12/busy.png"
+    assert first.status == "made" and "busy.png" in first.detail
+    assert name not in _names(first.path)
+    assert second.status == "made" and name in _names(second.path)
 
 
 # --- the off-PC copy ---------------------------------------------------------------------------------------------------

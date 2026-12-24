@@ -557,7 +557,7 @@ class SingleNodeJobRunner:
     def reconcile_serial(self) -> bool:
         """Schedule a receipt-only pass on the tracked worker, including during startup."""
         with self._lifecycle_lock:
-            if self._shutting_down or self.is_running() or self.job_queue.serial_pilot is None:
+            if self._shutting_down or self.is_running() or not self.job_queue.serial_routes:
                 return False
             if not self.job_queue._serial_attempt_ids:
                 return False
@@ -569,7 +569,7 @@ class SingleNodeJobRunner:
             return True
         if self._shutting_down or not self.is_running():
             return False
-        if self.job_queue.serial_pilot is None or not self.job_queue._serial_attempt_ids:
+        if not self.job_queue.serial_routes or not self.job_queue._serial_attempt_ids:
             return False
         self._serial_recheck.set()  # an idle or paused worker loop picks this up
         self.job_queue._notify_state_listeners()
@@ -597,7 +597,7 @@ class SingleNodeJobRunner:
 
         try:
             settle_serial(self.job_queue, job, stopping, recovery=recovery)
-            pilot = self.job_queue.serial_pilot
+            pilot = self.job_queue.serial_routes.for_record(job._normalized_record)
             wait = float(getattr(pilot, "receipt_wait_seconds", 0.0) or 0.0)
             poll = max(0.01, float(getattr(pilot, "receipt_poll_seconds", 5.0) or 5.0))
             deadline = time.monotonic() + wait

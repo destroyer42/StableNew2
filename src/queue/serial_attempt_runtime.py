@@ -7,10 +7,10 @@ import sqlite3
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from src.queue.serial_attempt import IMAGE_TARGET, AttemptConflict
-from src.queue.serial_attempt_repository import pending_attempt_ids
+from src.queue.serial_attempt import IMAGE_TARGET, MAC_TARGETS, AttemptConflict, chosen_worker
+from src.queue.serial_attempt_repository import pending_attempt_ids, read_attempt
 from src.services.serial_attempt_service import (
     PublicationReader,
     ReceiptReader,
@@ -46,9 +46,8 @@ def mac_picture_words(queue: object, job_id: str | None = None) -> str:
 
     The video pilot shows its reasons in its own window, so its texts do not change.
     """
-    route = getattr(queue, "serial_pilot", None)
-    if getattr(route, "target_id", "") != IMAGE_TARGET:
-        return ""
+    routes = getattr(queue, "serial_routes", None)
+    route = routes.get(IMAGE_TARGET) if isinstance(routes, SerialRoutes) else None
     held: frozenset[str] = getattr(queue, "_serial_attempt_ids", frozenset())
     wanted = sorted(held) if job_id is None else [job_id]
     holds = dict(route.holds) if isinstance(route, SerialRoute) else {}
@@ -66,7 +65,7 @@ class SerialRecoveryAdapters:
 
 
 class SerialRoute:
-    """What the one slot ``JobQueue.serial_pilot`` may hold: the video pilot or the picture route."""
+    """One way to a named worker: the video pilot or the picture route. ``SerialRoutes`` holds them."""
 
     __slots__ = ()
     target_id: ClassVar[str]
@@ -83,18 +82,48 @@ class SerialRoute:
         raise NotImplementedError
 
 
-def require_slot(queue: JobQueue, target_id: str) -> None:
-    """The video pilot and the picture route are never on together."""
-    if getattr(queue.serial_pilot, "target_id", target_id) != target_id:
-        raise AttemptConflict("The other Mac route is on. Switch it off first.")
+class SerialRoutes:
+    """``JobQueue.serial_routes``: the routes that are switched on, by target. Holding one contacts nothing.
+
+    It is a lookup, not a scheduler: the job's own frozen choice names the route, and the queue still runs one
+    job at a time. A job whose route is missing here is held or refused; it never runs on this PC.
+    """
+
+    def __init__(self) -> None:
+        self._routes: dict[str, SerialRoute] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self._routes)
+
+    def get(self, target_id: str) -> SerialRoute | None:
+        return self._routes.get(target_id)
+
+    def for_record(self, record: Any) -> SerialRoute | None:
+        """The route the job itself names, or ``None``."""
+        return self._routes.get(chosen_worker(record))
+
+    def holds(self, job: Job) -> bool:
+        """The job names a worker whose route is off, or that route's approval changed. It waits here for it;
+        it never runs on this PC."""
+        record = job._normalized_record
+        if not chosen_worker(record):
+            return False
+        route: Any = self.for_record(record)
+        return route is None or not route.accepts(record)
+
+    def switch(self, target_id: str, route: SerialRoute | None) -> None:
+        """One route on, or off with ``None``. The other route is not touched."""
+        if target_id not in MAC_TARGETS or (route is not None and route.target_id != target_id):
+            raise AttemptConflict("This route belongs to another worker")
+        routes = {key: value for key, value in self._routes.items() if key != target_id}
+        if route is not None:
+            routes[target_id] = route
+        self._routes = routes  # replaced whole: readers hold no lock
 
 
-def take_slot(queue: JobQueue, target_id: str, route: SerialRoute | None) -> None:
-    """Switch one route on, or off with ``None``. Switching off never clears the other route."""
-    if route is None and getattr(queue.serial_pilot, "target_id", target_id) != target_id:
-        return
-    require_slot(queue, target_id)
-    queue.serial_pilot = route
+def attempt_route(queue: JobQueue, job_id: str) -> SerialRoute | None:
+    """The route a stored attempt was sent on, whatever is switched on today."""
+    return queue.serial_routes.get(read_attempt(queue.repository, job_id).identity.target_id)
 
 
 def refresh_serial_projection(queue: JobQueue) -> None:

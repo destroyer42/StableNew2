@@ -116,6 +116,6 @@ def send_extras_upscale(
                         held[path] = (dict(request), image)
                     return {"image": images[0]}, warnings
         response = self.client.upscale_image(
-            image_base64=image_base64, timeout=300.0, raise_on_error=True, **request
+            image_base64=image_base64, **request, timeout=300.0, raise_on_error=True
         )
     return response, warnings

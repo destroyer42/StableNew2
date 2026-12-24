@@ -41,6 +41,7 @@ from src.pipeline.image_performance import (
     ImagePerformanceTrace,
     trace_image_stage,
 )
+from src.pipeline.job_manifest_record import manifest_extras
 from src.pipeline.model_synchronizer import (
     A1111ModelSynchronizer,
     ModelSynchronizationError,
@@ -465,7 +466,7 @@ class Pipeline:
     def _write_manifest_file(self, **manifest: Any) -> None:
         write_manifest_file(
             write_json=atomic_write_json,
-            extra=getattr(self, "_current_phone_settings", None),
+            extra=manifest_extras(self),
             **manifest,
         )
 
@@ -781,7 +782,6 @@ class Pipeline:
                 self._record_vae_switch()
             return
 
-        # Handle VAE switching (independent of model - always execute if vae_name provided)
         self._current_modules = None
         try:
             if vae_name:

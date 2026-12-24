@@ -207,7 +207,9 @@ def schedule_job_database_care(
     def report_user_data(outcome: BackupOutcome) -> None:  # Tk thread
         if outcome.status == "made":
             told.discard("user_low_disk")
-            operator_log(f"User data backed up to {outcome.path}")
+            operator_log(
+                f"User data backed up to {outcome.path} (phone uploads, archived ones too)"
+            )
             if outcome.detail:  # something was left out, or the copy is only on C:
                 logger.warning("User data backup: %s", outcome.detail)
                 operator_log(f"User data backup: {outcome.detail}")

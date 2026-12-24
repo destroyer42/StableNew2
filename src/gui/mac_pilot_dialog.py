@@ -13,11 +13,10 @@ from src.gui.view_contracts.background_work import (
     WorkOutcome,
     pooled_spawn,
 )
-from src.gui.view_contracts.serial_pilot import preview_mac_pilot
+from src.gui.view_contracts.serial_pilot import preview_mac_pilot, queue_mac_picture
 from src.queue.serial_attempt_runtime import RELEASE_BUTTON
 
 if TYPE_CHECKING:
-    from src.services.mac_image_consent import MacImagePreview
     from src.services.mac_image_desk import MacImageDesk
     from src.services.mac_pilot_desk import MacPilotDesk
 
@@ -27,9 +26,11 @@ RELEASE_QUESTION = (
     "If the Mac is still rendering it, that clip is not collected."
 )
 
+MAC_QUEUED = "The picture is in the queue for the Mac."
+
 
 class MacPilotPanel(ttk.Frame):
-    switch_text = "Use the Mac pilot (off by default)"
+    switch_text = "Allow the Mac for the test clip (off by default)"
     send_text = "Send the Mac test clip"
     name = "Mac pilot"
     release_question = RELEASE_QUESTION
@@ -153,7 +154,7 @@ class MacPilotPanel(ttk.Frame):
 class MacPicturePanel(MacPilotPanel):
     """The same controls for the picture route. Its one send is the job shown in the Preview panel."""
 
-    switch_text = "Use the Mac for one picture at a time (off by default)"
+    switch_text = "Allow the Mac for pictures (off by default; each job still names its worker)"
     send_text = "Send the picture in Preview to the Mac"
     name = "Mac picture route"
     release_question = RELEASE_QUESTION.replace("clip", "picture")
@@ -162,24 +163,18 @@ class MacPicturePanel(MacPilotPanel):
     def send_clip(self) -> None:
         """Shows the frozen consent text first. Without a Yes nothing is queued and nothing is sent."""
 
-        def show(outcome: WorkOutcome) -> None:
-            if outcome.error:
-                self._done(outcome)
-                return
-            preview: MacImagePreview = outcome.value
-            if self._ask("Send one picture to the Mac", preview.summary()) is not True:
-                self._done(WorkOutcome(value="Nothing was sent."))
-                return
-            self._runner.start("QueueMacPicture", lambda: self._queued(preview), self._done)
+        def done(outcome: WorkOutcome) -> None:
+            if not outcome.error:
+                outcome = WorkOutcome(value=MAC_QUEUED if outcome.value else "Nothing was sent.")
+            self._done(outcome)
 
         self._busy(True)
-        self._runner.start(
-            "PreviewMacPicture", lambda: WorkOutcome(value=self._desk.preview()), show
+        queue_mac_picture(
+            self._desk,
+            self._runner,
+            confirm_queue=lambda summary: self._ask("Send one picture to the Mac", summary),
+            done=done,
         )
-
-    def _queued(self, preview: MacImagePreview) -> WorkOutcome:
-        self._desk.queue(preview, confirmed=True)
-        return WorkOutcome(value="The picture is in the queue for the Mac.")
 
 
 def open_mac_pilot_window(master: tk.Misc, desk: MacPilotDesk) -> tk.Toplevel:

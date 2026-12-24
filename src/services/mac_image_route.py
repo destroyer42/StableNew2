@@ -1,7 +1,7 @@
 """The picture route in the queue's one serial slot (MAC-PROMPTPACK-IMAGE).
 
-It shares the worker, the slot, the attempt record and the owner's release with the video pilot, and the
-two are never on together. ``mac_image_desk`` builds it, and only while the setting ``mac_image`` is on.
+It shares the worker, the slot, the attempt record and the owner's release with the video pilot. Both may be
+on: the job's own choice names one. ``mac_image_desk`` builds it, only while the setting ``mac_image`` is on.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ class MacImageRoute(SerialRoute):
     def queue_preview(
         self, service: JobService, preview: MacImagePreview, *, confirmed: bool
     ) -> list[str]:
-        if confirmed is not True or service.job_queue.serial_pilot is not self:
+        if confirmed is not True or service.job_queue.serial_routes.get(IMAGE_TARGET) is not self:
             raise AttemptConflict("Queue requires the Mac picture summary")
         return service.submit_njrs([preview.record], serial_preview=preview)
 

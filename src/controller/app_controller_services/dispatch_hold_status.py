@@ -20,6 +20,10 @@ WEBUI_HINT = "waiting for the WebUI to prove ready again"
 FORGE_WAIT_HINT = "with autostart on, it starts by itself when their turn comes"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
+WORKER_HINT = (
+    "they never run on this PC. In Engine Settings, open Mac pilot and press Save to start the Mac route "
+    "with the same approval, or cancel them"
+)
 ADMISSION_HINT = (
     "released once a fresh check passes: by itself with auto-run on, otherwise on Send Job"
 )
@@ -34,7 +38,8 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     held_webui = int(summary.get("held_webui") or 0)
     held_admission = int(summary.get("held_admission") or 0)
     held_serial = int(summary.get("held_serial") or 0)
-    if held_gpu <= 0 and held_webui <= 0 and held_admission <= 0 and held_serial <= 0:
+    held_worker = int(summary.get("held_worker") or 0)
+    if max(held_gpu, held_webui, held_admission, held_serial, held_worker) <= 0:
         return ""
     eligible = int(summary.get("eligible") or 0)
     parts: list[str] = []
@@ -45,6 +50,10 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         )
         if summary.get("serial_hold"):
             parts.append(str(summary["serial_hold"]).rstrip("."))
+    if held_worker > 0:
+        parts.append(
+            f"{held_worker} waiting for the Mac: its route is off, or its approval changed ({WORKER_HINT})"
+        )
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
     held_probe = int(summary.get("held_gpu_probe") or 0)

@@ -114,7 +114,7 @@ def turn_on(ns):
 
 
 def send(ns):
-    pilot = ns.queue.serial_pilot
+    pilot = ns.queue.serial_routes.get("mac_pilot")
     preview = pilot.preview()
     (ns.job_id,) = pilot.queue_preview(ns.service, preview, confirmed=True)
     assert ns.service.run_next_now()
@@ -156,14 +156,18 @@ def prompts(ns):
 
 
 def test_off_builds_and_contacts_nothing(desk):
-    assert desk.queue.serial_pilot is None and not desk.links and not desk.env.spawned
+    assert (
+        desk.queue.serial_routes.get("mac_pilot") is None
+        and not desk.links
+        and not desk.env.spawned
+    )
     assert desk.desk.open_job() == ""
     with pytest.raises(AttemptConflict):
         desk.desk.check_again()
     turn_on(desk)
     assert not desk.env.spawned  # saving contacts nothing either
     desk.desk.save(enabled=False, settings_path="mac.json", approval=desk.text)
-    assert desk.queue.serial_pilot is None
+    assert desk.queue.serial_routes.get("mac_pilot") is None
 
 
 def test_startup_builds_the_desk_off_and_survives_a_broken_setup(desk):
@@ -176,9 +180,9 @@ def test_startup_builds_the_desk_off_and_survives_a_broken_setup(desk):
         pipeline_controller=SimpleNamespace(_create_runtime_pipeline_runner=lambda: made.append(1)),
     )
     started = start_mac_pilot(app)
-    assert started is app.mac_pilot_desk and desk.queue.serial_pilot is None
+    assert started is app.mac_pilot_desk and desk.queue.serial_routes.get("mac_pilot") is None
     config.data["mac_pilot"] = {"enabled": True, "settings_path": "x", "approval": "broken"}
-    assert start_mac_pilot(app) is not None and desk.queue.serial_pilot is None
+    assert start_mac_pilot(app) is not None and desk.queue.serial_routes.get("mac_pilot") is None
     assert not made and not desk.env.spawned
     assert start_mac_pilot(SimpleNamespace()) is None
 
@@ -267,7 +271,10 @@ def test_owner_release_frees_the_queue_and_never_resends(desk, tmp_path, monkeyp
     assert desk.queue.claim_next_job() is None
     with pytest.raises(AttemptConflict):
         desk.desk.release(confirmed=False)
-    with desk.queue.serial_pilot.busy, pytest.raises(AttemptConflict, match="right now"):
+    with (
+        desk.queue.serial_routes.get("mac_pilot").busy,
+        pytest.raises(AttemptConflict, match="right now"),
+    ):
         desk.desk.release(confirmed=True)
     assert state(desk).value == held
     contacts = len(desk.links)
@@ -314,7 +321,10 @@ def test_remove_and_cancel_say_what_to_press_and_check_again_is_honest(desk, mon
         return
     with pytest.raises(AttemptConflict, match="never confirmed.*release this job"):
         desk.desk.check_again()
-    with desk.queue.serial_pilot.busy, pytest.raises(AttemptConflict, match="right now"):
+    with (
+        desk.queue.serial_routes.get("mac_pilot").busy,
+        pytest.raises(AttemptConflict, match="right now"),
+    ):
         desk.desk.check_again()
     assert len(desk.links) == contacts
 
@@ -330,7 +340,10 @@ def test_a_pilot_that_could_not_start_still_has_a_way_out(desk, monkeypatch, way
         broken.setattr(ssh.MacSettings, "load", lambda *_: (_ for _ in ()).throw(OSError("gone")))
         with pytest.raises(OSError):
             desk.start()
-        assert desk.queue.serial_pilot is None and state(desk) == AttemptState.ACKNOWLEDGED
+        assert (
+            desk.queue.serial_routes.get("mac_pilot") is None
+            and state(desk) == AttemptState.ACKNOWLEDGED
+        )
         with pytest.raises(AttemptConflict, match="not running.*Save"):
             desk.desk.check_again()
         if way_out == "release":
@@ -346,7 +359,7 @@ def test_a_pilot_that_could_not_start_still_has_a_way_out(desk, monkeypatch, way
 def test_approval_cannot_change_while_a_mac_job_is_open(desk):
     turn_on(desk)
     send(desk)
-    pilot, stored = desk.queue.serial_pilot, desk.desk.stored()
+    pilot, stored = desk.queue.serial_routes.get("mac_pilot"), desk.desk.stored()
     other = desk.text.replace("minimum_available_bytes=1024", "minimum_available_bytes=2048")
     assert other != desk.text
     for enabled, text in ((True, other), (False, desk.text)):
@@ -354,7 +367,7 @@ def test_approval_cannot_change_while_a_mac_job_is_open(desk):
             desk.desk.save(enabled=enabled, settings_path="mac.json", approval=text)
     with pytest.raises(AttemptConflict, match="Check again"):
         desk.desk.check("mac.json")
-    assert desk.queue.serial_pilot is pilot and desk.desk.stored() == stored
+    assert desk.queue.serial_routes.get("mac_pilot") is pilot and desk.desk.stored() == stored
     desk.desk.release(confirmed=True)
     desk.desk.save(enabled=True, settings_path="mac.json", approval=other)
 
@@ -363,7 +376,7 @@ def test_check_works_while_off_and_shows_the_measured_memory(desk):
     text = desk.desk.check("mac.json")
     assert text.startswith("The Mac is ready.") and "Pages free" in text
     assert str(100000 * 16384 - 1024) in text
-    assert desk.queue.serial_pilot is None and prompts(desk) == 0 and closed(desk)
+    assert desk.queue.serial_routes.get("mac_pilot") is None and prompts(desk) == 0 and closed(desk)
 
 
 def test_approval_text_is_complete_and_exact(desk):
