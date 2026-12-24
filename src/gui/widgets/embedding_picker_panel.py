@@ -9,6 +9,7 @@ from tkinter import ttk
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.utils.embedding_prompt_utils import normalize_embedding_entries
 from src.utils.embedding_scanner import get_embedding_scanner
+from src.utils.picker_order import in_picker_order
 
 
 class EmbeddingPickerPanel(ttk.Frame):
@@ -243,7 +244,7 @@ class EmbeddingPickerPanel(ttk.Frame):
         try:
             self.scanner.scan_embeddings()
             self._available_embeddings = self.scanner.get_embedding_names()
-            values = sorted(self._available_embeddings)
+            values = in_picker_order(self._available_embeddings)
             self.pos_entry["values"] = values
             self.neg_entry["values"] = values
         except Exception:
@@ -253,7 +254,7 @@ class EmbeddingPickerPanel(ttk.Frame):
         try:
             self.scanner.scan_embeddings(force_rescan=True)
             self._available_embeddings = self.scanner.get_embedding_names()
-            values = sorted(self._available_embeddings)
+            values = in_picker_order(self._available_embeddings)
             self.pos_entry["values"] = values
             self.neg_entry["values"] = values
         except Exception:

@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from operator import itemgetter
 from typing import Any
 
 from src.app.phone_control.plan import ActionRefused, Section, SectionSource
 from src.conditioning import identity_unit
 from src.conditioning.openpose import MAX_WEIGHT, MIN_WEIGHT
 from src.utils import review_gateway_flags as gateway_flags
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +97,7 @@ def _public(items: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
     for item in items:
         base = {"name": item["name"], "digest": item["digest"]}
         found.append({**base, "kind": item["kind"]})
-    return found
+    return in_picker_order(found, key=itemgetter("name"))
 
 
 def section() -> Section:
@@ -134,7 +136,7 @@ def face_models_section() -> Section:
             }
             entry["cfg"] = identity_unit.INSTANTID_CFG
         models.append(entry)
-    return Section(MODELS_FEATURE, {"models": models})
+    return Section(MODELS_FEATURE, {"models": in_picker_order(models, key=itemgetter("label"))})
 
 
 def _face_units(asset: str, model: Any, values: Any) -> list[dict[str, Any]]:

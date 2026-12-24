@@ -217,7 +217,7 @@ def test_the_section_says_whether_this_pc_can(desk):
     (without,) = source.build()
 
     assert section.name == "paint_part" and section.body["available"]
-    assert [model["label"] for model in section.body["models"]] == ["sdxl", "other_sdxl"]
+    assert [model["label"] for model in section.body["models"]] == ["other_sdxl", "sdxl"]
     assert (without.body["available"], bool(without.body["why"])) == (False, True)
     for body in (section.body, without.body):
         _schema_check("section_body_paint_part", body)

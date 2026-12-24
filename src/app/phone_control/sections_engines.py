@@ -11,10 +11,10 @@ and publishes their catalog (``clip_helpers.catalog``); an older gateway's schem
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import Any, TypeVar
 
 from src.app.phone_control import clip_end, clip_files, clip_helpers, clip_ltx_lora
 from src.app.phone_control.plan import Section
@@ -23,6 +23,7 @@ from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPo
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
@@ -159,6 +160,30 @@ def _entry(
 NO_NEGATIVE_TOKEN = "no_negative"
 
 
+_Item = TypeVar("_Item")
+
+
+def _group(entry: Mapping[str, Any]) -> tuple[bool, bool, bool]:
+    return not entry["recommended"], not entry["approved"], bool(entry["needs_show_experimental"])
+
+
+def _shown(
+    items: Sequence[_Item], entry: Callable[[_Item], Mapping[str, Any]], *, grouped: bool = True
+) -> list[_Item]:
+    """The first one stays first (what a form starts on); the rest by name, inside their groups when ``grouped``."""
+
+    rest = in_picker_order(items[1:], key=lambda item: entry(item)["label"])
+    if grouped:
+        rest.sort(key=lambda item: _group(entry(item)))
+    return [*items[:1], *rest]
+
+
+def shown_engines(engines: Sequence[Engine]) -> list[Engine]:
+    """``engines`` (already cut) as a picker lists them."""
+
+    return _shown(engines, lambda item: item.entry)
+
+
 def _build(registry: Any) -> EngineCatalog:
     controller = VideoWorkflowController(app_controller=None, workflow_registry=registry)
     records = tuple(controller.list_workflow_specs())
@@ -175,13 +200,7 @@ def _build(registry: Any) -> EngineCatalog:
     first = choose_workflow(TASK_BETWEEN, records)  # the PC's own choice for this task comes first
     ending.sort(key=lambda item: first is None or item.workflow_id != first.workflow_id)
     engines.extend(_version_engines(controller, phone_file_specs(registry), engines))
-    engines.sort(
-        key=lambda found: (
-            not found.entry["recommended"],
-            not found.entry["approved"],
-            found.entry["needs_show_experimental"],
-        )
-    )
+    engines.sort(key=lambda found: _group(found.entry))
     return EngineCatalog(records, tuple(engines[:MAX_ENGINES]), tuple(ending))
 
 
@@ -296,9 +315,11 @@ def engines_section(
         body["batch"] = {"max_items": MAX_BATCH_ITEMS}
         if item_motion:  # PHONE-BATCH-MOTION: this PC takes a motion line for each picture
             body["batch"]["item_motion"] = True
+    body["engines"] = entries = _shown(entries, lambda item: item)
     if end_picture:  # said in the existing lists, no new member; last, so the one-picture engines keep their places
         room = MAX_ENGINES - len(entries)
-        for item in catalog.ending[: max(0, room)]:
+        ending = catalog.ending[: max(0, room)]
+        for item in _shown(ending, lambda item: item.entry, grouped=False):
             entry = {**item.entry, "supports": [*item.entry["supports"], clip_end.SUPPORTS_TOKEN]}
             if negative_prompt_has_no_effect(item.record):
                 entry["supports"].append(NO_NEGATIVE_TOKEN)
@@ -320,5 +341,6 @@ __all__ = [
     "EngineCatalog",
     "engine_catalog",
     "engines_section",
+    "shown_engines",
     "version_key",
 ]

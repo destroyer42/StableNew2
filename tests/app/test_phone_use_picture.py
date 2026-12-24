@@ -167,8 +167,8 @@ def test_the_form_comes_first_and_makes_no_map(desk):
     assert "lighthouse" in form["positive"]["value"]
     assert form["checkpoint"]["default"] == model_choice_id(MODEL)
     assert [item["id"] for item in form["checkpoint"]["choices"]] == [
-        model_choice_id(OTHER),
         model_choice_id(MODEL),
+        model_choice_id(OTHER),
     ]
     assert (form["steps"]["default"], form["cfg"]["default"]) == (34, 5.5)
     assert desk.stubs["openpose"].calls == 0
@@ -259,7 +259,7 @@ def test_the_section_says_what_this_pc_can_do(desk):
     tools = {tool["id"]: tool for tool in section.body["tools"]}
     assert [name for name, tool in tools.items() if tool["available"]] == ["pose", "outlines"]
     assert "depth ControlNet model" in tools["depth"]["why"] and "face" in tools["face"]["why"]
-    assert [model["label"] for model in section.body["models"]] == [OTHER, MODEL]
+    assert [model["label"] for model in section.body["models"]] == [MODEL, OTHER]
     _schema_check("section_body_use_picture", section.body)
     assert desk.refused(tool="depth", positive="x").detail == "operation_unsupported"
 

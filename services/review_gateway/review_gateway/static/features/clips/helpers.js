@@ -3,6 +3,7 @@
 
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
+import { byLabel } from "../../core/pickerorder.js";
 import { field, selectBox } from "./form.js";
 import { isHelperKey } from "../../core/applied.js";
 
@@ -41,7 +42,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const options = [
       ...(unknown && position === 0 ? [[AS_IT_WAS, "As it was"]] : []),
       [NONE, "None"],
-      ...catalog.helpers.map((helper) => [helper.id, helper.label]),
+      ...byLabel(catalog.helpers).map((helper) => [helper.id, helper.label]),
       ...(before && !known(before.id) ? [[before.id, before.id]] : []),
     ];
     const select = selectBox(name, options);

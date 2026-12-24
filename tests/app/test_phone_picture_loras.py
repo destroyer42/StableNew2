@@ -108,14 +108,14 @@ def fitting(listed, choice: str) -> list[str]:
 def test_each_checkpoint_lists_what_the_pc_menu_lists_for_it(loras):
     listed, truncated = body()
 
-    assert fitting(listed, "a" * 16) == ["Snow Style", "adult_style"]
+    assert fitting(listed, "a" * 16) == ["adult_style", "Snow Style"]
     assert fitting(listed, "b" * 16) == ["flux_grain"]
     assert listed["not_listed"] == 1 and not truncated
     snapshot = picture_loras.inventory().snapshot
     sendable = [item for name, item in loras.found.items() if name != "odd  name"]
     for choice, model in (("a" * 16, SDXL), ("b" * 16, FLUX)):
         names, _note = menu_loras(sendable, resolve(model), target_profile(snapshot, model))
-        assert fitting(listed, choice) == list(names)
+        assert fitting(listed, choice) == sorted(names, key=str.casefold)
 
 
 def test_none_that_fit_says_why_without_naming_a_button_only_the_pc_has(loras):

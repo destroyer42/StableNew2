@@ -9,6 +9,7 @@ import pytest
 from src.app.phone_control import clip_helpers, recipe_forms
 from src.app.phone_control.sections_engines import engines_section
 from src.assets import lora_library as library
+from src.utils.picker_order import in_picker_order
 from tests.app.test_phone_control_clips import Env
 from tests.app.test_phone_helpers import _no_rife as _no_rife
 from tests.app.test_phone_helpers import helpers_of
@@ -42,7 +43,8 @@ def test_the_phone_lists_an_imported_lora_by_its_name_only(mine) -> None:
     sent = json.dumps(body)
     assert "private-folder" not in sent and "file_name" not in sent
     choices = [entry for entry in recipe_forms.helper_entries() if entry["key"] == "helper_2"]
-    assert choices[0]["choices"][-1]["label"] == "Soft light"
+    labels = [choice["label"] for choice in choices[0]["choices"]]
+    assert "Soft light" in labels and labels[1:] == in_picker_order(labels[1:])
 
 
 def test_a_full_library_fits_the_phones_list(monkeypatch) -> None:

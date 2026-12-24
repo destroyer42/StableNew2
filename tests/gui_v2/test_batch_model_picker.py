@@ -90,19 +90,19 @@ def test_each_row_shows_runs_warnings_and_missing_files(dialog) -> None:  # type
 
     rows = _rows(dialog)
     assert "ran 12 times here" in rows[0]
-    assert "warning" in rows[1] and "missing files" not in rows[1]
-    assert "missing files" in rows[2]
+    assert "missing files" in rows[1]  # by name: Juggernaut, Klein, Pony
+    assert "warning" in rows[2] and "missing files" not in rows[2]
     assert dialog.selected_models() == [MODELS[0][1]]
 
 
 def test_the_detail_line_gives_the_why_and_fix_of_the_picked_model(dialog) -> None:  # type: ignore[no-untyped-def]
     dialog.model_picker.apply_status(REPORT)
 
-    dialog.model_picker.show_detail(1)
+    dialog.model_picker.show_detail(2)
     text = dialog.model_picker.detail_label.cget("text")
     assert "Nobody has run it." in text and "Queue runs it anyway." in text
 
-    dialog.model_picker.show_detail(2)
+    dialog.model_picker.show_detail(1)
     assert "qwen is missing" in dialog.model_picker.detail_label.cget("text")
 
 

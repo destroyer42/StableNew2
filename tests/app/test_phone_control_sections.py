@@ -78,7 +78,7 @@ def test_the_settings_section_holds_the_rework_sets_with_no_path():
     assert set(sets) == set(SETTINGS)
     assert sets["fix_face"]["action"] == "fix_face" and sets["fix_face"]["hint"]
     [sampler] = [s for s in sets["another_model"]["settings"] if s["kind"] == "choice"]
-    assert [choice["id"] for choice in sampler["choices"]] == ["Euler", "DPM++ 2M"]
+    assert [choice["id"] for choice in sampler["choices"]] == ["DPM++ 2M", "Euler"]
     assert not any(
         "\\" in text or re.match(r"[A-Za-z]:", text) for text in _strings(payload["body"])
     )

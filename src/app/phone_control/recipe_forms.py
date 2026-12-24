@@ -8,6 +8,7 @@ The image forms are the settings sets of their own packages. Nothing here queues
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from operator import itemgetter
 from typing import Any, Final
 
 from src.app.phone_control import clip_helpers, clip_ltx_lora
@@ -23,6 +24,7 @@ from src.app.phone_control.continue_sets import ACTION as CONTINUE
 from src.app.phone_control.continue_sets import PICK_LABELS, continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.sections_engines import engine_catalog
+from src.utils.picker_order import in_picker_order
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
 from src.video.ltx25_loras import accepts_ltx_loras, ltx_lora_slots, resolve_ltx_loras
 from src.video.motion_rerun import DURATION_MAX_SECONDS
@@ -51,7 +53,10 @@ def helper_entries() -> list[dict[str, Any]]:
     if found is None:
         return []
     choices = [choice_entry(clip_helpers.NO_HELPER, "None")]
-    choices += [choice_entry(item["id"], item["label"]) for item in found["helpers"]]
+    choices += [
+        choice_entry(item["id"], item["label"])
+        for item in in_picker_order(found["helpers"], key=itemgetter("label"))
+    ]
     entries: list[dict[str, Any]] = []
     for number in range(1, found["slots"] + 1):
         key, label = f"helper_{number}", f"Helper {number}"
@@ -78,7 +83,12 @@ def ltx_lora_entries() -> list[dict[str, Any]]:
     found = clip_ltx_lora.catalog([item.spec for item in engine_catalog().engines])
     if found is None:
         return []
-    names = [name for name in found["loras"] if len(name) <= _CHOICE_CHARS][: _CHOICES_MAX - 1]
+    listed = sorted(
+        found["loras"], key=str.lower
+    )  # what a long list is cut by; then as the pickers show it
+    names = in_picker_order(
+        [name for name in listed if len(name) <= _CHOICE_CHARS][: _CHOICES_MAX - 1]
+    )
     choices = [choice_entry(clip_ltx_lora.NO_LORA, "None")]
     choices += [choice_entry(name) for name in names]
     return [

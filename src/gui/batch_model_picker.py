@@ -19,6 +19,7 @@ from src.image_backends.model_policy_warnings import shown_warning_for
 from src.pipeline.policy_warnings import PolicyWarning
 from src.services.model_file_health import ModelFileHealth
 from src.utils.checkpoint_identity import checkpoint_key
+from src.utils.picker_order import in_picker_order
 from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
@@ -131,7 +132,10 @@ class ModelListPicker(ttk.Frame):
     # -- selection ---------------------------------------------------------------------------------------------
 
     def selected(self) -> list[str]:
-        return [self._shown[index][1] for index in self.listbox.curselection()]  # type: ignore[no-untyped-call]
+        """The picked models in the order they were given, which is the order they are queued in."""
+
+        picked = {self._shown[index] for index in self.listbox.curselection()}  # type: ignore[no-untyped-call]
+        return [model[1] for model in self._models if model in picked]
 
     def select(self, names: Sequence[str]) -> None:
         """Select models by display or internal name (rows hidden by the search are shown first)."""
@@ -183,7 +187,7 @@ class ModelListPicker(ttk.Frame):
         words = self.search_var.get().lower().split()
         self._shown = [
             (display, internal)
-            for display, internal in self._models
+            for display, internal in in_picker_order(self._models, key=lambda model: model[0])
             if internal in selected
             or all(word in f"{display} {internal}".lower() for word in words)
         ]

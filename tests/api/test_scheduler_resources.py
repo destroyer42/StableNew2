@@ -126,7 +126,7 @@ def test_resource_refresh_projects_scheduler_to_base_generation_panel(tmp_path) 
     dropdowns = loader.load_dropdowns(None, state)
     loader.apply_to_gui(pipeline_tab, dropdowns)
 
-    assert scheduler_combo.values == ("Normal", "Karras")
+    assert scheduler_combo.values == ("Karras", "Normal")
     assert scheduler_var.value == "Normal"
     scheduler_var.set("Karras")
     loader.apply_to_gui(pipeline_tab, dropdowns)
