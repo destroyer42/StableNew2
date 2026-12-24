@@ -93,12 +93,13 @@ class TestProcessAutoScannerProtection:
 
     def test_scanner_disabled_by_default(self):
         """Verify ProcessAutoScannerService is disabled in app_controller by default."""
-        # This test verifies the fix is applied in app_controller.py
-
-        # AppController should create scanner with start_thread=False
-        # We can't easily instantiate AppController without full GUI setup,
-        # but we document the expectation here
-        assert True  # Placeholder - manual verification in app_controller.py
+        with patch("src.controller.app_controller.ProcessAutoScannerService") as scanner:
+            controller = AppController(None, threaded=False)
+        try:
+            scanner.assert_called_once()
+            assert scanner.call_args.kwargs["start_thread"] is False
+        finally:
+            controller.shutdown_app("scanner-default-test")
 
 
 class TestThreadTracking:

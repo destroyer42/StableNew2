@@ -453,6 +453,8 @@ def test_destroying_a_field_leaves_no_pending_shrink(tk_root):
     field.destroy()
     variable.set("after destroy")  # the trace must be gone
     _settle(tk_root, (FOCUS_SHRINK_MS + 100) / 1000)
+    assert field._shrink_after is None and field._trace_id is None
+    assert not variable.trace_info()
 
 
 def _open_tab(tab, fake_service, width: int = 900, height: int = 520) -> None:

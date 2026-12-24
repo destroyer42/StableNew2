@@ -642,8 +642,8 @@ def test_t91_request_reverification_fails_closed_on_an_unreadable_source(tmp_pat
 
 
 def test_t92_every_module_imports_cleanly_on_any_platform():
-    for name in MODULES:
-        importlib.import_module(f"tools.qualification.img154b.{name}")
+    names = [f"tools.qualification.img154b.{name}" for name in MODULES]
+    assert [importlib.import_module(name).__name__ for name in names] == names
 
 
 @pytest.mark.parametrize(

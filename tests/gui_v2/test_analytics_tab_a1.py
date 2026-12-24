@@ -157,8 +157,11 @@ def test_destroying_the_tab_before_the_worker_returns_is_quiet(
 ) -> None:
     manual = Manual()
     tab = make(tk_root, write(tmp_path / "c.json"), manual)
+    assert manual.queue  # the read is still waiting
+    before = tab.status_var.get()
     tab.destroy()
     manual.run_all()  # delivering to a closed tab must not raise
+    assert tab.status_var.get() == before
 
 
 def test_the_page_never_calls_a_controller(tk_root: Any, tmp_path: Path) -> None:

@@ -244,22 +244,14 @@ def test_apply_blocked_when_sparse_plus_review_tier():
 
 
 def test_apply_allowed_when_experiment_strong_tier():
-    """PR-044: automation is allowed for experiment_strong evidence tier.
-
-    With no recommendations in the set, apply_recommendations_to_pipeline returns
-    False (nothing was applied), but the gate itself should NOT be the reason.
-    We verify the gate passes by using a raw list (no automation_eligible attr),
-    which falls through to the existing empty-recs check.
-    """
+    """PR-044: automation is allowed for experiment_strong evidence tier."""
     state = LearningState()
-    controller, _ = _make_controller_with_stage_cards(state)
+    controller, stage_cards = _make_controller_with_stage_cards(state)
     recs = _make_strong_rec_set()
-    # Empty recommendations → no-op, but gate must not block it
-    # apply returns False only because there are no recs to apply to stage cards
-    controller.apply_recommendations_to_pipeline(recs)
-    # The key assertion: no AttributeError, and no early-exit from the PR-044 gate
-    # (the gate only blocks when automation_eligible is explicitly False)
-    assert True  # reached without exception
+    recs.recommendations = [MockRecommendation(parameter_name="CFG Scale", recommended_value=8.1)]
+
+    assert controller.apply_recommendations_to_pipeline(recs) is True
+    stage_cards.txt2img_card.cfg_var.set.assert_called_with(8.1)
 
 
 def test_apply_gate_not_triggered_for_plain_list():
