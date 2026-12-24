@@ -324,6 +324,7 @@
     "docs/work_packages/STARTUP-STALL_startup_and_ui_stalls.md": 13569,
     "docs/work_packages/STORY-MIX_prompt_and_motion_takes.md": 8084,
     "docs/work_packages/SVI-TEST_long_clip_head_to_head.md": 11240,
+    "docs/work_packages/TURBO-NEGATIVE_attention_guidance.md": 4329,
     "docs/work_packages/V1_motion_controls.md": 51312,
     "docs/work_packages/VID-CAND-382_HunyuanVideo15_vs_A14B_Eval.md": 14671,
     "docs/work_packages/VID-CAND-LTX25_ltx25_candidate.md": 35544,

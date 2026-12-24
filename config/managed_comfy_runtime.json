@@ -37,6 +37,7 @@
     "source_dir": "comfy_nodes/stablenew",
     "allowed_entries": ["__pycache__", "example_node.py.example", "websocket_image_save.py"],
     "owned_files": {
+      "stablenew_attention_guidance.py": "e6579818f842816c559f0f64e807e844df2c199f1ec5254f26048a2572d8efbb",
       "stablenew_face_detail.py": "887f16b735757b646fac206e746b9e50bb151e6a21f5ebbfb3b36b1c732b4985",
       "stablenew_hold_frames.py": "d7eaf2f7651f1734ec3d9cb2f5d6c88464766e27e52f187daa8b175778a31cc5",
       "stablenew_request_guard.py": "13bdf485332de6b4a7684fdc41a4e92e4f131b28ca6b4a0032281e35d489df50",

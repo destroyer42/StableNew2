@@ -137,6 +137,7 @@ COVERED_BY = {
         "tests/image_backends/test_comfy_sdxl_variation_seed.py",
         "tests/system/test_managed_comfy_runtime.py",
         "tests/tools/test_cont5_identity.py",
+        "tests/video/test_attention_guidance_node.py",
         "tests/video/test_comfy_request_guard.py",
         "tests/video/test_face_detail.py",
         "tests/video/test_owned_comfy_nodes.py",

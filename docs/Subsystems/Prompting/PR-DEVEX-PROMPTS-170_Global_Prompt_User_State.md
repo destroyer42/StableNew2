@@ -74,3 +74,5 @@ backend, GPU or generation is involved.
 `SidebarPanelV2` and the executor `Pipeline` construct `ConfigManager()` directly (the latter only for the
 historical unfrozen-policy fallback). Injecting a manager into them would be a legitimate testability change but
 is not needed for safety, which the root test fixture provides.
+
+Models that ignore negatives today (CFG 1): [Qwen 2.1 Turbo and Z-Image Turbo](../../work_packages/TURBO-NEGATIVE_attention_guidance.md), node built, not in use.
