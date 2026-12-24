@@ -160,3 +160,60 @@ def test_file_changed_while_hashing_is_refused(mac, monkeypatch):
     with pytest.raises(node.HelperError, match="changed while hashing"):
         mac.hash()
     assert not os.path.exists(mac.args.cache)
+
+
+# Written from the documented vm_stat format (Apple silicon, 16 KB pages); not from a real Mac.
+VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                               {free}.
+Pages active:                            402113.
+Pages inactive:                          398220.
+Pages speculative:                       120345.
+Pages throttled:                              0.
+Pages wired down:                        151002.
+Pages purgeable:                           9120.
+"Translation faults":                 912345678.
+Pages copy-on-write:                   22334455.
+Pages zero filled:                    412345678.
+Pages reactivated:                      1234567.
+Pages purged:                            345678.
+File-backed pages:                       610234.
+Anonymous pages:                         310444.
+Pages stored in compressor:              210345.
+Pages occupied by compressor:             80123.
+Decompressions:                         1234567.
+Compressions:                           2345678.
+Pageins:                               34567890.
+Pageouts:                                 12345.
+Swapins:                                      0.
+Swapouts:                                     0.
+"""
+
+
+@pytest.mark.parametrize(
+    ("level", "text", "expected"),
+    [
+        ("1\n", VM_STAT.format(free=500000), ("normal", 500000 * 16384)),
+        # Just after a large read: low free pages, a full file cache. Cache is never counted.
+        ("1\n", VM_STAT.format(free=4100), ("normal", 4100 * 16384)),
+        ("2\n", VM_STAT.format(free=4100), ("warn", 4100 * 16384)),
+        ("4\n", VM_STAT.format(free=4100), ("critical", 4100 * 16384)),
+        ("3\n", VM_STAT.format(free=4100), ("unknown", None)),
+        ("x\n", VM_STAT.format(free=4100), ("unknown", None)),
+        ("1\n", VM_STAT.replace("Pages free", "Pages idle"), ("unknown", None)),
+        ("1\n", VM_STAT.format(free="n/a"), ("unknown", None)),
+        ("1\n", VM_STAT.format(free=4100).split("\n", 1)[1], ("unknown", None)),
+        ("1\n", "", ("unknown", None)),
+    ],
+)
+def test_memory_counts_free_pages_only(monkeypatch, level, text, expected):
+    replies = {"sysctl": level, "vm_stat": text}
+    monkeypatch.setattr(node, "run_command", lambda argv: replies[argv[0]])
+    assert node.memory() == expected
+
+
+def test_reserve_is_subtracted_and_never_goes_below_zero(mac, monkeypatch):
+    replies = {"sysctl": "1\n", "vm_stat": VM_STAT.format(free=4100), "ps": ""}
+    monkeypatch.setattr(node, "run_command", lambda argv: replies[argv[0]])
+    for reserve, expected in ((1000, 4100 * 16384 - 1000), (4100 * 16384 + 1, 0)):
+        mac.args.reserve_bytes = reserve
+        assert node.observe(mac.args, Comfy(), [])["available_bytes"] == expected
