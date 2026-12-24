@@ -259,6 +259,8 @@ def build_stage_pick_report(
 def read_stage_picks(
     records_path: str | os.PathLike[str],
     read_snapshots: Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]] | None = None,
+    *,
+    read_profiles: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
 ) -> StagePickReport:
     """Read the evidence file (read-only; unparseable lines skipped) and aggregate. Blocking; call from a worker."""
 
@@ -278,9 +280,11 @@ def read_stage_picks(
                     yield row
 
     picks, separate, kept = stage_picks(rows())
-    profiles: dict[str, str] = {}
-    if read_snapshots is not None:
-        job_ids = sorted({pick.job_id for pick in picks if pick.job_id})
+    profiles: Mapping[str, str] = {}
+    job_ids = sorted({pick.job_id for pick in picks if pick.job_id})
+    if read_profiles is not None:
+        profiles = read_profiles(job_ids)
+    elif read_snapshots is not None:
         profiles = {job: adetailer_profile(snap) for job, snap in read_snapshots(job_ids).items()}
     return build_stage_pick_report(
         picks, profiles, separate_jobs=separate, separate_final_kept=kept

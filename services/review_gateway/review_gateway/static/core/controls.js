@@ -5,7 +5,17 @@
 import { bus } from "./bus.js";
 import { el } from "./dom.js";
 import { buildField, known } from "./fields.js";
+import { idForKey, withInfo } from "./helpinfo.js";
 import { slots } from "./slots.js";
+
+// HELP-WIKI: ``node`` with the info button of help id ``help`` beside it; ``node`` itself while no page has that id.
+export const helped = (node, help) => node && withInfo(node, help);
+
+const CLIP_TARGET = /clip|video|follow|movement|harvest/;
+
+// The same for a setting the PC describes: its key finds the page, among those of the form's own kind.
+export const helpedKey = (node, key, target) =>
+  helped(node, idForKey(key, CLIP_TARGET.test(target || "") ? ["video", "motion"] : ["image", "faces", "prompts"]));
 
 const STORE = "rg.rework"; // { action: { key: value } }: what the owner last used
 const memory = new Map(); // used when storage is unusable
@@ -22,11 +32,8 @@ function stored() {
 
 export const remembered = (action) => stored()[action] || {};
 
-// Keys of the ticks drawn so far. A tick is given for one ask: it is never kept, or the next ask would carry it.
-const ticks = new Set();
-
 export function remember(action, read) {
-  const values = Object.fromEntries(Object.entries(read).filter(([key]) => !ticks.has(key)));
+  const values = { ...read };
   const all = stored();
   if (Object.keys(values).length) all[action] = values;
   else delete all[action];
@@ -43,7 +50,7 @@ function hintLine(spec, resolved) {
   const found = resolved && resolved[spec.key];
   const picture = found && found.source === "recorded" ? `This picture ${found.value}` : "";
   const was = spec.kind === "seed" ? `Default: ${spec.default === "random" ? "random" : "keep"}` : known(spec.default) ? `Default ${spec.default}` : "";
-  const shown = spec.kind === "toggle" || spec.kind === "attest" || spec.kind === "fixed" ? "" : was;
+  const shown = spec.kind === "toggle" || spec.kind === "fixed" ? "" : was;
   return [picture, shown, spec.help].filter(Boolean).join(". ");
 }
 
@@ -87,10 +94,10 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
   for (const spec of (descriptors && descriptors.settings) || []) {
     const field = buildField(spec, values[spec.key], unset);
     if (!field) continue;
-    if (field.unticked) ticks.add(spec.key);
     const node = row(spec, field, resolved);
     fields.push({ spec, field, node });
-    rows[spec.group === "advanced" ? "advanced" : "basic"].push(node);
+    const shown = helpedKey(node, spec.key, descriptors.target || descriptors.action);
+    rows[spec.group === "advanced" ? "advanced" : "basic"].push(shown);
   }
   if (!fields.length) return null;
   let suggestion = "";
@@ -98,7 +105,6 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
     Object.fromEntries(
       fields.map(({ spec, field }) => [spec.key, field.read()]).filter(([, value]) => value !== undefined),
     );
-  const unticked = () => fields.filter(({ field }) => field.unticked?.()).map(({ spec }) => spec.label);
   const summary = el("summary", { hook: "core.adjust" });
   const count = () => {
     const used = Object.keys(read()).length;
@@ -145,13 +151,12 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
     tools.length ? el("div", { class: "form-tools" }, tools) : null,
     el("button", { type: "button", class: "link", text: "Reset to defaults", onclick: clear }),
   ]);
-  node.open = unticked().length > 0; // a tick that is required must be seen
   node.addEventListener("input", edited);
   node.addEventListener("change", edited);
   forms.set(node, apply);
   count();
   const assist = () => (suggestion ? { suggestion_id: suggestion } : null);
-  return { node, read, unticked, assist, version: descriptors.settings_version, recipe: () => recipe };
+  return { node, read, assist, version: descriptors.settings_version, recipe: () => recipe };
 }
 
 // A summary's change {key, label, from, to, note} as one line; added words have no "from".

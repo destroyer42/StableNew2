@@ -908,9 +908,9 @@ class PipelineRunner:
         # Retired secondary motion is refused the same way, so a job queued before the retirement fails typed.
         require_secondary_motion_not_enabled(njr)
         plan = build_run_plan_from_njr(njr)
-        from src.queue.serial_attempt import targeted
+        from src.queue.serial_attempt import serial_stages, targeted
         if targeted(njr):
-            if serial_handler is None or [job.stage_name for job in plan.jobs] != ["video_workflow"]:
+            if serial_handler is None or [job.stage_name for job in plan.jobs] != serial_stages(njr):
                 raise ValueError("External target requires the serial queue handler")
             return serial_handler(njr)
         image_backend_id = self._resolve_image_backend_id(
@@ -1259,13 +1259,13 @@ class PipelineRunner:
 
     # Remove legacy run() and _pipeline_config_from_njr from production path
 
-    def _prepare_run_dir(self, njr: NormalizedJobRecord) -> _RunDirs:
+    def _prepare_run_dir(self, njr: NormalizedJobRecord, at: datetime | None = None) -> _RunDirs:
         """Resolve (and create) the output directory of this run: pack and model naming, learning runs share one folder."""
 
         # NAME-INFO: output/{YYYYMMDD_HHMMSS}_{pack}_{model}[_{job}]/, named by src/pipeline/output_naming.py.
         # Jobs of one pack and model share a folder within the cache timeout; learning experiments always share
         # one folder (by experiment_id).
-        now = datetime.now()
+        now = at or datetime.now()  # a run whose start is already recorded passes it
         self._job_output_names = JobOutputNames.for_job(njr, now)
         learning_context = getattr(njr, "learning_context", None)
 

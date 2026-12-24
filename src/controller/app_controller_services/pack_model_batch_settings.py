@@ -1,7 +1,8 @@
 """Which settings each model of a packs x models batch gets: one rule, one function (``decide_settings``).
 
 * Not SDXL: the model's saved recipe, else the settings StableNew already holds for it (its exact profile, or the sourced
-  recipe of its family). Pipeline settings, the pack's own settings and the override checkbox never reach it.
+  recipe of its family). Pipeline settings, the pack's basic settings and the override checkbox never reach it. (The pack's
+  ``model_settings`` for that family do: the planner lays them over this decision.)
 * Distilled SDXL (Lightning, Turbo, Hyper, DMD, LCM): its saved recipe, else the known low-step settings.
 * Other SDXL: override ticked = Pipeline settings; else recipe box ticked and a recipe exists = the recipe, also over the
   pack's saved settings; else as Add to Job (``values`` is empty).
@@ -20,6 +21,7 @@ from typing import Any
 
 from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
 from src.learning.compatibility_probe import RECIPES
+from src.promptpacks.model_sections import merge_settings
 
 SOURCE_RECIPE = "recipe"
 SOURCE_FAMILY = "family"
@@ -143,3 +145,9 @@ def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) ->
     for section in (result, result["txt2img"]):
         section.update({key: value for key, value in mirrors.items() if key in section})
     return result
+
+
+def with_pack_settings(config: Mapping[str, Any], own: Mapping[str, Any]) -> dict[str, Any]:
+    """``config`` with the pack's ``model_settings`` for the family over it, mirrors of txt2img values included."""
+
+    return with_model_settings(merge_settings(config, own), own.get("txt2img") or {})

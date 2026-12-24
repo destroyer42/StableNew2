@@ -27,6 +27,7 @@ ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "motion_scene",
         "use_picture",
     }
 )
@@ -61,6 +62,7 @@ EXTENSION_ACTIONS = frozenset(
         "prompt_edit",
         "follow_motion",
         "replay_job",
+        "motion_scene",
         "use_picture",
     }
 )
@@ -237,6 +239,11 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "use",
         }
     ),
+    "motion_scene_save": frozenset(
+        {
+            "name",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "row",
@@ -350,6 +357,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "motion_scene_save": frozenset(
+        {
+            "item",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "pack",
@@ -441,10 +453,14 @@ SECTION_NAME = re.compile(
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
+    r"|backend_status"
     r"|character_starts"
     r"|characters"
     r"|face_match"
     r"|face_models"
+    r"|model_pages"
+    r"|model_pages/[0-9]{1,2}"
+    r"|motion_scenes"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"

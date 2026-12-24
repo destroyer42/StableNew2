@@ -42,9 +42,9 @@ Optimize total successful-work cost, not the lowest individual model price.
 
 Use `docs/AI_MODEL_SELECTION.md` to select the lowest model/effort likely to complete the whole package correctly.
 
-For substantial work that genuinely benefits from frontier orchestration, prefer Opus 5.5 using `docs/ai/prompts/OPUS_ORCHESTRATOR.md`.
+For substantial work that genuinely benefits from frontier orchestration, prefer Opus 5.6 using `docs/ai/prompts/OPUS_ORCHESTRATOR.md`.
 
-Use Sonnet 5.5 or another adequate lower-cost model for bounded execution, routine repairs, validation and documentation.
+Use Sonnet 5.6 or another adequate lower-cost model for bounded execution, routine repairs, validation and documentation.
 
 Opus does not need to orchestrate a task that a single lower-cost session can complete directly.
 
@@ -54,7 +54,7 @@ For material architectural ambiguity, use the `stablenew-design-review` skill an
 
 Do not silently purchase credits, enable paid API usage or create a mandatory Fable dependency.
 
-If Fable is unavailable, use Opus 5.5 within its capabilities or surface the genuinely unresolved decision. Do not claim that an advisor was consulted unless it actually was.
+If Fable is unavailable, use Opus 5.6 within its capabilities or surface the genuinely unresolved decision. Do not claim that an advisor was consulted unless it actually was.
 
 ## Context and delegation
 

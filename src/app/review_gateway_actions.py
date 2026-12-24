@@ -136,6 +136,7 @@ _TITLES = {
     "branch_take": "Branch this take",
     "replay_job": "Run this again",
     "use_picture": "Use this picture",
+    "motion_scene": "Use a movement",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The

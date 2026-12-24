@@ -1,6 +1,6 @@
 # StableNew AI model selection
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-23
 
 The single authority for choosing a coding model and effort. `AGENTS.md`, the work-package template and the agent
 files point here instead of copying it. This is a starting heuristic, not a routing rule and not authority to act
@@ -35,23 +35,23 @@ files point here instead of copying it. This is a starting heuristic, not a rout
 
 ## Selection matrix (starting heuristic)
 
-Verify model and effort availability in the chosen host. Track repair cost, rediscovery and context rereads.
+Claude Code: Sonnet 5.6 or Opus 5.6 at Medium by default, Haiku 5.5 for really simple jobs, Low for docs, small fixes, scripts and GPU runs, High only for tricky work. Verify availability; track repair cost and rereads.
 
 | StableNew work profile | Codex default | Claude Code default |
 |---|---|---|
-| Git/status/docs cleanup/mechanical validation | GPT-6.2 Sol Low | Haiku 5.5 Medium/High, or Sonnet 5.5 Low |
-| Narrow known-root-cause bug | GPT-6.2 Sol Medium | Sonnet 5.5 Medium/High |
-| Normal substantial known-architecture PR | GPT-6.2 Sol Medium | Sonnet 5.5 High |
-| Difficult bounded lifecycle/persistence/concurrency/cross-file PR | GPT-6.3 Astra Medium | Sonnet 5.5 XHigh or Opus 5.5 High, based on risk |
-| Material architecture/ownership ambiguity | GPT-6.3 Astra High | Opus 5.5 High; optional Fable 5.2 High assessment when justified and available |
-| Very large well-specified repo-wide autonomous work | GPT-6.3 Astra Medium | Opus 5.5 High/XHigh; Fable 5.2 is an optional exception, not the default |
-| Routine independent verification | GPT-6.2 Sol Medium | Sonnet 5.5 Medium |
-| High-risk verification/security review | GPT-6.3 Astra High | Opus 5.5 High |
+| Git/status/docs cleanup/mechanical validation | GPT-6.2 Sol Low | Haiku 5.5 Medium, or Sonnet 5.6 Low |
+| Narrow known-root-cause bug | GPT-6.2 Sol Medium | Sonnet 5.6 Low/Medium |
+| Normal substantial known-architecture PR | GPT-6.2 Sol Medium | Sonnet 5.6 Medium |
+| Difficult bounded lifecycle/persistence/concurrency/cross-file PR | GPT-6.3 Astra Medium | Sonnet 5.6 High or Opus 5.6 High, based on risk |
+| Material architecture/ownership ambiguity | GPT-6.3 Astra High | Opus 5.6 High; optional Fable 5.2 High assessment when justified and available |
+| Very large well-specified repo-wide autonomous work | GPT-6.3 Astra Medium | Opus 5.6 Medium, High if tricky; Fable 5.2 is an optional exception, not the default |
+| Routine independent verification | GPT-6.2 Sol Medium | Sonnet 5.6 Medium |
+| High-risk verification/security review | GPT-6.3 Astra High | Opus 5.6 High |
 
 ## Orchestration and frontier escalation
 
-Use one primary session per coherent package. When orchestration materially helps, prefer Opus 5.5 and the [orchestrator prompt](ai/prompts/OPUS_ORCHESTRATOR.md).
-For known architecture, prefer Sonnet 5.5 or the least costly tier likely to finish the whole package, counting retries, rediscovery, delegation and verification.
+Use one primary session per coherent package. When orchestration materially helps, prefer Opus 5.6 and the [orchestrator prompt](ai/prompts/OPUS_ORCHESTRATOR.md).
+For known architecture, prefer Sonnet 5.6 or the least costly tier likely to finish the whole package, counting retries, rediscovery, delegation and verification.
 For exceptional design questions, the [shared review](ai/workflows/DESIGN_REVIEW.md) supports a bounded Fable 5.2 High assessment when available and authorized.
 Temporary access can expire. Keep Opus as the ordinary frontier design option and honor owner decision boundaries. Paid credits require explicit authorization.
 Cross-host work needs a supported mechanism or operator handoff with exact SHA, scope, accepted evidence, unresolved findings and authorization limits.

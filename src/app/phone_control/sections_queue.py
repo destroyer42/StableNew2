@@ -27,6 +27,7 @@ from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.interrupt_marks import crash_note
 from src.queue.job_model import Job, JobPriority, JobStatus
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.after_clip import step_warnings_of
 from src.video.comfy_progress import phase_of_detail
@@ -38,18 +39,20 @@ FINISHED_SHOWN = 20
 #: Under the sync worker's five-second cycle, so no cycle is skipped. An unchanged snapshot is not sent again.
 BUILD_EVERY = 4.0
 #: PHONE-BATCH PB-5: the gateway part that takes ``batch_cancel`` in the queue section (its health feature).
-BATCH_CANCEL_FEATURE = "queue_batch"
+BATCH_CANCEL_FEATURE = gateway_flags.QUEUE_BATCH
 #: POISON-HOLD: the gateway part that takes ``held: "runtime"`` and ``held_reason`` (and ``pc_status`` state "held").
-RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
+RUNTIME_HOLD_FEATURE = gateway_flags.QUEUE_RUNTIME_HOLD
 #: IG-5: the gateway part that takes ``batches`` and ``hold_all_batches`` in the queue section and ``hold`` and
 #: ``resume`` on a ``{"batch": id}`` target of ``queue_op``.
-INBOX_FEATURE = "queue_inbox"
+INBOX_FEATURE = gateway_flags.QUEUE_INBOX
+#: PHONE-IDLE-BATCH-OK: the gateway takes ``can_approve`` and ``can_cancel`` on a batch and the two ops behind them.
+INBOX_DECIDE_FEATURE = gateway_flags.QUEUE_INBOX_DECIDE
 #: VIDEO-BACKEND-HOLD-RECHECK: the gateway part that takes ``held: "video"`` (with ``held_reason``) and the ``try_again``
 #: queue op. An older gateway is sent ``held: "gpu"``, the line it knows.
-VIDEO_HOLD_FEATURE = "queue_video_hold"
+VIDEO_HOLD_FEATURE = gateway_flags.QUEUE_VIDEO_HOLD
 #: PHONE-QUEUE-REORDER: the gateway part that takes ``moves``, ``chip`` and each waiting job's ``time`` in the queue
 #: section. ``moves`` says that this PC takes the ``move_up``, ``move_down`` and ``move_back`` queue ops.
-ORDER_FEATURE = "queue_order"
+ORDER_FEATURE = gateway_flags.QUEUE_ORDER
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -206,7 +209,7 @@ def inbox_controls(app: Any) -> Any:
     return getattr(getattr(app, "batch_inbox_panel", None), "controls", None)
 
 
-def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
+def inbox_batches(controls: Any, decide: bool = False) -> tuple[list[dict[str, Any]], bool] | None:
     """``(batches, hold_all)`` from the same snapshot the desktop Queue panel draws, or ``None`` when it cannot be read.
 
     No path, prompt or file name crosses: a batch is its id, label and reason (from the batch file's own text), its
@@ -230,6 +233,9 @@ def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
             "can_resume": bool(row.can_resume),
             "intents": int(row.intent_count),
         }
+        if decide:
+            entry["can_approve"] = bool(row.can_approve)
+            entry["can_cancel"] = bool(row.can_cancel)
         if row.detail:
             entry["detail"] = _words(row.detail, _DETAIL_LIMIT)
         if row.waiting is not None:
@@ -249,6 +255,7 @@ def queue_section(
     inbox: bool = False,
     video: bool = False,
     order: bool = False,
+    decide: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -256,7 +263,8 @@ def queue_section(
     ``runtime``: the gateway shows a runtime admission hold and its reason.
     ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on.
     ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again.
-    ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``."""
+    ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``.
+    ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -326,7 +334,7 @@ def queue_section(
             reason = f"{shown.get('reason') or reason}. {shown.get('remedy') or ''}"
         body["held_reason"] = _words(reason, _REASON_LIMIT)
     if inbox and (controls := inbox_controls(app)) is not None:
-        found = inbox_batches(controls)
+        found = inbox_batches(controls, decide)
         if found is not None:
             body["batches"], body["hold_all_batches"] = found
     return Section("queue", body, len(waiting) > len(queued))
@@ -345,6 +353,7 @@ class QueueSectionSource:
         inbox: bool = False,
         video: bool = False,
         order: bool = False,
+        decide: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -352,6 +361,7 @@ class QueueSectionSource:
         self._inbox = inbox
         self._video = video
         self._order = order
+        self._decide = decide
         self._clock = clock
         self._built: datetime | None = None
 
@@ -377,6 +387,7 @@ class QueueSectionSource:
             inbox=self._inbox,
             video=self._video,
             order=self._order,
+            decide=self._decide,
         )
         if section is None:
             return ()
@@ -387,6 +398,7 @@ class QueueSectionSource:
 __all__ = [
     "BATCH_CANCEL_FEATURE",
     "BATCHES_SHOWN",
+    "INBOX_DECIDE_FEATURE",
     "INBOX_FEATURE",
     "ORDER_FEATURE",
     "RUNTIME_HOLD_FEATURE",

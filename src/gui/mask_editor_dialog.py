@@ -21,16 +21,29 @@ from src.controller.masked_edit_service import (
     prepare_mask_edit,
 )
 from src.controller.review_batch_service import review_output_dir
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.mask_editor_state import MaskDocument, MaskViewport
-from src.pipeline.image_edit_inputs import read_source
+from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.policy_warnings import pending_warnings
 from src.review.correction_advice import GuidedReprocess
 from src.utils import shared_ranges as ranges
+
+#: EXIF orientation -> the turn that shows the stored pixels upright, as ``ImageOps.exif_transpose`` does.
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
 
 
 class MaskEditorDialog(tk.Toplevel):
@@ -50,8 +63,14 @@ class MaskEditorDialog(tk.Toplevel):
         super().__init__(master)
         apply_toplevel_theme(self)
         self.title("Edit Mask — white / red changes, black preserves")
-        self.geometry("1100x820")
-        self.minsize(800, 600)
+        fit_window_to_screen(
+            self,
+            content_width=1100,
+            content_height=820,
+            parent=master.winfo_toplevel(),
+            min_width=800,
+            min_height=600,
+        )
         self._controller = controller
         self.source_path = source_path
         self._guided = guided
@@ -65,6 +84,10 @@ class MaskEditorDialog(tk.Toplevel):
             deepcopy(lineage) if lineage else None
         )  # this image's verified History hand-off, if any
         self._source_sha256 = ""
+        # A photo stored turned is painted on, and edited, as an upright copy; these name that copy.
+        self._edit_path = source_path
+        self._edit_sha256 = ""
+        self._orientation = 1
         self._suggested_mask = suggested_mask  # an operator-accepted Smart Review proposal; checked again once the source loads
         self._suggested_source_sha256 = suggested_source_sha256
         self._version = 0
@@ -134,8 +157,10 @@ class MaskEditorDialog(tk.Toplevel):
         )
         self.canvas.bind("<Button-4>", lambda event: self._zoom(1.25, event.x, event.y))
         self.canvas.bind("<Button-5>", lambda event: self._zoom(0.8, event.x, event.y))
-        controls = ttk.Frame(self, padding=8)
-        controls.grid(row=1, column=1, sticky="nsew")
+        scroll = ScrollableFrame(self, request_width=True)
+        scroll.grid(row=1, column=1, sticky="nsew")
+        controls = ttk.Frame(scroll.inner, padding=8)
+        controls.pack(fill="x")
         ttk.Label(
             controls,
             text="Red overlay / white mask: CHANGE\nBlack mask: PRESERVE\nSource image is never overwritten.",
@@ -189,7 +214,11 @@ class MaskEditorDialog(tk.Toplevel):
         source = read_source(self.source_path)
         if self._guided is not None and source.sha256 != self._guided.source.identity.file_sha256:
             raise ValueError("The inspected source changed. Inspect it again before editing.")
+        upright = upright_source(self.source_path, source.sha256)
+        edit = read_source(upright["path"]) if upright else source
         with Image.open(io.BytesIO(source.data)) as image:
+            orientation = image.getexif().get(0x0112, 1) if upright else 1
+        with Image.open(io.BytesIO(edit.data)) as image:
             pixels = image.convert("RGB")
         baseline = self._controller.extract_reprocess_baseline(self.source_path)
         baseline = bind_history_lineage(
@@ -198,7 +227,8 @@ class MaskEditorDialog(tk.Toplevel):
             source_sha256=source.sha256,
             lineage=self._lineage,
         )
-        return WorkOutcome((source, pixels, baseline))
+        edit_path = Path(upright["path"]) if upright else self.source_path
+        return WorkOutcome((source, edit, edit_path, orientation, pixels, baseline))
 
     def _loaded(self, outcome: WorkOutcome) -> None:
         if self._closed:
@@ -207,12 +237,15 @@ class MaskEditorDialog(tk.Toplevel):
         if outcome.error:
             self.status.set(f"Source unavailable: {outcome.error}")
             return
-        source, self._image, self._baseline = outcome.value
+        source, edit, self._edit_path, self._orientation, self._image, self._baseline = (
+            outcome.value
+        )
         self._source_sha256 = source.sha256
-        self.document = MaskDocument((source.width, source.height))
+        self._edit_sha256 = edit.sha256
+        self.document = MaskDocument((edit.width, edit.height))
         self.preview_button.state(["!disabled"])
         self.status.set(
-            f"{self.source_path.name} — {source.width} × {source.height}. Paint a region and describe the edit."
+            f"{self.source_path.name} — {edit.width} × {edit.height}. Paint a region and describe the edit."
         )
         if self._suggested_mask is not None:
             self._adopt_suggested_mask(source)
@@ -242,12 +275,28 @@ class MaskEditorDialog(tk.Toplevel):
             self.status.set(f"The suggested mask was not loaded: {exc.message}")
             return
         self.document.checkpoint()
-        self.document.mask = mask
+        self.document.mask = self._turned(mask)
         self.document.revision += 1
         self._invalidate()
         self.status.set(
             "Suggested mask loaded (red = change). Paint or erase to adjust, then describe the edit and Preview."
         )
+
+    def _turned(self, stored: Image.Image) -> Image.Image:
+        """A mask of the stored pixels (a suggestion, an inspected region) as the picture is shown."""
+
+        turn = _TURNS.get(self._orientation)
+        return stored if turn is None else stored.transpose(turn)
+
+    def _region_box(self) -> tuple[int, int, int, int] | None:
+        region = self._guided.region if self._guided is not None else None
+        if region is None or self._orientation not in _TURNS:
+            return None if region is None else region.box
+        identity = self._guided.source.identity  # type: ignore[union-attr]
+        stored = Image.new("L", (identity.width, identity.height), 0)
+        stored.paste(255, region.box)
+        box: tuple[int, int, int, int] | None = self._turned(stored).getbbox()
+        return box
 
     def _invalidate(self) -> None:
         self._version += 1
@@ -322,9 +371,9 @@ class MaskEditorDialog(tk.Toplevel):
         self._photo = ImageTk.PhotoImage(self.document.render(self._image, self.viewport, size))
         self.canvas.delete("all")
         self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
-        region = self._guided.region if self._guided is not None else None
-        if region is not None:
-            left, top, right, bottom = region.box
+        box = self._region_box()
+        if box is not None:
+            left, top, right, bottom = box
             self.canvas.create_rectangle(
                 self.viewport.x + left * self.viewport.scale,
                 self.viewport.y + top * self.viewport.scale,
@@ -360,14 +409,18 @@ class MaskEditorDialog(tk.Toplevel):
         mask = self.document.mask.copy()
         guided = self._guided
         source_path, source_sha, baseline = (
-            str(self.source_path),
-            self._source_sha256,
+            str(self._edit_path),
+            self._edit_sha256,
             deepcopy(self._baseline),
         )
+        original_path, original_sha = str(self.source_path), self._source_sha256
+        turned = self._edit_path != self.source_path
 
         output_dir = review_output_dir(self._controller)
 
         def work() -> WorkOutcome:
+            if turned and read_source(original_path).sha256 != original_sha:
+                raise ValueError("Source changed since the editor opened; reopen the image")
             stream = io.BytesIO()
             mask.save(stream, format="PNG")
             return WorkOutcome(
@@ -380,6 +433,8 @@ class MaskEditorDialog(tk.Toplevel):
                     baseline=baseline,
                     guided=guided,
                     output_dir=output_dir,
+                    lineage_sha256=original_sha if turned else "",
+                    original_path=original_path if turned else "",
                 )
             )
 
@@ -405,7 +460,7 @@ class MaskEditorDialog(tk.Toplevel):
             assert self._preview is not None
             job = self._preview.job
             summary = {
-                "source": source_path,
+                "source": original_path,
                 "job_id": job.job_id,
                 "model": job.base_model,
                 "prompt": job.positive_prompt,
@@ -483,9 +538,16 @@ class MaskEditorDialog(tk.Toplevel):
                 f"Queued frozen job {preview.job.job_id}. Mask and source draft preserved."
             )
 
-        self._runner.start(
-            "MaskEditorAdmission", lambda: WorkOutcome(preview.submit(service)), done
-        )
+        original_path, original_sha = self.source_path, self._source_sha256
+        turned = self._edit_path != self.source_path
+
+        def admit() -> WorkOutcome:
+            # An upright copy never changes, so the picture it was made from is checked here.
+            if turned and read_source(original_path).sha256 != original_sha:
+                raise ValueError("Source changed after Preview.")
+            return WorkOutcome(preview.submit(service))
+
+        self._runner.start("MaskEditorAdmission", admit, done)
 
     def _close(self) -> None:
         if self._busy and self._attempted:

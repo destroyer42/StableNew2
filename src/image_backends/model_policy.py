@@ -41,6 +41,7 @@ from src.image_backends.comfy_ideogram46_profile import (
     ideogram46_profile_for_model,
 )
 from src.image_backends.comfy_klein_profile import (
+    KLEIN_NEGATIVE_COST_NOTE,
     KleinComfyProfile,
     klein_comfy_profile_for_model,
 )
@@ -109,7 +110,7 @@ from src.image_backends.image_backend_types import (
     normalize_image_backend_options,
     resolve_image_backend_id,
 )
-from src.image_backends.model_readiness import z_image_variant_refusal
+from src.image_backends.zimage_base import unproven_zimage
 
 # -- broad model families (concept B) ---------------------------------------------------------------------------
 FAMILY_SDXL = "sdxl"
@@ -292,6 +293,8 @@ class ModelPolicy:
     #: Non-empty when StableNew refuses this model outright (shown as the blocking sentence; the backend refuses
     #: independently). Not part of a frozen Learning policy context.
     refusal: str = ""
+    global_negative_applies: bool = True
+    negative_prompt_note: str = ""
 
     def control(self, name: str, stage: str | None = None) -> ControlPolicy:
         if stage is not None and name in self.stage_controls.get(stage, {}):
@@ -645,12 +648,14 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        global_negative_applies=False,
+        negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
             f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
             "image per job. "
             + (
-                "A negative prompt is applied with NAG (not yet compared). No LoRA, "
+                "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
                 if profile.supports_negative_prompt
                 else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
                 if profile.max_loras
@@ -1037,11 +1042,11 @@ def _resolve_checkpoint_policy(
     if family_value == FAMILY_QWEN_IMAGE and architecture == "qwen_image_20b_fp8":
         return policy_for_profile(LATEST_QWEN_IMAGE_20B_FP8_PROFILE)
     if family_value == "z_image":
-        refusal = z_image_variant_refusal()
+        policy_id, display_name, refusal = unproven_zimage(model_name)
         return ModelPolicy(
-            policy_id="z_image_variant_unverified",
+            policy_id=policy_id,
             family=family_value,
-            display_name="Z-Image (variant unverified)",
+            display_name=display_name,
             evidence=EVIDENCE_STRUCTURAL,
             allowed_backends=(FORGE_IMAGE_BACKEND_ID,),
             controls=_controls(),

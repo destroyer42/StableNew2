@@ -55,9 +55,10 @@ def engine(workflow_id: str, label: str, **changes: Any) -> dict[str, Any]:
     }
 
 
-def publish_engines(gateway) -> None:
+def publish_engines(gateway, engines: list[dict[str, Any]] | None = None) -> None:
     body = {
-        "engines": [
+        "engines": engines
+        or [
             engine(FULL, "A14B full picture", recommended=True),
             engine(
                 LTX,
@@ -112,7 +113,7 @@ def latest(gateway, step: str) -> dict[str, Any]:
     return wait_for(lambda: actions(gateway, step), what=f"a {step} request")[-1]
 
 
-def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) -> None:
+def test_the_clip_lab_makes_two_variants_with_no_confirmation(phone, gateway) -> None:
     gateway.publish("one")
     publish_engines(gateway)
     paired(phone, gateway)
@@ -136,10 +137,7 @@ def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) 
     phone.get_by_role("checkbox", name="LTX-2.5").check()
     expect(phone.get_by_text("2 clips · one group · runs after queued work")).to_be_visible()
 
-    hook(phone, "flow.check").click()
-    expect(phone.get_by_text("Tick the confirmation first.")).to_be_visible()
-    assert actions(gateway, "prepare") == []
-    phone.get_by_label(SENTENCE).check()
+    expect(phone.get_by_label(SENTENCE)).to_have_count(0)  # an older PC's sentence is not drawn
     hook(phone, "flow.check").click()
 
     prepared = latest(gateway, "prepare")
@@ -147,11 +145,7 @@ def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) 
         "action": "make_video",
         "params": {
             "step": "prepare",
-            "settings": {
-                "duration_seconds": 33 / 16,
-                "licence_attestation": True,
-                "attestation_version": TICK["version"],
-            },
+            "settings": {"duration_seconds": 33 / 16},
             "settings_version": 1,
             "variants": {"key": "workflow_id", "values": [FULL, LTX]},
         },
@@ -186,6 +180,36 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
         "action": "make_video",
         "params": {"step": "prepare"},
     }
+
+
+def test_the_lengths_say_how_long_they_take_when_the_pc_does(phone, gateway) -> None:
+    gateway.publish("one")
+    length = engine(FULL, "A14B full picture")["length"]
+    times = ["about 2 min", "about 3 min", "about 4 min", "no data yet"]
+    publish_engines(
+        gateway,
+        [
+            engine(
+                FULL,
+                "A14B full picture",
+                recommended=True,
+                length={**length, "times": times, "default_time": "about 4 min"},
+            )
+        ],
+    )
+    paired(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+    open_action(phone, "Make clip")
+
+    expect(phone.locator(".clip-chips[aria-label='Length'] button")).to_have_text(
+        [
+            "Default (5.1 s · about 4 min)",
+            "2.1 s · about 2 min",
+            "3.1 s · about 3 min",
+            "5.1 s · about 4 min",
+            "7.6 s · no data yet",
+        ]
+    )
 
 
 def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -> None:
@@ -303,55 +327,6 @@ def test_continue_adds_a_chosen_length(phone, gateway) -> None:
             "settings": {"duration_seconds": 3},
             "settings_version": 1,
         },
-    }
-
-
-def test_again_with_changes_shows_the_pcs_confirmation_when_it_asks(phone, gateway) -> None:
-    publish_clip(gateway)
-    publish_engines(gateway)
-    paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
-
-    open_action(phone, "Again with changes")
-    phone.get_by_label("Motion preset").select_option("gesture")
-    phone.get_by_label("Seed", exact=True).select_option("same")
-    hook(phone, "flow.check").click()
-
-    asked = latest(gateway, "prepare")
-    assert asked["action_request"] == {
-        "action": "rerun_clip",
-        "params": {
-            "step": "prepare",
-            "settings": {"preset": "gesture", "seed": "keep"},
-            "settings_version": 1,
-        },
-    }
-    tick = {
-        "key": "licence_attestation",
-        "label": "Confirm: not sexually explicit",
-        "kind": "attest",
-        "help": SENTENCE,
-        "version": TICK["version"],
-    }
-    gateway.acknowledge(
-        asked["record_id"],
-        outcome="refused",
-        reason_code="action_unavailable",
-        receipt={
-            "detail": "attest_required",
-            "settings": {"action": "rerun_clip", "settings_version": 1, "settings": [tick]},
-        },
-    )
-    expect(phone.get_by_text("a confirmation tick is required", exact=False)).to_be_visible()
-    phone.get_by_label(SENTENCE).check()
-    hook(phone, "flow.check").click()
-
-    again = latest(gateway, "prepare")["action_request"]["params"]  # the answered one is gone
-    assert again["settings"] == {
-        "preset": "gesture",
-        "seed": "keep",
-        "licence_attestation": True,
-        "attestation_version": TICK["version"],
     }
 
 

@@ -345,7 +345,9 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
     if repository is None or catalog is None:
         return None
     host = PhonePreviewHost(app, repository, records)
-    context = ControlContext(app, host, repository, root, records, ledger)
+    context = ControlContext(
+        app, host, repository, root, records, ledger, video=_gateway_video_controller(app)
+    )
     try:  # LEARNED-2: the PC's Suggestions pane shows the same proven start pictures as the phone
         from src.app.phone_control import learning_start
 
@@ -728,6 +730,7 @@ def build_batch_inbox_service(
     jobs = getattr(app, "job_service", None)
     if jobs is None:
         return None
+    from src.app.batch_inbox.continuation import ClipContinuer
     from src.app.batch_inbox.planning import (
         EvalSuiteRunPlanner,
         ImageRecipePlanner,
@@ -741,6 +744,7 @@ def build_batch_inbox_service(
     )
     from src.app.batch_inbox.service import BatchInboxService
     from src.app.batch_inbox.store import InboxStore, default_inbox_root
+    from src.app.site_phone_continue import phone_storyboard_service
     from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
     from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
     from src.generation_profiles.startup import available_model_names
@@ -796,8 +800,18 @@ def build_batch_inbox_service(
         workflow_registry=DefaultWorkflowRegistryPort(),
         output_dir_provider=lambda: str(output_root),
     )
+
+    def storyboards() -> Any:
+        return phone_storyboard_service(
+            getattr(jobs, "history_store", None), output_root, lambda: jobs
+        )
+
     planners: dict[str, Any] = {
-        INTENT_VIDEO_WORKFLOW: VideoWorkflowPlanner(builder, model_folders=model_folders),
+        INTENT_VIDEO_WORKFLOW: VideoWorkflowPlanner(
+            builder,
+            model_folders=model_folders,
+            continuer=ClipContinuer(storyboards, output_root=output_root),
+        ),
         INTENT_EVAL_SUITE_RUN: EvalSuiteRunPlanner(plan_suite, manifest_sink=write_manifest),
         INTENT_IMAGE_RECIPE: ImageRecipePlanner(
             find_profile, offered_models, output_dir=lambda: str(output_root)
@@ -866,7 +880,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
 
         config = ConfigManager()
     output_root = Path(configured_output_root(config)).absolute()
-    return MacPilotDesk(
+    desk = MacPilotDesk(
         app.job_service,
         config,
         LazyPipeline(app.pipeline_controller._create_runtime_pipeline_runner),
@@ -874,9 +888,18 @@ def build_mac_pilot_desk(app: Any) -> Any:
             workflow_registry=DefaultWorkflowRegistryPort(),
             output_dir_provider=lambda: str(output_root),
         ),
-        staging_root=output_root / "mac_pilot_staging",
         output_root=output_root,
     )
+    from src.services.mac_image_desk import LazyRunner, MacImageDesk
+
+    desk.picture = MacImageDesk(
+        app.job_service,
+        config,
+        LazyRunner(app.pipeline_controller._create_runtime_pipeline_runner),
+        # What the owner sees in the Preview panel, untouched. Reading it compiles nothing.
+        shown=lambda: list(getattr(getattr(app, "app_state", None), "preview_jobs", None) or []),
+    )
+    return desk
 
 
 def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:

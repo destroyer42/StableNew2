@@ -48,7 +48,7 @@ Read `docs/AI_MODEL_SELECTION.md`.
 
 Choose the model and effort most likely to resolve the question at the lowest total successful-work cost.
 
-Opus 5.5 is the preferred frontier default when capable and available. Fable 5.2 is an optional exceptional escalation, not a prerequisite.
+Opus 5.6 is the preferred frontier default when capable and available. Fable 5.2 is an optional exceptional escalation, not a prerequisite.
 
 If invoking Fable requires another host, account, paid access or permissions, do not assume those capabilities exist or are authorized.
 

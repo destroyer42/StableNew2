@@ -2,6 +2,7 @@
 // the clip and what its own finishing is (``item_settings`` asked with ``again``); only what differs from the clip's own is
 // sent, so an untouched sheet asks for the job it always asked for. A PC without it gets the sheet as it was.
 
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { askSettings } from "../../core/itemsettings.js";
 import { reviewLists } from "../../core/lists.js";
@@ -42,7 +43,7 @@ function engineBox(own, changed) {
   showAll.input.addEventListener("change", redraw);
   picker.addEventListener("change", redraw);
   return {
-    nodes: [field(t("clips.again_engine"), picker), showAll.node],
+    nodes: [helped(field(t("clips.again_engine"), picker), "video.engine"), helped(showAll.node, "video.engine.experimental")],
     value: () => picker.value,
     fill: (found, first) => {
       rows = found;
@@ -102,7 +103,7 @@ export function againEngine(item, changed) {
       ...refused.map((each) => el("p", { class: "muted", text: each.why })),
     ]);
     reasons.hidden = !refused.length;
-    node.replaceChildren(...box.nodes, note, reasons, smooth.node, ...finishing.nodes, status);
+    node.replaceChildren(...box.nodes, note, reasons, helped(smooth.node, "video.smoothing"), ...finishing.nodes, status);
     status.textContent = "";
     status.hidden = true;
     refresh();

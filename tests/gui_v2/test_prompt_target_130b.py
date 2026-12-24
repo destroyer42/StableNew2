@@ -22,6 +22,7 @@ from src.gui.prompt_target_presenter import NO_TARGET_LABEL
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
 from src.gui_v2.model_policy_projection import project_model_controls
 from src.image_backends import model_policy as mp
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.forge_klein_lora import KleinLoraDecision, KleinLoraStatus
 from src.image_backends.model_policy import ControlPolicy, FeaturePolicy, ModelPolicy, Support
 from src.utils.prompt_templates import list_prompt_templates
@@ -485,3 +486,15 @@ def test_the_existing_availability_path_still_scans_then_feeds_the_compatibility
         assert "has not been evaluated yet" not in _detail(frame)
     finally:
         frame.destroy()
+
+
+def test_klein_on_comfyui_says_what_its_negative_prompt_costs(tab: PromptTabFrame) -> None:
+    tab.on_model_projection(_projection(KLEIN_COMFY_MODEL_NAME))
+    assert "about a second" in tab.negative_note_var.get()
+    assert str(tab.negative_editor.cget("state")) == "normal"
+
+    tab.on_model_projection(_projection(KLEIN))
+    assert (
+        "about a second" not in tab.negative_note_var.get()
+        and "Not supported" in tab.negative_note_var.get()
+    )

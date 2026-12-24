@@ -2688,7 +2688,7 @@
           "$ref": "#/$defs/media_variant"
         },
         "thumb": {
-          "description": "PHONE-UX-26: a small copy of a picture for the ranking grid; the full one loads when it is held open. Sent only to a gateway whose health lists 'rating_thumbs'.",
+          "description": "PHONE-UX-26: a small copy of a picture for the ranking grid or a large probe sitting; the full one loads when the picture is opened. Sent only to a gateway whose health lists 'rating_thumbs'.",
           "$ref": "#/$defs/media_variant"
         }
       }
@@ -2713,6 +2713,10 @@
           "maxLength": 2000
         },
         "reference": {
+          "$ref": "#/$defs/media_variant"
+        },
+        "reference_thumb": {
+          "description": "PHONE-GRID-FULL-PICTURES: a small copy of a ranking item's source picture; the full one loads when it is opened. Sent only to a gateway whose health lists 'rating_reference_thumbs'.",
           "$ref": "#/$defs/media_variant"
         },
         "checklist": {

@@ -3,6 +3,7 @@
 // leaves each clip's own). The PC checks every clip; one it cannot repeat is named and the others go on.
 
 import { recipesEditable } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
 import { againBatchEngine, negativeLine, takesOn } from "./again_engine.js";
@@ -96,14 +97,14 @@ export function againBatchSheet(items, frame, ask, lines) {
   const fields = [
     el("p", { class: "muted", text: `Each of the ${many} clips starts from its own picture and the settings used. What you change here is changed for all of them.` }),
     ...(engine?.nodes || []),
-    field("Motion preset", preset),
-    field("Motion", step.node),
-    field("Length", length.node),
+    helped(field("Motion preset", preset), "video.motion_preset"),
+    helped(field("Motion", step.node), "video.again.motion_step"),
+    helped(field("Length", length.node), "video.length"),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative, ignored ? ignored.line : negativeNote(items)),
+    negative && helped(field("Negative prompt", negative, ignored ? ignored.line : negativeNote(items)), "video.negative_prompt"),
     field("Seed", ...seed.nodes, el("p", { class: "muted", text: "New: each clip its own new seed. Same: each clip keeps its own. A number: that seed for all." })),
-    helpers.node,
+    helped(helpers.node, "video.helpers"),
     total,
   ].filter(Boolean);
   const suggested = {
@@ -117,5 +118,5 @@ export function againBatchSheet(items, frame, ask, lines) {
     prompt: (value) => (prompt.value = value),
   };
   const hooks = { values: held, apply, ask, context: { batch: many, lines } };
-  frame(null, "rerun_clip", `Again with changes: ${many} clips`, fields, read, { reset: () => {} }, suggested, hooks);
+  frame(null, "rerun_clip", `Again with changes: ${many} clips`, fields, read, suggested, hooks);
 }

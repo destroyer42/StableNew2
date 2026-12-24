@@ -75,6 +75,8 @@ EXAMPLES = {
         {"item": ITEM},
         {"step": "queue", "first_s": 1.2, "last_s": 3.1, "name": "wave", "label": "wave"},
     ),
+    # MOTION-SCENE: the clip's whole row, under a name.
+    "motion_scene_save": ({"item": ITEM}, {"step": "queue", "name": "Window walk"}),
     # CLIP-REVIEW CR-4: Frame. The phone sends the paused time; the PC rounds it to a frame.
     "use_frame": ({"item": ITEM}, {"step": "prepare", "frame": "at", "time_s": 3}),
     # MORE-INFO-2: More info's full prompt and settings; read only, so prepare only.
@@ -188,6 +190,7 @@ def test_the_lists_of_the_pc_and_the_schema_are_the_same():
         "follow_motion",
         "replay_job",
         "use_picture",
+        "motion_scene",  # MOTION-SCENE: why a saved movement cannot run with this picture
         "storyboard_from_image",
         "storyboard_from_clip",
         *protocol.BATCH_ACTIONS,
@@ -251,6 +254,9 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("lane_op", {"items": [ITEM]}, None),  # a lane op names its lane
         ("clip_batch", {"items": []}, None),
         ("clip_batch", {"items": [ITEM, ITEM]}, None),
+        ("motion_scene_save", PACK, None),
+        ("motion_scene_save", None, {"step": "queue", "name": "x", "path": "x"}),
+        ("motion_scene_save", None, _confirm(name="x")),
         ("use_frame", PACK, None),
         ("use_frame", {"items": [ITEM]}, None),
         ("use_frame", None, {"step": "prepare", "frame": "last", "path": "x"}),

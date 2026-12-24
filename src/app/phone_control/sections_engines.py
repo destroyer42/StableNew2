@@ -21,13 +21,14 @@ from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_end_specs, phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
 from src.video.video_workflow_intent import negative_prompt_has_no_effect
-from src.video.wan_helper_loras import accepts_helper_loras
+from src.video.wan_helper_loras import accepts_helper_loras, default_helper_slots
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
 from src.video.workflow_tasks import (
@@ -38,10 +39,10 @@ from src.video.workflow_tasks import (
 )
 
 #: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
-BATCH_FEATURE = "clip_batch"
+BATCH_FEATURE = gateway_flags.CLIP_BATCH
 #: The gateway part that takes a motion line for each picture of a ``clip_batch`` (PHONE-BATCH-MOTION).
-ITEM_MOTION_FEATURE = "clip_motion"
-LTX_LORA_FEATURE = "clip_ltx_lora"
+ITEM_MOTION_FEATURE = gateway_flags.CLIP_MOTION
+LTX_LORA_FEATURE = gateway_flags.CLIP_LTX_LORA
 MAX_BATCH_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16
@@ -282,6 +283,8 @@ def engines_section(
                 "helpers"
             ]:  # VARY-HELPERS: said in an existing list, so no new contract member
                 entry["supports"] = [*entry["supports"], clip_helpers.VARY_TOKEN]
+                if default_helper_slots(item.spec):
+                    entry["supports"] = [*entry["supports"], clip_helpers.DEFAULT_TOKEN]
         body["helper_loras"] = found
     if ltx_lora:
         lora = clip_ltx_lora.catalog([item.spec for item in catalog.engines])

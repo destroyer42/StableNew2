@@ -2,7 +2,7 @@
 
     python -m tools.qualification.limits_item5 --dry-run [--bindings FILE] [--arms A,B] [--workdir DIR]
     python -m tools.qualification.limits_item5 --emit-batch --plan-digest D --bindings FILE [--arms A,B] [--workdir DIR] [--inbox-root DIR] [--batch-id ID]
-    python -m tools.qualification.limits_item5 --run-direct --plan-digest D --bindings FILE [--arms A,B] [--workdir DIR] [--attest-ltx-licence]
+    python -m tools.qualification.limits_item5 --run-direct --plan-digest D --bindings FILE [--arms A,B] [--workdir DIR]
     python -m tools.qualification.limits_item5 --report --bindings FILE --jobs-db FILE [--workdir DIR] [--baseline-vram-mib N --baseline-ram-mib N] [--nvlddmkm-events N]
 
 ``--dry-run`` prints the plan, its digest, the arms (which go through the inbox and which are direct and why), the limit
@@ -71,7 +71,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--baseline-vram-mib", type=float)
     p.add_argument("--baseline-ram-mib", type=float)
     p.add_argument("--nvlddmkm-events", type=int)
-    p.add_argument("--attest-ltx-licence", action="store_true")
     return p
 
 
@@ -161,11 +160,8 @@ def _run_direct(args: argparse.Namespace, plan: dict[str, Any], arms: list[str])
             plan,
             expected_digest=args.plan_digest,
             workdir=Path(args.workdir),
-            executor=live_mod.LiveExecutor(
-                plan, workdir=Path(args.workdir), attested=args.attest_ltx_licence
-            ),
+            executor=live_mod.LiveExecutor(plan, workdir=Path(args.workdir)),
             arms=arms,
-            attested=args.attest_ltx_licence,
         )
     except RunRefused as exc:
         _out(f"refused: {exc}")

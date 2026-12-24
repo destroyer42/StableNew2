@@ -9,7 +9,6 @@ import { SETTINGS_VERSION } from "./form.js";
 
 // Why a clip was not done, in words about a clip (the loop's own are about a picture's fix).
 const WHY = {
-  attest_required: "needs the licence confirmation: do this clip on its own.",
   prompt_required: "has no prompt of its own: type the scene words to use for all.",
 };
 

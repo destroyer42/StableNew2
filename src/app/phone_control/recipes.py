@@ -198,9 +198,7 @@ def _descriptor_set(
                 break
     if found is None or target not in LABELS:
         raise ActionRefused("setting_unknown")
-    settings = [
-        s for s in found["settings"] if s.get("kind") != "attest" and s["key"] not in _NEVER_SAVED
-    ]
+    settings = [s for s in found["settings"] if s["key"] not in _NEVER_SAVED]
     return {**found, "target": target, "settings": settings}
 
 

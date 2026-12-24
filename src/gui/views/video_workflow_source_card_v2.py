@@ -33,7 +33,6 @@ from src.generation_profiles.characters import (
     start_picture,
 )
 from src.generation_profiles.store import ProfileStoreError
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
@@ -125,6 +124,18 @@ def source_badge(
     if route == ROUTE_SEQUENCE:
         return SourceBadge("This image will run as shot 1", True)
     return SourceBadge("This image will run", True)
+
+
+def run_target_size(policy: Any, size: tuple[int, int] | None) -> tuple[int, int] | None:
+    """The size a clip from a source of ``size`` is made at, or ``None`` when it cannot be told."""
+
+    if size is None or not isinstance(policy, Mapping) or not policy:
+        return size
+    try:
+        target = resolve_declared_target(policy, *size)[1]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return int(target["width"]), int(target["height"])
 
 
 def run_size_line(policy: Any, size: tuple[int, int] | None) -> str:
@@ -492,7 +503,7 @@ def build_end_image_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
     entry = ttk.Entry(entry_row, textvariable=tab.end_anchor_var, style="Dark.TEntry", width=30)
     entry.grid(row=0, column=1, sticky="ew")
     tab.end_image_entry = entry
-    tab._attach_setting_help("end_anchor", VIDEO_WORKFLOW_SETTING_HELP["end_anchor"], label, entry)
+    tab._attach_setting_help("end_anchor", "video.workflow.end_anchor", label, entry)
     buttons = ttk.Frame(frame, style="Panel.TFrame")
     buttons.grid(row=1, column=2, sticky="nw", pady=(6, 0))
     tab.change_end_button = ttk.Button(
@@ -538,6 +549,7 @@ __all__ = [
     "picture_size",
     "photo_from_png",
     "run_size_line",
+    "run_target_size",
     "source_badge",
     "source_detail_line",
 ]

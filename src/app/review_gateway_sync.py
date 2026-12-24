@@ -74,6 +74,7 @@ from src.app.review_gateway_store import (
     normalize_phone_address,
 )
 from src.app.site_media_files import SiteOutputError
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.thread_registry import get_thread_registry
 
 log = logging.getLogger(__name__)
@@ -100,31 +101,31 @@ UNKNOWN_PHONE_SHOWN = timedelta(days=7)
 #: The outbox is read to its end, so requests waiting for the image backend (RG-160) never hide what follows them.
 #: This only bounds a gateway whose cursor never ends.
 #: PHONE-REWORK-KNOBS: the gateway feature that takes rework settings (descriptors, summary changes, item info).
-SETTINGS_FEATURE = "rework_settings"
+SETTINGS_FEATURE = gateway_flags.REWORK_SETTINGS
 #: PHONE-CONTROL: the gateway features that take control requests (and their answers) and catalog sections.
-CONTROL_FEATURE = "control_requests"
-SECTIONS_FEATURE = "catalog_sections"
+CONTROL_FEATURE = gateway_flags.CONTROL_REQUESTS
+SECTIONS_FEATURE = gateway_flags.CATALOG_SECTIONS
 #: REVIEW-LANES: only such a gateway takes the review_lists and lanes sections, and so the phone's new members.
-LANES_FEATURE = "review_lanes"
+LANES_FEATURE = gateway_flags.REVIEW_LANES
 #: PHONE-BATCH PB-5: only such a gateway takes ``result.clip_batch.batch_id`` (and cancels a batch's waiting jobs).
-QUEUE_BATCH_FEATURE = "queue_batch"
+QUEUE_BATCH_FEATURE = gateway_flags.QUEUE_BATCH
 #: POISON-HOLD: without it, a held queue is reported as paused.
-QUEUE_RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
+QUEUE_RUNTIME_HOLD_FEATURE = gateway_flags.QUEUE_RUNTIME_HOLD
 #: BACKUP-C-ONLY-NOTICE: the gateway part that takes ``notices`` in ``pc_status`` (an older one would refuse it).
-PC_NOTICES_FEATURE = "pc_notices"
+PC_NOTICES_FEATURE = gateway_flags.PC_NOTICES
 #: PHONE-NOTIFY: the gateway takes ``pc_status.runs`` (when the last run finished).
-PC_RUNS_FEATURE = "pc_runs"
+PC_RUNS_FEATURE = gateway_flags.PC_RUNS
 #: Only such a gateway takes ``worker_away`` as the reason the AI gave no answer (and the ``assist`` section).
-ASSIST_READY_FEATURE = "assist_ready"
+ASSIST_READY_FEATURE = gateway_flags.ASSIST_READY
 #: PHONE-AI-RETRY: only such a gateway takes ``result.assist.retry`` (the offer of the uncensored model).
-ASSIST_RETRY_FEATURE = "assist_retry"
+ASSIST_RETRY_FEATURE = gateway_flags.ASSIST_RETRY
 #: PHONE-AI-SAY: only such a gateway takes a ``phone_action`` answer.
-ASSIST_SAY_FEATURE = "assist_say"
+ASSIST_SAY_FEATURE = gateway_flags.ASSIST_SAY
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
 #: The gateway feature of the per-category Continue clip refusals (``CLIP_REFUSALS``).
-CLIP_REFUSALS_FEATURE = "clip_refusals"
+CLIP_REFUSALS_FEATURE = gateway_flags.CLIP_REFUSALS
 MAX_OUTBOX_PAGES = 200
 #: RG-160: the choice catalog is rebuilt this often, sent when it changed, and sent again this often so that a
 #: rebuilt gateway gets it back.
@@ -135,14 +136,14 @@ CATALOG_RESEND_SECONDS = 600.0
 ACTION_FOLLOW_INTERVAL = 1.0
 ACTION_FOLLOW_WINDOW = 60.0
 #: PHONE-LATENCY: the gateway feature that holds the outbox read, and how long the reader asks it to.
-WAIT_FEATURE = "outbox_wait"
+WAIT_FEATURE = gateway_flags.OUTBOX_WAIT
 #: PHONE-UPDATE-TOGGLE: the gateway takes a phone's update grant from the PC (``/sync/v1/device-grants``).
-GRANTS_FEATURE = "device_grants"
+GRANTS_FEATURE = gateway_flags.DEVICE_GRANTS
 #: PHONE-QUEUE-TOGGLE-GATEWAY: and its queue grant, over the same route. A gateway without this feature refuses the
 #: ``queue`` member, so it is never sent one.
-QUEUE_GRANTS_FEATURE = "device_grant_queue"
+QUEUE_GRANTS_FEATURE = gateway_flags.DEVICE_GRANT_QUEUE
 #: PHONE-NOTIFY: the gateway says how many phones get notifications and has a switch for all of them.
-PUSH_FEATURE = "push_switch"
+PUSH_FEATURE = gateway_flags.PUSH_SWITCH
 PUSH_READ_SECONDS = 60.0
 OUTBOX_WAIT = 25.0
 #: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
@@ -1077,7 +1078,7 @@ class ReviewGatewaySync:
         now = self._monotonic()
         if (
             self._catalog is None
-            or "deferred_actions" not in client.features
+            or gateway_flags.DEFERRED_ACTIONS not in client.features
             or now - self._catalog_built_at < CATALOG_BUILD_SECONDS
         ):
             return

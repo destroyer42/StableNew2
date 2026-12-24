@@ -29,6 +29,7 @@ from tools.matrix.report import regenerate
 from tools.matrix.runner import (
     RunError,
     app_closed_lane,
+    parse_clips,
     parse_recipes,
     run_app_closed,
     run_plan,
@@ -131,6 +132,12 @@ def _parser() -> argparse.ArgumentParser:
         "--family", action="append", default=[], help="limit run to this family (repeatable)"
     )
     parser.add_argument(
+        "--clip",
+        action="append",
+        default=[],
+        help="family=path of a finished clip in the app's output folder, for the continue cell (run, app-closed)",
+    )
+    parser.add_argument(
         "--recipe",
         action="append",
         default=[],
@@ -204,6 +211,7 @@ def _cmd_run(args, spec, results, intents, plan) -> int:
         probe_results=[r.to_dict() for r in results],
         rows=rows,
         recipes=recipes,
+        clips=parse_clips(args.clip),
         inbox_root=args.inbox_root,
         source_dir=args.source_dir,
         retry_missing=args.retry_missing,
@@ -289,7 +297,9 @@ def _print_owner(run_dir: Path) -> None:
 
 def _cmd_app_closed(args, spec, plan) -> int:
     rows = select_cells(plan, _probes(spec), args.tier, args.family)
-    lane = app_closed_lane(rows, parse_recipes(args.recipe), args.source_dir)
+    lane = app_closed_lane(
+        rows, parse_recipes(args.recipe), args.source_dir, parse_clips(args.clip)
+    )
     for item in lane:
         print(f"{item['cell']} ({item['tier']}): {item['why']}")
     if args.run_lane:

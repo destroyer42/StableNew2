@@ -1,6 +1,6 @@
 # StableNew — Opus Engineering Orchestrator
 
-**Default frontier orchestrator:** Claude Opus 5.5\
+**Default frontier orchestrator:** Claude Opus 5.6\
 **Initial effort:** Medium or High, according to task complexity\
 **Routine execution:** Lowest adequate model from `docs/AI_MODEL_SELECTION.md`\
 **Optional design escalation:** Fable 5.2, only when available, authorized and justified
@@ -89,7 +89,7 @@ Avoid an unrestricted repository redesign.
 
 Choose the lowest model and effort likely to finish the whole package correctly.
 
-Use Sonnet 5.5 for known, bounded implementation when adequate. Retain Opus for difficult cross-file, lifecycle, persistence or other high-consequence integration work where justified.
+Use Sonnet 5.6 for known, bounded implementation when adequate. Retain Opus for difficult cross-file, lifecycle, persistence or other high-consequence integration work where justified.
 
 Delegate only work that is independently separable or benefits from isolation.
 

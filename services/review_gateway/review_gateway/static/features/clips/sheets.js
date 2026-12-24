@@ -1,8 +1,9 @@
 // The three clip sheets (PHONE-CONTROL W5): Make a clip, Continue a clip and Again with changes. The engines, their
-// lengths, presets and confirmations are the PC's "engines" section; the PC checks every value again.
+// lengths and presets are the PC's "engines" section; the PC checks every value again.
 
 import { bus } from "../../core/bus.js";
 import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
@@ -18,8 +19,8 @@ import { endPicker, endsOnPicture } from "./endpicture.js";
 import { filePicker } from "./files.js";
 import { finishingControls } from "./finishing.js";
 import {
-  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
-  variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
+  chipRow, cleanLine, count, engines, field, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
+  variantPicker, variesHelpers, wordsInput, withTime, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
@@ -28,7 +29,7 @@ import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
-const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(1)} s`;
+const lengthText = (engine, index) => withTime(`${engine.length.presets_s[index].toFixed(1)} s`, engine.length.times?.[index]);
 
 // What a suggestion set and what this form could not take, in one line each.
 function suggestedLine({ filled, skipped }) {
@@ -50,7 +51,7 @@ function suggestedLine({ filled, skipped }) {
 // RECIPES-2: a recipe holds everything the form holds, so ``values`` is not only what a request would send.
 // PB-2: a sheet about many pictures has no ``item``; its ``ask(params, back)`` and ``context`` (``batch``: how many)
 // stand in for the one picture's.
-function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
+function frame(item, action, title, fields, read, fill = {}, hooks = {}) {
   const { values = () => ({}), apply = () => {}, shown = () => {}, context = {} } = hooks;
   const ask = hooks.ask || ((params, back) => askClip(item, action, params, back));
   const error = el("p", { class: "error", role: "alert", hook: "clips.problem" });
@@ -98,7 +99,6 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
     ask({ ...found.params, ...(recipe ? { recipe } : {}), ...(assist ? { assist } : {}) }, show);
   };
   const show = (refusal) => {
-    attest.reset(refusal && refusal.tick);
     error.textContent = refusal ? refusal.text : "";
     const descriptors = settingsFor(action) || { target: action };
     const tools = slots.render("form.tools", { item, action, target: action, descriptors, read: values, ...context });
@@ -132,7 +132,6 @@ function makeSheet(item, batch = null, done = () => {}) {
   const warnings = el("div", {});
   const line = el("p", { class: "muted" });
   const total = el("p", { class: "muted", hook: "clips.total" });
-  const attest = confirmation(many);
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));
   const motion = wordsInput("Motion words", "she waves at the camera", MOTION_MAX, false, true);
@@ -193,7 +192,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const engine = chosen();
     const { length: lengths } = engine;
     length.fill([
-      ["", `Default (${lengths.default_s.toFixed(1)} s)`],
+      ["", `Default (${withTime(`${lengths.default_s.toFixed(1)} s`, lengths.default_time)})`],
       ...lengths.presets_frames.map((_, index) => [String(index), lengthText(engine, index)]),
     ]);
     const index = length.value();
@@ -204,13 +203,11 @@ function makeSheet(item, batch = null, done = () => {}) {
     negativeNote.hidden = !ignored;
     if (negative) negative.disabled = ignored;
     warnings.replaceChildren(...engine.warnings.map((text) => el("p", { class: "muted", text: `⚠ ${text}` })));
-    // Every engine that would run needs its confirmation shown, the varied ones included.
     const running = tries.key() === "workflow_id" ? tries.values().map((id) => all.find((e) => e.id === id)) : [engine];
-    attest.need(running.find((candidate) => candidate && candidate.attest)?.attest);
     // Every clip of a group carries the same helpers, so every engine that would run must take them.
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
-    helpers.show(allTake);
+    helpers.show(allTake, running.length ? running : [engine]); // a new clip's default helpers come with them
     ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
     const ends = endsOnPicture(engine);
@@ -257,7 +254,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const ending = end.settings();
     if (ending.problem) return ending;
     if (endsOnPicture(chosen()) && tries.key() === "workflow_id") return { problem: t("clips.end_no_engines") };
-    const found = ready({ ...values(), ...filed.settings, ...ending.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, attest, motion);
+    const found = ready({ ...values(), ...filed.settings, ...ending.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, motion);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -330,25 +327,23 @@ function makeSheet(item, batch = null, done = () => {}) {
   };
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
-    field("Engine", picker),
+    helped(field("Engine", picker), "video.engine"),
     ...slots.render("clip.engine", { item, engineId: () => chosen().id }), // PHONE-ENGINE: About this engine
-    showAll.node,
+    helped(showAll.node, "video.engine.experimental"),
     warnings,
-    field("Length", length.node, line),
-    field("Motion preset", preset),
+    helped(field("Length", length.node, line), "video.length"),
+    helped(field("Motion preset", preset), "video.motion_preset"),
     field("Motion words", motion),
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
-    negative && field("Negative prompt", negative, negativeNote),
+    negative && helped(field("Negative prompt", negative, negativeNote), "video.negative_prompt"),
     field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
-    smooth.node,
+    helped(smooth.node, "video.smoothing"),
     ...finishing.nodes,
     files.node,
-    end.node,
-    helpers.node,
-    ltxLora.node,
+    helped(end.node, "video.end_picture"),
+    helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"),
     noHelpers,
     tries.node,
-    attest.node,
     total,
   ].filter(Boolean);
   const choose = (select, value) => {
@@ -376,9 +371,9 @@ function makeSheet(item, batch = null, done = () => {}) {
       done();
     };
     const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, queued), context: { batch: many, lines } };
-    return frame(null, "clip_batch", `Make ${many} clips`, fields, read, attest, suggested, hooks);
+    return frame(null, "clip_batch", `Make ${many} clips`, fields, read, suggested, hooks);
   }
-  frame(item, "make_video", "Make a clip", fields, read, attest, suggested, { values: held, apply });
+  frame(item, "make_video", "Make a clip", fields, read, suggested, { values: held, apply });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: (item) => againSheet(item, frame), continue_clip: (item) => continueSheet(item, frame) };

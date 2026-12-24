@@ -120,11 +120,21 @@ def probe_options(
 
 
 @dataclass(frozen=True)
+class ProbeResult:
+    """One picture a saved probe made, with the settings of the recipe that made it."""
+
+    recipe: str
+    picture: str
+    settings: str
+
+
+@dataclass(frozen=True)
 class ProbeSession:
     experiment_id: str
     name: str
     recipes: tuple[str, ...]
     statuses: tuple[tuple[str, str, int], ...]  # (recipe, status, images)
+    results: tuple[ProbeResult, ...] = ()
 
 
 def probe_sessions(store: Any, sha256: str) -> tuple[ProbeSession, ...]:
@@ -144,6 +154,12 @@ def probe_sessions(store: Any, sha256: str) -> tuple[ProbeSession, ...]:
         if design.get("sha256") != sha256:
             continue
         plan = payload.get("plan") or []
+        settings = {
+            str(recipe.get("label")): ", ".join(
+                f"{name} {value}" for name, value in (recipe.get("settings") or {}).items()
+            )
+            for recipe in design.get("recipes") or ()
+        }
         found.append(
             ProbeSession(
                 handle.experiment_id,
@@ -156,6 +172,12 @@ def probe_sessions(store: Any, sha256: str) -> tuple[ProbeSession, ...]:
                         len(variant.get("image_refs") or ()),
                     )
                     for variant in plan
+                ),
+                tuple(
+                    ProbeResult(recipe, str(picture), settings.get(recipe, ""))
+                    for variant in plan
+                    for recipe in (str(variant.get("param_value")),)
+                    for picture in variant.get("image_refs") or ()
                 ),
             )
         )

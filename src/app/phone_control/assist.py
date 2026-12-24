@@ -76,6 +76,7 @@ from src.app.phone_control.validate import (
 from src.app.review_gateway_protocol import ControlRequest
 from src.app.review_gateway_settings import SETTINGS, descriptors, listed_samplers, recorded_values
 from src.review.ai_looks import SUGGESTION, LookIndex
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
@@ -94,8 +95,8 @@ BUSY_SECONDS = 90.0
 KEEP_SECONDS = 60.0
 MAX_KEPT = 64
 #: The gateway feature of the ``assist`` section and of ``worker_away``.
-READY_FEATURE = "assist_ready"
-SAY_FEATURE = "assist_say"
+READY_FEATURE = gateway_flags.ASSIST_READY
+SAY_FEATURE = gateway_flags.ASSIST_SAY
 #: The one word the phone sends to ask a refused question of the uncensored model; it never names a model.
 RETRY = "uncensored"
 #: The asks a refusal may be retried for: motion Suggest has no such button (owner, 2026-11-27).
@@ -289,7 +290,7 @@ def vocabulary(
     lines: list[tuple[str, str]] = []
     for spec in descriptor_set.get("settings", ()):
         key, kind = spec.get("key"), spec.get("kind")
-        if not isinstance(key, str) or key in _NOT_OFFERED or kind in (None, "attest"):
+        if not isinstance(key, str) or key in _NOT_OFFERED or kind is None:
             continue
         long_text = kind == "text" and _is_long(spec)
         if long_text and not bases.get(key):

@@ -11,7 +11,8 @@ the backup API (``copy_and_check``), everything else byte for byte: the DPAPI fi
 and no file content is logged. The folder gets its final name only once it is complete and has its ``manifest.json``.
 
 ``copy_off_pc`` then puts the newest complete copy in the folder named by the ``user_data_off_pc_dir`` setting (empty:
-off). It only writes to a folder the PC can already reach; there is no upload code.
+off). ``src/app/off_pc_copy.py`` puts the Motion Library and the job database backup beside it. Both only write to a
+folder the PC can already reach; there is no upload code.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import re
 import shutil
 import stat
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -51,6 +53,7 @@ OFF_PC_SETTING = "user_data_off_pc_dir"
 OFF_PC_FOLDER_NAME = "StableNew-user-data"
 KEEP_OFF_PC_COPIES = 1
 OFF_PC_FREE_BYTES = 1_000_000_000  # left free on the off-PC folder's drive
+JOB_LOOK_SECONDS = 1.0  # how often a long copy asks whether a job has started
 _SQLITE_SUFFIXES = frozenset({".sqlite3", ".sqlite", ".db"})
 COPIED_SUFFIXES = _SQLITE_SUFFIXES | frozenset(
     ".json .jsonl .txt .csv .yaml .yml .md .html .py .zip .dpapi".split()
@@ -82,6 +85,28 @@ class Source:
 
 class _Cancelled(Exception):
     pass
+
+
+class _JobStarted(Exception):
+    pass
+
+
+def _watch(closing: Callable[[], bool], job_running: Callable[[], bool]) -> Callable[[], bool]:
+    """``closing`` for the block loops of a long copy, which also stops it when a job starts."""
+
+    next_look = 0.0
+
+    def stop() -> bool:
+        nonlocal next_look
+        if closing():
+            return True
+        if time.monotonic() >= next_look:
+            next_look = time.monotonic() + JOB_LOOK_SECONDS
+            if job_running():
+                raise _JobStarted
+        return False
+
+    return stop
 
 
 def default_sources(repo_root: Path | None = None) -> list[Source]:
@@ -386,23 +411,13 @@ def copy_off_pc(
     checked against the manifest twice: as it is read here and as it is read back there.
     """
 
-    if not folder:
-        return BackupOutcome("off", "no off-PC copy is set")
-    if closing():
-        return BackupOutcome("cancelled", "StableNew is closing")
-    if job_running():
-        return BackupOutcome("busy", "a job is running")
-    chosen = Path(folder)
-    if not chosen.is_absolute():
-        return BackupOutcome("failed", f"{folder} is not a full folder path")
+    chosen = _off_pc_destination(database, folder, job_running, closing, off_disk_dir)
+    if isinstance(chosen, BackupOutcome):
+        return chosen
     homes = [backup_folder(database)] + ([off_disk_dir.parent] if off_disk_dir else [])
-    if any(chosen.absolute().is_relative_to(home.absolute()) for home in homes):
-        return BackupOutcome("failed", f"{folder} is this PC's own backup folder; name another one")
     made = sorted((item for home in homes for item in copies(home / FOLDER_NAME)), reverse=True)
     if not made:
         return BackupOutcome("waiting", "there is no user data copy yet")
-    if not chosen.is_dir():  # never created: an unplugged drive must not make a stray folder
-        return BackupOutcome("missing", f"{folder} cannot be reached")
 
     newest = made[0][1]
     target = chosen / OFF_PC_FOLDER_NAME
@@ -410,6 +425,7 @@ def copy_off_pc(
     if any(path == final for _made, path in copies(target)):
         return BackupOutcome("recent", "the newest copy is already there", final)
     partial = target / f"{newest.name}.partial"
+    stop = _watch(closing, job_running)
     try:
         entries = _read_manifest(newest)["files"]
         needed = sum(item["size"] for item in entries)
@@ -425,25 +441,53 @@ def copy_off_pc(
         for item in entries:
             there = _long(partial / item["file"])
             there.parent.mkdir(parents=True, exist_ok=True)
-            read = _copy_bytes(_long(newest / item["file"]), there, closing)
+            read = _copy_bytes(_long(newest / item["file"]), there, stop)
             if read != (item["size"], item["sha256"]):
                 return BackupOutcome(
                     "failed", f"{newest / item['file']} no longer matches its manifest"
                 )
-            if _digest(there, closing) != item["sha256"]:
+            if _digest(there, stop) != item["sha256"]:
                 return BackupOutcome(
                     "failed", f"{item['file']} was not written correctly to {folder}"
                 )
-        _copy_bytes(newest / MANIFEST_NAME, partial / MANIFEST_NAME, closing)
+        _copy_bytes(newest / MANIFEST_NAME, partial / MANIFEST_NAME, stop)
         os.replace(partial, final)
     except _Cancelled:
         return BackupOutcome("cancelled", "StableNew is closing")
+    except _JobStarted:
+        return BackupOutcome("busy", "a job started")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return BackupOutcome("failed", f"the copy to {folder} failed: {exc}")
     finally:
         _remove(partial)
     _prune(target, final, KEEP_OFF_PC_COPIES)
     return BackupOutcome("made", "", final)
+
+
+def _off_pc_destination(
+    database: Path,
+    folder: str,
+    job_running: Callable[[], bool],
+    closing: Callable[[], bool],
+    off_disk_dir: Path | None,
+) -> Path | BackupOutcome:
+    """The chosen off-PC folder, or why nothing can be copied to it now."""
+
+    if not folder:
+        return BackupOutcome("off", "no off-PC copy is set")
+    if closing():
+        return BackupOutcome("cancelled", "StableNew is closing")
+    if job_running():
+        return BackupOutcome("busy", "a job is running")
+    chosen = Path(folder)
+    if not chosen.is_absolute():
+        return BackupOutcome("failed", f"{folder} is not a full folder path")
+    homes = [backup_folder(database)] + ([off_disk_dir.parent] if off_disk_dir else [])
+    if any(chosen.absolute().is_relative_to(home.absolute()) for home in homes):
+        return BackupOutcome("failed", f"{folder} is this PC's own backup folder; name another one")
+    if not chosen.is_dir():  # never created: an unplugged drive must not make a stray folder
+        return BackupOutcome("missing", f"{folder} cannot be reached")
+    return chosen
 
 
 def _remove_partials(folder: Path) -> None:

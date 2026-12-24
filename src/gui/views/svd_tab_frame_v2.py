@@ -9,8 +9,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
-from src.gui.help_text.stage_setting_help_v2 import SVD_SETTING_HELP
 from src.gui.help_text.workflow_guidance_v2 import build_svd_workflow_guidance
+from src.gui.help_tooltip import attach_setting_help
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
@@ -162,6 +162,10 @@ _LEGACY_DEFAULT_SVD_PRESET: dict[str, Any] = {
     "motion_bucket": 48,
     "noise_aug": 0.01,
 }
+
+
+def _help_id(key: str) -> str:
+    return "video.svd" if key == "preset" else f"video.svd.{key}"
 
 
 class SVDTabFrameV2(ttk.Frame):
@@ -472,7 +476,7 @@ class SVDTabFrameV2(ttk.Frame):
             settings, textvariable=self.seed_var, style="Dark.TEntry", width=14
         )
         self.seed_entry.grid(row=row, column=1, sticky="ew", pady=(0, 6))
-        self._attach_setting_help("seed", SVD_SETTING_HELP["seed"], seed_label, self.seed_entry)
+        self._attach_setting_help("seed", "image.seed", seed_label, self.seed_entry)
         row += 1
 
         self.target_combo = self._add_combo(
@@ -550,7 +554,7 @@ class SVDTabFrameV2(ttk.Frame):
             style="Dark.TCheckbutton",
         )
         save_frames_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
-        self._attach_setting_help("save_frames", SVD_SETTING_HELP["save_frames"], save_frames_check)
+        self._attach_setting_help("save_frames", "video.svd.save_frames", save_frames_check)
         row += 1
         cpu_offload_check = ttk.Checkbutton(
             settings,
@@ -559,7 +563,7 @@ class SVDTabFrameV2(ttk.Frame):
             style="Dark.TCheckbutton",
         )
         cpu_offload_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
-        self._attach_setting_help("cpu_offload", SVD_SETTING_HELP["cpu_offload"], cpu_offload_check)
+        self._attach_setting_help("cpu_offload", "video.svd.cpu_offload", cpu_offload_check)
         row += 1
         forward_chunking_check = ttk.Checkbutton(
             settings,
@@ -570,7 +574,7 @@ class SVDTabFrameV2(ttk.Frame):
         forward_chunking_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self._attach_setting_help(
             "forward_chunking",
-            SVD_SETTING_HELP["forward_chunking"],
+            "video.svd.forward_chunking",
             forward_chunking_check,
         )
         row += 1
@@ -583,7 +587,7 @@ class SVDTabFrameV2(ttk.Frame):
         local_files_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 8))
         self._attach_setting_help(
             "local_files_only",
-            SVD_SETTING_HELP["local_files_only"],
+            "video.svd.local_files_only",
             local_files_check,
         )
         row += 1
@@ -604,9 +608,7 @@ class SVDTabFrameV2(ttk.Frame):
             style="Dark.TButton",
             command=self._on_browse_cache_dir,
         ).grid(row=0, column=1, sticky="e")
-        self._attach_setting_help(
-            "cache_dir", SVD_SETTING_HELP["cache_dir"], cache_label, self.cache_entry
-        )
+        self._attach_setting_help("cache_dir", "video.svd.cache_dir", cache_label, self.cache_entry)
         row += 1
 
         face_cleanup_check = ttk.Checkbutton(
@@ -616,9 +618,7 @@ class SVDTabFrameV2(ttk.Frame):
             style="Dark.TCheckbutton",
         )
         face_cleanup_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
-        self._attach_setting_help(
-            "face_cleanup", SVD_SETTING_HELP["face_cleanup"], face_cleanup_check
-        )
+        self._attach_setting_help("face_cleanup", "video.svd.face_cleanup", face_cleanup_check)
         row += 1
         self.face_method_combo = self._add_combo(
             settings,
@@ -649,7 +649,7 @@ class SVDTabFrameV2(ttk.Frame):
         rife_interpolate_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self._attach_setting_help(
             "rife_interpolate",
-            SVD_SETTING_HELP["rife_interpolate"],
+            "video.svd.rife_interpolate",
             rife_interpolate_check,
         )
         row += 1
@@ -678,9 +678,7 @@ class SVDTabFrameV2(ttk.Frame):
             style="Dark.TButton",
             command=self._on_browse_rife_executable,
         ).grid(row=0, column=1, sticky="e")
-        self._attach_setting_help(
-            "rife_exe", SVD_SETTING_HELP["rife_exe"], rife_label, self.rife_entry
-        )
+        self._attach_setting_help("rife_exe", "video.svd.rife_exe", rife_label, self.rife_entry)
         row += 1
         upscale_frames_check = ttk.Checkbutton(
             settings,
@@ -690,7 +688,7 @@ class SVDTabFrameV2(ttk.Frame):
         )
         upscale_frames_check.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self._attach_setting_help(
-            "upscale_frames", SVD_SETTING_HELP["upscale_frames"], upscale_frames_check
+            "upscale_frames", "video.svd.upscale_frames", upscale_frames_check
         )
         row += 1
         self._add_spinbox(
@@ -834,7 +832,7 @@ class SVDTabFrameV2(ttk.Frame):
         )
         combo.grid(row=row, column=1, sticky="ew", pady=(0, 6))
         if help_key:
-            self._attach_setting_help(help_key, SVD_SETTING_HELP[help_key], label_widget, combo)
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, combo)
         return combo
 
     def _add_spinbox(
@@ -862,16 +860,10 @@ class SVDTabFrameV2(ttk.Frame):
         )
         spinbox.grid(row=row, column=1, sticky="ew", pady=(0, 6))
         if help_key:
-            self._attach_setting_help(help_key, SVD_SETTING_HELP[help_key], label_widget, spinbox)
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, spinbox)
 
-    def _attach_setting_help(self, key: str, text: str, *widgets: tk.Widget | None) -> None:
-        live_widgets = [widget for widget in widgets if widget is not None]
-        if not live_widgets:
-            return
-        primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_tooltip(primary, text)
-        for widget in live_widgets[1:]:
-            attach_tooltip(widget, text)
+    def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
+        attach_setting_help(self._setting_tooltips, key, help_id, *widgets)
 
     def _get_model_options(self) -> list[str]:
         cache_dir = None

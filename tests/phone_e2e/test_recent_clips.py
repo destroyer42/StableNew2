@@ -111,3 +111,58 @@ def test_an_admitted_fix_batch_is_listed_and_asked_again(phone, gateway) -> None
     expect(hook(phone, "create.recent-row")).to_have_count(2)
     hook(phone, "create.recent-again").first.click()
     expect(phone.locator("#sheet h2")).to_contain_text("Fix hands")
+
+
+def send_and_close(phone, gateway) -> str:
+    """Press the outcome button and close the sheet before the PC answers; gives the confirm's record id."""
+
+    gateway.publish("one")
+    publish_engines(gateway)
+    paired(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+    open_action(phone, "Make clip")
+    hook(phone, "flow.check").click()
+    asked = latest(gateway, "prepare")
+    gateway.acknowledge(
+        asked["record_id"],
+        receipt={"action_summary": summary(gateway, "make_video", "Make a video", 1)},
+    )
+    hook(phone, "flow.go").click()
+    hook(phone, "flow.close").click()
+    expect(phone.locator("#sheet")).to_have_count(0)
+    return latest(gateway, "confirm")["record_id"]
+
+
+def admitted_answer(gateway) -> dict:
+    shown = summary(gateway, "make_video", "Make a video", 1)
+    return {"job_ids": ["a" * 32], "action_summary": shown}
+
+
+def test_a_clip_is_listed_when_its_sheet_is_closed_while_sending(phone, gateway) -> None:
+    confirmed = send_and_close(phone, gateway)
+    phone.goto("/#/create/recent")
+    expect(hook(phone, "create.recent-row")).to_have_count(1)
+    expect(hook(phone, "create.recent-state")).to_have_text("Sent to the PC…")
+    assert [r["record_id"] for r in actions(gateway, "confirm")] == [confirmed]  # sent once
+    gateway.acknowledge(confirmed, receipt=admitted_answer(gateway))
+    expect(hook(phone, "create.recent-state")).to_have_count(0, timeout=30_000)
+    expect(hook(phone, "create.recent-row")).to_have_count(1)
+    expect(phone.locator("#sheet")).to_have_count(0)  # nothing is drawn over the screen
+
+
+def test_a_clip_refused_after_its_sheet_was_closed_says_why(phone, gateway) -> None:
+    confirmed = send_and_close(phone, gateway)
+    phone.goto("/#/create/recent")
+    gateway.acknowledge(confirmed, "refused", reason_code="queue_unavailable")
+    expect(hook(phone, "create.recent-state")).to_contain_text("Not queued:", timeout=30_000)
+    expect(hook(phone, "create.recent-row")).to_have_count(1)
+    expect(phone.locator("#sheet")).to_have_count(0)
+
+
+def test_an_answer_that_came_while_the_app_was_closed_is_read_in_recent(phone, gateway) -> None:
+    confirmed = send_and_close(phone, gateway)
+    phone.goto("about:blank")
+    gateway.acknowledge(confirmed, receipt=admitted_answer(gateway))
+    phone.goto("/#/create/recent")
+    expect(hook(phone, "create.recent-row")).to_have_count(1)
+    expect(hook(phone, "create.recent-state")).to_have_count(0)

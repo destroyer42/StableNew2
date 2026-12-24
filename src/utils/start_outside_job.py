@@ -10,6 +10,7 @@ import base64
 import ctypes
 import logging
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -24,6 +25,15 @@ logger = logging.getLogger(__name__)
 HELPER_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "start_outside_job.ps1"
 #: Set by the launcher: "outside: <how>" or "inside: <why>".
 START_ROUTE_ENV = "STABLENEW_START_ROUTE"
+#: Set to "update" by scripts/update_and_restart.ps1 for the app it starts.
+STARTED_BY_ENV = "STABLENEW_STARTED_BY"
+#: Every start writes one line with this prefix to the app's log.
+START_ROUTE_PREFIX = "Start route: "
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_PYTHON_NAME = re.compile(r"pythonw?(\d+(\.\d+)*)?(\.exe)?$", re.IGNORECASE)
+#: A drive, share or home path inside a message from Windows: it can hold the user's name.
+_PATH = re.compile(r"""(?:[A-Za-z]:[\\/]|\\\\|/(?:home|Users)/)[^'"]*""")
+_route_logged = False
 _HELPER_TIMEOUT = 60.0
 _CREATE_SUSPENDED = 0x00000004
 _CREATE_NO_WINDOW = 0x08000000
@@ -140,11 +150,77 @@ def start_outside_job(
     return inside, reason
 
 
-def log_start_route() -> None:
-    """Say in the log how StableNew was started, and warn when another program's end would end it."""
+def _process_in_job(pid: int) -> bool | None:
+    """Whether the process is in any job object; None when Windows cannot be asked."""
 
-    route = os.environ.pop(START_ROUTE_ENV, "")  # not for the programs this one starts
-    if route.startswith("inside:"):
-        logger.warning("Start route: %s. StableNew is ended when that program closes.", route)
+    if sys.platform != "win32":
+        return None
+    from src.utils.win_jobobject import kernel32
+
+    handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        inside = wintypes.BOOL()
+        if not kernel32.IsProcessInJob(handle, None, ctypes.byref(inside)):
+            return None
+        return bool(inside.value)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _start_facts() -> tuple[str, bool | None]:
+    """The name of the program that started Python, and whether that start is inside a job object.
+
+    A Windows ``.venv`` starts the real interpreter as a child of its own ``python.exe`` and puts it in a job, so
+    both are read from the outermost Python process.
+    """
+
+    parent_name = ""
+    pid = os.getpid()
+    try:
+        process = psutil.Process(pid)
+        parent = process.parent()
+        while parent is not None and _PYTHON_NAME.match(parent.name()):
+            process, parent = parent, parent.parent()
+        pid = process.pid
+        parent_name = parent.name() if parent is not None else ""
+    except (psutil.Error, OSError):
+        pass
+    try:
+        inside = _process_in_job(pid)
+    except OSError:
+        inside = None
+    return parent_name, inside
+
+
+def start_route_line(route: str, started_by: str, parent: str, in_job: bool | None) -> str:
+    """The one log line about this start: no user name and no path."""
+
+    if started_by == "update":
+        by = "update tool"
+    elif route:
+        by = "launch script"
     else:
-        logger.info("Start route: %s", route or "not through the launcher; job object not checked")
+        by = "other"
+    route = " ".join(_PATH.sub("<path>", route).split())[:300] or "not through the launcher"
+    job = {True: "yes", False: "no", None: "unknown"}[in_job]
+    parent = parent.replace("\\", "/").rsplit("/", 1)[-1] or "unknown"
+    return f"{START_ROUTE_PREFIX}{route}; started by={by}; parent={parent}; in job object={job}"
+
+
+def log_start_route() -> None:
+    """Say once in the log how StableNew was started, and warn when another program's end would end it."""
+
+    global _route_logged
+    # Taken out of the environment: not for the programs this one starts.
+    route = os.environ.pop(START_ROUTE_ENV, "")
+    started_by = os.environ.pop(STARTED_BY_ENV, "")
+    if _route_logged:
+        return
+    _route_logged = True
+    line = start_route_line(route, started_by, *_start_facts())
+    if route.startswith("inside:"):
+        logger.warning("%s. StableNew is ended when that program closes.", line)
+    else:
+        logger.info("%s", line)

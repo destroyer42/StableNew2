@@ -23,7 +23,6 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.theme_v2 import (
     ACCENT_GOLD,
     BACKGROUND_DARK,
@@ -677,9 +676,7 @@ def build_driver_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
     tab.pose_video_entry.bind("<<Paste>>", tab._on_driver_typed, add="+")
     for sequence in ("<Return>", "<FocusOut>"):
         tab.pose_video_entry.bind(sequence, tab._on_driver_entered, add="+")
-    tab._attach_setting_help(
-        "pose_video", VIDEO_WORKFLOW_SETTING_HELP["pose_video"], label, tab.pose_video_entry
-    )
+    tab._attach_setting_help("pose_video", "video.workflow.pose_video", label, tab.pose_video_entry)
 
 
 def build_driver_tools(tab: Any, parent: tk.Misc, *, row: int) -> None:

@@ -25,11 +25,11 @@ Forge (`forge_webui_backend.py` plus the shared `webui_family_backend.py`) runs 
 stages (`webui_family_backend.py:373-428`; capabilities `forge_webui_backend.py:246-252`). Mask inpaint, outpaint, hires,
 refiner and ControlNet are executor features only Forge reaches. V
 
-No Comfy leg has a physical Forge-vs-Comfy result:
+Only SDXL has had a physical Forge-vs-Comfy run:
 
 | Comfy leg | State | Evidence |
 | --- | --- | --- |
-| SDXL txt2img + LoRA | Built, offline-tested, never run against Forge | `docs/Subsystems/Image/MODEL_PROFILES.md:16`; `IMG-COMFY-381_...md:3`; driver `tools/acceptance/img_comfy_381_compare.py` (verdict always `OWNER_REVIEW_PENDING`) |
+| SDXL txt2img + LoRA | Built; compared with Forge on this PC (IMG-COMFY-381) | `docs/Subsystems/Image/MODEL_PROFILES.md:16`; `IMG-COMFY-381_...md:3`; `limit_records.json`, `IMG-BAKEOFF` :28; driver `tools/acceptance/img_comfy_381_compare.py` (verdict always `OWNER_REVIEW_PENDING`) |
 | Klein 4B txt2img | Built; parity sitting not run | `KLEIN-COMFY-1_comfy_text_to_image.md:5`; `tools/qualification/klein_comfy/` |
 | Qwen-Image 2.1 / Turbo / 20B | Built, not qualified; Comfy-only | `STATUS.md:136`; `MODEL_PROFILES.md:150` |
 | Ideogram 4.6 | Built; GPU check open; Comfy-only | `IMG-IDEOGRAM46_comfy_text_to_image.md:33-40` |

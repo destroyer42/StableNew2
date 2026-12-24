@@ -26,6 +26,7 @@ PHONE_ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "motion_scene",
         "use_picture",
     }
 )
@@ -63,6 +64,7 @@ PHONE_CONTROLS = frozenset(
         "item_settings",
         "pose_set",
         "character_plan",
+        "motion_scene_save",
         "pack_words_save",
         "file_upload",
         "recipe_extras",
@@ -73,6 +75,7 @@ VIDEO_CONTROLS = frozenset(
     {
         "motion_harvest",
         "use_frame",
+        "motion_scene_save",
     }
 )
 #: The catalog sections' names.
@@ -101,10 +104,14 @@ SECTION_NAME = re.compile(
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
+    r"|backend_status"
     r"|character_starts"
     r"|characters"
     r"|face_match"
     r"|face_models"
+    r"|model_pages"
+    r"|model_pages/[0-9]{1,2}"
+    r"|motion_scenes"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
@@ -135,10 +142,12 @@ CONTROL_SECTIONS = (
     "refpack",
     "review_lists",
     "lanes",
+    "backend_status",
     "character_starts",
     "characters",
     "face_match",
     "face_models",
+    "motion_scenes",
     "paint_part",
     "recipe_extras",
     "use_picture",
@@ -200,11 +209,13 @@ FEATURES = (
     "queue_order",
     "item_sound",
     "analytics",
+    "backend_status",
     "character_starts",
     "characters",
     "character_coach",
     "clip_ltx_lora",
     "clip_end_picture",
+    "clip_times",
     "device_grants",
     "device_grant_queue",
     "face_match",
@@ -212,6 +223,8 @@ FEATURES = (
     "start_picture",
     "clip_again_engine",
     "lane_item_note",
+    "model_pages",
+    "motion_scene",
     "pack_fit",
     "pack_settings",
     "pack_words",
@@ -220,9 +233,11 @@ FEATURES = (
     "phone_upload",
     "picture_loras",
     "push_switch",
+    "queue_inbox_decide",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",
+    "rating_reference_thumbs",
     "recipe_extras",
     "step_choices",
     "use_picture",

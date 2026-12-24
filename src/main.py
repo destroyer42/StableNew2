@@ -41,6 +41,7 @@ from .api.webui_process_manager import (
 )
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
+from .config.app_config import get_jsonl_log_config
 from .controller.job_service_outage import arm_runtime_handoff
 from .controller.webui_start_policy import (
     StartDecision,
@@ -48,7 +49,7 @@ from .controller.webui_start_policy import (
     decide_webui_start,
 )
 from .services.runtime_transition_service import webui_endpoint_present
-from .utils import setup_logging
+from .utils import attach_jsonl_log_handler, setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
 from .utils.startup_timing import log_startup_timings
@@ -423,15 +424,16 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
                 if hasattr(status_bar, "attach_backend_status_source"):
                     from src.controller.backend_status import BackendStatusSource
 
-                    status_bar.attach_backend_status_source(
-                        BackendStatusSource(
-                            connection_controller=connection_controller,
-                            webui_manager_getter=lambda: getattr(
-                                controller, "webui_process_manager", None
-                            ),
-                            outage_snapshot_getter=getattr(outage, "snapshot", None),
-                        )
+                    status_source = BackendStatusSource(
+                        connection_controller=connection_controller,
+                        webui_manager_getter=lambda: getattr(
+                            controller, "webui_process_manager", None
+                        ),
+                        outage_snapshot_getter=getattr(outage, "snapshot", None),
                     )
+                    status_bar.attach_backend_status_source(status_source)
+                    if controller is not None:
+                        controller.backend_status_source = status_source  # the phone reads it too
 
                 def start_connection_op(
                     op_name: str, work, on_result, on_error, on_started=None
@@ -762,7 +764,6 @@ def main() -> None:
         _install_file_access_hooks(file_access_logger)
 
     logging.info("Starting StableNew V2 GUI (MainWindowV2)")
-    log_start_route()
     # APP-SINGLE: the first thing that can refuse is the single-instance lock, before any lookup, queue, runner,
     # persistence worker or gateway publisher exists.
     single_instance_lock = SingleInstanceLock()
@@ -770,6 +771,10 @@ def main() -> None:
     if not single_instance_lock.acquire():
         _refuse_second_instance()
         return
+    # START-ROUTE-LOG: the file log is attached here, ahead of the controller, so that it holds the start route. Only
+    # after the lock: a second handle on the file would stop the running app from rotating it.
+    attach_jsonl_log_handler(get_jsonl_log_config(), level=logging.INFO)
+    log_start_route()
 
     _install_image_family_lookups()
     # Don't bootstrap WebUI synchronously - do it asynchronously after GUI loads
@@ -856,6 +861,7 @@ def main() -> None:
 
     # USER-DATA-BACKUP: the user data is copied in the same pass.
     from src.app.user_data_backup import default_sources, off_pc_folder
+    from src.video.motion_library.config import load_library_root
 
     stop_database_care = schedule_job_database_care(
         root,
@@ -863,6 +869,7 @@ def main() -> None:
         warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
         user_data=default_sources,
         off_pc=off_pc_folder,
+        library_root=load_library_root,
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).

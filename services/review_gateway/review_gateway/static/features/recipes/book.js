@@ -32,7 +32,7 @@ export const isClipForm = (target) => CLIP_FORMS.has(target);
 // recipes; the sheet keeps its own name for "form:apply".
 export const recipeForm = (sheet) => (sheet === "clip_batch" ? "make_video" : sheet);
 // Never saved: a tick is given for one ask, and a moment belongs to one clip.
-const NEVER = new Set(["licence_attestation", "attestation_version", "frame_s"]);
+const NEVER = new Set(["frame_s"]);
 
 export const editable = recipesEditable;
 export const orderRevision = () => section("recipes")?.body?.order_revision || 0;

@@ -152,7 +152,7 @@ def test_all_ltx25_cells_stay_needs_owner(spec: Spec):
     for inventory in (Inventory(), full_inventory(spec)):
         out = run_probe(spec, inventory, {})
         ltx = [r for r in out if r.family == "ltx25"]
-        assert len(ltx) == 7
+        assert len(ltx) == 8
         assert {r.outcome for r in ltx} == {NEEDS_OWNER}
 
 

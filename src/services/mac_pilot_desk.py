@@ -7,30 +7,109 @@ settings file outside the repository; StableNew stores that file's path and the 
 from __future__ import annotations
 
 import logging
+import os
+import tempfile
 from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-from src.queue.serial_attempt import AttemptConflict, AttemptState
+from src.queue.serial_attempt import IMAGE_TARGET, VIDEO_TARGET, AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
-from src.queue.serial_attempt_runtime import RELEASE_BUTTON
+from src.queue.serial_attempt_runtime import RELEASE_BUTTON, SerialRoute, require_slot, take_slot
 from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
 from src.video.serial_mac_forward import MacApproval
+from src.video.serial_result_collector import _no_links
 
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
     from src.queue.single_node_runner import SingleNodeJobRunner
+    from src.services.mac_image_desk import MacImageDesk
     from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 
 logger = logging.getLogger(__name__)
 
 SETTING = "mac_pilot"
+IMAGE_SETTING = "mac_image"
+BOTH_ON = (
+    "The Mac video pilot and the Mac picture route are both switched on, so neither runs. Switch one "
+    "off, then press Save for the other."
+)
 _OPEN_JOB = (
     "A Mac job is still open. It can only be collected with the approval values it was queued "
     "with, so they cannot change now. Finish, cancel or release that job first."
 )
+
+#: The private folder for unfinished Mac clips. It sits beside the output folder, never in it.
+STAGING_NAME = "stablenew-mac-staging"
+
+
+class StagingHold(AttemptConflict):
+    """No private staging folder can be used. The text is for the owner and names no full path."""
+
+
+def _device(path: Path) -> int:
+    return path.stat().st_dev
+
+
+def _open_to_others(path: Path) -> bool:
+    """POSIX permission bits. Windows has none; a new folder gets an owner-only list there."""
+    return os.name != "nt" and bool(path.stat().st_mode & 0o077)
+
+
+def private_staging_root(output_root: Path) -> Path:
+    """Make or reuse the private folder beside ``output_root``, on its volume. Never falls back."""
+    output = output_root.resolve()
+    staging = output.parent / STAGING_NAME
+    if output == output.parent:
+        raise StagingHold(
+            "The output folder is the top of a drive, so there is no place beside it for unfinished "
+            "Mac clips.\nChoose an output folder inside a folder, then restart StableNew."
+        )
+    if output.drive.startswith("\\\\"):
+        raise StagingHold(
+            "The output folder is on a network share, which the Mac pilot cannot use.\n"
+            "Choose an output folder on a drive of this PC, then restart StableNew."
+        )
+    if os.path.normcase(output.name) == STAGING_NAME:
+        raise StagingHold(
+            f"The output folder has the name '{STAGING_NAME}', which StableNew needs for unfinished "
+            "Mac clips.\nChoose another output folder, then restart StableNew."
+        )
+    try:
+        try:
+            staging.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        try:
+            _no_links(staging)
+            real = staging.is_dir()
+        except ValueError:
+            real = False
+        if not real:
+            raise StagingHold(
+                f"'{STAGING_NAME}' beside the output folder is a link or a file, not a real folder.\n"
+                "Move it away, then restart StableNew."
+            )
+        if _open_to_others(staging):
+            raise StagingHold(
+                f"'{STAGING_NAME}' beside the output folder is open to other users.\n"
+                "Make it private to you, then restart StableNew."
+            )
+        if output.exists() and _device(staging) != _device(output):
+            raise StagingHold(
+                f"'{STAGING_NAME}' and the output folder are not on the same drive.\n"
+                "Choose an output folder that is not a drive of its own, then restart StableNew."
+            )
+        with tempfile.TemporaryFile(dir=staging):
+            pass
+    except OSError:
+        raise StagingHold(
+            f"StableNew cannot make or write the folder '{STAGING_NAME}' beside the output folder.\n"
+            "Allow writing there or choose another output folder, then restart StableNew."
+        ) from None
+    return staging
 
 
 def parse_approval(text: str) -> MacApproval:
@@ -60,6 +139,13 @@ class LazyPipeline:
 class MacPilotDesk:
     """Every method may block on a file, the database or ssh: never call one on the Tk thread."""
 
+    setting: ClassVar[str] = SETTING
+    other_setting: ClassVar[str] = IMAGE_SETTING
+    target: ClassVar[str] = VIDEO_TARGET
+    name: ClassVar[str] = "Mac pilot"
+    #: The picture controls, shown in the same window. Only the app sets them.
+    picture: MacImageDesk | None = None
+
     def __init__(
         self,
         service: JobService,
@@ -67,8 +153,8 @@ class MacPilotDesk:
         pipeline: Any,
         builder: VideoWorkflowNjrBuilder,
         *,
-        staging_root: Path,
         output_root: Path,
+        staging_root: Path | None = None,
         connect: Callable[[MacSettings], MacSshForward] = MacSshForward,
         **pilot_options: Any,
     ) -> None:
@@ -77,10 +163,12 @@ class MacPilotDesk:
         self._pipeline = pipeline
         self._builder = builder
         # The collector refuses junctions, and the owner's folders may sit behind one.
-        self._staging = staging_root.resolve()
+        # None (the app): the private folder beside the output folder, made only when switched on.
+        self._staging = staging_root.resolve() if staging_root is not None else None
         self._output = output_root.resolve()
         self._connect = connect
         self._options = pilot_options
+        self._hold = ""  # why a switched-on pilot could not start
 
     @property
     def _runner(self) -> SingleNodeJobRunner:
@@ -88,7 +176,7 @@ class MacPilotDesk:
         return cast("SingleNodeJobRunner", self.service.runner)
 
     def stored(self) -> dict[str, Any]:
-        raw = self._config.get_setting(SETTING, None)
+        raw = self._config.get_setting(self.setting, None)
         data = raw if isinstance(raw, dict) else {}
         return {
             "enabled": data.get("enabled") is True,
@@ -96,18 +184,30 @@ class MacPilotDesk:
             "approval": str(data.get("approval") or ""),
         }
 
+    def _other_is_on(self) -> bool:
+        raw = self._config.get_setting(self.other_setting, None)
+        return isinstance(raw, dict) and raw.get("enabled") is True
+
     def attach(self) -> bool:
         """Build the pilot when the setting is on, and look once at a job left open. Else nothing."""
         stored = self.stored()
         if not stored["enabled"]:
             return False
         queue = self.service.job_queue
-        queue.serial_pilot = self._build(stored)
+        self._hold = ""
+        if self._other_is_on():
+            self._hold = BOTH_ON
+            raise AttemptConflict(BOTH_ON)
+        try:
+            take_slot(queue, self.target, self._build(stored))
+        except StagingHold as hold:
+            self._hold = str(hold)
+            raise
         self._runner.reconcile_serial()
         queue._notify_state_listeners()
         return True
 
-    def _build(self, values: dict[str, Any]) -> SerialPilot:
+    def _build(self, values: dict[str, Any]) -> SerialRoute:
         settings = MacSettings.load(values["settings_path"])
         approval = parse_approval(values["approval"])
         if (approval.listener_port, approval.destination_port) != (
@@ -120,7 +220,7 @@ class MacPilotDesk:
             self._builder,
             approval,
             lambda: self._connect(settings),
-            self._staging,
+            self._staging or private_staging_root(self._output),
             self._output,
             enabled=True,
             **self._options,
@@ -139,10 +239,15 @@ class MacPilotDesk:
             return
         if open_mac_jobs(queue):
             raise AttemptConflict(_OPEN_JOB)
+        if values["enabled"]:
+            require_slot(queue, self.target)
+            if self._other_is_on():
+                raise AttemptConflict("The other Mac route is on. Switch it off first.")
         pilot = self._build(values) if values["enabled"] else None
-        if not self._config.update_settings({SETTING: values}):
+        if not self._config.update_settings({self.setting: values}):
             raise OSError("The settings file could not be saved")
-        queue.serial_pilot = pilot
+        take_slot(queue, self.target, pilot)
+        self._hold = ""
 
     def check(self, settings_path: str) -> str:
         """Read-only, and only when the owner asks. Works while the pilot is off (setup)."""
@@ -153,37 +258,55 @@ class MacPilotDesk:
         good = check(settings, out=lines.append, forward=self._connect(settings))
         return "\n".join(["The Mac is ready." if good else "The Mac is NOT ready.", *lines])
 
+    def _reason(self, job_id: str) -> str:
+        """Why the last pass could not collect this job, or why the pilot is not running."""
+        pilot = self.service.job_queue.serial_pilot
+        text = self._hold if pilot is None else pilot.holds.get(job_id, "")
+        return text.replace("\n", " ")
+
     def open_job(self) -> str:
-        """One plain line about the open job, or an empty string."""
+        """The open job and what holds it, in at most two lines, or an empty string."""
         for job_id in open_mac_jobs(self.service.job_queue):
             try:
                 state = read_attempt(self.service.job_queue.repository, job_id).state.value
             except AttemptConflict:
                 state = "waiting in the queue"
-            return f"Open Mac job {job_id}: {state.replace('_', ' ')}"
-        return ""
+            line = f"Open Mac job {job_id}: {state.replace('_', ' ')}"
+            reason = self._reason(job_id)
+            return f"{line}\n{reason}" if reason else line
+        return self._hold
 
     def check_again(self) -> str:
         """Reads only; the queue worker does it. Says so when no read can ever settle the job."""
         queue = self.service.job_queue
+        last = ""
         for job_id in sorted(queue._serial_attempt_ids):
+            last = last or self._reason(job_id)
             if queue.serial_pilot is None:
+                if last:
+                    raise AttemptConflict(f"The {self.name} is not running.\n{last}")
                 raise AttemptConflict(
-                    "The Mac pilot is not running, so nobody can ask the Mac. Press Save to start "
+                    f"The {self.name} is not running, so nobody can ask the Mac. Press Save to start "
                     f"it, or look at ComfyUI on the Mac and press '{RELEASE_BUTTON}'."
                 )
             attempt = read_attempt(queue.repository, job_id)
             if attempt.state in (AttemptState.PREPARED, AttemptState.DISPATCH_UNKNOWN):
                 if queue.serial_pilot.busy.locked():
                     raise AttemptConflict("StableNew is sending this job right now. Wait a moment.")
+                if queue.serial_pilot.finds_lost_send:
+                    continue  # a read can settle it: the picture helper can look up our own id
                 raise AttemptConflict(
                     "The Mac never confirmed this job, so there is no result to look up, and it is "
                     "not sent again. Look at ComfyUI on the Mac, then press "
                     f"'{RELEASE_BUTTON}'."
                 )
         if not self._runner.recheck_serial():
-            raise AttemptConflict("There is no open Mac job to look at, or the Mac pilot is off.")
-        return "Looking at the Mac again. The job updates by itself when the clip is there."
+            raise AttemptConflict(
+                f"There is no open Mac job to look at, or the {self.name} is off."
+            )
+        thing = "picture" if self.target == IMAGE_TARGET else "clip"
+        looking = f"Looking at the Mac again. The job updates by itself when the {thing} is there."
+        return f"{looking}\nLast time: {last}" if last else looking
 
     def release(self, *, confirmed: bool) -> str:
         held = sorted(self.service.job_queue._serial_attempt_ids)
@@ -207,5 +330,11 @@ def start_mac_pilot(app: Any) -> MacPilotDesk | None:
     try:
         desk.attach()
     except (AttemptConflict, OSError, ValueError, TypeError) as exc:
-        logger.warning("Mac pilot stays off: %s", type(exc).__name__)
+        why = exc if isinstance(exc, StagingHold) else type(exc).__name__
+        logger.warning("Mac pilot stays off: %s", why)
+    if desk.picture is not None:
+        try:
+            desk.picture.attach()
+        except (AttemptConflict, OSError, ValueError, TypeError) as exc:
+            logger.warning("Mac picture route stays off: %s", type(exc).__name__)
     return desk

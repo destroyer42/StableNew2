@@ -2,7 +2,7 @@
 
 Status: open
 
-Status: parts 1 and 2 built 2026-11-28 with deterministic tests; part 3 is a plan that has **not been run**.
+Status: parts 1 and 2 built 2026-11-28 with deterministic tests; part 3 (section 3) was run 2026-11-29.
 Source: the 2026-11-27 value assessment. Base `origin/main` 841f9b49, branch `claude/keep-space-9190ca`.
 Owner decision (2026-11-28): "7 days; delete merged". Frames wait 7 days after the finished clip exists and then go to
 the Recycle Bin, not a hard delete. Deleting already-merged branches on GitHub is the orchestrating session's step and

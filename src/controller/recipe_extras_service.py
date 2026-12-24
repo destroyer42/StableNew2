@@ -40,11 +40,15 @@ class ModelSupport:
 
     loras: bool = True
     negative: bool = True
+    #: What a negative prompt costs on this model (the policy's own line).
+    negative_note: str = ""
 
     def lines(self) -> list[str]:
         lines = []
         if not self.negative:
             lines.append("This model takes no negative prompt.")
+        elif self.negative_note:
+            lines.append(self.negative_note)
         if not self.loras:
             lines.append("This model takes no LoRAs.")
         return lines
@@ -73,7 +77,11 @@ class RecipeFit:
             for name in ("lora", "negative_prompt")
             if policy.feature(name).support is Support.UNSUPPORTED
         }
-        return ModelSupport("lora" not in unsupported, "negative_prompt" not in unsupported)
+        return ModelSupport(
+            "lora" not in unsupported,
+            "negative_prompt" not in unsupported,
+            str(getattr(policy, "negative_prompt_note", "") or ""),
+        )
 
     def _files(self, *, fresh: bool) -> tuple[Mapping[str, Any], Any]:
         with self._lock:
@@ -167,11 +175,15 @@ def recipe_compile_options(pipeline: Any, enabled: bool | None = None) -> dict[s
 def build_with_recipes(
     pipeline: Any, builder: Any, entries: list[Any], overrides: dict[str, Any]
 ) -> list[Any]:
-    """Compile Add to Job or a phone pack run. ``overrides``: this run's app-wide text, and ``recipe_extras`` on/off."""
+    """Compile Add to Job or a phone pack run. ``overrides``: this run's app-wide text, ``recipe_extras`` on/off, and
+    a phone run's ``extras_fit`` (the LoRAs and embeddings its model cannot use are left out)."""
 
     if builder is None:
         return []
+    fit = overrides.pop("extras_fit", None)
     extras = recipe_compile_options(pipeline, overrides.pop("recipe_extras", None))
+    if fit is not None:
+        extras["extras_fit"] = fit
     return list(builder.build_jobs(overlay_current_policy(pipeline, entries, overrides), **extras))
 
 

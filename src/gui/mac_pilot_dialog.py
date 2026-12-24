@@ -1,4 +1,4 @@
-"""Mac pilot window: settings, check, the fixed test clip, and the open job. Opened by the owner only."""
+"""Mac pilot window: settings, check, the test clip or one picture, and the open job. Opened by the owner only."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ from src.gui.view_contracts.serial_pilot import preview_mac_pilot
 from src.queue.serial_attempt_runtime import RELEASE_BUTTON
 
 if TYPE_CHECKING:
+    from src.services.mac_image_consent import MacImagePreview
+    from src.services.mac_image_desk import MacImageDesk
     from src.services.mac_pilot_desk import MacPilotDesk
 
 RELEASE_QUESTION = (
@@ -27,6 +29,11 @@ RELEASE_QUESTION = (
 
 
 class MacPilotPanel(ttk.Frame):
+    switch_text = "Use the Mac pilot (off by default)"
+    send_text = "Send the Mac test clip"
+    name = "Mac pilot"
+    release_question = RELEASE_QUESTION
+
     def __init__(
         self,
         master: tk.Misc,
@@ -45,9 +52,9 @@ class MacPilotPanel(ttk.Frame):
         self.enabled = tk.BooleanVar(self, stored["enabled"])
         self.path = tk.StringVar(self, stored["settings_path"])
         self.status = tk.StringVar(self)
-        ttk.Checkbutton(
-            self, text="Use the Mac pilot (off by default)", variable=self.enabled
-        ).grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(self, text=self.switch_text, variable=self.enabled).grid(
+            row=0, column=0, columnspan=2, sticky="w"
+        )
         ttk.Label(self, text="Mac settings file").grid(row=1, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.path, width=70).grid(row=2, column=0, sticky="ew")
         ttk.Button(self, text="Browse…", command=self._browse).grid(row=2, column=1)
@@ -63,7 +70,7 @@ class MacPilotPanel(ttk.Frame):
         for text, command in (
             ("Save", self.save),
             ("Check the Mac", self.check),
-            ("Send the Mac test clip", self.send_clip),
+            (self.send_text, self.send_clip),
             ("Check again", self.check_again),
             (RELEASE_BUTTON, self.release),
         ):
@@ -109,7 +116,7 @@ class MacPilotPanel(ttk.Frame):
 
         def work() -> str:
             self._desk.save(enabled=enabled, settings_path=path, approval=approval)
-            return "Saved. The Mac pilot is on." if enabled else "Saved. The Mac pilot is off."
+            return f"Saved. The {self.name} is {'on' if enabled else 'off'}."
 
         self._run("Saving…", work)
 
@@ -139,12 +146,50 @@ class MacPilotPanel(ttk.Frame):
         self._run("Looking…", self._desk.check_again)
 
     def release(self) -> None:
-        if self._ask("Release this Mac job", RELEASE_QUESTION):
+        if self._ask("Release this Mac job", self.release_question):
             self._run("Releasing…", lambda: self._desk.release(confirmed=True))
+
+
+class MacPicturePanel(MacPilotPanel):
+    """The same controls for the picture route. Its one send is the job shown in the Preview panel."""
+
+    switch_text = "Use the Mac for one picture at a time (off by default)"
+    send_text = "Send the picture in Preview to the Mac"
+    name = "Mac picture route"
+    release_question = RELEASE_QUESTION.replace("clip", "picture")
+    _desk: MacImageDesk
+
+    def send_clip(self) -> None:
+        """Shows the frozen consent text first. Without a Yes nothing is queued and nothing is sent."""
+
+        def show(outcome: WorkOutcome) -> None:
+            if outcome.error:
+                self._done(outcome)
+                return
+            preview: MacImagePreview = outcome.value
+            if self._ask("Send one picture to the Mac", preview.summary()) is not True:
+                self._done(WorkOutcome(value="Nothing was sent."))
+                return
+            self._runner.start("QueueMacPicture", lambda: self._queued(preview), self._done)
+
+        self._busy(True)
+        self._runner.start(
+            "PreviewMacPicture", lambda: WorkOutcome(value=self._desk.preview()), show
+        )
+
+    def _queued(self, preview: MacImagePreview) -> WorkOutcome:
+        self._desk.queue(preview, confirmed=True)
+        return WorkOutcome(value="The picture is in the queue for the Mac.")
 
 
 def open_mac_pilot_window(master: tk.Misc, desk: MacPilotDesk) -> tk.Toplevel:
     window = tk.Toplevel(master)
     window.title("Mac pilot")
-    MacPilotPanel(window, desk).pack(fill=tk.BOTH, expand=True)
+    if desk.picture is None:
+        MacPilotPanel(window, desk).pack(fill=tk.BOTH, expand=True)
+        return window
+    tabs = ttk.Notebook(window)
+    tabs.add(MacPilotPanel(tabs, desk), text="Test clip")
+    tabs.add(MacPicturePanel(tabs, desk.picture), text="Picture")
+    tabs.pack(fill=tk.BOTH, expand=True)
     return window

@@ -15,9 +15,10 @@ One operation on the one queue, each through the call the desktop already uses; 
 * ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``;
 * ``cancel`` of a batch (PHONE-BATCH PB-5, ``target.batch``): every job of that batch that is still waiting, through
   the same ``remove_queued_jobs``. A job that has started is never touched;
-* ``hold`` and ``resume`` of an idle-GPU inbox batch (IG-5, ``target.batch`` is the inbox batch id):
-  ``BatchInboxControls.run``, the call the desktop Queue panel's Hold and Resume buttons make. Cancel and Approve of an
-  inbox batch are not offered here (IG-9).
+* ``hold``, ``resume``, ``inbox_approve`` and ``inbox_cancel`` of an idle-GPU inbox batch (IG-5 and
+  PHONE-IDLE-BATCH-OK, ``target.batch`` is the inbox batch id): ``BatchInboxControls.run``, the call the desktop Queue
+  panel's Hold, Resume, OK and Cancel buttons make. The phone shows Approve and Cancel first and sends the confirm only
+  when the owner presses the button.
 
 Prepare and confirm only (there is no offline queue step). The summary's identity holds the state the operation
 depends on, so a job that started between the two steps gives a new summary instead of being stopped unasked. An
@@ -40,6 +41,7 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_queue import (
     BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
+    INBOX_DECIDE_FEATURE,
     INBOX_FEATURE,
     ORDER_FEATURE,
     RUNTIME_HOLD_FEATURE,
@@ -67,7 +69,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt
+from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt, mac_picture_words
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
 JOB_OPS = frozenset({"cancel", "run_next", "retry", "move_up", "move_down", "move_back"})
@@ -83,7 +85,9 @@ MOVES: Mapping[str, tuple[str, str, str]] = {
 }
 QUEUE_OPS = frozenset({"pause", "resume"})
 #: IG-5: operations on one idle-GPU inbox batch (``target.batch``); ``resume`` with no target stays the queue's own.
-INBOX_OPS = frozenset({"hold", "resume"})
+#: The inbox ops and the ``BatchInboxControls.run`` action each makes.
+DECIDE_OPS: Mapping[str, str] = {"inbox_approve": "approve", "inbox_cancel": "cancel"}
+INBOX_OPS = frozenset({"hold", "resume", *DECIDE_OPS})
 #: VIDEO-BACKEND-HOLD-RECHECK: release the video-backend hold; the whole queue's, so no target.
 HOLD_OPS = frozenset({"try_again"})
 #: How long the sync thread waits for the window to take an operation.
@@ -203,7 +207,7 @@ def _try_again(service: Any) -> CompiledAction:
     return _change("try_again", f"Try {held['engine']} again", lines, ("video",), apply)
 
 
-def _mac_cancel(job: Job) -> CompiledAction:
+def _mac_cancel(job: Job, words: str) -> CompiledAction:
     """Cancel cannot stop a job on the Mac: say so and what to press, and change nothing."""
 
     def refuse() -> None:
@@ -212,6 +216,7 @@ def _mac_cancel(job: Job) -> CompiledAction:
     lines = (
         _label(job),
         "It was handed to the Mac, and the PC cannot stop it there.",
+        *((words,) if words else ()),
         f"To end it, on the PC: {MAC_JOB_WAY_OUT}.",
     )
     return _change(
@@ -230,7 +235,7 @@ def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
         if stopping:
             raise ActionRefused("no_change")  # already cancelled; the backend is still stopping
         if is_mac_attempt(service.job_queue, job_id):
-            return _mac_cancel(running)
+            return _mac_cancel(running, mac_picture_words(service.job_queue, job_id))
 
         def stop() -> None:
             current, held = running_job(service, service.job_queue.list_active_jobs_ordered())
@@ -359,8 +364,62 @@ def _inbox_row(controls: Any, batch_id: str) -> Any:
     return next((row for row in rows if row.batch_id == batch_id), None)
 
 
+def _run_inbox(controls: Any, action: str, batch_id: str) -> None:
+    outcome = controls.run(action, batch_id)
+    if not outcome.ok:
+        raise ActionRefused(
+            "operation_unsupported"
+            if _inbox_row(controls, batch_id) is not None
+            else "choice_unavailable"
+        )
+
+
+def _decide_batch(controls: Any, row: Any, op: str) -> CompiledAction:
+    """PHONE-IDLE-BATCH-OK: the panel's OK or Cancel of one batch, offered only where the panel offers it.
+
+    The summary names the batch and how many jobs are concerned. Its identity holds those counts and the warnings, so
+    a batch that moved on between the two steps is shown again instead of being decided on the old figures."""
+
+    action = DECIDE_OPS[op]
+    if not (row.can_approve if action == "approve" else row.can_cancel):
+        raise ActionRefused("no_change")  # not waiting for an OK, or cancelled already
+    batch_id = row.batch_id
+    label = _words(row.label, 120) or batch_id
+    detail = _words(row.detail, 160)
+    if row.waiting is None:
+        count = int(row.intent_count)
+        jobs = f"{count} item{'' if count == 1 else 's'} (jobs not planned yet)"
+    else:
+        count = int(row.waiting) + int(row.not_admitted or 0)
+        jobs = f"{count} job{'' if count == 1 else 's'} still to run"
+    lines: list[str] = [label, f"This batch has {jobs}."]
+    if action == "approve":
+        title = "Approve this batch"
+        if detail:
+            lines.append(f"Approving accepts its warnings: {detail}.")
+        lines.append(
+            "It stays held until you resume it."
+            if row.held
+            else "The PC queues it and runs it when it has nothing else to do."
+        )
+    else:
+        title = "Cancel this batch"
+        lines.append("None of them will run.")
+        if row.running:
+            lines.append("The job that is running finishes; stop it separately.")
+        lines.append("This cannot be undone.")
+    state = (row.waiting, row.running, row.not_admitted, row.intent_count, detail, row.held)
+    return _change(
+        op,
+        title,
+        tuple(lines),
+        ("inbox", batch_id, *map(str, state)),
+        lambda: _run_inbox(controls, action, batch_id),
+    )
+
+
 def _inbox_batch(controls: Any, op: str, batch_id: str) -> CompiledAction:
-    """IG-5: Hold or Resume of one inbox batch, refused as the Queue panel's own buttons are not offered it.
+    """IG-5: Hold, Resume, Approve or Cancel of one inbox batch, refused as the Queue panel's own buttons are not offered it.
 
     The summary's identity holds whether the batch is held now, so a batch held or resumed between the two steps
     gives a new summary instead of being flipped back unasked."""
@@ -372,20 +431,13 @@ def _inbox_batch(controls: Any, op: str, batch_id: str) -> CompiledAction:
     row = _inbox_row(controls, batch_id)
     if row is None:
         raise ActionRefused("choice_unavailable")
+    if op in DECIDE_OPS:
+        return _decide_batch(controls, row, op)
     holding = op == "hold"
     if not (row.can_hold if holding else row.can_resume):
         # Held already, or resumed already: nothing to do. Anything else (Hold all batches is on, the batch is
         # waiting for an OK) is not offered from the phone.
         raise ActionRefused("no_change" if bool(row.held) == holding else "operation_unsupported")
-
-    def apply() -> None:
-        outcome = controls.run(op, batch_id)
-        if not outcome.ok:
-            raise ActionRefused(
-                "operation_unsupported"
-                if _inbox_row(controls, batch_id) is not None
-                else "choice_unavailable"
-            )
 
     label = _words(row.label, 120) or batch_id
     lines: tuple[str, ...]
@@ -399,7 +451,13 @@ def _inbox_batch(controls: Any, op: str, batch_id: str) -> CompiledAction:
     else:
         title = "Resume this batch"
         lines = (label, "Its waiting jobs can start again, when the PC has nothing else to do.")
-    return _change(op, title, lines, ("inbox", batch_id, str(bool(row.held))), apply)
+    return _change(
+        op,
+        title,
+        lines,
+        ("inbox", batch_id, str(bool(row.held))),
+        lambda: _run_inbox(controls, op, batch_id),
+    )
 
 
 def _run_next(app: Any, service: Any, job_id: str) -> CompiledAction:
@@ -570,6 +628,21 @@ class QueueOpHandler(ControlHandler):
                 ),
                 BUILD_EVERY,
                 feature=ORDER_FEATURE,
+                without=INBOX_DECIDE_FEATURE,
+            ),
+            # PHONE-IDLE-BATCH-OK: ``can_approve`` and ``can_cancel`` on a batch, for a gateway that lists it.
+            SectionSource(
+                QueueSectionSource(
+                    context,
+                    batch=True,
+                    runtime=True,
+                    inbox=True,
+                    video=True,
+                    order=True,
+                    decide=True,
+                ),
+                BUILD_EVERY,
+                feature=INBOX_DECIDE_FEATURE,
             ),
         )
 

@@ -123,7 +123,7 @@ PromptPack slot (controlnet_openpose)
 | target eligibility (a projection over `ModelPolicy`) | `src/image_backends/openpose_capability.py` |
 | runtime admission and the wire unit | `src/image_backends/forge_controlnet.py` |
 | read-only ControlNet catalog | `ForgeWebUIClient.get_controlnet_catalog` |
-| editor widget / neutral view | `src/gui/widgets/openpose_picker_panel.py`, `src/gui_v2/openpose_conditioning_view.py` |
+| editor widget (ordered units; the single-slot picker was removed) | `src/gui/widgets/controlnet_units_panel.py` |
 
 ### Library as an asset kind
 
@@ -231,7 +231,7 @@ producing images that ignore the pose.
 `tests/assets/test_controlnet_structure_210.py`, `tests/image_backends/test_openpose_capability_210.py`,
 `tests/image_backends/test_forge_controlnet_210.py`, `tests/image_backends/test_openpose_surfaces_210.py`,
 `tests/promptpacks/test_openpose_promptpack_210.py`, `tests/pipeline/test_openpose_compile_210.py`,
-`tests/gui_v2/test_openpose_picker_panel_210.py`, `tests/gui_v2/test_prompt_tab_openpose_210.py`,
+`tests/gui_v2/test_prompt_tab_pose_one_picker.py`,
 `tests/integration/test_pr_img_cnet_210_canonical_path.py` (PromptPack -> NJR -> JobService ->
 SQLite -> runner -> Forge backend -> executor -> fake Forge transport, mixed three-slot batch,
 replay, refusals, ADetailer/upscale coexistence).

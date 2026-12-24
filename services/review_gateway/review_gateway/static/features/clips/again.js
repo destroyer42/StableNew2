@@ -2,9 +2,10 @@
 // recipe fills it (RECIPES-3 RC-4: any length, and what was not applied is said).
 
 import { recipesEditable } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import {
-  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
+  chipRow, cleanLine, count, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
   variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { againEngine, negativeLine, takesOn } from "./again_engine.js";
@@ -26,7 +27,6 @@ export function againSheet(item, frame) {
   const negative = negativeBox("Empty: as it was");
   const seed = seedControl("Seed", true, () => {});
   const total = el("p", { class: "muted", text: count(1) });
-  const attest = confirmation();
   // The source clip's workflow must take helpers; the PC says which do, and what this clip ran.
   const catalog = helperCatalog();
   const was = item.info?.helpers?.length ? item.info.helpers : null;
@@ -75,7 +75,7 @@ export function againSheet(item, frame) {
     }
     const problem = engine?.problem();
     if (problem) return { problem };
-    return ready({ ...values(), ...engine?.settings(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
+    return ready({ ...values(), ...engine?.settings(), ...helpers.settings(tries.key() === "helper_1") }, tries, motion);
   };
   const held = () => withoutOver(recipesEditable() ? { ...values(), ...engine?.held(), ...helpers.all() } : values(), ["motion", motion]);
 
@@ -127,16 +127,15 @@ export function againSheet(item, frame) {
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and the settings used." }),
     engine?.node,
-    field("Motion preset", preset),
-    field("Motion", step.node),
-    field("Length", length.node),
+    helped(field("Motion preset", preset), "video.motion_preset"),
+    helped(field("Motion", step.node), "video.again.motion_step"),
+    helped(field("Length", length.node), "video.length"),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative, ignored ? ignored.line : negativeNote([item])),
+    negative && helped(field("Negative prompt", negative, ignored ? ignored.line : negativeNote([item])), "video.negative_prompt"),
     field("Seed", ...seed.nodes),
-    helpers.node,
+    helped(helpers.node, "video.helpers"),
     tries.node,
-    attest.node,
     total,
   ].filter(Boolean);
   const suggested = {
@@ -149,5 +148,5 @@ export function againSheet(item, frame) {
     },
     prompt: (value) => (prompt.value = value),
   };
-  frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values: held, apply, shown: () => engine?.start() });
+  frame(item, "rerun_clip", "Again with changes", fields, read, suggested, { values: held, apply, shown: () => engine?.start() });
 }

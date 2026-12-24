@@ -25,6 +25,8 @@ HELP_DIR = Path(__file__).resolve().parents[2] / "help"
 SHORT_FIELDS = ("what", "when", "good", "cost", "watch_out")
 REQUIRED = ("id", "name", "what", "when", "cost", "where", "checked")
 SETTING_REQUIRED = ("id", "name", "what")
+#: A draft is an old text moved here unchanged, whole in ``what``; it may be long and lack the other fields.
+DRAFT_REQUIRED = ("id", "name", "what", "where", "checked")
 
 #: A stretch of text: ``("text", words)``, ``("bold", words)`` or ``("link", words, address)``.
 Span = tuple[str, ...]
@@ -121,24 +123,26 @@ def split_header(text: str) -> tuple[dict[str, Any], str]:
     return header, parts[2]
 
 
-def _entry(data: Any, required: tuple[str, ...], page_id: str) -> HelpEntry:
+def _entry(data: Any, required: tuple[str, ...], page_id: str, *, draft: bool) -> HelpEntry:
     if not isinstance(data, dict):
         raise HelpPageError("a setting is not a list of fields")
     for key in required:
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise HelpPageError(f"{data.get('id') or 'the page'}: {key} is missing or is not text")
     lines = [str(data[key]).strip() for key in SHORT_FIELDS if data.get(key)]
-    known = "" if data.get("draft") else fact_line(data)
+    known = "" if draft else fact_line(data)
     return HelpEntry(data["id"], data["name"], (*lines, known) if known else tuple(lines), page_id)
 
 
 def parse_page(text: str, path: Path) -> HelpPage:
     header, body = split_header(text)
-    entry = _entry(header, REQUIRED, str(header.get("id")))
+    draft = header.get("draft") is True
+    required = DRAFT_REQUIRED if draft else REQUIRED
+    entry = _entry(header, required, str(header.get("id")), draft=draft)
     rows = header.get("settings") or []
     if not isinstance(rows, list):
         raise HelpPageError("settings is not a list")
-    settings = tuple(_entry(row, SETTING_REQUIRED, entry.id) for row in rows)
+    settings = tuple(_entry(row, SETTING_REQUIRED, entry.id, draft=draft) for row in rows)
     return HelpPage(header, _blocks(body), path, entry, settings)
 
 

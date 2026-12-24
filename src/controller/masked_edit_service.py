@@ -135,17 +135,18 @@ def prepare_mask_edit(
     guided: GuidedReprocess | None = None,
     output_dir: str | None = None,
     lineage_sha256: str = "",
+    original_path: str = "",
 ) -> MaskEditPreview:
     """Worker-side preparation. No queue or GUI mutation; snapshots contain the exact inspected bytes.
 
-    ``lineage_sha256`` names the picture ``source_path`` is an upright copy of, when it is one.
+    ``lineage_sha256`` and ``original_path`` name the picture ``source_path`` is an upright copy of, when it is one.
     """
     settings.validate()
     if guided is not None:
         if (
             guided.action is not Action.MASK
-            or Path(source_path) != guided.source.path
-            or source_sha256 != guided.source.identity.file_sha256
+            or Path(original_path or source_path) != guided.source.path
+            or (lineage_sha256 or source_sha256) != guided.source.identity.file_sha256
         ):
             raise ValueError("The mask draft does not match the inspected source.")
         target = resolve_target(baseline, fallback_config, "img2img", family_lookup=family_lookup)

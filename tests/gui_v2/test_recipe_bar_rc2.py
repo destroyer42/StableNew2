@@ -364,6 +364,9 @@ def test_a_clash_answered_rename_saves_nothing(env):
 
 def test_an_empty_form_has_nothing_to_save(env):
     env.tab.prompt_text.delete("1.0", "end")
+    env.tab.helper_loras_panel.restore(
+        None
+    )  # a new clip starts with the default helpers, which a recipe keeps
     env.bar.save_as_recipe()
     _settle(env)
     assert env.bar.line_var.get() == NOTHING_TO_SAVE

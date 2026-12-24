@@ -39,6 +39,7 @@ from src.app.phone_control.sections_motions import (
     ready_made,
 )
 from src.app.review_gateway_client import GatewayClient, GatewayConflict, GatewayRejected
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.motion_library.hashing import HashCancelled, sha256_file
 from src.video.motion_library.phone_preview import (
     PhonePreview,
@@ -57,7 +58,7 @@ from src.video.motion_library.store import LibraryError, MotionLibraryStore
 
 log = logging.getLogger(__name__)
 
-FEATURE = "motion_media"
+FEATURE = gateway_flags.MOTION_MEDIA
 #: Previews are encoded one at a time (design 4.3).
 ENCODES_PER_CYCLE = 1
 #: A cycle sends at most this many files, so a first sync of 100 movements never holds phone requests back for long.

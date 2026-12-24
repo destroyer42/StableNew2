@@ -11,6 +11,7 @@ from src.app.phone_control import pack_settings, run_pack
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
 from src.gui.views.stage_cards_panel_v2 import StageCardsPanel
 from src.gui.zimage_optional_control_projection import ZImageOptionalControlProjection
+from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V3
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
@@ -21,7 +22,14 @@ from src.image_backends.model_policy import (
     sdxl_policy_with_evidence,
     unclassified_policy,
 )
-from src.prompting.pack_model_settings import CONTROLS, STAGES, fixed_text, unused_stages_text
+from src.pipeline.resolution_layer import PackPromptIntent, adapt_pack_intent, render_pack_intent
+from src.prompting.pack_model_settings import (
+    CONTROLS,
+    STAGES,
+    fixed_text,
+    unused_stages_text,
+    uses_global_negative,
+)
 
 POLICIES = {
     "sdxl": sdxl_policy_with_evidence("registry_evidence"),
@@ -31,9 +39,21 @@ POLICIES = {
     "qwen": policy_for_profile(QWEN_IMAGE_21_PROFILE_V3),
     "ideogram": policy_for_profile(IDEOGRAM4_PROFILE_LATEST),
     "mystery": unclassified_policy(),
+    "comfy_klein": policy_for_profile(LATEST_KLEIN_COMFY_PROFILE),
 }
-#: On the PC these two belong to the sidebar and the Prompt tab, which PMF-2B does not change.
+#: On the PC these two are the sidebar's global negative rows, which ``global_negative_rows`` hides.
 NEGATIVE = {"global_negative_prompt", "apply_global_negative_txt2img"}
+#: model -> (global negative shown, img2img card shown)
+PC_ONLY = {
+    "sdxl": (True, True),
+    "zimage": (False, False),
+    "flux1": (False, False),
+    "klein": (False, True),  # Forge Klein: single-reference edit
+    "comfy_klein": (False, False),  # takes a pack negative (NAG), never the global one
+    "qwen": (False, False),
+    "ideogram": (False, False),
+    "mystery": (True, True),
+}
 
 
 @pytest.fixture
@@ -46,8 +66,13 @@ def pc(tk_root: tk.Tk):
     cards = StageCardsPanel(tk_root, base_generation_panel=base)
     for card in cards._stage_cards.values():
         card.grid()
+    negative: list[bool] = []  # what the sidebar was last told
     optional = ZImageOptionalControlProjection(
-        SimpleNamespace(stage_cards_panel=cards), SimpleNamespace(), None
+        SimpleNamespace(stage_cards_panel=cards),
+        SimpleNamespace(),
+        SimpleNamespace(
+            global_negative_rows=SimpleNamespace(show=negative.append), winfo_children=lambda: []
+        ),
     )
     projection.add_listener(optional.apply)
 
@@ -56,7 +81,7 @@ def pc(tk_root: tk.Tk):
         projection.refresh()
 
     choose("sdxl")
-    yield SimpleNamespace(base=base, cards=cards, choose=choose)
+    yield SimpleNamespace(base=base, cards=cards, choose=choose, negative=negative)
     cards.destroy()
     base.destroy()
 
@@ -90,13 +115,37 @@ def test_pc_and_phone_hide_the_same_settings(pc, monkeypatch) -> None:
     phone = pack_settings.settings_body(form, {}, families=families)["models"]
     for name in POLICIES:
         pc.choose(name)
-        assert pc_hidden(pc) == set(phone[name]["hidden"]) - NEGATIVE, name
+        # img2img is a PC card only: the phone's pack runs have no such switch.
+        assert pc_hidden(pc) - {"img2img"} == set(phone[name]["hidden"]) - NEGATIVE, name
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("name", sorted(PC_ONLY))
+def test_global_negative_and_img2img_follow_the_model(pc, name) -> None:
+    negative, img2img = PC_ONLY[name]
+    pc.choose(name)
+    assert uses_global_negative(POLICIES[name]) is negative
+    assert pc.negative[-1] is negative
+    assert shown(pc.cards.img2img_card) is img2img
+    pc.choose("sdxl")
+    assert pc.negative[-1] is True and shown(pc.cards.img2img_card)
+
+
+@pytest.mark.parametrize("name", sorted(PC_ONLY))
+def test_a_hidden_global_negative_is_not_in_the_built_prompt(name) -> None:
+    intent = PackPromptIntent(
+        quality="", subject="a lighthouse", pack_negative="fog", global_negative="watermark"
+    )
+    built = render_pack_intent(adapt_pack_intent(intent, POLICIES[name]).intent).negative
+    assert ("watermark" in built) is PC_ONLY[name][0]
 
 
 @pytest.mark.gui
 def test_unused_stages_are_one_line_that_opens_the_rest(pc) -> None:
     button = pc.cards._unused_button
     assert not shown(button)
+    pc.choose("flux1")
+    assert str(button.cget("text")).endswith("3 stages not used by this model")
 
     pc.choose("klein")
     assert str(button.cget("text")).endswith("2 stages not used by this model") and shown(button)
@@ -166,7 +215,14 @@ def test_the_real_window_follows_the_chosen_checkpoint(gui_app_factory) -> None:
     app = gui_app_factory()
     base = app.sidebar_panel_v2.base_generation_panel
     cards = app.pipeline_tab.stage_cards_panel
+    sidebar = app.sidebar_panel_v2
+    sidebar.global_negative_text_var.set("watermark")
+    negatives = sidebar.global_negative_rows.widgets
+    base.model_var.set("mystery.safetensors")  # an unidentified model shows everything
+    assert all(shown(widget) for widget in negatives)
     base.model_var.set(KLEIN_PROFILE_V2.transformer.filename)
+    assert not any(shown(widget) for widget in negatives)
+    assert sidebar.get_global_negative_config()["text"] == "watermark"  # kept
     assert not shown(cards.adetailer_card) and shown(cards._unused_button)
     assert not shown(base._steps_spin) and "4 steps" in base._fixed_label.cget("text")
     app.pipeline_tab._apply_stage_visibility()  # a sidebar change lays the cards out again
@@ -177,5 +233,7 @@ def test_the_real_window_follows_the_chosen_checkpoint(gui_app_factory) -> None:
     rows = [int(card.grid_info()["row"]) for card in cards._stage_cards.values() if shown(card)]
     assert shown(cards.upscale_card) and len(rows) == len(set(rows))  # no card on top of another
     base.model_var.set("mystery.safetensors")
+    assert all(shown(widget) for widget in negatives)
+    assert sidebar.global_negative_text_var.get() == "watermark"
     assert not shown(cards._unused_button) and shown(base._steps_spin)
     assert shown(cards.adetailer_card) and not shown(cards.upscale_card)  # as the switches say

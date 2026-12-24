@@ -590,6 +590,7 @@
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "motion_scene",
         "use_picture"
       ]
     },
@@ -1795,6 +1796,9 @@
                 "character_plan": {
                   "$ref": "#/$defs/control_result_character_plan"
                 },
+                "motion_scene_save": {
+                  "$ref": "#/$defs/control_result_motion_scene_save"
+                },
                 "pack_words_save": {
                   "$ref": "#/$defs/control_result_pack_words_save"
                 },
@@ -1803,6 +1807,9 @@
                 },
                 "recipe_extras": {
                   "$ref": "#/$defs/control_result_recipe_extras"
+                },
+                "motion_scene": {
+                  "$ref": "#/$defs/control_result_motion_scene"
                 },
                 "use_picture": {
                   "$ref": "#/$defs/control_result_use_picture"
@@ -2474,7 +2481,7 @@
           "$ref": "#/$defs/media_variant"
         },
         "thumb": {
-          "description": "PHONE-UX-26: a small copy of a picture for the ranking grid; the full one loads when it is held open. Sent only to a gateway whose health lists 'rating_thumbs'.",
+          "description": "PHONE-UX-26: a small copy of a picture for the ranking grid or a large probe sitting; the full one loads when the picture is opened. Sent only to a gateway whose health lists 'rating_thumbs'.",
           "$ref": "#/$defs/media_variant"
         }
       }
@@ -2499,6 +2506,10 @@
           "maxLength": 2000
         },
         "reference": {
+          "$ref": "#/$defs/media_variant"
+        },
+        "reference_thumb": {
+          "description": "PHONE-GRID-FULL-PICTURES: a small copy of a ranking item's source picture; the full one loads when it is opened. Sent only to a gateway whose health lists 'rating_reference_thumbs'.",
           "$ref": "#/$defs/media_variant"
         },
         "checklist": {
@@ -3110,6 +3121,7 @@
         "item_settings",
         "pose_set",
         "character_plan",
+        "motion_scene_save",
         "pack_words_save",
         "file_upload",
         "recipe_extras"
@@ -3975,7 +3987,9 @@
             "pause",
             "resume",
             "hold",
-            "try_again"
+            "try_again",
+            "inbox_approve",
+            "inbox_cancel"
           ]
         }
       },
@@ -6422,6 +6436,32 @@
           "if": {
             "properties": {
               "control": {
+                "const": "motion_scene_save"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {}
+                }
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_motion_scene_save"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "pack_words_save"
               }
             }
@@ -6746,6 +6786,19 @@
                       "type": "integer",
                       "minimum": 1
                     }
+                  },
+                  "times": {
+                    "description": "CLIP-LENGTH-COST: about how long each of presets_frames takes on this PC. Sent, with default_time, only to a gateway that lists the clip_times feature.",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 24
+                    }
+                  },
+                  "default_time": {
+                    "type": "string",
+                    "maxLength": 24
                   }
                 }
               },
@@ -8476,7 +8529,7 @@
           "type": "boolean"
         },
         "batches": {
-          "description": "IG-5 (idle-GPU inbox batches): the batches the PC's Queue panel shows, in the panel's order, from the same snapshot. Sent only while the PC's inbox is on and only to a gateway that lists queue_inbox; absent otherwise (an older PC sends none). label and reason are the batch file's own text. hold and resume are queue_op with target {batch: id}. No path and no prompt text.",
+          "description": "IG-5 (idle-GPU inbox batches): the batches the PC's Queue panel shows, in the panel's order, from the same snapshot. Sent only while the PC's inbox is on and only to a gateway that lists queue_inbox; absent otherwise (an older PC sends none). label and reason are the batch file's own text. hold and resume are queue_op with target {batch: id}; inbox_approve and inbox_cancel too, where can_approve or can_cancel says so (only to a gateway that lists queue_inbox_decide). No path and no prompt text.",
           "type": "array",
           "maxItems": 20,
           "items": {
@@ -8533,6 +8586,12 @@
                 "type": "boolean"
               },
               "can_resume": {
+                "type": "boolean"
+              },
+              "can_approve": {
+                "type": "boolean"
+              },
+              "can_cancel": {
                 "type": "boolean"
               },
               "intents": {
@@ -8997,7 +9056,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|character_starts|characters|face_match|face_models|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_starts|characters|face_match|face_models|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9635,6 +9694,63 @@
                   }
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "section_body_backend_status": {
+      "description": "BACKEND-STATUS-PHONE: each engine's state word as the PC's status bar shows it, without a model name or a reason. seen_at is when an engine that is not running was last known to run. saved_model_list is there while the model lists offered are not from a running Forge; its seen_at is when Forge last answered with them, and is left out when the PC does not know.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engines"
+      ],
+      "properties": {
+        "engines": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "state",
+              "problem"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]{1,20}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "problem": {
+                "type": "boolean"
+              },
+              "seen_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "saved_model_list": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seen_at": {
+              "type": "string",
+              "format": "date-time"
             }
           }
         }
@@ -10365,6 +10481,363 @@
               }
             }
           }
+        }
+      }
+    },
+    "section_body_model_pages": {
+      "description": "MODEL-PAGE: what the PC knows about each picture model, read only. 'model_pages' is the head: copy (which reading this is; empty when there is none yet), state (reading, ready or failed), pages (how many model_pages/<n> hold it), count (how many models) and problems (sources that could not be read). A page has the same copy and its models. An answer says not known, known or clash, and each fact its source, its day and what it is about. No path, hash or prompt text is in it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "copy"
+      ],
+      "properties": {
+        "copy": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{16})?$"
+        },
+        "state": {
+          "enum": [
+            "reading",
+            "ready",
+            "failed"
+          ]
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "problems": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/model_page"
+          }
+        }
+      }
+    },
+    "model_page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "key",
+        "name",
+        "fixed",
+        "entries",
+        "answers"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 130
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "keep": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kept",
+            "deleted",
+            "few"
+          ],
+          "properties": {
+            "kept": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "deleted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "few": {
+              "type": "boolean"
+            }
+          }
+        },
+        "fixed": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "answers": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ask",
+              "state",
+              "facts"
+            ],
+            "properties": {
+              "ask": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,24}$"
+              },
+              "state": {
+                "enum": [
+                  "known",
+                  "not known",
+                  "clash"
+                ]
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "facts": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text",
+                    "source",
+                    "when",
+                    "scope"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 260
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "when": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "scope": {
+                      "enum": [
+                        "file",
+                        "family",
+                        "shared name"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "control_params_motion_scene_save": {
+      "description": "MOTION-SCENE: save the movement of the row of clips that ends at the item's clip, under a name. A confirm sends only its prepare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "required": [
+              "name"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_motion_scene_save": {
+      "description": "MOTION-SCENE: a prepare answers how many parts the movement has and how long it is; a confirm or queue also answers the saved movement's id. A refusal carries only why, one plain sentence without a path.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      }
+    },
+    "control_result_motion_scene": {
+      "description": "MOTION-SCENE: why a saved movement could not be prepared or queued with this picture, as one plain sentence without a path.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_motion_scenes": {
+      "description": "MOTION-SCENE: the saved movements (several clips in a row, each followed as one part), newest first. params.settings.scene of a motion_scene action is an id from here. minutes_low and minutes_high are the PC's estimate for one run. why says why one cannot run on this PC now. No path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenes",
+        "total"
+      ],
+      "properties": {
+        "scenes": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "parts",
+              "seconds",
+              "created_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "parts": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "minutes_low": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "minutes_high": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "created_at": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              }
+            }
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
         }
       }
     },

@@ -1,6 +1,7 @@
 {
-  "about": "PHONE-UX-26: small pictures for a rating grid.",
+  "about": "PHONE-UX-26: small copies of the pictures a rating shows small.",
   "gateway_features": [
-    "rating_thumbs"
+    "rating_thumbs",
+    "rating_reference_thumbs"
   ]
 }

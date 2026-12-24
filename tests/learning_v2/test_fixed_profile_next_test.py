@@ -1,0 +1,242 @@
+"""NEXT-TEST-FIXED: a model with fixed settings gets a test its profile allows, or the true reason."""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from src.generation_profiles.evidence_catalog import EvidenceCatalog
+from src.generation_profiles.identity import ModelIdentityResolver
+from src.gui.controllers.model_evidence_proposals import compile_qualification_state
+from src.gui.learning_state import LearningState
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_PROFILE_V1, KLEIN_COMFY_PROFILE_V3
+from src.image_backends.comfy_qwen_image_profile import LATEST_QWEN_IMAGE_20B_FP8_PROFILE
+from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
+from src.image_backends.exact_model_profile import validate_profile_njr
+from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
+from src.image_backends.model_policy import _flux_refused_policy, policy_for_profile
+from src.learning.evidence_autopilot import EvidenceProposalPlanner, ProposalPlanningContext
+from src.learning.evidence_proposals import _same_model, evidence_gaps
+from src.learning.execution_controller import LearningExecutionController
+from src.learning.experiment_store import LearningExperimentStore
+from src.learning.fixed_profile_proposals import TEST_SEEDS
+from src.learning.intelligence_sources import ExperimentView
+from src.learning.model_capabilities import project_learning_capabilities
+from src.learning.next_actions import ActionInputs, build_actions
+from src.learning.next_test_pick import planning_context_for
+from src.learning.qualification_batch import QualificationBatchService
+
+FILE_SHA = "c" * 64
+PROMPT = ("a lighthouse at dusk", "", {"prompt_source": "custom"})
+IDEOGRAM = "ideogram"
+FLUX = "flux"
+QWEN20 = "qwen20"
+
+
+def _context(policy, name: str, sha: str | None = None) -> ProposalPlanningContext:
+    resolver = ModelIdentityResolver(
+        policy_resolver=lambda _name: policy, sha_lookup=lambda _name: sha
+    )
+    baseline = {  # what the Learning tab holds for some other model: nothing here fits these profiles
+        "txt2img": {
+            "model": "another.safetensors",
+            "vae": "other_vae.safetensors",
+            "steps": 30,
+            "cfg_scale": 7.0,
+            "sampler_name": "DPM++ 2M",
+            "scheduler": "Karras",
+            "width": 832,
+            "height": 1216,
+            "seed": 7,
+        },
+        "backend_options": {"image": {"backend_id": "forge_webui"}},
+    }
+    resources = {"models": [name], "samplers": [], "schedulers": [], "vaes": []}
+    return ProposalPlanningContext(resolver.resolve(name), EvidenceCatalog(()), baseline, resources)
+
+
+def _case(kind: str) -> ProposalPlanningContext:
+    if kind == IDEOGRAM:
+        profile = IDEOGRAM4_PROFILE_LATEST
+        return _context(policy_for_profile(profile), profile.model_name)
+    if kind == FLUX:
+        return _context(policy_for_profile(FLUX1_DEV_PROFILE_V3), "dev.gguf", FILE_SHA)
+    profile = LATEST_QWEN_IMAGE_20B_FP8_PROFILE
+    return _context(policy_for_profile(profile), profile.model_name, FILE_SHA)
+
+
+def _actions(context, experiments=()):
+    plan = EvidenceProposalPlanner().plan(context)
+    return build_actions(
+        ActionInputs(context.target, plan, tuple(experiments), {}, {}, (), None, "f" * 64)
+    ).actions
+
+
+def _finished(proposal_id: str) -> ExperimentView:
+    return ExperimentView(
+        experiment_id=proposal_id,
+        state="completed",
+        study_type="controlled_variable",
+        stage="txt2img",
+        variable="steps",
+        values=(),
+        model_sha="",
+        model_family="",
+        proposal_id=proposal_id,
+        fixed_digest="",
+        prompt_context="",
+        variants=(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "values"), [(IDEOGRAM, [20, 12, 48]), (FLUX, [20, 40]), (QWEN20, [20, 40])]
+)
+def test_a_profile_with_step_choices_gets_a_steps_test_inside_them(kind, values):
+    context = _case(kind)
+    plan = EvidenceProposalPlanner().plan(context)
+    assert [p.document["values"] for p in plan.proposals] == [values] * len(TEST_SEEDS)
+    assert [p.document["seed_policy"]["requested_base_seed"] for p in plan.proposals] == list(
+        TEST_SEEDS
+    )
+    assert all(p.runnable and p.document["variable"] == "steps" for p in plan.proposals)
+    [action] = _actions(context)
+    assert action.kind == "run_experiment"
+    assert action.target_id == plan.proposals[0].proposal_id
+    assert action.workload_map()["images_to_generate"] == len(values)
+
+
+def test_the_model_list_row_never_calls_open_steps_fixed():
+    context = _case(IDEOGRAM)
+    [gap] = evidence_gaps(context.catalog, context.target)
+    assert "its step count can be compared" in gap.reason
+
+
+def test_the_next_seed_follows_a_finished_one_even_after_the_model_list_changed():
+    context = _case(IDEOGRAM)
+    ids = [p.proposal_id for p in EvidenceProposalPlanner().plan(context).proposals]
+    later = replace(
+        context, resources={**context.resources, "models": [*context.resources["models"], "new"]}
+    )
+    assert _actions(later, [_finished(ids[0])])[0].target_id == ids[1]
+    done = _actions(later, [_finished(i) for i in ids])
+    assert [a.kind for a in done] == ["no_safe_experiment"]
+
+
+@pytest.mark.parametrize(
+    ("profile", "words"),
+    [
+        (KLEIN_COMFY_PROFILE_V1, "only the seed and the prompt can change"),
+        (KLEIN_COMFY_PROFILE_V3, "it does take a LoRA"),
+        (latest_zimage_profile(None), "profile fixes its sampler, scheduler, steps and CFG"),
+    ],
+)
+def test_a_fully_fixed_profile_gets_the_true_reason(profile, words):
+    context = _context(policy_for_profile(profile), "any.safetensors")
+    [action] = _actions(context)
+    assert action.kind == "no_safe_experiment"
+    assert words in action.reasons[0]
+    assert action.reasons[0] in action.blockers
+
+
+def test_a_refused_model_says_the_app_does_not_run_it():
+    context = _context(_flux_refused_policy("flux2_klein_9b"), "nine.safetensors", FILE_SHA)
+    [action] = _actions(context)
+    assert "does not run this kind of model" in action.reasons[0]
+
+
+def test_an_unknown_file_still_gets_the_identity_step():
+    resolver = ModelIdentityResolver(
+        family_lookup=lambda _name: None, sha_lookup=lambda _name: None
+    )
+    context = replace(_case(FLUX), target=resolver.resolve("mystery.safetensors"))
+    assert [a.kind for a in _actions(context)] == ["resolve_identity", "no_safe_experiment"]
+
+
+def test_a_structural_profile_without_verified_bytes_still_asks_for_them():
+    context = _context(policy_for_profile(FLUX1_DEV_PROFILE_V3), "dev.gguf", None)
+    assert _actions(context)[0].kind == "resolve_identity"
+
+
+OFFERS = "src.image_backends.model_backend_routing.offered_backend_models"
+
+
+@pytest.mark.parametrize("kind", [IDEOGRAM, QWEN20])
+def test_a_model_with_its_own_runtime_needs_no_webui_list_entry(kind, monkeypatch):
+    context = _case(kind)
+    name = context.resources["models"][0]
+    monkeypatch.setattr(OFFERS, lambda: (("Shown name", name),))
+    webui_only = replace(context, resources={**context.resources, "models": ["other"]})
+    assert _actions(webui_only)[0].kind == "run_experiment"
+
+
+def test_a_missing_file_or_an_active_lora_blocks_the_test_and_says_so(monkeypatch):
+    monkeypatch.setattr(OFFERS, lambda: ())
+    context = _case(IDEOGRAM)
+    gone = replace(context, resources={**context.resources, "models": []})
+    [action] = _actions(gone)
+    assert action.kind == "no_safe_experiment"
+    assert any("not in the current model list" in text for text in action.blockers)
+    baseline = copy.deepcopy(dict(context.baseline))
+    baseline["txt2img"]["lora_strengths"] = [{"name": "x", "strength": 0.5, "enabled": True}]
+    [action] = _actions(replace(context, baseline=baseline))
+    assert any("LoRA switched on" in text for text in action.blockers)
+
+
+def test_only_listed_values_open_a_restricted_control():
+    context = _case(IDEOGRAM)
+    capability = project_learning_capabilities(context.target.policy, "m", "txt2img")
+    capability.require("Steps", [20, 48])
+    for values in ((), [20, 21]):
+        with pytest.raises(ValueError, match="restricted_control"):
+            capability.require("Steps", values)
+
+
+@pytest.mark.parametrize("kind", [IDEOGRAM, FLUX, QWEN20])
+def test_every_proposed_test_passes_admission_and_changes_nothing_else(kind, tmp_path, monkeypatch):
+    raw = _case(kind)
+    context = planning_context_for(  # the entry the PC window and the phone call
+        raw.target.identity.display_name,
+        raw.baseline,
+        raw.resources,
+        catalog=raw.catalog,
+        resolver=SimpleNamespace(resolve=lambda _name: raw.target),
+    )
+    before = copy.deepcopy(context.baseline)
+    monkeypatch.setattr(
+        "src.generation_profiles.identity.ModelIdentityResolver",
+        lambda: SimpleNamespace(resolve=lambda _name: context.target),
+    )
+    monkeypatch.setattr(  # the scan for the real model files; the profile's own value checks stay real
+        "src.image_backends.comfy_image_readiness.check_installation",
+        lambda *_a, **_k: SimpleNamespace(ready=True, summary=""),
+    )
+    service = QualificationBatchService(
+        LearningExperimentStore(tmp_path / "experiments"),
+        LearningExecutionController(LearningState(), None),
+        compile_qualification_state,
+    )
+    plan = EvidenceProposalPlanner().plan(context)
+    batch = service.prepare(plan, tuple(p.proposal_id for p in plan.proposals), context, PROMPT)
+    assert len(batch.experiments) == len(TEST_SEEDS)
+    for seed, proposal, entry in zip(TEST_SEEDS, plan.proposals, batch.experiments, strict=True):
+        records = entry.records
+        assert [r.config["txt2img"]["steps"] for r in records] == proposal.document["values"]
+        assert {r.seed for r in records} == {seed}
+        assert {r.images_per_prompt for r in records} == {1}
+        for record in records:
+            validate_profile_njr(record)
+            image = record.backend_options["image"]
+            assert image["model_profile"] == context.target.policy.profile_ref
+    assert context.baseline == before
+
+
+def test_a_changed_profile_version_is_not_the_same_model():
+    target = _case(IDEOGRAM).target.identity
+    other = replace(target, exact_profile={**target.exact_profile, "version": 1})
+    assert _same_model(target, target)
+    assert not _same_model(target, other)

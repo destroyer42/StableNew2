@@ -2,11 +2,14 @@
 // The gateway lists only what still waits for the PC, so the phone keeps its own short list: a pack run when the PC
 // admits it (or it is queued for later), and a picture's request when its "Queue" is sent. A request is listed, not
 // its result. A clip request (make, continue, again; one or many) and each fix of a batch is listed when the PC admits it ("flow:admitted"),
-// or when it is queued for later.
+// or when it is queued for later. A clip request is listed from the moment its "Queue" is sent ("flow:waiting"): as
+// sending, and, if the PC queues nothing, with why.
 
+import { api } from "../../core/api.js";
 import { actionLabel, refreshSection } from "../../core/catalog.js";
 import { bus } from "../../core/bus.js";
 import { el, show } from "../../core/dom.js";
+import { notQueued } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
@@ -17,6 +20,8 @@ import { offeredPack, restorePack } from "./packs.js";
 
 const STORE = "rg.start.recent"; // under the saved home lists' prefix, so a new pairing forgets it
 export const MAX_RECENT = 10;
+// As long as core/ask.js waits for an answer.
+const SILENT_AFTER_MS = 10 * 60 * 1000;
 const CLIP_ACTIONS = new Set(["continue_clip", "rerun_clip"]);
 const ACTIONS = new Set([
   "fix_face",
@@ -49,11 +54,37 @@ function note(entry) {
 export const notePack = (pack, params) =>
   note({ kind: "pack", id: pack.id, digest: pack.digest, label: pack.label, params });
 
-export function noteAction(item, action) {
+// ``more``: {sending, record} while the PC has not answered, {reason} when it queued nothing; none once admitted.
+export function noteAction(item, action, more = {}) {
   if (!ACTIONS.has(action)) return;
   const { library_id, sha256 } = item;
   const kind = item.kind || (CLIP_ACTIONS.has(action) ? "video" : "image");
-  note({ kind: "item", action, item: { library_id, sha256, kind } });
+  note({ kind: "item", action, item: { library_id, sha256, kind }, ...more });
+}
+
+// The answers nobody waited for (the app was closed, or the PC took too long): read once, the entry keeps its place.
+async function settle() {
+  const records = new Set(listed().map((entry) => entry.sending && entry.record).filter(Boolean));
+  await Promise.all(
+    [...records].map(async (record) => {
+      const answer = await api(`/api/actions/${record}`).catch(() => null);
+      if (!answer || answer.state === "pending") return;
+      const more = answer.state === "applied" ? {} : { reason: notQueued(answer) };
+      writeSetting(STORE, listed().map((entry) => {
+        if (entry.record !== record) return entry;
+        const { sending, record: _, ...kept } = entry;
+        return { ...kept, ...more };
+      }));
+    }),
+  );
+}
+
+// What an entry says of a request the PC has not admitted.
+function standing({ sending, reason, at }) {
+  if (reason) return el("p", { class: "error", hook: "create.recent-state", text: reason });
+  if (!sending) return null;
+  const silent = Date.now() - Date.parse(at) > SILENT_AFTER_MS;
+  return el("p", { class: "muted", hook: "create.recent-state", text: t(silent ? "flow.silent" : "flow.sending") });
 }
 
 export const recentCard = () => ({
@@ -97,6 +128,7 @@ const row = (entry, title, line, buttons, picture, gone) =>
       el("p", { class: "create-title", text: title }),
       el("p", { class: "muted", text: `${line} · ${ago(entry.at, new Date().toISOString())}` }),
       gone ? el("p", { class: "muted", text: t("create.recent.pack_changed") }) : null,
+      standing(entry),
       ...buttons,
     ]),
   ]);
@@ -107,6 +139,8 @@ export async function showRecent(view) {
   if (!view.alive()) return;
   if (!canQueue()) return show(heading, true, el("p", { class: "muted", text: t("create.needs_queue") }));
   if (listed().some((entry) => entry.kind === "pack")) await refreshSection("packs");
+  if (!view.alive()) return;
+  await settle();
   if (!view.alive()) return;
   const entries = listed();
   if (!entries.length) return show(heading, true, el("p", { class: "muted", text: t("create.recent.none") }));

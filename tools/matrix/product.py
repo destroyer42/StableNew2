@@ -45,6 +45,8 @@ class VideoWorkflow:
     model_files: tuple[str, ...]
     saves_frames: bool = False
     takes_helpers: bool = False
+    #: Declares a frame count and rate, which Continue needs to add to one of its clips.
+    takes_length: bool = False
     #: ``(ComfyUI folder kind, file name)`` of the pinned weights, for the workflows that pin them: the files the batch
     #: inbox looks for before it admits a job.  The others name their files (``model_files``) without a folder.
     pinned_files: tuple[tuple[str, str], ...] = ()
@@ -163,6 +165,7 @@ def video_folder_kinds() -> tuple[str, ...]:
 def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
     from src.video.frames_out import frames_output_fps
     from src.video.wan_helper_loras import accepts_helper_loras
+    from src.video.workflow_frame_count import frame_count_policy
 
     registry = _video_registry()
     found: list[VideoWorkflow] = []
@@ -183,6 +186,7 @@ def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
                 model_files=files,
                 saves_frames=frames_output_fps(spec) is not None,
                 takes_helpers=accepts_helper_loras(spec),
+                takes_length=frame_count_policy(spec) is not None,
                 pinned_files=_pinned_files(spec),
             )
         )

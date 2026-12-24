@@ -80,10 +80,8 @@ def submit_job(
     spec: Mapping[str, Any],
     seed: int,
     source: str,
-    *,
-    attested: bool,
 ) -> str:
-    """Queue one clip the way the batch inbox's form does; an arm that asks for it still needs the harness flag."""
+    """Queue one clip the way the batch inbox's form does."""
 
     from src.controller.video_workflow_controller import VideoWorkflowController
 
@@ -97,8 +95,6 @@ def submit_job(
         "seed": seed,
         **fields,
     }
-    if spec.get("requires_attestation") and not attested:
-        raise RunRefused("this arm needs the operator's licence attestation (--attest-ltx-licence)")
     app = SimpleNamespace(job_service=job_service, output_dir=str(output_dir))
     return VideoWorkflowController(app_controller=app).submit_video_workflow_job(
         source_image_path=Path(source), form_data=form
@@ -187,7 +183,6 @@ class LiveExecutor:
         plan: Mapping[str, Any],
         *,
         workdir: Path,
-        attested: bool = False,
         stack_factory: Callable[[Path, Mapping[str, Any], Any], Any] = ArmStack,
         config_factory: Callable[[Path], Any] = launch_config,
         submit: Callable[..., str] = submit_job,
@@ -195,7 +190,6 @@ class LiveExecutor:
     ) -> None:
         self.sources = dict(plan["bindings"]["sources"])
         self.workdir = Path(workdir)
-        self.attested = attested
         self._stack_factory = stack_factory
         self._config_factory = config_factory
         self._submit = submit
@@ -232,7 +226,6 @@ class LiveExecutor:
             spec,
             run.seed,
             self.sources[spec["source"]],
-            attested=self.attested,
         )
         started = self._clock()
         done = stack.run(job_id)

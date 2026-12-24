@@ -71,6 +71,12 @@ class SavedModelLists:
         ages = [_age(data, key) if data.get(key) else None for key in keys]
         return all(age is not None and age < MAX_AGE_SECONDS for age in ages)
 
+    def seen_at(self, key: str) -> float | None:
+        """When the backend last answered with this list (kept to within a day while it does not change)."""
+
+        age = _age(self._read(), key)
+        return None if age is None else time.time() - age
+
     def names(self, key: str) -> list[str]:
         """A saved list of plain names (samplers)."""
 

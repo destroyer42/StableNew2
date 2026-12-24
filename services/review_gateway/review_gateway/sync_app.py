@@ -95,6 +95,9 @@ PAGE_LIMIT = 500
 #: outlines, depth or face), its ``result.use_picture`` and the ``use_picture`` section.
 #: ``paint_part`` (PHONE-PICTURE-TOOLS slice 2): the ``paint_part`` section and ``params.drawing`` (what was painted over
 #: a picture, as strokes) on ``use_picture``.
+#: ``motion_scene`` (MOTION-SCENE): the ``motion_scene_save`` control (save a clip's whole movement), the
+#: ``motion_scene`` item action (run a saved movement with this picture), their results and the ``motion_scenes`` section.
+#: ``model_pages`` (MODEL-PAGE): the ``model_pages`` sections (what the PC knows about each picture model).
 #: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
 #: ``item_settings`` (MORE-INFO-2): the ``item_settings`` control (More info's full prompt and settings, prepare
 #: only), its ``result.item_settings``, and the ``review_lists`` section may say the PC takes it.
@@ -106,6 +109,8 @@ PAGE_LIMIT = 500
 #: not start, the GPU looks fine) and ``queue_op`` ``try_again`` (no target) lets the PC release that hold.
 #: ``queue_order`` (PHONE-QUEUE-REORDER): the ``queue`` section's ``moves``, ``chip`` and ``queued[].time``, and
 #: ``queue_op`` ``move_up``, ``move_down`` and ``move_back`` with a ``{job}`` target.
+#: ``queue_inbox_decide`` (PHONE-IDLE-BATCH-OK): a batch's ``can_approve`` and ``can_cancel`` in that section, and
+#: ``queue_op`` ``inbox_approve`` and ``inbox_cancel`` with a ``{batch}`` target (an inbox batch id).
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new

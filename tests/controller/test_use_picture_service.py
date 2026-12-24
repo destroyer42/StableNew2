@@ -75,6 +75,7 @@ def test_cards_are_the_phones_in_its_order_and_say_why_one_is_greyed(desk) -> No
         "Keep the outlines",
         "Keep the depth",
         "Same face",
+        "Change a part",
         "Make it larger",
     ]
     assert [card.summary for card in found] == [words[key]["summary"] for key in service.CARD_ORDER]

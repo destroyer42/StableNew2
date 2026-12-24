@@ -20,9 +20,8 @@ from typing import Any
 
 from src.app.clip_recipe_library import library_of
 from src.app.motion_prompts import source_for as motion_prompt_source_for
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
+from src.gui.help_tooltip import attach_setting_help
 from src.gui.layout_v2 import configure_grid_columns
-from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import (
     MotionLibraryPorts,
     motion_library_ports,
@@ -148,6 +147,9 @@ from src.gui.views.video_workflow_source_card_v2 import (
     source_badge,
     source_detail_line,
 )
+from src.gui.views.video_workflow_tab_support_v2 import IMAGE_FILETYPES as _IMAGE_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import VIDEO_FILETYPES as _VIDEO_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import sync_length_times
 from src.gui.views.video_workflow_tab_text_v2 import (
     _SETTINGS_FIELDS,
     _control_text,
@@ -260,17 +262,12 @@ from src.video.workflow_warnings import (
     source_size_warning_for_path,
 )
 
-_IMAGE_FILETYPES = [
-    ("PNG files", "*.png"),
-    ("Image files", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.tif"),
-    ("All files", "*.*"),
-]
-_VIDEO_FILETYPES = [
-    ("Video files", "*.mp4 *.webm *.mov *.mkv"),
-    ("All files", "*.*"),
-]
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
+
+
+def _help_id(key: str) -> str:
+    return "video.workflow" if key == "workflow" else f"video.workflow.{key}"
 
 
 class VideoWorkflowTabFrameV2(ttk.Frame):
@@ -912,23 +909,15 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             widget = ttk.Entry(parent, textvariable=variable, style="Dark.TEntry", width=width)
         widget.grid(row=row, column=1, sticky="ew", pady=(0, 6))
         if help_key:
-            self._attach_setting_help(
-                help_key, VIDEO_WORKFLOW_SETTING_HELP[help_key], label_widget, widget
-            )
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, widget)
         if helper:
             ttk.Label(parent, text=helper, style="Muted.TLabel").grid(
                 row=row, column=3, sticky="w", padx=(8, 0), pady=(0, 6)
             )
         return widget
 
-    def _attach_setting_help(self, key: str, text: str, *widgets: tk.Widget | None) -> None:
-        live_widgets = [widget for widget in widgets if widget is not None]
-        if not live_widgets:
-            return
-        primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_tooltip(primary, text)
-        for widget in live_widgets[1:]:
-            attach_tooltip(widget, text)
+    def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
+        attach_setting_help(self._setting_tooltips, key, help_id, *widgets)
 
     def _refresh_workflow_choices(self) -> None:
         controller = getattr(self, "app_controller", None)
@@ -1072,7 +1061,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.finish_panel.restore(
             None
         )  # VID-FINISH: a new Make Video starts untrimmed and unlooped
-        self.helper_loras_panel.restore(None)  # WAN-LORA: and without helpers
+        self.helper_loras_panel.new_clip()  # WAN-LORA: with the workflow's default helpers
         self.ltx_lora_panel.restore(None)  # VIDEO-LORA-LTX25: and without a LoRA
 
         controller = self._experiment_controller()
@@ -1317,6 +1306,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         policy = (meta.get("motion_readiness") or {}).get("source_preparation")
         self.source_detail_var.set(source_detail_line(path, size, self._source_origin))
         self.source_size_var.set(run_size_line(policy, size))
+        sync_length_times(self, size, resized=True)
         warning = self._card_crop_warning(meta, path, end)
         self.source_crop_warning_var.set(warning)
         if warning and not several:
@@ -1597,7 +1587,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         interpolation = state.get("interpolation")
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
         self.finish_panel.restore(state.get("finishing"), state.get("interpolation"))
-        self.helper_loras_panel.restore(state.get("helper_loras"))  # likewise: none chosen
+        self.helper_loras_panel.restore_saved(state)  # likewise: none chosen
         self.ltx_lora_panel.restore(state.get("ltx_loras"))
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))
@@ -2735,6 +2725,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _sync_duration(self) -> None:
         """Show the selected legal length as seconds (and its frames); writing the display is never an edit."""
 
+        sync_length_times(self)
         policy, frames = self._length_policy(), self._current_frames()
         if policy is None or frames is None:
             self._duration_shown = ""

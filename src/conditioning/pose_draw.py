@@ -2,8 +2,9 @@
 
 Ported from ``tools/qualification/char_lib_cls1/poses.py`` (the renderer) and the ref-pack pilot's keypoint rule. Nothing is
 downloaded and no GPU or preprocessor is used: a picture is a pure function of ``(body, head angle, size)``. At the default
-768x1024 each of the 78 pictures is pinned by the SHA-256 of its decoded pixels (``pose_draw_pins.json``; PNG bytes can differ
-between encoders, pixels cannot). Other sizes scale the same keypoints and stroke widths and are deterministic but unpinned.
+768x1024 each of the 90 pictures is pinned by the SHA-256 of its decoded pixels (``pose_draw_pins.json``; PNG bytes can differ
+between encoders, pixels cannot). Other sizes are deterministic but unpinned (see ``canvas_keypoints``): on a square or landscape
+canvas the figure keeps its proportions and is centred; on a portrait canvas each axis is scaled to the canvas.
 
 Head angles: ``yaw`` in degrees (positive turns the nose to image-right, as in the pilot) and ``pitch`` (positive looks up).
 A pose id reads ``<body>_yaw<NN>`` (``m`` marks a negative yaw) plus ``_pitchu15`` / ``_pitchd15`` for a pitched head.
@@ -148,6 +149,26 @@ def keypoints(body: str, yaw: int = 0, pitch: int = 0) -> list[list[float]]:
     ]  # fmt: skip
 
 
+def canvas_keypoints(
+    body: str, yaw: int = 0, pitch: int = 0, size: Sequence[int] = DEFAULT_SIZE
+) -> list[list[float]]:
+    """``keypoints`` placed on a ``size`` canvas: where ``draw`` puts them.
+
+    Square and landscape: one scale for both axes (the height decides), centred left to right, so the figure is not stretched
+    and keeps the base canvas's margins. Portrait (height above width): each axis fills the canvas, as it always has.
+    """
+
+    width, height = check_size(size)
+    sx, sy = width / BASE_SIZE[0], height / BASE_SIZE[1]
+    dx = 0.0
+    if width >= height:
+        sx, dx = sy, (width - BASE_SIZE[0] * sy) / 2
+    return [
+        [min(x * sx + dx, width - 0.001), min(y * sy, height - 0.001)]
+        for x, y in keypoints(body, yaw, pitch)
+    ]
+
+
 def _limb_polygon(
     a: tuple[float, float], b: tuple[float, float], half_width: float
 ) -> list[tuple[float, float]]:
@@ -212,11 +233,10 @@ def draw(
     """One picture. At 768x1024 its pixels must equal the pin, or ``PoseDrawError``."""
 
     width, height = check_size(size)
-    points = keypoints(body, yaw, pitch)
-    sx, sy = width / BASE_SIZE[0], height / BASE_SIZE[1]
-    scaled = [[min(x * sx, width - 0.001), min(y * sy, height - 0.001)] for x, y in points]
+    points = canvas_keypoints(body, yaw, pitch, (width, height))
     default = (width, height) == DEFAULT_SIZE
-    image = render_keypoints(scaled, (width, height), 1.0 if default else min(sx, sy) or 1.0)
+    stroke = min(width / BASE_SIZE[0], height / BASE_SIZE[1])
+    image = render_keypoints(points, (width, height), 1.0 if default else stroke)
     if default:
         pin = load_pins().get(pose_id(body, yaw, pitch))
         if pin is not None and pixels_sha256(image) != pin:
@@ -283,6 +303,7 @@ __all__ = [
     "all_ids",
     "angle_id",
     "angle_words",
+    "canvas_keypoints",
     "draw",
     "keypoints",
     "library_name",

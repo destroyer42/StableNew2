@@ -142,7 +142,7 @@ def test_the_keep_warm_trial_changes_one_private_registry_entry(plan: dict[str, 
     assert fresh.backend_defaults["runtime_policy"] == shipped.backend_defaults["runtime_policy"]
 
 
-def test_the_ltx_job_is_queued_through_the_controller_with_the_attestation(
+def test_the_ltx_job_is_queued_through_the_controller_with_the_standing_acceptance(
     plan: dict[str, Any], tmp_path: Path
 ) -> None:
     queued: list[Any] = []
@@ -150,9 +150,7 @@ def test_the_ltx_job_is_queued_through_the_controller_with_the_attestation(
     spec = plan["arms"]["LTX-CW"]
     source = plan["bindings"]["sources"]["still"]
 
-    with pytest.raises(RunRefused, match="attestation"):
-        live_mod.submit_job(service, tmp_path, spec, 1, source, attested=False)
-    job_id = live_mod.submit_job(service, tmp_path, spec, 1, source, attested=True)
+    job_id = live_mod.submit_job(service, tmp_path, spec, 1, source)
 
     assert job_id == "job-1" and len(queued) == 1
     assert queued[0].extra_metadata["licence_attestation"]["attested"] is True

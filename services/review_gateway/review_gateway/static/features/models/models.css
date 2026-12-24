@@ -1,0 +1,12 @@
+/* MODEL-PAGE: one page per model, read at arm's length: large text, one column, no sideways scroll. */
+.model-bar { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
+.model-bar > * { flex: 1 1 140px; min-width: 0; max-width: 100%; min-height: 44px; }
+.model-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); text-align: left; }
+.model-row > * { max-width: 100%; overflow-wrap: anywhere; }
+.model-block { padding: var(--s3) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.model-block h2 { margin: 0 0 var(--s2); font-size: var(--text-xl); }
+.model-answer h3 { margin: var(--s3) 0 var(--s1); font-size: var(--text-m); }
+.model-block p { margin: 0 0 var(--s1); font-size: var(--text-l); }
+.model-block .muted, .model-block .model-scope { font-size: var(--text-s); }
+.model-fact { margin-bottom: var(--s3); }
+.model-clash, .model-scope { font-weight: 600; }

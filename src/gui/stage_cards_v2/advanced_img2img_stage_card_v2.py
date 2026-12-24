@@ -7,7 +7,6 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.enhanced_slider import EnhancedSlider
-from src.gui.help_text.stage_setting_help_v2 import IMG2IMG_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.stage_cards_v2.components import SamplerSection, SeedSection
@@ -68,7 +67,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.sampler_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "sampler",
-            IMG2IMG_SETTING_HELP["sampler"],
+            "image.sampler",
             sampler_label,
             self.sampler_combo,
         )
@@ -88,7 +87,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.steps_combo.grid(row=0, column=3, sticky="ew")
         self._attach_setting_help(
             "steps",
-            IMG2IMG_SETTING_HELP["steps"],
+            "image.steps",
             steps_label,
             self.steps_combo,
         )
@@ -109,7 +108,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.cfg_slider.grid(row=1, column=1, sticky="ew", pady=(6, 0), padx=(0, 8))
         self._attach_setting_help(
             "cfg",
-            IMG2IMG_SETTING_HELP["cfg"],
+            "image.cfg",
             cfg_label,
             self.cfg_slider,
         )
@@ -133,7 +132,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.denoise_slider.pack(fill="x", expand=True)
         self._attach_setting_help(
             "denoise",
-            IMG2IMG_SETTING_HELP["denoise"],
+            "image.denoise",
             denoise_label,
             self.denoise_slider,
         )
@@ -151,7 +150,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.mask_mode_combo.grid(row=0, column=3, sticky="ew")
         self._attach_setting_help(
             "mask_mode",
-            IMG2IMG_SETTING_HELP["mask_mode"],
+            "image.denoise.mask_mode",
             mask_mode_label,
             self.mask_mode_combo,
         )
@@ -173,7 +172,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.width_combo.grid(row=1, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "width",
-            IMG2IMG_SETTING_HELP["width"],
+            "image.size.width",
             width_label,
             self.width_combo,
         )
@@ -195,7 +194,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.height_combo.grid(row=1, column=3, sticky="ew")
         self._attach_setting_help(
             "height",
-            IMG2IMG_SETTING_HELP["height"],
+            "image.size.height",
             height_label,
             self.height_combo,
         )

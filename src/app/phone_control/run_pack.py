@@ -50,20 +50,22 @@ from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
 from src.pipeline import adetailer_character_lora
+from src.pipeline.batch_extras_fit import describe_left_out
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 CONTROL = "run_pack"
 #: PMF-2: the gateway feature for the ``pack_settings`` section (an older gateway would refuse its name).
-SETTINGS_FEATURE = "pack_settings"
+SETTINGS_FEATURE = gateway_flags.PACK_SETTINGS
 #: QWEN20-STEPS-CHOICE: the gateway feature and section of the two step choices.
-STEPS_FEATURE = "step_choices"
+STEPS_FEATURE = gateway_flags.STEP_CHOICES
 SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).
@@ -631,6 +633,8 @@ class RunPackHandler(ControlHandler):
         ]
         if draft.settings_note:
             lines.append(with_values(draft.settings_note, records)[:200])
+        if draft.left_out:
+            lines.append(f"Left out: {describe_left_out(draft.left_out)}."[:200])
         if own_words:
             lines.append(own_words)
         if edits:
@@ -676,6 +680,16 @@ class RunPackHandler(ControlHandler):
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
+                **(
+                    {
+                        "extras_left_out": [
+                            {"kind": kind, "name": name, "reason": reason}
+                            for (kind, name), reason in draft.left_out.items()
+                        ]
+                    }
+                    if draft.left_out
+                    else {}
+                ),
             },
         )
 

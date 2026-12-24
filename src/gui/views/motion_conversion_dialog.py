@@ -16,6 +16,7 @@ from typing import Any
 
 from PIL import Image, ImageTk
 
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_conversion_contract import (
@@ -25,6 +26,7 @@ from src.gui.view_contracts.motion_conversion_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.video.motion_conversion import conversion_plan as cp
 from src.video.motion_conversion.conditioning_preview import ConditioningPreview
 from src.video.motion_conversion.ports import ConversionPorts
@@ -99,7 +101,9 @@ class MotionConversionDialog(tk.Toplevel):
         super().__init__(master)
         self.title("Convert Motion")
         self.transient(master.winfo_toplevel())
-        self.geometry("760x820")
+        fit_window_to_screen(
+            self, content_width=760, content_height=820, parent=master.winfo_toplevel()
+        )
         self._closed = False
         self._runner = runner
         self._photos: list[ImageTk.PhotoImage] = []
@@ -143,7 +147,10 @@ class MotionConversionDialog(tk.Toplevel):
     def _build(self) -> None:
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
-        body = ttk.Frame(self, padding=10)
+        scroll = ScrollableFrame(self)  # the action buttons and the status stay below it
+        scroll.grid(row=0, column=0, sticky="nsew")
+        scroll.inner.columnconfigure(0, weight=1)
+        body = ttk.Frame(scroll.inner, padding=10)
         body.grid(row=0, column=0, sticky="nsew")
         body.columnconfigure(1, weight=1)
         intro = ttk.Label(body, text=_INTRO, justify="left")
@@ -215,8 +222,8 @@ class MotionConversionDialog(tk.Toplevel):
         self.error_label.grid(row=6, column=0, columnspan=3, sticky="ew")
         bind_wraplength(self.error_label)
 
-        actions = ttk.Frame(body)
-        actions.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        actions = ttk.Frame(self, padding=(10, 6))
+        actions.grid(row=1, column=0, sticky="ew")
         self.preview_button = ttk.Button(
             actions, text="Preview (short)", command=self.session.render_preview
         )
@@ -262,13 +269,15 @@ class MotionConversionDialog(tk.Toplevel):
         ):
             ttk.Label(add, text=label).grid(row=row, column=0, sticky="w", padx=(0, 6), pady=2)
             ttk.Entry(add, textvariable=var).grid(row=row, column=1, sticky="ew", pady=2)
-        self.accept_button = ttk.Button(add, text="Add to Motion Library", command=self._on_accept)
-        self.accept_button.grid(row=3, column=1, sticky="e", pady=(4, 0))
+        self.accept_button = ttk.Button(
+            actions, text="Add to Motion Library", command=self._on_accept
+        )
+        self.accept_button.grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.next_label = ttk.Label(body, justify="left")
         self.next_label.grid(row=12, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         bind_wraplength(self.next_label)
-        status = ttk.Label(body, textvariable=self.status_var, justify="left")
-        status.grid(row=13, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        status = ttk.Label(self, textvariable=self.status_var, justify="left")
+        status.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
         bind_wraplength(status)
 
     def _combo(

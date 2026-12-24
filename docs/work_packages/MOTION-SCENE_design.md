@@ -68,10 +68,11 @@ The **Storyboard** tab: it already has the picture, the chained words and the fi
 button and two on the picked end of a finished row, all opening one window. The Motion Library tab would need all three added.
 The window shows parts, seconds of film and expected time before Queue, and asks for the experimental consent per job.
 
-## The phone's calls (MOTION-SCENE-2)
+## On the phone (MOTION-SCENE-2)
 
-`make_scene`, `draft_from_take`, `save_draft`, `save_library_clips`, `scenes`, `library_clips`, `plan`, `submit`,
-`submit_scene`. All are Tk-free. The phone needs its own routes and consent box, no new planning.
+`src/app/phone_control/motion_scenes.py` calls the service: the control `motion_scene_save` (a clip's row), the picture
+action `motion_scene` (one job, after the phone's consent box) and the section `motion_scenes`. Making a scene from words
+and saving picked library clips stay on the PC.
 
 ## Open questions
 
@@ -79,5 +80,5 @@ The window shows parts, seconds of film and expected time before Queue, and asks
   clips and 12 Animate-2 parts, about 18 + 84 to 120 minutes. Compare the face in the last clip, the joins and the clips
   thrown away.
 - Should the saved words be used as they are for another person? They are now, and they may describe the first one.
-- A Storyboard that starts from a clip is refused: its first clip is not a take. Its clips can be picked from the library.
+- A Storyboard that starts from a StableNew clip counts it as part one; an outside clip is refused.
 - When a take continues from an earlier frame, a part ends up to three frames before the next begins (lengths are 4n+1).

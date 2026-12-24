@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,7 +32,6 @@ def variable_name(value: str) -> str:
 
 def policy_context(policy: ModelPolicy, model: str, stage: str) -> dict[str, Any]:
     """Stable, path-free identity and policy contract; no registry internals."""
-    import json
 
     context = {
         "policy_id": policy.policy_id,
@@ -106,6 +107,13 @@ class LearningCapabilities:
     target: str
     guidance: str
 
+    def _listed(self, name: str, values: Sequence[Any]) -> bool:
+        if not values or dict(self.unavailable).get(name) != "restricted_control":
+            return False
+        controls = json.loads(self.context_json)["contract"]["controls"]
+        allowed = (controls.get(name) or {}).get("allowed") or []
+        return all(value in allowed for value in values)
+
     def unavailable_text(self, variable: str) -> str:
         """The sentence the designer shows for a variable it cannot vary; a sampling lock is named."""
 
@@ -114,8 +122,11 @@ class LearningCapabilities:
             return f"{variable} is {reason}."
         return f"{variable} is unavailable for this model/stage."
 
-    def require(self, variable: str) -> None:
+    def require(self, variable: str, values: Sequence[Any] = ()) -> None:
+        """``values`` are the tested ones: a control with a listed choice is open for values on that list only."""
         name = variable_name(variable)
+        if self.stage_supported and self._listed(name, values):
+            return
         if not self.stage_supported or name not in self.parameters:
             reason = dict(self.unavailable).get(name, "stage_unsupported")
             raise ValueError(f"Learning variable {variable} unavailable: {reason}")
@@ -130,8 +141,6 @@ def project_learning_capabilities(
     lora_resolver=None,
     style_lora_pending: bool = False,
 ) -> LearningCapabilities:
-    import json
-
     stage_supported = stage in STAGE_CAPABILITIES and stage in policy.stages
     if stage in {"adetailer", "upscale"}:
         stage_supported = stage_supported and policy.feature(stage, stage).supported

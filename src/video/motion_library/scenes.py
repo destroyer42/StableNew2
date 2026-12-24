@@ -181,11 +181,11 @@ class MotionSceneStore:
             )
         raise MotionSceneError("This motion scene is not saved here any more.")
 
-    def save(self, name: str, parts: Sequence[ScenePart]) -> MotionScene:
-        """Add a scene; nothing is written when it is refused."""
+    def save(self, name: str, parts: Sequence[ScenePart], *, scene_id: str = "") -> MotionScene:
+        """Add a scene; nothing is written when it is refused. A ``scene_id`` saved before answers that scene."""
 
         scene = MotionScene(
-            scene_id=uuid.uuid4().hex,
+            scene_id=scene_id or uuid.uuid4().hex,
             name=str(name or "").strip(),
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
             parts=tuple(parts),
@@ -193,6 +193,9 @@ class MotionSceneStore:
         scene.check()
         with _LOCK:
             found = self._read()
+            for kept in found.scenes:
+                if scene_id and kept.scene_id == scene_id:
+                    return kept
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_json(
                 self.path,

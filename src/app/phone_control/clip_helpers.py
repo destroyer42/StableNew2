@@ -19,6 +19,7 @@ from typing import Any, Final
 
 from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import ActionRefused
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.wan_helper_loras import (
     HALVES,
     HELPER_WORKFLOWS,
@@ -29,7 +30,7 @@ from src.video.wan_helper_loras import (
 )
 
 #: The gateway part that takes the catalog in the ``engines`` section and ``info.helpers``.
-HELPERS_FEATURE: Final = "clip_helpers"
+HELPERS_FEATURE: Final = gateway_flags.CLIP_HELPERS
 #: The step the phone's strength controls move in.
 STRENGTH_STEP: Final = 0.1
 NO_HELPER: Final = "none"
@@ -47,6 +48,9 @@ VARIED_LABELS: Final = {
 }
 #: The token an engine's ``supports`` carries when this PC can vary its helpers.
 VARY_TOKEN: Final = "vary_helpers"
+#: The token an engine's ``supports`` carries when a new clip starts with helpers: the first ``slots`` listed helpers
+#: at their listed strength (``default_helper_slots``).
+DEFAULT_TOKEN: Final = "default_helpers"
 
 
 def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
@@ -56,6 +60,8 @@ def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
     found = next(filter(None, (helper_lora_projection(spec) for spec in specs)), None)
     if found is None:
         return None
+    # The starting choice is per engine and said by ``DEFAULT_TOKEN``; the section's schema has no member for it.
+    found.pop("default_slots", None)
     return {
         **found,
         "step": STRENGTH_STEP,

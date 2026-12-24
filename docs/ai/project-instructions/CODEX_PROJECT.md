@@ -38,7 +38,7 @@ Use `docs/AI_MODEL_SELECTION.md` for both hosts' model/effort recommendations an
 
 Optimize total successful-work cost, including context, delegation, implementation, repair and verification.
 
-Use the lowest capable model for ordinary work. When substantial orchestration is justified, prefer the Opus 5.5 orchestration strategy documented in `docs/ai/prompts/OPUS_ORCHESTRATOR.md`.
+Use the lowest capable model for ordinary work. When substantial orchestration is justified, prefer the Opus 5.6 orchestration strategy documented in `docs/ai/prompts/OPUS_ORCHESTRATOR.md`.
 
 Fable 5.2 is optional and availability-dependent. Recommend a bounded Fable design assessment only for material architectural ambiguity or exceptionally difficult design questions. Do not assume that Codex can invoke Claude models or that the owner has paid Fable access.
 

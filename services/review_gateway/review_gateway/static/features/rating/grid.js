@@ -93,11 +93,11 @@ function holdable(node, onHold) {
   };
 }
 
-function zoom(clip, source) {
+export function zoom(alt, label, source) {
   const close = () => overlay.remove();
   const overlay = el("div", { class: "rt-zoom", role: "dialog", "aria-modal": "true", onclick: close }, [
-    el("img", { src: source, alt: `Picture ${clip.label}, full size` }),
-    el("button", { type: "button", class: "rt-zoom-close", text: `Close ${clip.label}`, onclick: close }),
+    el("img", { src: source, alt }),
+    el("button", { type: "button", class: "rt-zoom-close", text: label, onclick: close }),
   ]);
   document.body.append(overlay);
 }
@@ -237,7 +237,7 @@ export function gridNodes(task, item, { answerFor, save, source, notes }) {
       el("span", { class: "rt-letter", text: clip.label }),
       flags,
     ]);
-    const held = holdable(tile, () => zoom(clip, source(clip.media)));
+    const held = holdable(tile, () => zoom(`Picture ${clip.label}, full size`, `Close ${clip.label}`, source(clip.media)));
     tile.addEventListener("click", () => (held() ? null : tap(clip.clip_id)));
     const more = el("button", {
       type: "button",

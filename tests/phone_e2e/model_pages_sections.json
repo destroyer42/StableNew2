@@ -1,0 +1,368 @@
+[
+ {
+  "name": "model_pages/0",
+  "body": {
+   "copy": "c4563275dc77c5e1",
+   "models": [
+    {
+     "id": "alpha one",
+     "key": "alpha one",
+     "name": "Alpha One",
+     "fixed": [
+      "Steps",
+      "CFG"
+     ],
+     "entries": [],
+     "answers": [
+      {
+       "ask": "keep_rate",
+       "state": "known",
+       "facts": [
+        {
+         "text": "40 of 50 kept (80%); keeps more than the others; deleted for: hands (4)",
+         "source": "keep and delete decisions",
+         "when": "last decision 2026-03-04",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "ratings",
+       "state": "known",
+       "facts": [
+        {
+         "text": "Hands: good (4.5)",
+         "source": "model catalogue: r",
+         "when": "2026-03-04",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "works",
+       "state": "known",
+       "facts": [
+        {
+         "text": "Works",
+         "source": "your probe verdict",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "Usually runs",
+         "source": "job history",
+         "when": "last run 2026-03-04",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "best_settings",
+       "state": "clash",
+       "facts": [
+        {
+         "text": "Steps 28, CFG 1",
+         "source": "app rules for this model",
+         "when": "a rule in the app, without a day",
+         "scope": "file"
+        },
+        {
+         "text": "Steps 50; adds prompt text, LoRA soft at 0.6",
+         "source": "saved recipe, user: Mine",
+         "when": "2026-03-04",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "settings_used",
+       "state": "known",
+       "facts": [
+        {
+         "text": "Steps 28 (12 runs), 50 (2 runs); Size 1024x1024 (14 runs)",
+         "source": "job history",
+         "when": "2026-03-04",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "limits",
+       "state": "known",
+       "facts": [
+        {
+         "text": "Sampler must be one of euler, heun",
+         "source": "app rules for this model",
+         "when": "a rule in the app, without a day",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "speed",
+       "state": "known",
+       "facts": [
+        {
+         "text": "10 s (9 to 12.5), stage 0, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "11 s (9 to 12.5), stage 1, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "12 s (9 to 12.5), stage 2, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "13 s (9 to 12.5), stage 3, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "14 s (9 to 12.5), stage 4, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        },
+        {
+         "text": "15 s (9 to 12.5), stage 5, warm, PC memory 64 GB",
+         "source": "model catalogue: bench",
+         "when": "2026-03-04",
+         "scope": "file"
+        }
+       ],
+       "more": 2
+      },
+      {
+       "ask": "lora",
+       "state": "known",
+       "facts": [
+        {
+         "text": "yes, at most 4",
+         "source": "app rules for this model",
+         "when": "a rule in the app, without a day",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "failures",
+       "state": "known",
+       "facts": [
+        {
+         "text": "Could not load (a file on the PC): 3 times, 2026-02-01 to 2026-02-03; not seen since 2026-02-03, 20 completed runs later",
+         "source": "job history",
+         "when": "last time 2026-02-03",
+         "scope": "file"
+        }
+       ]
+      }
+     ],
+     "keep": {
+      "kept": 40,
+      "deleted": 10,
+      "few": false
+     }
+    },
+    {
+     "id": "beta",
+     "key": "beta",
+     "name": "Beta",
+     "fixed": [],
+     "entries": [
+      "m1"
+     ],
+     "answers": [
+      {
+       "ask": "keep_rate",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "ratings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "works",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "best_settings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "settings_used",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "speed",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "lora",
+       "state": "known",
+       "facts": [
+        {
+         "text": "yes",
+         "source": "app rules for this model",
+         "when": "a rule in the app, without a day",
+         "scope": "family"
+        }
+       ]
+      },
+      {
+       "ask": "failures",
+       "state": "not known",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "id": "gamma",
+     "key": "gamma",
+     "name": "Gamma",
+     "fixed": [],
+     "entries": [],
+     "answers": [
+      {
+       "ask": "keep_rate",
+       "state": "known",
+       "facts": [
+        {
+         "text": "1 of 2 kept; too few decisions to compare (at least 30 needed)",
+         "source": "keep and delete decisions",
+         "when": "last decision 2026-03-01",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "ratings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "works",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "best_settings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "settings_used",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "speed",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "lora",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "failures",
+       "state": "not known",
+       "facts": []
+      }
+     ],
+     "keep": {
+      "kept": 1,
+      "deleted": 1,
+      "few": true
+     }
+    },
+    {
+     "id": "delta",
+     "key": "delta",
+     "name": "Delta",
+     "fixed": [],
+     "entries": [],
+     "answers": [
+      {
+       "ask": "keep_rate",
+       "state": "known",
+       "facts": [
+        {
+         "text": "95 of 100 kept (95%)",
+         "source": "keep and delete decisions",
+         "when": "last decision 2026-03-02",
+         "scope": "file"
+        }
+       ]
+      },
+      {
+       "ask": "ratings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "works",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "best_settings",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "settings_used",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "speed",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "lora",
+       "state": "not known",
+       "facts": []
+      },
+      {
+       "ask": "failures",
+       "state": "not known",
+       "facts": []
+      }
+     ],
+     "keep": {
+      "kept": 95,
+      "deleted": 5,
+      "few": false
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "model_pages",
+  "body": {
+   "copy": "c4563275dc77c5e1",
+   "state": "ready",
+   "pages": 1,
+   "count": 4,
+   "problems": []
+  }
+ }
+]

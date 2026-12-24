@@ -4,6 +4,7 @@
 // PC reads them for each clip when it prepares it). Nothing here asks the PC: the loop in features/batch does.
 
 import { recipesEditable, section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { SHARPEST, SKIPPED, MOTION_MAX, WORDS_MAX, growing } from "./continue.js";
 import { chipRow, cleanLine, field, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
@@ -76,7 +77,7 @@ export function continueBatchSheet(items, frame, ask, lines) {
     Object.values(words).forEach((box) => box.fit());
   };
   const fit = () => Object.values(words).forEach((box) => box.fit());
-  const fields = [words.motion.node, words.prompt.node, words.negative.node, negativeNote(items), note, field("Start from", start.node), field("Length to add", length.node), helpers.node];
+  const fields = [words.motion.node, words.prompt.node, helped(words.negative.node, "video.negative_prompt"), negativeNote(items), note, helped(field("Start from", start.node), "video.continue.start_from"), helped(field("Length to add", length.node), "video.length"), helped(helpers.node, "video.helpers")];
   const hooks = { values: held, apply, shown: fit, ask, context: { batch: many, lines } };
-  frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { reset: () => {} }, { motion: (value) => words.motion.set(value) }, hooks);
+  frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { motion: (value) => words.motion.set(value) }, hooks);
 }

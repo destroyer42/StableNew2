@@ -114,7 +114,7 @@ def problems(root: Path = HELP_DIR) -> list[str]:
         found += [f"{name}: {one}" for row in _rows(header) for one in _range_problems(row)]
         found += [
             f"{name}: a time or percentage says {number}, which no measured row holds"
-            for number in _unmeasured(header, body)
+            for number in ([] if header.get("draft") else _unmeasured(header, body))
         ]
     if total > TOTAL_BYTES:
         found.append(f"all pages: {total} bytes; the cap is {TOTAL_BYTES}")
