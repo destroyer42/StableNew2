@@ -280,7 +280,7 @@ class ContinueManyDialog(tk.Toplevel):
                 seconds = float(write.detail["seconds"])
                 label = f"{seconds:g} s"
                 self._lengths[label] = seconds
-                self.inputs[-1].configure(values=tuple(self._lengths))  # type: ignore[call-arg]
+                self.inputs[-1]["values"] = tuple(self._lengths)
                 self.length_var.set(label)
             elif write.key == "helpers" and self.helper_panel is not None:
                 self.helpers_var.set(CHOSEN_HELPERS)
@@ -384,11 +384,15 @@ def open_continue_many(tab: Any, job_ids: Sequence[str]) -> ContinueManyDialog:
 
     library = library_of(tab.app_controller)
     host = getattr(tab, "recipe_host", None)
-    recipes = () if library is None or host is None else library.list_latest()
+    recipes = (
+        []
+        if library is None or host is None
+        else [item for item in library.list_latest() if host.is_visible(item)]
+    )
     return ContinueManyDialog(
         tab,
         job_ids,
-        recipes=[item for item in recipes if host.is_visible(item)],
+        recipes=recipes,
         records=getattr(tab, "_workflow_map", {}),
         submit=submit,
         service=lambda: tab.app_controller.get_video_workflow_controller().storyboards,
