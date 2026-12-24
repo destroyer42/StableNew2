@@ -140,7 +140,7 @@ def test_every_contained_launch_carries_this_applications_own_token(monkeypatch,
             ["x"],
             label="test",
             required=False,
-            container=managed_process.NullProcessContainer(),
+            container=managed_process.NullProcessContainer("test", None),
             env=env,
         )
     assert seen[0]["A"] == "1" and seen[0][OWNER_TOKEN_ENV].startswith(f"{os.getpid()}-")
