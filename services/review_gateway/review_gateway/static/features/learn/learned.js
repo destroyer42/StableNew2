@@ -12,6 +12,7 @@ import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { slots } from "../../core/slots.js";
 import { loadRun } from "../../core/store.js";
 import { openTest, pictureGrid, testSources } from "./builder.js";
 import { closedView, openView } from "./open.js";
@@ -177,6 +178,7 @@ export function cardView(card, scope, models = withPictures) {
       ? el("p", { class: "muted", text: noStartText(card) })
       : null,
     cardActs(card, models),
+    ...(card.test ? slots.render("model.links", { key: card.test.model_key, hook: "learned.model" }) : []),
   ]);
 }
 
@@ -255,6 +257,19 @@ const modelKey = (name) =>
     .pop()
     .replace(/\.(safetensors|ckpt|pt|pth|gguf|bin)$/i, "")
     .toLowerCase();
+
+// MODEL-PAGE: the next test there is for one model: the "Test it" card about it, else the suggested tests of the Learning
+// baseline when that is this model; without either, why. Without a key it asks the PC for what the answer needs.
+export function nextTest({ key, tested }) {
+  if (!key) return Promise.all([testedModels(), refreshSection("learned"), refreshSection("learning")]).then(([models]) => models);
+  const learning = section("learning")?.body;
+  if (!learning?.variables?.length) return { reason: "off" };
+  const cards = (learned()?.cards || []).filter((card) => card.test?.model_key === key && card.acts.includes("test"));
+  const card = cards.find((one) => testOffered(one, tested));
+  if (card) return { title: card.title, hash: `#/learned/test/${card.id}` };
+  if (learning.proposals?.length && modelKey(learning.model) === key) return { hash: "#/create/tests" };
+  return cards.length ? { reason: "no picture", text: noStartText(cards[0]) } : { reason: "none" };
+}
 
 // ``recent``: only the newest groups could be looked through.
 async function picturesOf(key) {
