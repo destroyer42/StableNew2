@@ -829,7 +829,9 @@ def main() -> None:
         try:
             live_update = install_live_update_control(root, app_controller, window)
         except OSError:
-            logging.getLogger(__name__).warning("Live update is unavailable (no local application data folder)")
+            logging.getLogger(__name__).warning(
+                "Live update is unavailable (no local application data folder)"
+            )
         if live_update is not None:
             # LAUNCH-UPDATE-2: admin phones request the same update through the gateway; the worker starts later.
             try:
@@ -841,12 +843,11 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - remote update is optional; the app must still start
                 logging.getLogger(__name__).exception("Remote update from the phone is unavailable")
 
-    # Fixed order: LoRA discovery, Site pairing/index, phone gateway publish, then GPU telemetry (added below).
+    # Fixed order: LoRA discovery, phone gateway publish, then GPU telemetry (added below). SITE-OFF-DEFAULT: the Site
+    # connection is no step here; it starts when it is opened.
     lora_picker = getattr(getattr(window, "prompt_tab", None), "lora_picker", None)
     if lora_picker is not None:
         scheduler.add("lora-discovery", lora_picker.start_initial_scan)
-    if site_connection is not None:
-        scheduler.add("site-index", site_connection.start_default)
     if review_gateway is not None:
         scheduler.add("gateway-publish", review_gateway.start)
 

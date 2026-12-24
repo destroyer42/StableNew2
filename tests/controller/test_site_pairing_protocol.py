@@ -266,7 +266,7 @@ def test_unclaimed_pairing_stays_short_and_cannot_enter_an_eight_hour_lease(monk
     assert not session.renew_desktop_lease()
 
 
-def test_startup_shares_configured_output_and_visible_packs_without_opening_a_dialog(
+def test_site_start_shares_configured_output_and_visible_packs_without_opening_a_dialog(
     tmp_path, monkeypatch
 ):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))

@@ -4,26 +4,33 @@ The private [Operator Site](https://stablenew-b11960-review.stillbeacon3.chatgpt
 Windows StableNew installation for preview, queue admission, and local output. On the updated Windows build, **Operator
 Site** is in the top toolbar beside **Readiness**.
 
+The Site connection starts only when you open it, with **Operator Site** or with **Review on Operator Site** in the Video
+Workflow. Until then StableNew opens no local port, registers no link and starts no pairing or phone connector. Once
+opened it runs until StableNew closes; closing the dialog leaves it running. **Disconnect** ends the desktop pairing, and
+**Revoke phone** ends a paired phone's access. After each StableNew restart, open it once. The [phone review gateway](../Subsystems/ReviewGateway/REVIEW_GATEWAY.md) is separate: it starts with
+the app and does not need this connection.
+
 ## Pair on the StableNew PC
 
 1. Click **Operator Site** and keep the pairing window open. On the same PC, open **Connect StableNew**, paste
    the Windows pairing code and allow browser access to the local listener if prompted.
 2. Pairing grants the Site access to visible PromptPacks and allows it to prepare and submit its own reviewed
    Previews until the session closes. For eval or result media, select **Share eval output…** and choose a folder.
-   StableNew lists the PromptPacks in the background; for the first seconds after it starts, the Site can report
+   StableNew lists the PromptPacks in the background; for the first seconds after you open the connection, the Site can report
    them as not shared yet.
 3. To work from another device, click **Start remote session** in the paired PC browser. Keep that tab, the StableNew
    window and the PC online. Sign in to the same private Site on the other device and enter the separate remote code.
    Hosted requests are handled by the paired browser on the PC. The local StableNew pairing code stays on the PC.
 4. In StableNew, **Remember this connection across StableNew restarts** is selected by default. The
-   same Site account and browser can recover the approved desktop connection after restarting StableNew.
+   same Site account and browser can recover the approved desktop connection after you restart StableNew and
+   open **Operator Site**.
    Restarting preserves the remaining lease. **Extend 8 hours** shows alongside the connection deadline
    and can renew an expired remembered approval. Active use also renews a live inactivity lease.
    Unclaimed pairing codes still expire after about 15 minutes. **Forget pairing** revokes the saved approval.
-   Clearing the checkbox disables automatic recovery across restarts.
+   Clearing the checkbox disables this recovery across restarts.
 5. A hosted remote session has an absolute eight-hour limit. A host without a heartbeat for 80 seconds stops
    accepting new remote requests. The remembered Windows browser can return with the same remote session
-   and deadline after StableNew restarts. Keep its Windows Site tab open while reviewing remotely. The
+   and deadline once **Operator Site** is opened after a StableNew restart. Keep its Windows Site tab open while reviewing remotely. The
    host shows the deadline and offers **Extend 8 hours** on the StableNew PC. Choose **Stop remote session**
    from that tab to revoke it. When a submission response is lost, check the native receipt or queue before
    committing work again. Automatic recovery checks status and receipts without repeating submissions.
@@ -32,7 +39,7 @@ Site** is in the top toolbar beside **Readiness**.
 
 The private Site must have the guarded connector Worker deployed and the
 browserless hosted canary accepted before you install a Site service credential.
-On the paired PC, StableNew needs to be running. The phone can connect over
+On the paired PC, StableNew needs to be running with **Operator Site** opened once since it started. The phone can connect over
 Wi-Fi or cellular while the PC's browser is closed.
 
 1. Sign in to the private Site on the phone. In **Connect StableNew**, enter a
@@ -52,7 +59,8 @@ Wi-Fi or cellular while the PC's browser is closed.
 3. Use **Output Library** or **Video Review** on the phone. After a lock or network switch, the Site can resume
    the same desktop process while the browser lease, device enrollment and Sites sign-in are valid. The browser
    lease expires after eight hours without authorized activity. Passive status checks do not reset the timer.
-   A remembered phone returns under the same enrollment, permissions and deadline after StableNew restarts.
+   A remembered phone returns under the same enrollment, permissions and deadline once **Operator Site** is opened after a StableNew
+   restart.
    Choose **Extend 8 hours** to renew its lease. Pair again when the 30-day enrollment expires. Use
    **Change shared Output** in the Windows Phone review dialog to approve a new folder under the same
    pairing. Media and writes from the previous folder retain their original scope.
@@ -292,7 +300,7 @@ browser compatibility justify the higher reasoning effort to reduce retries. Exp
 order of tens of thousands of output tokens.
 
 Controller Surface Assessment. The native Site dialog wires the desktop approval store and phone
-connector into the existing startup and shutdown hooks. The native Preview, JobService and
+connector into its opening and the existing shutdown hook. The native Preview, JobService and
 repository still own admission and committed jobs.
 
 Token-Efficient Validation Plan. Test compatibility and release recovery first, then run focused
