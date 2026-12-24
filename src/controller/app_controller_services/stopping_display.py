@@ -73,7 +73,8 @@ class StoppingDisplay:
     def begin(self, wanted: str | None = None) -> None:
         """Call on the UI thread just before an operator cancel of ``wanted``, or of the job an unnamed Stop means."""
         jobs = self._running_jobs()
-        job = next((job for job in jobs if wanted in (None, job.job_id)), None)
+        named = (job for job in jobs if wanted in (None, getattr(job, "job_id", None)))
+        job = next(named, None)
         job_id = getattr(job, "job_id", None)
         if job is None or not job_id:
             return
