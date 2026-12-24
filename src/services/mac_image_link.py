@@ -28,7 +28,7 @@ from src.services.mac_image_request import (
     read_receipt,
 )
 from src.services.serial_attempt_service import SerialAttemptService
-from src.video.serial_mac_forward import OBSERVATION_SECONDS, MacLinkHold
+from src.video.serial_mac_forward import OBSERVATION_SECONDS, MacLinkHold, MacUnreachable
 from src.video.serial_result_contract import sha256
 
 #: One bounded picture over the owner's own network.
@@ -172,6 +172,8 @@ class MacImageLink:
     def _observe(self, start: float, *, reading: bool = False) -> str:
         try:
             proof = self._connector.observe(deadline=start + OBSERVATION_SECONDS)
+        except (OSError, EOFError):
+            raise MacUnreachable("Mac observation unavailable") from None
         except _TRANSPORT:
             raise MacLinkHold("Mac observation unavailable") from None
         if type(proof) is not MacImageObservation:

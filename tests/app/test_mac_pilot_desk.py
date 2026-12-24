@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.app.runtime_stack import build_queue_stack
+from src.controller.app_controller_services.dispatch_hold_status import describe_dispatch_hold
 from src.controller.app_controller_services.stopping_display import StoppingDisplay
 from src.controller.job_service import JobService
 from src.controller.pipeline_controller_services import queue_commands
@@ -21,6 +22,7 @@ from src.queue.serial_attempt_repository import read_attempt
 from src.services.mac_pilot_desk import LazyPipeline, MacPilotDesk, parse_approval, start_mac_pilot
 from src.utils.atomic_io import atomic_write_bytes
 from src.video import mac_ssh_forward as ssh
+from src.video.serial_mac_forward import MacLinkHold
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from tests.helpers.serial_pilot import pilot_job
 from tests.video.test_mac_ssh_forward import approval as pins
@@ -228,7 +230,7 @@ def test_restart_collects_with_a_new_connector(desk):
     assert prompts(desk) == 1 and closed(desk)
 
 
-def test_slow_helper_fits_and_a_too_slow_connection_fails_before_any_attempt(desk):
+def test_slow_helper_fits_and_a_too_slow_connection_waits_before_any_attempt(desk):
     turn_on(desk)
     desk.env.state.update(slow_connect=1.0, slow_answer=0.5)
     started = time.monotonic()
@@ -240,17 +242,38 @@ def test_slow_helper_fits_and_a_too_slow_connection_fails_before_any_attempt(des
     desk.env.state.update(slow_connect=6.0)
     send(desk)
     row = desk.repo.get_job_model(desk.job_id)
-    assert row.status == JobStatus.FAILED and row.execution_metadata.serial_attempt is None
-    assert row.error_message == "Mac pilot unavailable before dispatch"
+    assert row.status == JobStatus.QUEUED and row.execution_metadata.serial_attempt is None
+    assert row.error_message is None
     assert prompts(desk) == 1 and closed(desk)
+
+
+def stop_after_begin(monkeypatch):
+    """The Mac answers after ``begin`` but refuses, so the attempt stays prepared. (A lost Mac gives it back.)"""
+
+    def refuse(*_args, **_kwargs):
+        raise MacLinkHold("Mac forward changed")
+
+    monkeypatch.setattr("src.video.serial_mac_link.SerialMacLink.dispatch", refuse)
+
+
+@pytest.mark.parametrize("after", [1, 2])
+def test_a_mac_lost_before_the_send_lets_the_job_wait(desk, after):
+    """1: during the preflight. 2: after ``begin``, so a prepared attempt is taken back."""
+    turn_on(desk)
+    desk.env.state.update(fault="drop", after=after)
+    send(desk)
+    row = desk.repo.get_job_model(desk.job_id)
+    assert row.status == JobStatus.QUEUED and row.execution_metadata.serial_attempt is None
+    assert row.started_at is None and prompts(desk) == 0 and closed(desk)
+    assert "the Mac cannot be reached" in describe_dispatch_hold(desk.queue)
+    assert desk.queue.claim_next_job() is None
 
 
 @pytest.mark.parametrize("held", ["prepared", "dispatch_unknown", "acknowledged", "receipt_ready"])
 def test_owner_release_frees_the_queue_and_never_resends(desk, tmp_path, monkeypatch, held):
     turn_on(desk)
     if held == "prepared":
-        # The preflight passes; the observation after ``begin`` is lost.
-        desk.env.state.update(fault="drop", after=2)
+        stop_after_begin(monkeypatch)
     if held == "dispatch_unknown":
         monkeypatch.setattr(ssh.MacSshForward, "_post_upload", lambda *_: None)
     send(desk)
@@ -292,7 +315,7 @@ def test_owner_release_frees_the_queue_and_never_resends(desk, tmp_path, monkeyp
 def test_remove_and_cancel_say_what_to_press_and_check_again_is_honest(desk, monkeypatch, held):
     turn_on(desk)
     if held == "prepared":
-        desk.env.state.update(fault="drop", after=2)
+        stop_after_begin(monkeypatch)
     if held == "dispatch_unknown":
         monkeypatch.setattr(ssh.MacSshForward, "_post_upload", lambda *_: None)
     send(desk)

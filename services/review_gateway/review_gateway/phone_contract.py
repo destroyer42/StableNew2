@@ -239,6 +239,7 @@ FEATURES = (
     "push_switch",
     "queue_inbox_decide",
     "queue_stray_stop",
+    "queue_mac_hold",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",

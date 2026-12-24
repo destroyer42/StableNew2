@@ -319,6 +319,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "push_switch",
             "queue_inbox_decide",
             "queue_stray_stop",
+            "queue_mac_hold",
             "rating_outlook",
             "rating_partial",
             "rating_thumbs",

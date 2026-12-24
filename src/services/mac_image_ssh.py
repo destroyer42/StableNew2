@@ -33,7 +33,7 @@ from src.video.mac_ssh_forward import (
     _Pipe,
     ssh_argv,
 )
-from src.video.serial_mac_forward import MacApproval, MacLinkHold
+from src.video.serial_mac_forward import MacApproval, MacLinkHold, MacUnreachable
 from src.video.serial_result_contract import canonical_bytes
 
 #: The first check hashes the checkpoint of almost 7 GB on the Mac.
@@ -172,7 +172,9 @@ class MacImageSsh(MacSshForward):
             self._pipe = _PicturePipe(self._proc.stdout)
             hello = json.loads(self._pipe.line(MAX_HEADER, deadline, self._clock))
         except (OSError, ValueError, EOFError, TimeoutError):
-            raise self._fail("Mac connection refused, host key mismatch or timeout") from None
+            raise self._fail(
+                "Mac connection refused, host key mismatch or timeout", MacUnreachable
+            ) from None
         if hello != {"channel": self._channel, "ok": True, "answer": "hello", "length": 0}:
             raise self._fail("Unexpected Mac picture helper greeting")
 
@@ -204,9 +206,11 @@ class MacImageSsh(MacSshForward):
             except MacLinkHold:
                 raise
             except (OSError, ValueError, TypeError, EOFError, TimeoutError):
-                raise self._fail("Mac channel dropped, truncated or oversized") from None
+                raise self._fail(
+                    "Mac channel dropped, truncated or oversized", MacUnreachable
+                ) from None
             if self._clock() >= deadline:
-                raise self._fail("Mac answer arrived after its deadline")
+                raise self._fail("Mac answer arrived after its deadline", MacUnreachable)
             return header["answer"], body
 
     def _call(self, request: dict[str, Any], limit: int, deadline: float) -> bytes:

@@ -18,10 +18,12 @@ from src.queue.serial_attempt import IMAGE_TARGET, VIDEO_TARGET, AttemptConflict
 from src.queue.serial_attempt_repository import read_attempt
 from src.queue.serial_attempt_runtime import RELEASE_BUTTON, SerialRoute
 from src.services.serial_pilot import (
+    UNREADABLE_QUESTION,
     SerialPilot,
     held_mac_jobs,
     open_mac_jobs,
     release_mac_job,
+    unreadable_mac_job,
 )
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
 from src.video.serial_mac_forward import MacApproval
@@ -44,6 +46,10 @@ _OPEN_JOB = (
 
 #: The private folder for unfinished Mac clips. It sits beside the output folder, never in it.
 STAGING_NAME = "stablenew-mac-staging"
+
+
+class UnreadableRecord(AttemptConflict):
+    """The release needs a second answer; the text is the question."""
 
 
 class StagingHold(AttemptConflict):
@@ -253,7 +259,7 @@ class MacPilotDesk:
         good = check(settings, out=lines.append, forward=self._connect(settings))
         return "\n".join(["The Mac is ready." if good else "The Mac is NOT ready.", *lines])
 
-    def _reason(self, job_id: str) -> str:
+    def last_reason(self, job_id: str) -> str:
         """Why the last pass could not collect this job, or why the pilot is not running."""
         pilot = self._on
         text = self._hold if pilot is None else pilot.holds.get(job_id, "")
@@ -267,7 +273,7 @@ class MacPilotDesk:
             except AttemptConflict:
                 state = "waiting in the queue"
             line = f"Open Mac job {job_id}: {state.replace('_', ' ')}"
-            reason = self._reason(job_id)
+            reason = self.last_reason(job_id)
             return f"{line}\n{reason}" if reason else line
         return self._hold
 
@@ -277,13 +283,18 @@ class MacPilotDesk:
         last = ""
         route, held = self._on, held_mac_jobs(queue, self.target)
         for job_id in held:
-            last = last or self._reason(job_id)
+            last = last or self.last_reason(job_id)
             if route is None:
                 if last:
                     raise AttemptConflict(f"The {self.name} is not running.\n{last}")
                 raise AttemptConflict(
                     f"The {self.name} is not running, so nobody can ask the Mac. Press Save to start "
                     f"it, or look at ComfyUI on the Mac and press '{RELEASE_BUTTON}'."
+                )
+            if unreadable_mac_job(queue, job_id):
+                raise AttemptConflict(
+                    "StableNew cannot read its record of this Mac job, so there is nothing to look up. Look at "
+                    f"ComfyUI on the Mac, then press '{RELEASE_BUTTON}'."
                 )
             attempt = read_attempt(queue.repository, job_id)
             if attempt.state in (AttemptState.PREPARED, AttemptState.DISPATCH_UNKNOWN):
@@ -304,12 +315,16 @@ class MacPilotDesk:
         looking = f"Looking at the Mac again. The job updates by itself when the {thing} is there."
         return f"{looking}\nLast time: {last}" if last else looking
 
-    def release(self, *, confirmed: bool) -> str:
+    def release(self, *, confirmed: bool, unreadable: bool = False) -> str:
+        """``unreadable``: the owner also answered the second question, for a record nobody can read."""
         held = held_mac_jobs(self.service.job_queue, self.target)
         if not held:
             raise AttemptConflict("No sent Mac job to release. Cancel a waiting one in the queue.")
         for job_id in held:
-            release_mac_job(self.service.job_queue, job_id, confirmed=confirmed)
+            damaged = unreadable_mac_job(self.service.job_queue, job_id)
+            if damaged and unreadable is not True:
+                raise UnreadableRecord(UNREADABLE_QUESTION)
+            release_mac_job(self.service.job_queue, job_id, confirmed=confirmed, unreadable=damaged)
         return "Released. The job is recorded as failed, was not sent again, and the queue goes on."
 
 

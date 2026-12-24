@@ -21,7 +21,7 @@ from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
-from src.queue.serial_attempt import targeted
+from src.queue.serial_attempt import AttemptConflict, targeted
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.dispatch_marks import recording
@@ -319,6 +319,8 @@ class SingleNodeJobRunner:
         """Wait for work; when only held work remains (a hold or the GPU quarantine), wait longer (no hot spin)."""
         try:
             held_only = False
+            if getattr(self.job_queue, "_serial_attempt_ids", None):
+                self.job_queue.serial_routes.watch.holds()  # logs a job past a limit, once
             # The full summary is O(queue): only build it while a hold or quarantine can be the reason for idling.
             if self.job_queue.is_webui_held() or any(
                 getattr(self.job_queue, name, lambda: False)()
@@ -577,7 +579,10 @@ class SingleNodeJobRunner:
 
     def _read_serial_attempts(self) -> None:
         for job_id in self.job_queue._serial_attempt_ids:
-            pending = self.job_queue.get_job(job_id)
+            try:
+                pending = self.job_queue.get_job(job_id)
+            except AttemptConflict:
+                continue  # an unreadable record: the owner releases it, and the worker must live
             if pending is not None and not self._shutting_down:
                 self._serial_work(pending, recovery=True)
 
@@ -610,6 +615,7 @@ class SingleNodeJobRunner:
                 if self._stop_event.wait(min(poll, max(0.0, deadline - time.monotonic()))):
                     break
                 settle_serial(self.job_queue, job, closing, recovery=True)
+                self.job_queue.serial_routes.watch.holds()  # logs a job past a limit, once
             if job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
                 self.job_queue._notify_status(job, job.status)
                 self._notify(job, job.status)

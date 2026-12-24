@@ -280,9 +280,10 @@ in total**, on either worker. No automatic choice, second slot or new machine.
 A Mac job never falls back to this PC. Off, unapproved or unsuitable: refused at
 Queue with the reason. Route off or approval changed after Queue or a restart:
 held before the claim. An unreadable choice runs nowhere. A copy or replay is
-refused and must be confirmed again. A Mac that cannot be reached or is not ready
-is found after the claim, before any attempt exists: the job fails, with nothing
-sent.
+refused and must be confirmed again. A Mac that cannot be reached before the send
+puts the job back to waiting: nothing was sent, other jobs pass it, and it is
+tried again after 30 s, doubling to 10 minutes. A Mac that answers but is not
+ready fails the job, with nothing sent.
 
 **Recovery and cancel contract.** The parts marked *not built* are rules for
 FARM-6 and MAC-HOLD-LEFT, not behaviour of today.
@@ -295,11 +296,13 @@ FARM-6 and MAC-HOLD-LEFT, not behaviour of today.
 - *Not built*, cancel of a sent job: the cancel is stored first, then one
   interrupt goes to this attempt's prompt only. Until the Mac confirms, the job
   reads "cancel not confirmed" and holds the slot.
-- *Not built*, age limit: an unknown or unreachable attempt older than a shown
-  limit offers "keep waiting" or "release and replay as a new job", with a warning
-  that the Mac may make the result twice.
-- *Not built*, forced release: an attempt record that cannot be read gets its own
-  confirmed release. Until then it holds the slot.
+- Built, reports only: an attempt that has not moved for 30 minutes or is open for
+  2 hours (`src/queue/mac_hold_watch.py`) is named in the hold line, the log and
+  the phone's "job trouble" alert. *Not built*: "release and replay as a new job",
+  with a warning that the Mac may make the result twice.
+- Built, forced release: an attempt record that cannot be read holds the slot until
+  the owner answers a second question, on the PC or the phone. The job fails, its
+  old record stays in the result, and it is never sent again.
 
 The first serial Mac pilot was approved on 2026-12-19. Only a prepared synthetic image and registered request may eventually
 leave Windows; only the exact receipt and frames return as results. On
@@ -348,7 +351,7 @@ another, always closed; only a dispatch submits. Approval values cannot change
 while a Mac job is queued or open. A confirmed owner release ends any
 unfinished attempt as `released` with a failed job, in one fenced transaction;
 it never contacts the Mac, resends or requeues. "Check again" is one more
-read pass on the queue worker.
+read pass on the queue worker. The phone's Queue tab offers the same two.
 
 The trusted connector must attest the actual channel, strict SSH host-key pin,
 both loopback sockets and exact Mac target independently of response data.
