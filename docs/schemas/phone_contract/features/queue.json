@@ -5,7 +5,8 @@
     "queue_runtime_hold",
     "queue_video_hold",
     "queue_inbox",
-    "queue_order"
+    "queue_order",
+    "queue_inbox_decide"
   ],
   "controls": {
     "queue_op": {
@@ -79,7 +80,9 @@
             "pause",
             "resume",
             "hold",
-            "try_again"
+            "try_again",
+            "inbox_approve",
+            "inbox_cancel"
           ]
         }
       },
@@ -345,7 +348,7 @@
           "type": "boolean"
         },
         "batches": {
-          "description": "IG-5 (idle-GPU inbox batches): the batches the PC's Queue panel shows, in the panel's order, from the same snapshot. Sent only while the PC's inbox is on and only to a gateway that lists queue_inbox; absent otherwise (an older PC sends none). label and reason are the batch file's own text. hold and resume are queue_op with target {batch: id}. No path and no prompt text.",
+          "description": "IG-5 (idle-GPU inbox batches): the batches the PC's Queue panel shows, in the panel's order, from the same snapshot. Sent only while the PC's inbox is on and only to a gateway that lists queue_inbox; absent otherwise (an older PC sends none). label and reason are the batch file's own text. hold and resume are queue_op with target {batch: id}; inbox_approve and inbox_cancel too, where can_approve or can_cancel says so (only to a gateway that lists queue_inbox_decide). No path and no prompt text.",
           "type": "array",
           "maxItems": 20,
           "items": {
@@ -402,6 +405,12 @@
                 "type": "boolean"
               },
               "can_resume": {
+                "type": "boolean"
+              },
+              "can_approve": {
+                "type": "boolean"
+              },
+              "can_cancel": {
                 "type": "boolean"
               },
               "intents": {
