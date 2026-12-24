@@ -125,7 +125,7 @@ def test_an_unqualified_model_warning_says_what_is_missing_and_which_folder_it_g
     assert str(tmp_path / "models" / "text_encoder") in warning.fix
     assert "ask Claude to find and download it into that folder" in warning.fix
     assert "select it in Forge's VAE / Text Encoder menu" in warning.fix  # listed but not selected
-    assert "leaves Forge's module selection exactly as it is" in warning.fix
+    assert "you selected in Forge are used" in warning.fix
 
 
 def test_without_forge_state_the_warning_points_at_check_readiness_and_the_folders() -> None:

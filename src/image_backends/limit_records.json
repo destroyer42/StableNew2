@@ -425,20 +425,26 @@
       "source": "src/image_backends/forge_klein_readiness.py",
       "version": null,
       "runtime": "forge",
-      "requalify": "host-ram-64gb-2026-12-12",
+      "requalify": null,
       "evidence": {
-        "ref": "docs/Subsystems/Image/PR-IMG-MODELS-151_Klein_Base_9B_Feasibility.md",
-        "date": "2026-10-04",
-        "kind": "offline_only",
-        "note": "NO_GO_RESOURCE_RISK on paper: no model was loaded and no generation run. Estimated on the 32 GB host."
+        "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+        "date": "2026-12-22",
+        "kind": "physical_run",
+        "note": "Section 2.3. 27 normal Forge jobs finished (9 each with fp8, Q6_K and Q8_0, 30 steps, about 81 s), and compared recipes with fp8 only (61 to 79 s at 28 steps, about 11 GB of 12 GB). Not proven: compared settings for the GGUF files, other sizes, a ComfyUI profile, any other 9B file. The October paper verdict NO_GO_RESOURCE_RISK (32 GB host, no model loaded) is overtaken."
+      },
+      "measured_on": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_64gb"
       },
       "limits": [
         {
           "id": "K9",
-          "limit": "Klein 9B has no profile (NO_GO_RESOURCE_RISK); it runs with a warning since N1. The card puts 4B itself at about 13 GB.",
+          "limit": "Klein 9B has no profile. The three measured files (by exact SHA-256) run without a warning; any other 9B file runs with one, because it has not been tested here.",
           "origin": "resource",
           "behaviour": "warning",
-          "note": "The RAM part of the estimate is stale; the 12 GB VRAM part holds (audit K9)."
+          "note": "Close to the limit of a 12 GB card: 10.9 to 11.7 GB at peak with fp8."
         }
       ]
     },

@@ -136,12 +136,11 @@ from src.image_backends.image_backend_types import (
     ImageExecutionResult,
     resolve_image_backend_id,
 )
-from src.image_backends.model_policy_warnings import unqualified_model_warning
+from src.image_backends.model_policy_warnings import recorded_warning, unqualified_model_warning
 from src.image_backends.model_readiness import ModelReadiness
 from src.image_backends.model_readiness_probe import probe_model_readiness
 from src.image_backends.webui_family_backend import WebUIFamilyImageBackend
 from src.pipeline.image_performance import ImagePerformanceTrace
-from src.pipeline.policy_warnings import PolicyWarning, is_accepted
 from src.services.runtime_transition_service import (
     RUNTIME_FORGE_WEBUI,
     RuntimeTransitionCoordinator,
@@ -1004,17 +1003,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             cached = self._component_cache[key] = inspect_component_file(path)
         return cached
 
-    def _dependency_gate(
-        self, pipeline: Any, request: ImageExecutionRequest
-    ) -> PolicyWarning | None:
+    def _dependency_gate(self, pipeline: Any, request: ImageExecutionRequest) -> bool:
         """Classify the selected checkpoint before anything is written (PR-IMG-MODELS-150, N1).
 
         A file that is positively a text encoder or VAE is still refused. A positively identified, unqualified
-        multi-component checkpoint is no longer refused (owner decision N1, "warn, don't block"): its warning is
-        returned and recorded on the result. Forge's module selection is left exactly as it is unless
-        ``choose_modules`` finds a set its header evidence fixes (the operator's own matching selection, or one
-        structurally matching listed file per dependency); that set is then selected with the job (MODEL-FIX),
-        because the executor's checkpoint-switch reset would otherwise clear it.
+        multi-component checkpoint is no longer refused (owner decision N1, "warn, don't block"): the answer is
+        ``True`` (its modules are kept, no baseline write) and its warning is recorded on the result. A measured Klein
+        9B file (``tested_note``) is dispatched the same way, only without the warning. Forge's module selection is
+        left exactly as it is unless ``choose_modules`` finds a set its header evidence fixes (the operator's own
+        matching selection, or one structurally matching listed file per dependency); that set is then selected with
+        the job (MODEL-FIX), because the executor's checkpoint-switch reset would otherwise clear it.
 
         Read-only (``probe_model_readiness``: GET /sd-models, a bounded safetensors header and, only when a refusal is
         certain, GET /sd-modules and GET /options). It runs before the module baseline normalization (which would
@@ -1025,7 +1023,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
 
         model_name = str(request.selected_model or "").strip()
         if not model_name or is_klein_transformer_name(model_name):
-            return None
+            return False
         readiness = probe_model_readiness(
             getattr(pipeline, "client", None), model_name, evidence=self._component_evidence
         )
@@ -1035,9 +1033,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 "Choose a uniquely named checkpoint in a fresh job."
             )
         if not readiness.blocks_dispatch:
-            return None
+            return False
         warning = unqualified_model_warning(readiness, webui_root=self._webui_root())
-        if warning is None:
+        if warning is None and not readiness.tested_note:
             logger.warning(
                 "[forge/dependency-gate] job=%s stage=%s refused before any module write or generation POST: %s (%s)",
                 request.job_id,
@@ -1046,25 +1044,23 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 readiness.reason_code,
             )
             raise ForgeUnqualifiedModelError(readiness)
-        logger.warning(
-            "[forge/dependency-gate] job=%s stage=%s runs an unqualified model with Forge's modules left as they are: "
-            "%s (%s)",
+        logger.log(
+            logging.INFO if warning is None else logging.WARNING,
+            "[forge/dependency-gate] job=%s stage=%s runs %s model with its own modules: %s (%s)",
             request.job_id,
             request.stage_name,
+            "a tested" if warning is None else "an unqualified",
             readiness.label,
             readiness.reason_code,
         )
-        self._policy_warnings[request.job_id] = {
-            **warning.as_dict(),
-            "accepted": is_accepted(
-                (request.context_metadata or {}).get("provenance"), warning.code, warning.subject
-            ),
-            "readiness": readiness.as_dict(),
-        }
+        if warning is not None:
+            self._policy_warnings[request.job_id] = recorded_warning(
+                warning, readiness, request.context_metadata
+            )
         choice = choose_modules(readiness)
         if choice is not None:
             self._module_choice[request.job_id] = choice
-        return warning
+        return True
 
     def _before_dispatch(self, pipeline: Any, request: ImageExecutionRequest) -> None:
         if request.stage_name == "txt2img" and (
@@ -1080,7 +1076,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         profile = self._profile_for(request.backend_options)
         if profile is None:
             if request.stage_name in self.capabilities.stage_types:
-                if self._dependency_gate(pipeline, request) is None:
+                if not self._dependency_gate(pipeline, request):
                     self._module_baseline[request.job_id] = self._normalize_module_baseline(
                         pipeline, request
                     )
@@ -1093,7 +1089,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                         "job_id": request.job_id,
                         "applied": False,
                         "left_as_is": choice is None,
-                        "reason": "unqualified_model_warning",
+                        "reason": "unqualified_model_warning"
+                        if request.job_id in self._policy_warnings
+                        else "tested_model",
                         **({"module_choice": choice.as_dict()} if choice is not None else {}),
                     }
             return

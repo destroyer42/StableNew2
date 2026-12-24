@@ -74,15 +74,12 @@ def test_resource_refresh_classifies_exact_served_paths(tmp_path):
     models = {entry.name: entry.picker for entry in resources["models"]}
     assert models[ordinary.stem].family == "sdxl"
     assert all(models[path.stem].excluded for path in (encoder, vae, preview))
-    # N1: no longer refused; a warning that keeps the recorded NO-GO verdict and says what makes it work.
+    # N1: no longer refused; a warning that says this file is untested and what makes it work.
     klein_warning = models[klein.stem]
     assert klein_warning.warning and klein_warning.refusal.startswith(
         f"{klein.stem} is not qualified."
     )
-    assert (
-        flux_variant_refusal("flux2_klein_9b").split(" StableNew refuses")[0]
-        in klein_warning.refusal
-    )
+    assert flux_variant_refusal("flux2_klein_9b") in klein_warning.refusal
     assert (
         "refuses it" not in klein_warning.refusal
         and "Queue runs it anyway" in klein_warning.refusal

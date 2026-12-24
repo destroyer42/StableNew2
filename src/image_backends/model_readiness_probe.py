@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from src.assets.component_evidence import ComponentEvidence, inspect_component_file
+from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B, classify_flux_variant
 from src.image_backends.model_readiness import (
     CatalogModule,
     ModelReadiness,
@@ -35,6 +36,19 @@ def _default_reader(filename: str) -> ComponentEvidence | None:
     from pathlib import Path
 
     return inspect_component_file(filename) if Path(filename).exists() else None
+
+
+def _registry_sha256(filename: str) -> str | None:
+    """The digest the asset registry already holds for this exact, unchanged file; never hashes."""
+
+    from pathlib import Path
+
+    from src.assets import AssetRegistry
+
+    try:
+        return AssetRegistry().verified_sha256(Path(filename))
+    except (OSError, ValueError):  # an unreadable cache is absent evidence
+        return None
 
 
 def served_checkpoint_files(client: Any, model_name: str) -> set[str] | None:
@@ -86,7 +100,8 @@ def probe_model_readiness(
             "served_file_ambiguous",
             ("Forge lists more than one different file under this name, so the served checkpoint cannot be identified.",),
         )
-    checkpoint = read(next(iter(files)))
+    served = next(iter(files))
+    checkpoint = read(served)
     if checkpoint is None or checkpoint.error or not checkpoint.dependency_bearing:
         return assess_model_readiness(name, checkpoint=checkpoint, catalog=None, selected=None)
 
@@ -113,7 +128,15 @@ def probe_model_readiness(
         selected = list(observed) if isinstance(observed, list) else None
     except Exception:  # noqa: BLE001 - a failed read is "unavailable", reported as such
         logger.debug("Forge catalog/selection read failed while probing model readiness", exc_info=True)
-    return assess_model_readiness(name, checkpoint=checkpoint, catalog=catalog, selected=selected)
+    flux = classify_flux_variant(checkpoint)
+    sha256 = (
+        _registry_sha256(served)
+        if flux is not None and flux.variant == VARIANT_FLUX2_KLEIN_9B
+        else None
+    )
+    return assess_model_readiness(
+        name, checkpoint=checkpoint, catalog=catalog, selected=selected, sha256=sha256
+    )
 
 
 __all__ = ["probe_model_readiness", "served_checkpoint_files"]

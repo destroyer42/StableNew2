@@ -3,8 +3,8 @@
 Before N1 the Forge backend refused such a checkpoint at dispatch (``ForgeUnqualifiedModelError``), after the job had
 waited in the queue. Now it is a warning: the picker, the readiness line and the job record say *why* (what kind of
 model it is and which separate files it needs) and *what makes it work* (which file is missing and the folder it goes
-in, or which listed module to select in Forge). The job runs with Forge's module selection left exactly as it is
-(owner decision N1, option a), so whatever the operator selected in Forge is used.
+in, or which listed module to select in Forge). The job runs with the modules the operator selected in Forge (owner
+decision N1, option a), or with the ones ``forge_module_choice`` picks when nothing matching is selected.
 
 Pure: it formats an existing ``ModelReadiness`` verdict and reads no file, calls no endpoint and imports no Tk.
 A positively identified non-checkpoint (a VAE or text encoder in the checkpoint list) is a real block, never this.
@@ -30,15 +30,16 @@ from src.pipeline.policy_warnings import (
     CODE_IMAGE_MODEL_UNQUALIFIED,
     CODE_IMAGE_SETTING_UNTESTED,
     PolicyWarning,
+    is_accepted,
 )
 from src.utils.checkpoint_identity import checkpoint_key
 
 #: Forge Neo's folders for separately supplied modules, relative to the WebUI root.
 MODULE_FOLDERS = {ROLE_TEXT_ENCODER: ("models", "text_encoder"), ROLE_VAE: ("models", "VAE")}
 ROLE_LABELS = {ROLE_TEXT_ENCODER: "text encoder", ROLE_VAE: "VAE"}
-MODULES_LEFT_AS_IS = (
-    "Queue runs it anyway: StableNew leaves Forge's module selection exactly as it is for this model, so the "
-    "text encoder and VAE you select in Forge are used."
+MODULES_USED = (
+    "Queue runs it anyway. A matching text encoder and VAE that you selected in Forge are used; for one you did not "
+    "select, StableNew picks the matching file when it can tell which one that is."
 )
 
 
@@ -97,21 +98,21 @@ def _fix(readiness: ModelReadiness, webui_root: Path | str | None) -> str:
                 )
             elif not item.selected:
                 steps.append(
-                    f"Forge lists {', '.join(item.candidates)} as a matching {label}: select it in Forge's VAE / Text "
-                    "Encoder menu before this job runs."
+                    f"Forge lists {', '.join(item.candidates)} as a matching {label}. To choose it yourself, "
+                    "select it in Forge's VAE / Text Encoder menu before this job runs."
                 )
         if not steps:
             steps.append("Forge already has matching modules selected, so it may well run.")
-    steps.append(MODULES_LEFT_AS_IS)
+    steps.append(MODULES_USED)
     return " ".join(steps)
 
 
 def unqualified_model_warning(
     readiness: ModelReadiness, *, webui_root: Path | str | None = None
 ) -> PolicyWarning | None:
-    """The warning for ``readiness`` when it is the old policy refusal, else ``None``."""
+    """The warning for ``readiness`` when it is the old policy refusal, else ``None`` (also for a measured file)."""
 
-    if not is_policy_refusal(readiness):
+    if not is_policy_refusal(readiness) or readiness.tested_note:
         return None
     return PolicyWarning(
         code=CODE_IMAGE_MODEL_UNQUALIFIED,
@@ -121,6 +122,19 @@ def unqualified_model_warning(
         fix=_fix(readiness, webui_root),
         source_gate="forge.dependency_gate",
     )
+
+
+def recorded_warning(
+    warning: PolicyWarning, readiness: ModelReadiness, context: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """The warning as the result carries it: with the owner's earlier acceptance and the readiness verdict."""
+
+    provenance = (context or {}).get("provenance")
+    return {
+        **warning.as_dict(),
+        "accepted": is_accepted(provenance, warning.code, warning.subject),
+        "readiness": readiness.as_dict(),
+    }
 
 
 def unverified_hash_warning(model: str) -> PolicyWarning:
@@ -319,11 +333,12 @@ def shown_model_warnings(record: Any) -> tuple[PolicyWarning, ...]:
 
 
 __all__ = [
-    "MODULES_LEFT_AS_IS",
+    "MODULES_USED",
     "ideogram4_automatic_caption_warning",
     "is_policy_refusal",
     "module_folder",
     "publish_shown_warnings",
+    "recorded_warning",
     "shown_model_warnings",
     "shown_warning_for",
     "unqualified_model_warning",
