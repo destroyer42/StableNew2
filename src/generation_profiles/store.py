@@ -486,11 +486,26 @@ class GenerationProfileStore:
         self.state.wrote()
         return saved
 
-    def delete_custom(self, profile_id: str, *, surface: str = "", receipt: str = "") -> bool:
+    def delete_custom(
+        self,
+        profile_id: str,
+        *,
+        surface: str = "",
+        receipt: str = "",
+        expected_revision: int | None = None,
+    ) -> bool:
         """Move one Custom profile, every revision, to the archive (RC-0). Jobs already frozen keep their own
-        settings; nothing else is touched."""
+        settings; nothing else is touched. ``expected_revision`` is the newest revision the deleter saw
+        (``RecipeChanged``, and nothing is moved, when it is not)."""
 
-        moved = self.archive_profile(KIND_CUSTOM, profile_id, surface=surface, receipt=receipt)
+        with self.state.lock:
+            if expected_revision is not None:
+                history = self.revisions(KIND_CUSTOM, profile_id)
+                if history and history[-1].revision != expected_revision:
+                    raise RecipeChanged(
+                        f"{profile_id} is at revision {history[-1].revision}, not {expected_revision}."
+                    )
+            moved = self.archive_profile(KIND_CUSTOM, profile_id, surface=surface, receipt=receipt)
         if moved is None:
             return False
         self.state.wrote()
