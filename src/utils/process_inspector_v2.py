@@ -436,8 +436,10 @@ def collect_process_risk_snapshot(
     comfy_processes = [proc for proc in processes if _is_comfyui_process(proc.cmdline, proc.cwd)]
     main_tree_roots = _independent_process_tree_roots(significant_main_processes, processes)
     webui_tree_roots = _independent_process_tree_roots(webui_processes, processes)
+    comfy_tree_roots = _independent_process_tree_roots(comfy_processes, processes)
 
     suspicious: list[dict[str, object]] = []
+    affects_status = False
     for proc in processes:
         reasons: list[str] = []
         age_s = max(0.0, now - proc.create_time) if proc.create_time else None
@@ -458,6 +460,10 @@ def collect_process_risk_snapshot(
             reasons.append("duplicate_stablenew_main")
         if len(webui_tree_roots) > 1 and is_webui_process:
             reasons.append("duplicate_webui_process")
+        # Named only: ``status`` refuses or degrades jobs, and a second ComfyUI does not do that today.
+        affects_status = affects_status or bool(reasons)
+        if len(comfy_tree_roots) > 1 and is_comfy_process:
+            reasons.append("duplicate_comfy_process")
         if not reasons:
             continue
         suspicious.append(
@@ -473,7 +479,7 @@ def collect_process_risk_snapshot(
         )
 
     status = "normal"
-    if suspicious:
+    if affects_status:
         status = "warning"
     if len(main_tree_roots) > 1 or len(webui_tree_roots) > 1:
         status = "critical"
@@ -489,6 +495,8 @@ def collect_process_risk_snapshot(
         "webui_runtime_tree_count": len(webui_tree_roots),
         "webui_runtime_tree_roots": webui_tree_roots,
         "comfy_process_count": len(comfy_processes),
+        "comfy_runtime_tree_count": len(comfy_tree_roots),
+        "comfy_runtime_tree_roots": comfy_tree_roots,
         "suspicious_processes": suspicious,
     }
 

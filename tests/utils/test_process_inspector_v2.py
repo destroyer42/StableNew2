@@ -9,7 +9,8 @@ from src.utils import process_inspector_v2
 
 def _tree_process(pid, parent_pid, kind="webui", rss_mb=100.0, create_time=None):
     commands = {"webui": ("python", "launch.py"), "main": ("python", "-m", "src.main"),
-                "bridge": ("python", "helper.py"), "pytest": ("python", "-m", "pytest")}
+                "bridge": ("python", "helper.py"), "pytest": ("python", "-m", "pytest"),
+                "comfy": ("python", "C:/ComfyUI/main.py")}
     return process_inspector_v2.ProcessInfo(
         pid=pid, parent_pid=parent_pid, name="python.exe", cmdline=commands[kind],
         cwd=str(process_inspector_v2.REPO_ROOT), create_time=create_time,
@@ -75,6 +76,25 @@ def test_tree_grouping_preserves_unrelated_high_rss_and_stale_pytest(monkeypatch
     assert [(p["pid"], p["reasons"]) for p in risk["suspicious_processes"]] == [
         (20, ["high_rss_512mb_plus", "stale_pytest_process"])
     ]
+
+
+@pytest.mark.parametrize(
+    "shape,roots",
+    [
+        ([(10, None, "comfy"), (11, 10, "comfy")], [10]),
+        ([(10, None, "comfy"), (11, 10, "comfy"), (20, None, "comfy")], [10, 20]),
+    ],
+)
+def test_a_second_comfyui_is_named_and_holds_nothing(monkeypatch, shape, roots):
+    processes = [_tree_process(*item) for item in shape]
+    monkeypatch.setattr(process_inspector_v2, "iter_stablenew_like_processes", lambda: iter(processes))
+    risk = process_inspector_v2.collect_process_risk_snapshot()
+    assert risk["comfy_runtime_tree_roots"] == roots
+    assert risk["comfy_runtime_tree_count"] == len(roots)
+    named = [(p["pid"], p["reasons"]) for p in risk["suspicious_processes"]]
+    assert named == ([(pid, ["duplicate_comfy_process"]) for pid in (10, 11, 20)] if len(roots) > 1 else [])
+    # Job admission acts on ``status`` ("critical" refuses), so this stays what it was.
+    assert risk["status"] == "normal"
 
 
 class _DummyProcess:
