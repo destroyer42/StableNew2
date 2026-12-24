@@ -170,7 +170,7 @@ def check_graph(graph: object, checkpoint_file: str, prefix: object) -> None:
         and _whole(width, 64, 4096)
         and _whole(height, 64, 4096)
         and width % 8 == height % 8 == 0
-        and _whole(seed, 0, 2**32 - 1)
+        and _whole(seed, 0, 2**64 - 1)
         and _whole(steps, 1, 150)
         and type(cfg) is float
         and 0.0 <= cfg <= 100.0

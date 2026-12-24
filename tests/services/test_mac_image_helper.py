@@ -369,6 +369,18 @@ def test_any_other_graph_is_refused_before_comfyui_is_contacted(mac, change) -> 
     assert mac.comfy.calls == [] and _files(mac.root) == before
 
 
+def test_a_seed_and_a_whole_number_cfg_from_the_pc_pass_up_to_comfyuis_own_limit() -> None:
+    request = _compile()
+    graph = json.loads(request.graph)
+    assert type(graph["7"]["inputs"]["cfg"]) is float  # the PC always writes 7.0, never 7
+    prefix = graph["9"]["inputs"]["filename_prefix"]
+    graph["7"]["inputs"]["seed"] = 2**64 - 1
+    helper.check_graph(graph, FILE, prefix)
+    graph["7"]["inputs"]["seed"] = 2**64
+    with pytest.raises(helper.HelperError):
+        helper.check_graph(graph, FILE, prefix)
+
+
 @pytest.mark.parametrize("prefix", ["../x", "stablenew/sdxl_" + "0" * 64, "stablenew/x", None])
 def test_the_prefix_must_be_the_requests_own(mac, prefix) -> None:
     header, _ = mac.submit(_compile(), output_prefix=prefix)
