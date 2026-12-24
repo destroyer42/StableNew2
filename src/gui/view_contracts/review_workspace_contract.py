@@ -34,6 +34,7 @@ from src.review.archive import (
     archived_location,
     archived_variants,
 )
+from src.review.clip_job import is_clip
 from src.review.review_evidence import (
     DISPOSITION_CLEARED,
     DISPOSITION_HOLD,
@@ -166,15 +167,27 @@ def undo_rating_text(removed: int, image_paths: Sequence[Any]) -> str:
     )
 
 
-def selection_label_text(total: int, shown: int, filter_label: str = "") -> str:
-    """The header count: what the list shows, and how many of the set the current filter hides."""
+def _count_text(images: int, clips: int) -> str:
+    parts = [f"{images} image(s)"] if images or not clips else []
+    return ", ".join([*parts, f"{clips} clip(s)"] if clips else parts)
+
+
+def media_count_text(paths: Sequence[str | os.PathLike[str]]) -> str:
+    """``3 image(s)``, ``2 clip(s)`` or ``3 image(s), 2 clip(s)``."""
+
+    clips = sum(is_clip(os.fspath(path)) for path in paths)
+    return _count_text(len(paths) - clips, clips)
+
+
+def selection_label_text(total: int, shown: int, filter_label: str = "", *, clips: int = 0) -> str:
+    """The header count: what the list shows, and how many of the set (``clips`` of them clips) the filter hides."""
 
     if not total:
         return "No images selected"
     if shown == total:
-        return f"{total} image(s) selected"
+        return f"{_count_text(total - clips, clips)} selected"
     scope = f" ({filter_label} filter)" if filter_label else ""
-    return f"{shown} of {total} image(s) shown{scope}"
+    return f"{shown} of {_count_text(total - clips, clips)} shown{scope}"
 
 
 def item_key(path: str | os.PathLike[str]) -> str:
@@ -977,6 +990,11 @@ class ReviewWorkspaceSession:
             return ActionState(False, "Select an image first.")
         if key in self._pending:
             return ActionState(False, "The previous decision for this image is still being saved.")
+        if disposition == "rework" and is_clip(item.path):
+            return ActionState(
+                False,
+                f"{item.name} is a clip and Re-work edits images. Retain, Discard or Hold it, or choose a lane.",
+            )
         if disposition == DISPOSITION_HOLD:
             if self.state_of(item.key) not in UNDECIDED:
                 return ActionState(
@@ -1424,7 +1442,10 @@ class ReviewWorkspaceSession:
             )
         if scope:
             return ActionState(True, f"Edits {scope[0].name}.")
-        if current is not None and self.item(current) is not None:
+        shown = self.item(current) if current is not None else None
+        if shown is not None and is_clip(shown.path):
+            return ActionState(False, f"This tool edits an image and {shown.name} is a clip.")
+        if shown is not None:
             return ActionState(True, "Edits the image shown.")
         return ActionState(False, "Select an image first.")
 
@@ -1458,4 +1479,5 @@ __all__ = [
     "collect_facts",
     "derive_state",
     "item_key",
+    "media_count_text",
 ]
