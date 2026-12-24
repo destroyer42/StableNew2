@@ -115,8 +115,8 @@ def queue_on_this_pc(controller: Any) -> None:
             add_to_queue_v2()
         else:
             controller.on_add_to_queue()
-    except Exception as exc:
-        logger.debug("[PreviewPanel] add to queue error: %s", exc)
+    except (AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        logger.warning("Preview could not add the job to the queue: %s", exc)
 
 
 __all__ = ["THE_MAC", "THIS_PC", "WorkerChoiceBar", "queue_on_this_pc"]
