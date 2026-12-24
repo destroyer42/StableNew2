@@ -11,6 +11,7 @@ from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.stage_cards_v2.validation_result import ValidationResult
 from src.gui.theme_v2 import BODY_LABEL_STYLE, SURFACE_FRAME_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import get_two_pair_form_column_specs
+from src.utils.picker_order import in_picker_order
 
 
 class AdvancedUpscaleStageCardV2(BaseStageCardV2):
@@ -366,7 +367,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
 
     @staticmethod
     def _set_combo_values(combo: ttk.Combobox, var: tk.StringVar, values: list[str]) -> None:
-        combo["values"] = values
+        combo["values"] = in_picker_order(values)  # the fallback below keeps the given order
         if values:
             current = var.get()
             if current in values:

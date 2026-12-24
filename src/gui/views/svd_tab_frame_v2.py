@@ -25,6 +25,7 @@ from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.submission_notice_v2 import SubmissionNotice
 from src.gui.widgets.tab_overview_panel_v2 import TabOverviewPanel, get_tab_overview_content
 from src.state.output_routing import OUTPUT_ROUTE_SVD, OUTPUT_ROUTE_TESTING
+from src.utils.picker_order import in_picker_order
 from src.video.loop_export import LOOP_MODES, MAX_EXTEND_SECONDS
 from src.video.rife_runtime import default_rife_multiplier
 from src.video.svd_config import (
@@ -195,10 +196,8 @@ class SVDTabFrameV2(ttk.Frame):
 
         model_options = self._get_model_options()
         preferred_model = get_default_svd_model_id()
-        if preferred_model in model_options:
-            default_model = preferred_model
-        else:
-            default_model = model_options[0] if model_options else preferred_model
+        keep_preferred = preferred_model in model_options or not model_options
+        default_model = preferred_model if keep_preferred else model_options[0]
 
         self.source_image_var = tk.StringVar()
         self.source_mode_var = tk.StringVar(value="single")
@@ -428,7 +427,7 @@ class SVDTabFrameV2(ttk.Frame):
             row,
             "Model",
             self.model_var,
-            model_options,
+            in_picker_order(model_options),
             help_key="model",
         )
         row += 1
@@ -912,7 +911,7 @@ class SVDTabFrameV2(ttk.Frame):
         current = self.model_var.get().strip()
         preferred = get_default_svd_model_id()
         if hasattr(self, "model_combo"):
-            self.model_combo.configure(values=values)
+            self.model_combo.configure(values=in_picker_order(values))
         if current in values:
             return
         if preferred in values:

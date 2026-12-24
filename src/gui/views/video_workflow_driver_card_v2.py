@@ -58,6 +58,7 @@ from src.gui.views.video_workflow_whole_driver_option_v2 import WholeDriverOptio
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.utils.picker_order import in_picker_order
 from src.video.motion_intent import choice_for_frames, duration_options
 from src.video.motion_library.handoff import binding_for_submission
 from src.video.motion_presets import INTENT_FOLLOW_DRIVER, preset_by_id
@@ -258,7 +259,7 @@ class TwoShotOption(ttk.Frame):
         plan, refusal = None, ""
         self._fit_default_length(pairing)
         if pairing is not None:
-            self.engine_combo["values"] = [p.prompt_label for p in pairings]
+            self.engine_combo["values"] = in_picker_order(p.prompt_label for p in pairings)
             self.engine_var.set(pairing.prompt_label)
             try:
                 driven, prompt = self._engines_of(pairing)

@@ -23,7 +23,11 @@ def prompt_ai_target_projections(
     if combo is None or not callable(normalize) or not callable(project):
         return {}
     resolver = ContentVisibilityResolver(visibility_mode)
-    model_names = tuple(dict.fromkeys(normalize(name) for name in combo["values"]))
+    shown = tuple(combo["values"])
+    # The box is sorted for reading. A long list is still cut in the order the panel holds, then shown as in the box.
+    held = getattr(base_panel, "_model_name_map", None)
+    listed = [name for name in held if name in shown] if isinstance(held, dict) else []
+    model_names = tuple(dict.fromkeys(normalize(name) for name in (*listed, *shown)))
     choices: dict[str, tuple[str, ModelControlProjection]] = {}
     for projection in project(name for name in model_names if name and len(name) <= 200):
         policy = projection.policy
@@ -41,7 +45,8 @@ def prompt_ai_target_projections(
         choices[name] = (label, projection)
         if len(choices) == _MAX_TARGETS:
             break
-    return choices
+    places = {name: place for place, name in enumerate(map(normalize, shown))}
+    return dict(sorted(choices.items(), key=lambda item: places.get(item[0], len(places))))
 
 
 def prompt_ai_targets(base_panel: Any, visibility_mode: str) -> tuple[tuple[str, str], ...]:

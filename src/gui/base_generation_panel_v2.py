@@ -36,6 +36,7 @@ from src.gui_v2.model_policy_projection import ModelControlProjection
 from src.image_backends.model_policy import CONTROL_VAE, ControlMode
 from src.prompting.pack_model_settings import SettingsFit, fixed_text
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 from src.utils.webui_resource_names import (
     normalize_vae_config_value,
     strip_webui_resource_suffix,
@@ -213,7 +214,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._helper_label = helper
         row_idx += 1
 
-        model_values = self._build_model_values()
+        model_values = in_picker_order(self._build_model_values())
         self._model_combo = self._build_combo(parent, self.model_var, model_values)
         self._build_full_width_row(
             parent,
@@ -244,7 +245,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         row_idx += 1
 
         if self._include_vae:
-            vae_values = self._build_vae_values()
+            vae_values = in_picker_order(self._build_vae_values())
             self._vae_combo = self._build_combo(parent, self.vae_var, vae_values)
             self._setting_widgets["vae"] = self._build_full_width_row(
                 parent,
@@ -265,13 +266,15 @@ class BaseGenerationPanelV2(BaseStageCardV2):
 
         self._sampler_combo = self._build_combo(parent, self.sampler_var, [])
         if self._samplers:
-            self._sampler_combo["values"] = tuple(self._samplers)
+            self._sampler_combo["values"] = tuple(in_picker_order(self._samplers))
         else:
             self._sampler_combo["values"] = tuple(
-                self._names_from_adapter(
-                    self._sampler_adapter,
-                    "get_sampler_names",
-                    "get_available_samplers",
+                in_picker_order(
+                    self._names_from_adapter(
+                        self._sampler_adapter,
+                        "get_sampler_names",
+                        "get_available_samplers",
+                    )
                 )
             )
         self._build_sampler_row(parent, row_idx)
@@ -293,7 +296,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         if self._sampler_combo is not None:
             self._setting_widgets["sampler"] = (sampler_label, self._sampler_combo)
 
-        scheduler_values = self._available_schedulers()
+        scheduler_values = in_picker_order(self._available_schedulers())
         self._scheduler_combo = self._build_combo(parent, self.scheduler_var, scheduler_values)
         scheduler_label = ttk.Label(parent, text="Scheduler", style=BODY_LABEL_STYLE)
         scheduler_label.grid(row=row_idx, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -722,13 +725,15 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             matches = [display for display, internal in mapping.items() if identity == internal]
             if not matches and identity:
                 entry = picker_entry(entries, identity)
-                if entry is not None and not getattr(getattr(entry, "picker", None), "excluded", False):
+                if entry is not None and not getattr(
+                    getattr(entry, "picker", None), "excluded", False
+                ):
                     name = str(getattr(entry, "name", entry))
                     matches = [display for display, internal in mapping.items() if name == internal]
             self._model_name_map = mapping
             self._show_hidden_count(hidden_count)
             if self._model_combo is not None:
-                self._model_combo["values"] = tuple(mapping)
+                self._model_combo["values"] = tuple(in_picker_order(mapping))
                 if len(matches) == 1:
                     self.model_var.set(matches[0])
                 elif identity:
@@ -776,13 +781,15 @@ class BaseGenerationPanelV2(BaseStageCardV2):
                     if label in mapping and mapping[label] != name:
                         label = f"{label} [{name}]"
                     mapping[label] = name
-            self._vae_combo["values"] = tuple(mapping)
+            self._vae_combo["values"] = tuple(in_picker_order(mapping))
             self._vae_name_map = mapping
             if policy is None or policy.control(CONTROL_VAE).mode is ControlMode.CONFIGURABLE:
                 selected = options.resolve(current)
                 if selected is None:
                     self._vae_issue = f"VAE '{current}' was reset to model default because it is incompatible or unavailable."
-                label = next((label for label, name in mapping.items() if name == selected), default)
+                label = next(
+                    (label for label, name in mapping.items() if name == selected), default
+                )
                 if self.vae_var.get() != label:
                     self.vae_var.set(label)
         self._show_picker_status()
@@ -868,7 +875,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             return  # missing/failed resource response is not an instruction to clear intent
         if variable is self.scheduler_var:
             self._scheduler_options = new_values
-        combo["values"] = new_values
+        # Only what is shown is sorted: the fallback below stays the backend's own first entry.
+        combo["values"] = tuple(in_picker_order(new_values))
         reverse_lookup = {}
         if variable is self.model_var:
             reverse_lookup = {

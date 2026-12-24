@@ -13,6 +13,7 @@ from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
+from src.utils.picker_order import in_picker_order
 from src.video.ltx25_loras import available_ltx_loras, ltx_lora_projection
 
 _NONE = "None"
@@ -74,7 +75,7 @@ class LtxLoraPanel(ttk.Frame):
             found = []
         fitting = [row["name"] for row in found if row["fits"]]
         hidden = len(found) - len(fitting)
-        self.combo.configure(values=[_NONE, *fitting])
+        self.combo.configure(values=[_NONE, *in_picker_order(fitting)])
         extra = (
             f" {hidden} other LoRA(s) are not listed: their files do not say LTX-2."
             if hidden
@@ -117,7 +118,7 @@ class LtxLoraPanel(ttk.Frame):
                 values = list(self.combo.cget("values") or ())
                 chosen = str(slots[0].get("name"))
                 if chosen not in values:
-                    self.combo.configure(values=[*values, chosen])
+                    self.combo.configure(values=in_picker_order([*values, chosen], top=(_NONE,)))
                 self.name_var.set(chosen)
                 number = slots[0].get("strength")
                 self.strength_var.set("" if number in (None, "") else f"{float(number):g}")

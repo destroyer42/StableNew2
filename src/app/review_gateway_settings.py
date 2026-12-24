@@ -31,6 +31,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_VERSION_KEY,
 )
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, lock_manifest_block
+from src.utils.picker_order import in_picker_order
 
 #: The version of the descriptor set. It is recorded on every adjusted job, so History and Learning can tell which
 #: bounds and bindings a value was chosen under.
@@ -286,7 +287,7 @@ def descriptors(
         options: dict[str, Any] = {}
         if setting.kind == "choice":
             # The id is the sampler's own name.
-            options["choices"] = [choice_entry(name) for name in listed]
+            options["choices"] = [choice_entry(name) for name in in_picker_order(listed)]
         if setting.kind == "text":
             options.update(max_length=PROMPT_EXTRA_MAX, default="")
         elif setting.kind == "seed":

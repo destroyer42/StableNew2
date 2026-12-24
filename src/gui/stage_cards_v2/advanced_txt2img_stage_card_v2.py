@@ -21,6 +21,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 from src.utils.webui_resource_names import normalize_vae_config_value, vae_names_match
 
 
@@ -113,7 +114,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.sampler_combo = ttk.Combobox(
                 self.sampler_section,
                 textvariable=self.sampler_var,
-                values=sampler_values,
+                values=in_picker_order(sampler_values),
                 state="readonly",
                 width=18,
                 style="Dark.TCombobox",
@@ -195,7 +196,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.model_combo = ttk.Combobox(
                 meta,
                 textvariable=self.model_var,
-                values=model_display_names,
+                values=in_picker_order(model_display_names),
                 state="readonly",
                 width=18,
                 style="Dark.TCombobox",
@@ -212,7 +213,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.vae_combo = ttk.Combobox(
                 meta,
                 textvariable=self.vae_var,
-                values=vae_display_names,
+                values=in_picker_order(vae_display_names),
                 state="readonly",
                 width=18,
                 style="Dark.TCombobox",
@@ -430,7 +431,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.refiner_model_combo = ttk.Combobox(
             self._refiner_options_frame,
             textvariable=self.refiner_model_var,
-            values=refiner_values,
+            values=in_picker_order(refiner_values),
             state="readonly",
             style="Dark.TCombobox",
         )
@@ -502,7 +503,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.hires_upscaler_combo = ttk.Combobox(
             self._hires_options_frame,
             textvariable=self.hires_upscaler_var,
-            values=upscaler_values,
+            values=in_picker_order(upscaler_values),
             state="readonly",
             style="Dark.TCombobox",
         )
@@ -525,7 +526,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._hires_model_combo = ttk.Combobox(
             self._hires_options_frame,
             textvariable=self.hires_model_var,
-            values=hires_model_values,
+            values=in_picker_order(hires_model_values),
             state="readonly",
             style="Dark.TCombobox",
         )
@@ -1230,7 +1231,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
 
     @staticmethod
     def _set_combo_values(combo: ttk.Combobox, var: tk.Variable, values: list[str]) -> None:
-        combo["values"] = values
+        combo["values"] = in_picker_order(values)  # the fallback below keeps the given order
         if values:
             current = var.get()
             if current in values:

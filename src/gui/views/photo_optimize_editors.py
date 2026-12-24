@@ -8,6 +8,7 @@ from tkinter import ttk
 from src.gui.view_contracts.workspace_density_contract import wrap_width
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.photo_optimize.editing import PromptEdit, field_defaults, pipeline_mask
+from src.utils.picker_order import in_picker_order
 
 
 def review_dialog(parent, title: str, text: str, *, accept="Confirm") -> bool:
@@ -170,7 +171,7 @@ class PhotoBatchEditor(ttk.Frame):
                 else None
             )
             if kind:
-                combo.configure(values=resources.get(kind, []))
+                combo.configure(values=in_picker_order(resources.get(kind) or []))
 
 
 def pipeline_copy_dialog(parent, snapshot, scope, on_review):

@@ -17,6 +17,7 @@ from typing import Any, cast
 from src.gui.gui_invoker import GuiInvoker
 from src.learning import embedding_experiment as ee
 from src.learning.embedding_inventory import InventoryRow, discover_embeddings, inventory_rows
+from src.utils.picker_order import in_picker_order
 
 NONE_CHOICE = "(none: the tested position starts empty)"
 Loader = Callable[[Callable[[], bool]], Mapping[str, Any]]
@@ -206,7 +207,7 @@ class EmbeddingExperimentDesignFrame(ttk.LabelFrame):
         tested = self._tested()
         current = self._current()
         self._original_names = {self._label(n): n for n, _ in current}
-        self.original_box.configure(values=(NONE_CHOICE, *self._original_names))
+        self.original_box.configure(values=(NONE_CHOICE, *in_picker_order(self._original_names)))
         if tested and tested.casefold() not in {n.casefold() for n, _ in current}:
             self.original_var.set(NONE_CHOICE)
             tested = None

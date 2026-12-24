@@ -138,8 +138,8 @@ def test_base_picker_uses_component_catalog_and_preserves_exact_backend_values(t
     assert "Encoder" not in panel._model_combo["values"]
     assert tuple(panel._vae_combo["values"]) == (
         "No VAE (model default)",
-        "XL VAE",
         "Ambiguous (unverified)",
+        "XL VAE",
     )
     assert panel.get_overrides()["vae"] == x_vae.name
 

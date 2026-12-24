@@ -19,11 +19,12 @@ import hashlib
 import logging
 import secrets
 from collections.abc import Mapping, Sequence
+from operator import itemgetter
 from pathlib import PureWindowsPath
 from typing import Any
 
 from src.app.phone_control import pack_settings, picture_loras, recipe_extras, refpack
-from src.app.phone_control.descriptors import choice_entry, entry, setting_set
+from src.app.phone_control.descriptors import MAX_CHOICES, choice_entry, entry, setting_set
 from src.app.phone_control.pack_stages import stages_line
 from src.app.phone_control.pack_summary import job_count, run_only, slot_changes, word_changes
 from src.app.phone_control.pack_variations import RowVariations, row_variations
@@ -59,6 +60,7 @@ from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
 from src.utils import review_gateway_flags as gateway_flags
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -200,10 +202,11 @@ def descriptor_set(
         named = _named(found, key)
         if key == "model":  # DATA-HOLES: offered choices only; a chosen id still resolves
             named = {choice: name for choice, name in named.items() if not is_hidden(name)}
-        return [
+        listed = [
             choice_entry(choice, _file_label(name) if key in ("model", "vae") else name)
             for choice, name in named.items()
         ]
+        return in_picker_order(listed[:MAX_CHOICES], key=itemgetter("label"))  # cut first
 
     shown = [
         entry(

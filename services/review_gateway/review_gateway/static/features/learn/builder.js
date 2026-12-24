@@ -8,6 +8,7 @@ import { closeSheet, el, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { isStageGroup, membersOf, stageLabels } from "../../core/groups.js";
 import { mediaUrl } from "../../core/media.js";
+import { byLabel } from "../../core/pickerorder.js";
 import { askTest } from "./ask.js";
 
 const learning = () => section("learning")?.body || null;
@@ -42,10 +43,11 @@ function valuesFor(spec, limits) {
   if (spec.kind === "choice") {
     const boxes = (spec.choices || []).map((choice) => {
       const input = el("input", { type: "checkbox", value: choice.id });
-      return { input, node: el("label", { class: "learn-tick" }, [input, el("span", { text: choice.label })]) };
+      return { input, label: choice.label, node: el("label", { class: "learn-tick" }, [input, el("span", { text: choice.label })]) };
     });
     return {
-      nodes: [el("div", { class: "learn-choices", role: "group", "aria-label": `${spec.label} variations` }, boxes.map((b) => b.node))],
+      nodes: [el("div", { class: "learn-choices", role: "group", "aria-label": `${spec.label} variations` }, byLabel(boxes).map((b) => b.node))],
+      // In the PC's order, not the drawn one: it is the order the test's jobs run in.
       read: () => ({ values: boxes.filter((b) => b.input.checked).map((b) => b.input.value) }),
       onChange: () => {},
     };

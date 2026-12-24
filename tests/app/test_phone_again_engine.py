@@ -10,7 +10,7 @@ import pytest
 from src.app.phone_control import clip_again
 from src.app.phone_control.item_settings import HANDLER
 from src.app.phone_control.plan import ControlContext
-from src.app.phone_control.sections_engines import engine_catalog
+from src.app.phone_control.sections_engines import engine_catalog, shown_engines
 from src.video.motion_rerun import DriverBinding, intent_snapshot
 from tests.app.test_phone_control_clips import (  # noqa: F401 - fixtures
     LTX_ID,
@@ -128,7 +128,9 @@ def test_the_sheet_is_told_the_engines_only_when_it_asks(env, upscale_ready) -> 
     validate_def(found, "control_result_item_settings")
     again = found["again"]
     assert again["engine"] == stage(parent)["workflow_id"]
-    assert [row["id"] for row in again["engines"]] == [e.key for e in engine_catalog().engines]
+    assert [row["id"] for row in again["engines"]] == [
+        e.key for e in shown_engines(engine_catalog().engines)
+    ]
     assert again["finishing"]["upscale"] == "seedvr2"
     rows = {row["id"]: row for row in again["engines"]}
     assert "why" not in rows[LTX_ID]

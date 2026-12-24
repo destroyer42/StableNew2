@@ -56,6 +56,7 @@ from src.pipeline.adetailer_profiles import (
 )
 from src.services.ui_state_store import UIStateStore
 from src.utils.bounded_work_pool import PoolExecutor, get_gui_work_pool
+from src.utils.picker_order import in_picker_order
 
 _MODE_LABELS = {
     "single": "Single Face",
@@ -104,6 +105,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         # Under Forge the generic detector lists are not installed: offer only the managed runtime's accepted set.
         forge_fallbacks = configured_adetailer_detector_fallbacks()
         self._forge_detectors = forge_fallbacks is not None
+        self._lists_as_they_came: dict[str, list[str]] = {}
         self._available_face_detectors: list[str] | None = None
         self._available_hand_detectors: list[str] | None = None
         if forge_fallbacks is not None:
@@ -435,7 +437,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Detector Model",
             self.face_model_var,
-            self.MODEL_OPTIONS,
+            in_picker_order(self.MODEL_OPTIONS),
             help_key="detector_model",
         )
         self._model_combo = self._face_model_combo
@@ -447,7 +449,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Sampler",
             self.face_sampler_var,
-            self.SAMPLER_OPTIONS,
+            in_picker_order(self.SAMPLER_OPTIONS),
             help_key="sampler",
         )
         self._sampler_combo = self._face_sampler_combo
@@ -458,7 +460,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Scheduler",
             self.face_scheduler_var,
-            self.SCHEDULER_OPTIONS,
+            in_picker_order(self.SCHEDULER_OPTIONS),
             help_key="scheduler",
         )
         self._face_widgets.append(self._scheduler_combo)
@@ -535,7 +537,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Detector Model",
             self.hands_model_var,
-            self.HAND_MODEL_OPTIONS,
+            in_picker_order(self.HAND_MODEL_OPTIONS),
             help_key="detector_model",
         )
         self._hand_widgets.append(self._hands_model_combo)
@@ -545,7 +547,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Sampler",
             self.hands_sampler_var,
-            self.SAMPLER_OPTIONS,
+            in_picker_order(self.SAMPLER_OPTIONS),
             help_key="sampler",
         )
         self._hand_widgets.append(self._hand_sampler_combo)
@@ -555,7 +557,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             row,
             "Scheduler",
             self.hands_scheduler_var,
-            self.SCHEDULER_OPTIONS,
+            in_picker_order(self.SCHEDULER_OPTIONS),
             help_key="scheduler",
         )
         self._hand_widgets.append(hand_scheduler)
@@ -1438,7 +1440,9 @@ class ADetailerStageCardV2(BaseStageCardV2):
             current = self.stage_model_override_var.get().strip() or self.STAGE_MODEL_INHERIT
             if current not in stage_values:
                 stage_values.append(current)
-            self._stage_model_combo.configure(values=tuple(stage_values), state="readonly")
+            self._stage_model_combo.configure(
+                values=tuple(in_picker_order(stage_values)), state="readonly"
+            )
 
     def _configure_combo(
         self,
@@ -1451,13 +1455,16 @@ class ADetailerStageCardV2(BaseStageCardV2):
         if combo is None:
             return
         cleaned = [str(value) for value in values if str(value).strip()]
-        existing = list(combo.cget("values"))
-        final_values = cleaned or existing
+        # The box shows its names sorted; the first name of the list as it came stays the fallback.
+        came = self._lists_as_they_came
+        final_values = cleaned or came.get(str(combo)) or list(self.SAMPLER_OPTIONS)
         current_value = variable.get()
         if keep_current and current_value and current_value not in final_values:
             # An unavailable saved selection stays visible and unchanged; the projection reports it, nothing replaces it.
             final_values = [*final_values, current_value]
-        combo.configure(values=tuple(final_values), state="readonly", style=DARK_COMBOBOX_STYLE)
+        came[str(combo)] = final_values
+        shown = tuple(in_picker_order(final_values))
+        combo.configure(values=shown, state="readonly", style=DARK_COMBOBOX_STYLE)
         if final_values and not keep_current:
             current = variable.get()
             if current not in final_values:

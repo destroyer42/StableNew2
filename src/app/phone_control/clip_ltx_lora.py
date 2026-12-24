@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
 from src.app.phone_control.clip_helpers import refusal
+from src.utils.picker_order import in_picker_order
 from src.video.ltx25_loras import (
     LTX_LORA_RECIPE_NAME,
     LTX_LORA_RECIPE_SHA,
@@ -56,7 +57,7 @@ def catalog(
     return {
         **found,
         "step": STRENGTH_STEP,
-        "loras": [row["name"] for row in rows if row["fits"]],
+        "loras": in_picker_order(row["name"] for row in rows if row["fits"]),
         "not_listed": sum(1 for row in rows if not row["fits"]),
         "workflows": [f"{workflow} {version}" for workflow, version in sorted(LTX_LORA_WORKFLOWS)],
     }
