@@ -167,10 +167,9 @@ def test_with_forge_or_automatic_the_forge_name_is_kept(engine: dict, setting: s
         (made_on_forge(steps=8), "runs exactly 4 steps"),
         (made_on_forge(cfg_scale=3.5), "runs exactly CFG 1"),
         (made_on_forge(width=832), "runs only these sizes"),
-        (made_on_forge(negative_prompt="blur"), "takes no negative prompt"),
         (made_on_forge(stage="img2img"), "cannot edit a picture"),
     ],
-    ids=["9b", "lora", "steps", "cfg", "size", "negative", "edit"],
+    ids=["9b", "lora", "steps", "cfg", "size", "edit"],
 )
 def test_what_comfyui_cannot_take_keeps_the_name_and_says_why(
     engine: dict, payload: dict[str, Any], words: str
@@ -178,6 +177,11 @@ def test_what_comfyui_cannot_take_keeps_the_name_and_says_why(
     model, note = phone_recipe(payload)
     assert model == payload["stage_manifest"]["model"]
     assert words in note and "picture engine" in note and note.count(". ") == 0
+
+
+def test_a_recorded_negative_prompt_goes_to_the_comfyui_entry(engine: dict) -> None:
+    # KLEIN-NAG-DEFAULT: ComfyUI's Klein takes a negative prompt, so a recorded one no longer keeps the Forge name.
+    assert phone_recipe(made_on_forge(negative_prompt="blur")) == (COMFY, "")
 
 
 def test_missing_comfyui_files_keep_the_name_and_say_why(

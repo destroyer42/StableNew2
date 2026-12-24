@@ -11,7 +11,7 @@ import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
-import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf } from "./packfit.js";
+import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, negativeCostLine } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
@@ -211,6 +211,7 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
     fields[0],
     loraPicker(boxes.positive, { id: state.values.model, family: chosenModel(fitBody()?.models || []) }),
     ...fields.slice(1),
+    negativeCostLine(settingsFor("run_pack"), state.values),
     ...(own?.nodes || []),
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,

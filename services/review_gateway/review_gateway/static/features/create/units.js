@@ -8,6 +8,7 @@
 // its two units. Its numbers can be changed, and its CFG is a box the owner ticks: it then stands in the run's CFG setting.
 
 import { section, settingsFor } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 
@@ -26,6 +27,8 @@ export function unitLines(row) {
 export const unitsOffered = () => Boolean(body());
 
 const NUMBERS = { weight: 2, keypoints_weight: 2, keypoints_start: 1, keypoints_end: 1 }; // each with its highest value
+// HELP-WIKI: one page for the two ends of the keypoint window.
+const NUMBER_HELP = { weight: "faces.instantid.strength", keypoints_weight: "faces.instantid.keypoints", keypoints_start: "faces.instantid.keypoints_window" };
 
 // The face model's own part: which one, InstantID's numbers and the CFG it was checked with. ``now`` is changed in place.
 function modelFields(now, state) {
@@ -52,7 +55,7 @@ function modelFields(now, state) {
       const label = t(`create.face.${name}`);
       boxes[name] = el("input", { type: "number", inputmode: "decimal", step: "0.05", min: "0", max: String(max), "aria-label": label, hook: `create.face.${name}` });
       boxes[name].value = String(now.values?.[name] ?? values[name]);
-      return el("label", { class: "pack-field" }, [el("span", { text: label }), boxes[name]]);
+      return helped(el("label", { class: "pack-field" }, [el("span", { text: label }), boxes[name]]), NUMBER_HELP[name]);
     });
     const mine = state.values.cfg_scale;
     const line = mine === undefined ? t("create.face.cfg_pc", { cfg }) : t("create.face.cfg_mine", { cfg, mine });

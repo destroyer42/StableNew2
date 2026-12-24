@@ -3,6 +3,7 @@
 // fields are the PC's "recipe_forms" section, and the PC checks every value again.
 
 import { bus } from "../../core/bus.js";
+import { helped, helpedKey } from "../../core/controls.js";
 import { el, show } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
@@ -92,7 +93,7 @@ function fieldsOf(descriptors, values, target) {
       const field = KINDS[spec.kind](spec, values[spec.key], target);
       const label = spec.unit ? `${spec.label} (${spec.unit})` : spec.label;
       const node = el("div", { class: "setting" }, [el("span", { class: "setting-name", text: label }), ...field.inputs]);
-      return { key: spec.key, node, ...field };
+      return { key: spec.key, node: helpedKey(node, spec.key, target), ...field };
     });
 }
 
@@ -275,7 +276,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
         : null,
       place,
       extras?.node,
-      editing ? el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }) : null,
+      editing ? helped(el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }), "prompts.recipe.revision") : null,
     ].filter(Boolean),
   );
   show(title, true, body);
