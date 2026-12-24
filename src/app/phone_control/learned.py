@@ -52,6 +52,7 @@ from src.gui.controllers.learning_loop_loader import LearningLoop
 from src.learning import experiment_abandon as abandon
 from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
+from src.learning.job_memo import JobMemo
 from src.learning.learning_digest import (
     KIND_FINISH_OR_CLOSE,
     KIND_MAKE_DEFAULT,
@@ -60,7 +61,6 @@ from src.learning.learning_digest import (
     MAX_TEST_IMAGES,
     Proposal,
 )
-from src.learning.job_memo import JobMemo
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
