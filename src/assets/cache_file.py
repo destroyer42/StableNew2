@@ -105,18 +105,19 @@ def read_cache_file(path: Path, *, attempts: int = READ_ATTEMPTS) -> CacheRead:
         except FileNotFoundError:
             return CacheRead(CacheState.MISSING, None, {})
         except UnicodeDecodeError:
-            state, version, entries = CacheState.UNREADABLE, None, {}
+            found = CacheRead(CacheState.UNREADABLE, None, {}, signature)
         except OSError:
             if attempt < attempts - 1:
                 time.sleep(0.05 * (attempt + 1))
             continue
         else:
-            state, version, entries = _parse(text)
-        found = CacheRead(state, version, entries, signature)
-        if state is CacheState.OK:
+            found = CacheRead(*_parse(text), signature)
+        if found.state is CacheState.OK:
             _LAST_GOOD[path] = found
         else:
-            logger.warning("Asset registry cache %s cannot be used: %s", path.name, state.value)
+            logger.warning(
+                "Asset registry cache %s cannot be used: %s", path.name, found.state.value
+            )
         return found
     return CacheRead(CacheState.UNAVAILABLE, None, {})
 

@@ -34,16 +34,14 @@ and kind before reusing a cached hash. Any mismatch, missing cache, or corrupt
 cache recomputes streamed SHA-256 safely. A registry snapshot can therefore
 contain locally installed bytes even when A1111 currently skips them.
 
-A process keeps the last readable copy of the cache and checks the file with one
-`stat` per lookup, so rows another process saved are seen without a restart. A
-file that is briefly held is retried for about two seconds, then that copy is
-used; rows that could not be saved are kept in memory for the next save. A
-damaged file is reported, and never replaced by an empty one. Abandoned temp
-files of the cache are removed after an hour.
+A process checks the cache with one `stat` per lookup, so rows saved elsewhere are
+seen without a restart. A held file is retried for about two seconds, then the
+last readable copy is used and unsaved rows wait in memory. A damaged file is
+reported, never replaced by an empty one.
 
 A row whose file is gone does not count against a present file of the same name.
-`src/app/asset_catch_up.py` hashes new files in the background while no job runs;
-a file that was only moved (same kind, name, size and time) keeps its hash.
+`src/app/asset_catch_up.py` hashes new files while no job runs; a moved file keeps
+its hash.
 
 ## Execution profile and validation
 

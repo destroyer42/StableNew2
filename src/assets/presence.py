@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 
@@ -32,3 +32,16 @@ def prefer_present(items: Iterable[T], paths_of: Callable[[T], Iterable[Path]]) 
         return found
     present = [item for item in found if any(not is_gone(path) for path in paths_of(item))]
     return present or found
+
+
+def records_with_present_file(
+    records: Iterable[Any], kind: Any, matches: Callable[[Path], bool]
+) -> list[Any]:
+    """The registry records with a matching location of this kind; rows of gone files only when no other is left."""
+
+    named = []
+    for record in records:
+        paths = [item.path for item in record.locations if item.kind is kind and matches(item.path)]
+        if paths:
+            named.append((record, paths))
+    return [record for record, _paths in prefer_present(named, lambda item: item[1])]
