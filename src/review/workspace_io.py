@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -51,8 +51,11 @@ def scan_image_folder(
     limit: int = MAX_FOLDER_IMAGES,
     is_cancelled: Callable[[], bool] = lambda: False,
     skip: Sequence[Path] | None = None,
+    suffixes: Collection[str] = IMAGE_EXTENSIONS,
 ) -> FolderScan:
     """Recursively list supported images under ``root`` in sorted path order (the previous picker's ordering).
+
+    ``suffixes`` (lower case) widens that, for example to clips; ``limit`` counts every file listed.
 
     Review's archive (``<output root>/_archive``) is never listed: ``skip`` names the folders to leave out and
     defaults to the configured output root's archive. Opening the archive folder itself still lists it.
@@ -78,7 +81,7 @@ def scan_image_folder(
             if os.path.normcase(os.path.abspath(os.path.join(directory, name))) not in skipped
         ]
         for name in names:
-            if Path(name).suffix.lower() not in IMAGE_EXTENSIONS:
+            if Path(name).suffix.lower() not in suffixes:
                 continue
             candidate = Path(directory) / name
             if not candidate.is_file():
