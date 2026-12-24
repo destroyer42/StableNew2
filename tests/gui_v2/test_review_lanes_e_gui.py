@@ -446,7 +446,9 @@ def test_hold_by_key_waits_undecided_in_later_and_undo_takes_it_back(tk_root, tm
             tab.images_list.get(1) == plain == "[To review] s1.png"
         )  # an image without a hold is as before
         assert tab._current_key() == item_key(paths[1])  # the next one is shown
-        assert tab.last_decision_strip.word.cget("text") == "Later"  # the lane, as the phone says it
+        assert (
+            tab.last_decision_strip.word.cget("text") == "Later"
+        )  # the lane, as the phone says it
         assert tab.last_decision_strip.reasons.cget("text") == "Not decided"
 
         tab._on_decision_key("undo")

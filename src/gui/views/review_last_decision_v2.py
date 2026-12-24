@@ -184,7 +184,9 @@ class LastDecisionStrip(ttk.Frame):
         reasons = [label(r) for r in last.reasons]
         if last.disposition == DISPOSITION_HOLD:
             # The lane takes the word's place, so "Not decided" moves beside it.
-            reasons = [_WORDS[DISPOSITION_HOLD][0]] if word else [last.lane] if last.lane else reasons
+            reasons = (
+                [_WORDS[DISPOSITION_HOLD][0]] if word else [last.lane] if last.lane else reasons
+            )
         self.show(
             last.path,
             last.disposition,
