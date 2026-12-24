@@ -52,6 +52,7 @@ from src.gui.controllers.learning_loop_loader import LearningLoop
 from src.learning import experiment_abandon as abandon
 from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
+from src.learning.job_memo import JobMemo
 from src.learning.learning_digest import (
     KIND_FINISH_OR_CLOSE,
     KIND_MAKE_DEFAULT,
@@ -81,6 +82,15 @@ CHANGED = "The evidence or the favourite changed since this card was shown. Noth
 NOT_UNDOABLE = "That change cannot be undone: it was already undone, or a later one replaced it."
 
 
+def _job_memo(repository: Any) -> JobMemo:
+    """One for each History repository, shared by the section's builds and the card actions."""
+
+    memo = getattr(repository, "_learned_job_memo", None)
+    if memo is None:
+        memo = repository._learned_job_memo = JobMemo()
+    return memo
+
+
 def loop_for(context: ControlContext) -> LearningLoop:
     """The desktop's own loop over the running application, with the publication lists read on the GUI thread."""
 
@@ -104,6 +114,7 @@ def loop_for(context: ControlContext) -> LearningLoop:
         snapshot_lookup=getattr(controller, "lookup_experiment_snapshot", None),
         catalogs=getattr(profiles, "catalogs", None),
         learning=controller,
+        job_memo=_job_memo(context.repository),
     )
     on_ui(app, loop.capture)
     # LEARNED-3: a model-level test card is not offered while the PC has no proven start picture for its model.

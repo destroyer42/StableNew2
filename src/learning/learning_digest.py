@@ -911,18 +911,24 @@ def load_digest(
     snapshot_lookup: SnapshotLookup | None = None,
     labels: Mapping[str, str] | None = None,
     clip_pair_report: Callable[[], pair_tables.ClipPairReport] | None = None,
+    read_facts: Callable[[Sequence[str]], Mapping[str, rates.JobFacts]] | None = None,
+    read_profiles: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
 ) -> Digest:
     """Read the existing sources and derive the digest. Blocking; call from a worker. Writes nothing.
 
     ``read_snapshots`` must be a read-only reader (``JobRepository.read_snapshots_for_jobs``). Without a publication
     service there is no controlled side, so nothing can be made a default; its profile store supplies the favorites.
+    ``read_facts`` and ``read_profiles`` give what a caller already derived from a job's snapshot (``job_memo``).
     """
 
     records = Path(records_path)
     problems: list[str] = []
     decisions = rates.read_current_decisions(records)
     job_ids = sorted({d.job_id for d in decisions if d.job_id})
-    facts = {job: rates.job_facts(snap) for job, snap in read_snapshots(job_ids).items()}
+    if read_facts is not None:
+        facts = read_facts(job_ids)
+    else:
+        facts = {job: rates.job_facts(snap) for job, snap in read_snapshots(job_ids).items()}
     report = rates.build_report(
         decisions, facts, labels=labels, reworks=rates.read_rework_results(records)
     )
@@ -958,7 +964,7 @@ def load_digest(
         DigestInputs(
             report=report,
             matched=rates.matched_model_rows(decisions, facts),
-            stage_picks=read_stage_picks(records, read_snapshots),
+            stage_picks=read_stage_picks(records, read_snapshots, read_profiles=read_profiles),
             experiments=_load_experiments(experiments_root, records, problems),
             models=models,
             sitting_outcomes=_load_sitting_outcomes(records, problems),
