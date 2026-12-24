@@ -16,7 +16,7 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.lora_keyword_dialog import LoRAKeywordDialog
 from src.gui_v2.lora_authoring_view import project_selected_lora
 from src.gui_v2.lora_browser import menu_loras, target_profile, visible_resource
-from src.image_backends.lora_weight_range import lora_weight_range
+from src.image_backends.lora_weight_range import lora_weight_range, lora_weight_refusal
 from src.image_backends.model_policy import ModelPolicy
 from src.utils.lora_keyword_detector import LoRAMetadata
 from src.utils.lora_scanner import LoRAResource, LoRAScanner, get_lora_scanner
@@ -293,6 +293,23 @@ class LoRAPickerPanel(ttk.Frame):
                 self.on_change_callback()
             self._notify_selection()
 
+        refusal_label = ttk.Label(
+            entry_frame,
+            text="",
+            justify="left",
+            wraplength=self.NAME_WRAP_LENGTH,
+            foreground="#e0a030",
+        )
+        refusal_label.grid(row=7, column=0, sticky="ew")
+        refusal_label.grid_remove()
+
+        def on_refused(message: str | None) -> None:
+            refusal_label.configure(text=message or "")
+            if message:
+                refusal_label.grid()
+            else:
+                refusal_label.grid_remove()
+
         low, high = self._slider_range(strength)
         slider = cast(Any, EnhancedSlider)(
             controls_row,
@@ -302,6 +319,9 @@ class LoRAPickerPanel(ttk.Frame):
             resolution=self.SLIDER_RESOLUTION,
             command=on_strength_change,
             length=180,
+            # The weight is stored to two places, so that is what the family's rule is asked about.
+            check=lambda value: lora_weight_refusal(self._lora_family, round(value, 2)),
+            on_refused=on_refused,
         )
         slider.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
@@ -352,6 +372,7 @@ class LoRAPickerPanel(ttk.Frame):
             "compatibility_label": compatibility_label,
             "trigger_label": trigger_label,
             "insert_button": insert_button,
+            "refusal_label": refusal_label,
         }
         self._refresh_selected_projection()
 
@@ -615,6 +636,7 @@ class LoRAPickerPanel(ttk.Frame):
         self._lora_family = str(family or "")
         for name, variable, _ in self._lora_entries:
             low, high = self._slider_range(variable.get())
+            cast(Any, self._entry_widgets[name]["refusal_label"]).grid_remove()  # its range is old
             cast(Any, self._entry_widgets[name]["strength_slider"]).slider.configure(
                 from_=low, to=high
             )

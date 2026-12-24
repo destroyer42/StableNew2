@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from src.controller.batch_output_resolution import OutputResolution, resolve_job_outputs
+from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.controller.ports import DefaultWorkflowRegistryPort
 from src.controller.ports.runtime_ports import WorkflowRegistryPort
 from src.controller.submission_policy_v26 import SubmissionPolicy
@@ -183,7 +184,23 @@ def build_batch_operations_service(controller: Any) -> BatchOperationsService | 
         if isinstance(
             getattr(getattr(job_service, "job_queue", None), "repository", None), JobRepository
         ):
-            return BatchOperationsService(job_service=job_service)
+            return BatchOperationsService(
+                job_service=job_service, app_state_provider=lambda: _app_state_of(controller)
+            )
+    return None
+
+
+def _app_state_of(controller: Any) -> Any:
+    """The app state holding the backend's resource lists, read when needed (it can be rebound)."""
+
+    pipeline = getattr(controller, "pipeline_controller", None)
+    for source, name in (
+        (controller, "app_state"),
+        (pipeline, "_app_state"),
+        (controller, "_app_state"),
+    ):
+        if (app_state := getattr(source, name, None)) is not None:
+            return app_state
     return None
 
 
@@ -197,8 +214,10 @@ class BatchOperationsService:
         replay_id_fn: Callable[[], str] | None = None,
         batch_id_fn: Callable[[], str] | None = None,
         workflow_registry: WorkflowRegistryPort | None = None,
+        app_state_provider: Callable[[], Any] | None = None,
     ) -> None:
         self._job_service = job_service
+        self._app_state_provider = app_state_provider
         self._scan_window = max(1, int(scan_window))
         self._max_candidates = max(1, int(max_candidates))
         self._workflow_registry = workflow_registry
@@ -521,6 +540,9 @@ class BatchOperationsService:
             )
             for index, source in enumerate(sources)
         ]
+        app_state = self._app_state_provider() if self._app_state_provider else None
+        if refusal := missing_upscaler_message(replays, app_state):
+            raise BatchOperationRefused(refusal)  # nothing queued, and the plan stays usable
         with self._lock:
             self._consumed_tokens.add(plan.token)
         pairs = tuple(

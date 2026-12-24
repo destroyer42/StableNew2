@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import threading
+from types import SimpleNamespace
 
 import pytest
 
-from src.controller.batch_operations_service import BatchOperationRefused
+from src.controller.batch_operations_service import (
+    BatchOperationRefused,
+    BatchOperationsService,
+    build_batch_operations_service,
+)
 from src.controller.job_history_service import JobHistoryService
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
+from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.queue.batch_membership import BatchKey, BatchKind, replay_origin_of
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.interrupt_marks import JobDispatchRecorder
@@ -25,6 +31,7 @@ from tests.helpers.batch_ops_201 import (
     status_of,
     video_njr,
 )
+from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 
 REVIEW = BatchKey(BatchKind.REVIEW, "rev")
 VIDEO = BatchKey(BatchKind.VIDEO_WORKFLOW, "vid")
@@ -517,3 +524,56 @@ def test_retry_is_refused_while_the_application_is_shutting_down(review):
     with pytest.raises(BatchOperationRefused, match="shutting down"):
         stack.operations.submit_retry(plan)
     assert stack.repository.count() == count
+
+
+# ------------------------------------------------------------------ a missing upscaler
+
+
+def _upscalers(*names):
+    entries = [SimpleNamespace(name=name, raw={"name": name}) for name in names]
+    return SimpleNamespace(resources={"upscalers": entries})
+
+
+def test_a_retry_with_a_missing_upscaler_queues_nothing_and_keeps_the_plan(stack, monkeypatch):
+    monkeypatch.setattr(
+        "src.controller.pipeline_controller_services.upscaler_admission.classify_record",
+        lambda _record: SimpleNamespace(held_by_webui_outage=True),
+    )
+    record = make_pipeline_njr(
+        job_id="up-0",
+        extra_metadata={
+            "review_batch": {"batch_id": "rev", "source_count": 1, "group_by_model": False},
+            "batch_id": "rev",
+            "submission_source": "review_tab",
+        },
+        config={"model": "sdxl", "enable_hr": True},
+        stage_chain=[make_stage_config(extra={"hr_upscaler": "4x-Added"})],
+    )
+    admit(stack, [record])
+    settle_fifo(stack, {0: "failed"}, result=_unavailable())
+    state = _upscalers("Lanczos")
+    controller = SimpleNamespace(job_service=stack.service, app_state=state)
+    operations = build_batch_operations_service(controller)
+    assert isinstance(operations, BatchOperationsService)
+    plan = operations.preflight_retry(REVIEW, ["up-0"])
+    before = stack.repository.identities()
+
+    with pytest.raises(BatchOperationRefused) as refused:
+        operations.submit_retry(plan)
+
+    assert str(refused.value) == missing_upscaler_message([record], state)
+    assert stack.repository.identities() == before
+
+    controller.app_state = _upscalers("Lanczos", "4x-Added")  # read again at each submission
+    assert len(operations.submit_retry(plan).admitted) == 1
+
+
+def test_an_unread_upscaler_list_never_blocks_a_retry(review):
+    stack, _ = review
+    operations = BatchOperationsService(
+        job_service=stack.service, app_state_provider=lambda: SimpleNamespace(resources={})
+    )
+
+    submission = operations.submit_retry(operations.preflight_retry(REVIEW, ["rev-2"]))
+
+    assert len(submission.admitted) == 1
