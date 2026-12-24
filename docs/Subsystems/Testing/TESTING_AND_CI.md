@@ -70,7 +70,7 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
 
-**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and `SOURCE_WIDE`, plus the phone rules if the page, its tests or `comfy_nodes/` change. `changed_skips.py` (also in `pr-tests (0)`) fails when changed tests add more skips to a group than its `skip_baseline.json` limit rises: `ceiling`, or `tool_ceiling` for `tool_nightly` files, which main skips. A raise needs a new group `note`. Locally, FFmpeg and Windows groups only warn.
+**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and `SOURCE_WIDE`, plus phone rules if the page, its tests or `comfy_nodes/` change. `changed_skips.py` (also `pr-tests (0)`) fails when changed tests add more skips to a group than its `skip_baseline.json` limit rises: `ceiling`, or `tool_ceiling` for `tool_nightly` files, which main skips. A raise needs a new group `note`. Locally, FFmpeg and Windows groups only warn.
 
 ## 5. The census and its sharding
 
