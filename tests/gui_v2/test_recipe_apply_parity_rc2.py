@@ -86,6 +86,9 @@ def test_apply_then_queue_equals_the_phone_job_for_the_same_recipe(tk_root, tmp_
     )
     app.generation_profiles = SimpleNamespace(service=profiles)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
+    tab.helper_loras_panel.restore(
+        None
+    )  # these recipes name no helper; applying one keeps the form's
     try:
         tab.set_source_image_path(image, lineage={"source_artifact_id": f"sha256:{digest}"})
         tab.prompt_text.insert("1.0", SCENE)
