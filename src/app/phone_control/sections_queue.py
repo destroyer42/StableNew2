@@ -29,7 +29,7 @@ from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.interrupt_marks import crash_note
 from src.queue.job_model import Job, JobPriority, JobStatus
-from src.queue.serial_attempt import chosen_worker, worker_words
+from src.queue.serial_attempt import chosen_worker, pc_first, worker_of_job, worker_words
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.after_clip import step_warnings_of
@@ -60,6 +60,10 @@ STRAY_FEATURE = gateway_flags.QUEUE_STRAY_STOP
 ORDER_FEATURE = gateway_flags.QUEUE_ORDER
 #: FARM-6A: the gateway part that takes ``mac_hold`` and the ``mac_check`` and ``mac_release`` queue ops.
 MAC_HOLD_FEATURE = gateway_flags.QUEUE_MAC_HOLD
+#: FARM-2A-4: the gateway part that takes ``running_jobs``, every running job with its worker, beside ``running``.
+RUNNING_JOBS_FEATURE = gateway_flags.QUEUE_RUNNING_JOBS
+#: The most rows ``running_jobs`` may hold (the schema's limit).
+RUNNING_SHOWN = 8
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -139,22 +143,28 @@ def from_phone(record: NormalizedJobRecord | None) -> bool:
     return isinstance(metadata, Mapping) and PHONE_SUBMISSION in metadata
 
 
-def running_job(service: Any, ordered: list[Job]) -> tuple[Job | None, bool]:
-    """``(job, stopping)``. A cancelled job the runner still holds is still using the GPU: it is "stopping"."""
+def running_rows(service: Any, ordered: list[Job]) -> list[tuple[Job, bool]]:
+    """Every running job as ``(job, stopping)``, this PC's first.
 
-    running = next((job for job in ordered if job.status is JobStatus.RUNNING), None)
-    if running is not None:
-        return running, False
-    held = getattr(service.runner, "current_job", None)
+    A cancelled job the runner still holds is still using its computer: it is "stopping"."""
+
+    listed = {job.job_id for job in ordered}
     # A QUEUED job the runner still references was returned to the queue (it is already a queued row, and runs
     # nothing); a CANCELLED one that is also listed as waiting is stale. Neither is a running row.
-    waiting = {job.job_id for job in ordered}
-    if (
-        getattr(held, "status", None) is JobStatus.CANCELLED
-        and getattr(held, "job_id", None) not in waiting
-    ):
-        return held, True
-    return None, False
+    stopping = [
+        job
+        for job in getattr(service.runner, "running_jobs", list)()
+        if job.status is JobStatus.CANCELLED and job.job_id not in listed
+    ]
+    running = [job for job in ordered if job.status is JobStatus.RUNNING]
+    ending = {job.job_id for job in stopping}
+    return [(job, job.job_id in ending) for job in pc_first([*running, *stopping])]
+
+
+def running_job(service: Any, ordered: list[Job]) -> tuple[Job | None, bool]:
+    """The first of ``running_rows``, for what can show or stop only one job."""
+
+    return next(iter(running_rows(service, ordered)), (None, False))
 
 
 def _entry(job_id: str, record: NormalizedJobRecord | None) -> dict[str, Any]:
@@ -272,6 +282,7 @@ def queue_section(
     decide: bool = False,
     stray: bool = False,
     mac: bool = False,
+    workers: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -282,19 +293,21 @@ def queue_section(
     ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``.
     ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``.
     ``stray``: the gateway takes the leftover engine named beside a memory hold.
-    ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release."""
+    ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release.
+    ``workers`` (FARM-2A-4): the gateway takes ``running_jobs``, every running job with the computer it runs on."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
         return None
     queue = service.job_queue
     ordered = queue.list_active_jobs_ordered()
-    running, stopping = running_job(service, ordered)
+    rows = running_rows(service, ordered)
+    running_ids = {job.job_id for job, _ in rows}
     waiting = [
         job
         for job in ordered
         if job.status is JobStatus.QUEUED
-        and (running is None or job.job_id != running.job_id)
+        and job.job_id not in running_ids
         and _JOB_ID.fullmatch(job.job_id)
     ]
     stats = getattr(app, "duration_stats_service", None)
@@ -332,8 +345,14 @@ def queue_section(
         "queued_total": len(waiting),
         "finished": finished,
     }
-    if running is not None and _JOB_ID.fullmatch(running.job_id):
-        body["running"] = _running_entry(app, running, stopping)
+    if rows and _JOB_ID.fullmatch(rows[0][0].job_id):
+        body["running"] = _running_entry(app, *rows[0])
+    if workers:
+        body["running_jobs"] = [
+            {**_running_entry(app, job, stopping), "worker": worker_of_job(job)}
+            for job, stopping in rows
+            if _JOB_ID.fullmatch(job.job_id)
+        ][:RUNNING_SHOWN]
     if batch:
         body["batch_cancel"] = True
     if order:
@@ -384,6 +403,7 @@ class QueueSectionSource:
         decide: bool = False,
         stray: bool = False,
         mac: bool = False,
+        workers: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -394,6 +414,7 @@ class QueueSectionSource:
         self._decide = decide
         self._stray = stray
         self._mac = mac
+        self._workers = workers
         self._clock = clock
         self._built: datetime | None = None
 
@@ -422,6 +443,7 @@ class QueueSectionSource:
             decide=self._decide,
             stray=self._stray,
             mac=self._mac,
+            workers=self._workers,
         )
         if section is None:
             return ()
@@ -436,6 +458,7 @@ __all__ = [
     "INBOX_FEATURE",
     "MAC_HOLD_FEATURE",
     "ORDER_FEATURE",
+    "RUNNING_JOBS_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "STRAY_FEATURE",
     "VIDEO_HOLD_FEATURE",
@@ -449,4 +472,5 @@ __all__ = [
     "queue_section",
     "record_of",
     "running_job",
+    "running_rows",
 ]

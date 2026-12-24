@@ -15,8 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 NAMES = {"current_job", "current_job_id", "get_current_job"}
 
 ALLOWED = {
-    "src/app/phone_control/sections_queue.py::running_job",
-    "src/app/queue_control_api.py::_close.check_and_schedule",
     "src/app/runtime_stack.py::build_live_update_service.busy",
     "src/app/runtime_stack.py::build_remote_update.queue_state",
     "src/app/runtime_stack.py::build_review_gateway_sync.busy",

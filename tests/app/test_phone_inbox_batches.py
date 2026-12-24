@@ -144,7 +144,8 @@ def test_section_sources_gate_each_shape_by_the_gateways_features(env, controls)
         ("queue_order", "queue_inbox_decide"),
         ("queue_inbox_decide", "queue_stray_stop"),
         ("queue_stray_stop", "queue_mac_hold"),
-        ("queue_mac_hold", ""),
+        ("queue_mac_hold", "queue_running_jobs"),
+        ("queue_running_jobs", ""),
     ]
     bodies = [[s.body for s in source.build()][0] for source in sources]
     assert ["batches" in body for body in bodies] == [False] * 3 + [True] * 6

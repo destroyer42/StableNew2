@@ -7,13 +7,16 @@ are in `%LOCALAPPDATA%\StableNew\queue-control\endpoint.json`. Calls are logged 
 python tools/queue_control.py status [--json] [--caller NAME]
 python tools/queue_control.py pause | resume
 python tools/queue_control.py move JOB_ID up|down|front|back    # a waiting job
-python tools/queue_control.py wait-idle [--running-only] --timeout SECONDS  # without the flag, queued jobs count
-python tools/queue_control.py hold --timeout SECONDS -- COMMAND [ARGS...]
+python tools/queue_control.py wait-idle [--running-only] [--pc-only] --timeout SECONDS
+python tools/queue_control.py hold [--pc-only] --timeout SECONDS -- COMMAND [ARGS...]
 python tools/queue_control.py close --timeout SECONDS   # end the app
 ```
 
 Exit codes: 0 done, 1 refused or failed, 2 app not running, 3 timed out. No cancel, clear, remove or submit. After an
 update, restart the app to get it.
+
+`wait-idle` counts queued jobs too, unless `--running-only`. It, `hold` and `close` wait for the jobs of every computer;
+`--pc-only` ignores a job on the Mac, for work that needs only this PC's graphics card.
 
 Run every GPU job through `hold`: it pauses, waits for the running job, runs the command and resumes, also on failure.
 An already paused queue stays paused. Exit code: the command's, never 0 if the resume fails. After a Task Manager

@@ -1,0 +1,281 @@
+"""FARM-2A-4: the phone's queue section and the queue tool show none, one or two running jobs, each with its computer."""
+
+from __future__ import annotations
+
+import io
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from src.app.phone_control import queue_ops
+from src.app.phone_control.plan import ControlContext
+from src.app.phone_control.sections import envelope
+from src.app.phone_control.sections_queue import (
+    MAC_HOLD_FEATURE,
+    RUNNING_JOBS_FEATURE,
+    queue_section,
+    running_job,
+    running_rows,
+)
+from src.app.queue_control_api import QueueControlServer, queue_status
+from src.app.review_gateway_protocol import utc_now
+from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import CONSENT_KEY
+from tests.app.test_phone_control_queue import QueueEnv, refused
+from tests.app.test_queue_control_api import FakeApp, _job, cli
+from tests.app.test_queue_control_close import FakeWindow
+from tests.helpers.njr_factory import make_pipeline_njr
+from tests.helpers.review_gateway_fakes import validate_def
+
+
+def on_mac(job):
+    """The same job, with a record that names the Mac."""
+    consent = {"target": "mac_image", "job_id": job.job_id}
+    job._normalized_record = make_pipeline_njr(
+        job_id=job.job_id, extra_metadata={CONSENT_KEY: consent}
+    )
+    return job
+
+
+# -- the phone's section ----------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def env(tmp_path):
+    environment = QueueEnv(tmp_path)
+    environment.pair()
+    yield environment
+    environment.close()
+
+
+def body(env, *, workers: bool = True) -> dict:
+    payload = envelope(queue_section(env.app, workers=workers), utc_now())
+    validate_def(payload, "catalog_section")
+    validate_def(payload["body"], "section_body_queue")
+    return payload["body"]
+
+
+def two_running(env) -> None:
+    """The Mac's job started first; the PC's is shown first all the same."""
+    env.add("mac-job", "pc-job", "next")
+    on_mac(env.jobs.job_queue.mark_running("mac-job"))
+    env.runner.current_job = env.jobs.job_queue.mark_running("pc-job")
+
+
+def shown(found: dict) -> list[tuple[str, str]]:
+    return [(job["job"], job["worker"]) for job in found["running_jobs"]]
+
+
+def test_the_section_without_a_running_job(env) -> None:
+    env.add("one")
+    found = body(env)
+    assert found["running"] is None and found["running_jobs"] == []
+
+
+def test_the_section_with_one_running_job_leaves_running_as_it_was(env) -> None:
+    env.add("one", "two")
+    env.start()
+    found, older = body(env), body(env, workers=False)
+    assert "running_jobs" not in older  # an older gateway
+    assert found.pop("running_jobs") == [{**older["running"], "worker": "local"}]
+    assert found == older
+
+
+def test_the_section_with_two_running_jobs_puts_the_pcs_first(env) -> None:
+    two_running(env)
+    found = body(env)
+    assert shown(found) == [("pc-job", "local"), ("mac-job", "mac")]
+    assert found["running"]["job"] == "pc-job" and "worker" not in found["running"]
+    assert [job["job"] for job in found["queued"]] == ["next"] and found["queued_total"] == 1
+
+
+def test_a_stopping_job_is_shown_beside_the_other_computers(env) -> None:
+    two_running(env)
+    env.jobs.job_queue.mark_cancelled("pc-job")
+    env.runner.current_job.status = JobStatus.CANCELLED
+    found = body(env)
+    assert shown(found) == [("pc-job", "local"), ("mac-job", "mac")]
+    assert [job["stopping"] for job in found["running_jobs"]] == [True, False]
+
+
+def test_the_stage_line_belongs_to_its_own_job(env) -> None:
+    two_running(env)
+    env.app.app_state = SimpleNamespace(
+        runtime_status=SimpleNamespace(
+            job_id="pc-job", current_stage="txt2img", stage_index=0, total_stages=2
+        )
+    )
+    first, second = body(env)["running_jobs"]
+    assert first["stage"].startswith("txt2img") and "stage" not in second
+
+
+def test_only_a_gateway_that_lists_the_feature_is_sent_the_list(env) -> None:
+    sources = queue_ops.HANDLER.section_sources(ControlContext(app=env.app, ledger=env.ledger))
+    assert [source.build._workers for source in sources] == [False] * (len(sources) - 1) + [True]
+    assert sources[-1].feature == RUNNING_JOBS_FEATURE == sources[-2].without
+    assert sources[-2].feature == MAC_HOLD_FEATURE
+
+
+def test_cancel_acts_on_the_named_row_and_never_on_the_other(env) -> None:
+    two_running(env)
+    assert refused(env.ask("cancel", "mac-job")[1])[1] == "choice_unavailable"
+    env.jobs.job_queue._serial_attempt_ids = frozenset({"mac-job"})
+    summary = env.ask("cancel", "mac-job")[1]["receipt"]["action_summary"]
+    assert summary["title"] == "This job cannot be cancelled here"  # sent: the PC's own explanation
+    env.runner.cancel_current.assert_not_called()
+    assert env.do("cancel", "pc-job")["outcome"] == "applied"
+    env.runner.cancel_current.assert_called_once()
+    assert env.status("mac-job") is JobStatus.RUNNING
+
+
+# -- the old reader and the new one -----------------------------------------------------------------------------------
+
+
+def old_running_job(service, ordered):
+    """``running_job`` as it was before the list."""
+    running = next((job for job in ordered if job.status is JobStatus.RUNNING), None)
+    if running is not None:
+        return running, False
+    held = service.runner.current_job
+    waiting = {job.job_id for job in ordered}
+    if getattr(held, "status", None) is JobStatus.CANCELLED and held.job_id not in waiting:
+        return held, True
+    return None, False
+
+
+ONE = _job("one", JobStatus.RUNNING)
+ENDING = _job("ending", JobStatus.CANCELLED)
+NEXT = _job("next", JobStatus.QUEUED)
+BACK = _job("next", JobStatus.CANCELLED)
+
+
+@pytest.mark.parametrize(
+    ("ordered", "held"),
+    [
+        ([], None),
+        ([NEXT], None),
+        ([ONE, NEXT], ONE),
+        ([ONE, NEXT], None),  # just claimed
+        ([NEXT], ENDING),
+        ([NEXT], NEXT),  # returned to the queue
+        ([NEXT], BACK),  # a stale reference
+    ],
+)
+def test_with_at_most_one_job_the_first_row_is_the_old_answer(ordered, held) -> None:
+    runner = SimpleNamespace(current_job=held, running_jobs=lambda: [held] if held else [])
+    service = SimpleNamespace(runner=runner)
+    assert running_job(service, ordered) == old_running_job(service, ordered)
+    assert len(running_rows(service, ordered)) <= 1
+
+
+# -- the queue tool ---------------------------------------------------------------------------------------------------
+
+
+def pc(job_id="pc", status=JobStatus.RUNNING):
+    return _job(job_id, status)
+
+
+def mac(job_id="mac", status=JobStatus.RUNNING):
+    return on_mac(_job(job_id, status))
+
+
+def reply(status):
+    """The tool's own ``call``, answered with ``status``."""
+
+    def call(method, op, body=None, *, caller, directory=None):
+        return 200, status
+
+    return call
+
+
+def tool(monkeypatch, status, *args) -> tuple[int, str]:
+    monkeypatch.setattr(cli, "call", reply(json.loads(json.dumps(status))))
+    out = io.StringIO()
+    return cli.run([*args], out=out), out.getvalue()
+
+
+def status_of(*jobs) -> dict:
+    return queue_status(FakeApp(list(jobs)))
+
+
+@pytest.mark.parametrize(
+    ("jobs", "lines"),
+    [
+        ([], ["running: none"]),
+        ([pc()], ["running: pc (queue)"]),
+        ([mac()], ["running: mac (image)"]),  # one job: as before the list
+        (
+            [mac(), pc()],
+            ["running: pc (queue) on this PC", "running: mac (image) on the Mac"],
+        ),
+    ],
+)
+def test_the_tool_prints_one_line_per_running_job(monkeypatch, jobs, lines) -> None:
+    code, text = tool(monkeypatch, status_of(*jobs), "status")
+    assert code == 0
+    assert [line for line in text.splitlines() if line.startswith("running")] == lines
+
+
+WAIT = ("wait-idle", "--timeout", "0")
+
+
+@pytest.mark.parametrize(
+    ("jobs", "all_idle", "none_running", "pc_idle", "pc_none_running"),
+    [
+        ([], True, True, True, True),
+        ([pc()], False, False, False, False),
+        ([mac()], False, False, True, True),
+        ([mac(), pc()], False, False, False, False),
+        ([pc("w", JobStatus.QUEUED)], False, True, False, True),
+        ([mac("w", JobStatus.QUEUED)], False, True, True, True),
+    ],
+)
+def test_wait_idle_waits_for_every_computer_unless_asked_for_the_pc(
+    monkeypatch, jobs, all_idle, none_running, pc_idle, pc_none_running
+) -> None:
+    status = status_of(*jobs)
+    for flags, done in (
+        ((), all_idle),
+        (("--running-only",), none_running),
+        (("--pc-only",), pc_idle),
+        (("--pc-only", "--running-only"), pc_none_running),
+    ):
+        code, _text = tool(monkeypatch, status, *WAIT, *flags)
+        assert code == (cli.EXIT_OK if done else cli.EXIT_TIMEOUT), flags
+
+
+@pytest.mark.parametrize("flags", [(), ("--pc-only",), ("--running-only", "--pc-only")])
+def test_an_older_app_names_no_computer_and_is_waited_for(monkeypatch, flags) -> None:
+    status = status_of(mac())
+    del status["running_jobs"], status["pc_idle"]
+    assert tool(monkeypatch, status, "status")[1].splitlines()[1] == "running: mac (image)"
+    assert tool(monkeypatch, status, *WAIT, *flags)[0] == cli.EXIT_TIMEOUT
+
+
+@pytest.mark.parametrize(("flags", "ran"), [((), False), (("--pc-only",), True)])
+def test_hold_waits_for_the_mac_unless_asked_for_the_pc(monkeypatch, flags, ran) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr(cli, "run_command", lambda argv: commands.append(argv) or 0)
+    code, _text = tool(monkeypatch, status_of(mac()), "hold", *flags, "--timeout", "0", "--", "x")
+    assert (code, commands) == ((0, [["x"]]) if ran else (cli.EXIT_TIMEOUT, []))
+
+
+@pytest.mark.parametrize(
+    ("jobs", "held", "reason"),
+    [
+        ([mac()], [], "job_running"),
+        ([mac(), pc()], [], "job_running"),
+        ([mac()], [pc(status=JobStatus.CANCELLED)], "job_running"),
+        ([], [pc(status=JobStatus.CANCELLED)], "job_stopping"),
+        ([], [pc(status=JobStatus.COMPLETED)], "job_running"),  # the runner has not let go yet
+        ([], [], ""),
+    ],
+)
+def test_close_waits_for_every_running_job(tmp_path, jobs, held, reason) -> None:
+    app = FakeApp(jobs)
+    app.main_window = FakeWindow()
+    app.job_service.runner.running_jobs = lambda: held
+    code, answer = QueueControlServer(app, state_dir=tmp_path).dispatch("POST", "close", {}, "t")
+    assert (code, answer.get("error", "")) == ((409, reason) if reason else (200, ""))
+    assert len(app.main_window._pending) == (0 if reason else 1)
