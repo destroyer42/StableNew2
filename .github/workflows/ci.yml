@@ -247,6 +247,11 @@ jobs:
       run: |
         python tools/ci/run_architecture_ratchets.py
 
+    - name: Every new or changed setting and feature has help
+      if: steps.plan.outputs.cheap_path != 'true'
+      run: |
+        python tools/help_wiki.py check
+
     - name: Check that no controller module imports tkinter
       if: steps.plan.outputs.cheap_path != 'true'
       run: |

@@ -246,10 +246,13 @@ copy for GitHub, which would go stale.
 | Dead entry | No code uses an id, and it is not an idea page (`where` starts with "Everywhere") |
 | Range, numbers | `good_range` lies outside the code's range; a time or percentage has no `measured` |
 | Built files | The phone files differ from a fresh build |
-| Size, privacy | A page is over 4 KB or all are over 250 KB; a page holds a drive letter, home folder, e-mail address or job id |
+| Size, privacy | A page is over 4 KB; a page holds a drive letter, home folder, e-mail address or job id |
 
 **Gap list:** `help/gaps.json` starts with today's gaps. Compared with the merge base, as `doc_budget.py` does, a line may go but
 never come. A control whose name says it all gets `none` with a short reason there; only that part may grow, in sight of the reviewer.
+
+**Changed** means kind, name, range, step, choices or default; Rules: `help/README.md`. **Budget:** over 250 KB together the
+check says what grew, and passes.
 
 **Outside links:** pull requests check only the form of an address. `tools/help_wiki.py links` asks the sites, in a weekly workflow
 that no pull request waits for.
@@ -386,7 +389,7 @@ S is a short session, M a normal one, L close to a full one.
 | Package | What and where | Size | Waits on | Done when |
 |---|---|---|---|---|
 | HW-1 Source and Finishing | Loader, schema, facts, `build`, all checks of 2.7 except new control, new feature and dead entry; pages for finishing, Deflicker, smoothing, clip upscale. `src/help_wiki/`, `help/`, `tools/help_wiki.py`, `static/help/`, `core/helpinfo.js`, `finishing.js`, `video_workflow_finish_panel_v2.py`; `help/` in `NON_DOC_TREES` and the static line caps | L | nothing | Deflicker shows the same words as a hover on the PC and a sheet on the phone, also offline; a wrong range fails |
-| HW-2 Gap list | The other three checks, `gaps.json`, package rule, template line, weekly link workflow. `tests/help_wiki/`, `.github/` | M | HW-1 | A new setting without help fails; the list cannot grow |
+| HW-2 Gap list | The other three checks, `gaps.json`, package rule, template line, weekly link workflow. `tests/help_wiki/`, `.github/` | M | HW-1 | Built. A new setting without help fails; the list cannot grow |
 | HW-3 PC texts moved | 130 texts to drafts; `_attach_setting_help` takes an id; ADetailer limits in a table. `help_text/`, `stage_cards_v2/`, base panel, SVD, movie clips and video tabs | L | HW-1 | Every hover unchanged; the dictionaries are gone |
 | HW-4 PC Help window | Window, search, F1, header button. New `help_window_v2.py`, `tooltip.py`, `main_window_v2.py` | M | HW-1 | F1 on Deflicker opens its page; Back, search and links work |
 | HW-5 Phone buttons | Help ids in all forms. `core/controls.js`, `features/clips/`, `create/`, `recipes/`, `harvest/`, `follow/` | M | HW-1 | Every item of the phone table with a page has a button; the form is unchanged after closing |
@@ -406,13 +409,13 @@ S is a short session, M a normal one, L close to a full one.
   from the separate facts report, always with test and date.
 - **Order of worth:** HW-1, HW-5, HW-3, T-1, T-2.
 
-## 5. For the owner to decide
+## 5. Decided
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | May a pull request fail because a new setting has no help? | Yes, for settings and features; not for buttons |
-| 2 | May `help/` stay outside the documentation budget, with its own cap of 250 KB? | Yes: it is part of the product |
-| 3 | May "Help Mode" in the header become "Help", with the old switch inside the window? | Yes: two help buttons would confuse |
+Owner approved, 24 December 2026:
+
+1. A pull request fails when a new or changed setting or feature has no help. Buttons stay out.
+2. `help/` stays outside the documentation budget. 250 KB only warns.
+3. "Help Mode" in the header becomes "Help", with the old switch inside the window.
 
 ## 6. Limits of this survey
 

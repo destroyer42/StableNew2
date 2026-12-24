@@ -47,6 +47,7 @@ GATE_STEPS = (
     ),
     ("documentation budget", (sys.executable, str(ROOT / "tools/ci/doc_budget.py"))),
     ("roadmap", (sys.executable, str(ROOT / "tools/ci/roadmap_check.py"))),
+    ("help pages", (sys.executable, str(ROOT / "tools/help_wiki.py"), "check")),
     ("Ruff", ("ruff", "check", ".")),
     ("mypy smoke", (sys.executable, str(ROOT / "tools/ci/run_mypy_smoke.py"))),
     ("mypy ratchet", (sys.executable, str(ROOT / "tools/ci/run_mypy_ratchet.py"))),

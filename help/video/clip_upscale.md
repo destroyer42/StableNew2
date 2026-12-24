@@ -28,6 +28,7 @@ settings:
     phone_keys: [upscale_detail]
 where: "PC: Video Workflow, Finish. Phone: Make a clip, finishing choices."
 related: [video.finishing, video.deflicker, video.smoothing]
+covers: ["pass:relayvsr_int8_upscale_2x"]
 checked: "2026-12-23"
 ---
 
