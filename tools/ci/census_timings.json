@@ -1550,7 +1550,7 @@
   "tests/tools/test_ci_previous_evidence.py": 1944,
   "tests/tools/test_ci_skip_ceiling.py": 2261,
   "tests/tools/test_ci_tree_evidence.py": 1590,
-  "tests/tools/test_ci_validation_plan.py": 83740,
+  "tests/tools/test_ci_validation_plan.py": 60336,
   "tests/tools/test_ci_windows_lane.py": 1740,
   "tests/tools/test_claude_orchestrator_state.py": 2161,
   "tests/tools/test_claude_project_setup.py": 2095,
@@ -1559,7 +1559,7 @@
   "tests/tools/test_cnet_sdxl_qual.py": 14212,
   "tests/tools/test_code_map.py": 7656,
   "tests/tools/test_cont3_svi_ref.py": 78459,
-  "tests/tools/test_cont4_anchor.py": 94170,
+  "tests/tools/test_cont4_anchor.py": 69337,
   "tests/tools/test_cont5_identity.py": 52894,
   "tests/tools/test_cont6_three_in_a_row.py": 14573,
   "tests/tools/test_controller_tk_boundary.py": 3856,
@@ -1992,5 +1992,5 @@
   "tests/video/test_workflow_tasks.py": 1651,
   "tests/video/test_workflow_warnings_image_size.py": 1000
  },
- "digest": "38de695da8d169cef5be49811926b629f2a875059a1dfda1c3928fd3971f2631"
+ "digest": "a2f7cd4ccf6af22659b4e7d82b8d162241be3c0f463f90a1a4cb49e08f0b029c"
 }
