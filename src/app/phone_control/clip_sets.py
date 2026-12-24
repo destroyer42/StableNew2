@@ -224,14 +224,14 @@ def rerun_set() -> list[dict[str, Any]]:
 
 
 def published_sets() -> list[dict[str, Any]]:
-    """The sets of the ``settings`` section: what a form drawn while the PC is away offers. An engine that needs a
-    tick, or "Show experimental", is chosen only in the clip lab, which reads the ``engines`` section."""
+    """The sets of the ``settings`` section: what a form drawn while the PC is away offers. An engine that needs
+    "Show experimental" is chosen only in the clip lab, which reads the ``engines`` section."""
 
     catalog = engine_catalog()
     offline = [
         item
         for item in catalog.engines
-        if item.entry["attest"] is None and not item.entry["needs_show_experimental"]
+        if not item.entry["needs_show_experimental"]
     ]
     found = [
         setting_set("rerun_clip", rerun_set(), version=SETTINGS_VERSION, action="rerun_clip"),

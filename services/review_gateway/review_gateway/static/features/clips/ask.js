@@ -6,12 +6,12 @@ import { actionLabel, refusalText } from "../../core/catalog.js";
 import { checkWithPc } from "../../core/flow.js";
 import { slots } from "../../core/slots.js";
 
-// What a form needs to say about a refusal: why, and the tick that would allow it.
+// What a form needs to say about a refusal: why.
 export function refusal(answer, text = `Not possible: ${refusalText(answer)}`) {
-  return { text, tick: answer.receipt?.settings?.settings?.find((setting) => setting.kind === "attest") };
+  return { text };
 }
 
-// ``back(refusal)`` shows the form again; a refusal carries {text, tick} for it.
+// ``back(refusal)`` shows the form again; a refusal carries {text} for it.
 export function askClip(item, action, params, back) {
   const label = actionLabel(action);
   return checkWithPc({

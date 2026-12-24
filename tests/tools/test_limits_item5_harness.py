@@ -30,7 +30,7 @@ from tools.qualification.limits_item5 import results as results_mod
 
 pytestmark = pytest.mark.tool_nightly
 
-PLAN_DIGEST = "53a24059fb1fbab8977254eb6d6cd7ab5c140572d4db5498d6bbae4a8bb34b8d"
+PLAN_DIGEST = "e01a7559deec0108500d79592c8e304771b1c3d7bfadb915e1f571c62cf916de"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}
     for key in ("ideogram4", "qwen20", "qwen21", "qwen21_turbo")
@@ -384,13 +384,15 @@ def _run(
     )
 
 
-def test_direct_runs_each_arm_once_and_skips_ltx_without_attestation(
+def test_direct_runs_each_arm_once(
     plan: dict[str, Any], tmp_path: Path
 ) -> None:
     fake = FakeExecutor()
     out = _run(plan, tmp_path, fake)
-    assert "LTX-CW" in out.skipped and "attest" in out.skipped["LTX-CW"]
+    assert not out.skipped
     assert fake.calls == [
+        "LTX-CW/cold",
+        "LTX-CW/warm",
         "PIN-A14B/cold",
         "PIN-A14B/warm",
         "PIN-TI2V/cold",
@@ -399,20 +401,14 @@ def test_direct_runs_each_arm_once_and_skips_ltx_without_attestation(
         "KEEPWARM-TI2V/warm",
     ]
     saved = json.loads((tmp_path / "w" / direct_mod.RESULTS_FILE).read_text(encoding="utf-8"))
-    assert len(saved) == 6
+    assert len(saved) == 8
     with pytest.raises(RunRefused, match="already submitted"):
         _run(plan, tmp_path, FakeExecutor())
 
 
-def test_direct_with_attestation_runs_ltx(plan: dict[str, Any], tmp_path: Path) -> None:
-    fake = FakeExecutor()
-    out = _run(plan, tmp_path, fake, arms=["LTX-CW"], attested=True)
-    assert out.complete and fake.calls == ["LTX-CW/cold", "LTX-CW/warm"]
-
-
 def test_direct_stops_on_device_loss(plan: dict[str, Any], tmp_path: Path) -> None:
     fake = FakeExecutor({"PIN-A14B/cold": "CUDA error: unspecified launch failure"})
-    out = _run(plan, tmp_path, fake)
+    out = _run(plan, tmp_path, fake, arms=["PIN-A14B"])
     assert out.stopped and fake.calls == ["PIN-A14B/cold"] and fake.finished == 1
 
 

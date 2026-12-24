@@ -135,8 +135,6 @@ def _checked(spec: Mapping[str, Any], raw: Any) -> tuple[bool, Any, bool]:
             return True, raw, False
     elif kind == "toggle" and type(raw) is bool:
         return True, raw, False
-    elif kind == "attest" and raw is True:
-        return True, True, False
     raise SettingError("setting_invalid")
 
 
@@ -152,7 +150,7 @@ def validate_settings(
 
     ``rendered_version`` is the set's version the phone drew (``None`` when it did not say). ``changed_in`` names, per
     key, the version in which its meaning last changed; ``owned`` the keys the model's compile policy decides. Refusals
-    are ``setting_unknown``, ``setting_invalid``, ``attest_required`` and ``settings_stale``.
+    are ``setting_unknown``, ``setting_invalid`` and ``settings_stale``.
     """
 
     table = {spec["key"]: spec for spec in descriptor_set.get("settings", ())}
@@ -161,9 +159,6 @@ def validate_settings(
     unknown = [key for key in values if key not in table]
     if unknown and not older:
         raise SettingError("setting_unknown")
-    for spec in table.values():
-        if spec.get("kind") == "attest" and values.get(spec["key"]) is not True:
-            raise SettingError("attest_required")
     found: dict[str, Any] = {}
     clamped: set[str] = set()
     policy_owned: list[str] = []

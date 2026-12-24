@@ -122,11 +122,3 @@ def test_a_key_the_model_policy_owns_is_not_applied():
     found = validate_settings(SET, {"steps": 10, "denoise": 0.5}, owned=("steps",))
 
     assert found.values == {"denoise": 0.5} and found.policy_owned == ("steps",)
-
-
-@pytest.mark.parametrize("ticked", [{}, {"attest": False}, {"attest": "true"}, {"attest": 1}])
-def test_an_attestation_must_be_ticked(ticked):
-    attested = setting_set("make_video", [entry("attest", "Not explicit.", "attest")], version=1)
-
-    assert _refusal(ticked, descriptor_set=attested) == "attest_required"
-    assert validate_settings(attested, {"attest": True}).values == {"attest": True}

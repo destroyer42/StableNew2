@@ -290,7 +290,7 @@ def vocabulary(
     lines: list[tuple[str, str]] = []
     for spec in descriptor_set.get("settings", ()):
         key, kind = spec.get("key"), spec.get("kind")
-        if not isinstance(key, str) or key in _NOT_OFFERED or kind in (None, "attest"):
+        if not isinstance(key, str) or key in _NOT_OFFERED or kind is None:
             continue
         long_text = kind == "text" and _is_long(spec)
         if long_text and not bases.get(key):
