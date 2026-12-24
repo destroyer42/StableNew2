@@ -265,7 +265,7 @@ def watch_hint(phone) -> None:
 
 
 def test_a_right_swipe_on_a_lane_item_that_is_not_held_does_nothing(phone, gateway) -> None:
-    refs = start(phone, gateway)
+    start(phone, gateway)
     open_rework(phone)
     rows(phone, "Waiting").nth(1).click()
     expect(phone.get_by_role("button", name="Mark done")).to_be_visible()
