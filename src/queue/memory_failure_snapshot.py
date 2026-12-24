@@ -93,7 +93,7 @@ def memory_kind(*texts: Any) -> str | None:
     return UNCLEAR if _UNCLEAR_MARKER in text else None
 
 
-def _failure_kind(result: Mapping[str, Any] | None, exc: BaseException | None) -> str | None:
+def failure_kind(result: Mapping[str, Any] | None, exc: BaseException | None) -> str | None:
     if exc is not None:
         evidence: Any = build_failure_evidence(exc)
         texts = [type(exc).__name__, str(exc)]
@@ -151,6 +151,17 @@ def read_cards() -> tuple[str, list[dict[str, int]]] | None:
         total, used, free = (round(float(size)) for size in sizes)
         cards.append({"total_mib": total, "used_mib": used, "free_mib": free})
     return (driver, cards) if cards else None
+
+
+def free_card_mib() -> int | None:
+    """Free memory of the first card, or ``None`` when it cannot be read or the read is switched off."""
+
+    try:
+        found = read_cards() if _probe_enabled() else None
+    except _ERRORS:  # a measurement only
+        logger.debug("The free graphics card memory could not be read", exc_info=True)
+        return None
+    return found[1][0]["free_mib"] if found else None
 
 
 def _pc_memory() -> dict[str, int]:
@@ -311,30 +322,43 @@ class MemoryFailureRecorder:
     @contextmanager
     def recording_after(
         self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
-    ) -> Iterator[None]:
-        """Record once the body has decided: these seconds must not count towards the brake's time limit."""
+    ) -> Iterator[Callable[[], Parts | None]]:
+        """Record once the body has decided: these seconds must not count towards the brake's time limit.
+
+        The body gets a call that records at once and returns the snapshot: the memory first aid must see who holds the
+        memory before it frees any. A failure is recorded once either way.
+        """
+
+        recorded: list[Parts | None] = []
+
+        def record() -> Parts | None:
+            if not recorded:
+                recorded.append(self.record_failure(job, result=result, exc=exc))
+            return recorded[0]
 
         try:
-            yield
+            yield record
         finally:
-            self.record_failure(job, result=result, exc=exc)
+            record()
 
     def record_failure(
         self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
-    ) -> None:
-        """Store and log a snapshot when this failure is a memory failure. Never raises."""
+    ) -> Parts | None:
+        """Store and log a snapshot when this failure is a memory failure, and return it. Never raises."""
 
+        snapshot = None
         try:
-            kind = _failure_kind(result, exc)
+            kind = failure_kind(result, exc)
             if kind is not None and (self._collect is not None or _probe_enabled()):
-                self._record(job, kind, result, exc)
+                snapshot = self._record(job, kind, result, exc)
         except _ERRORS:  # recording must never touch the job's outcome
             logger.warning("The memory snapshot of a failed job could not be taken", exc_info=True)
         self.observe_success(job)  # the previous job of the next one, though it failed
+        return snapshot
 
     def _record(
         self, job: Any, kind: str, result: dict[str, Any] | None, exc: BaseException | None
-    ) -> None:
+    ) -> Parts:
         snapshot: Parts = {
             "taken_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "memory": kind,
@@ -361,6 +385,7 @@ class MemoryFailureRecorder:
             envelope.context[SNAPSHOT_KEY] = snapshot
         elif result is not None and isinstance(result.setdefault("metadata", {}), dict):
             result["metadata"][SNAPSHOT_KEY] = snapshot
+        return snapshot
 
     def _holders(self) -> Parts:
         """What could be read within the limit; a stuck read is abandoned and never stacked under a second one."""
@@ -393,5 +418,7 @@ __all__ = [
     "UNCLEAR",
     "MemoryFailureRecorder",
     "collect_holders",
+    "failure_kind",
+    "free_card_mib",
     "memory_kind",
 ]

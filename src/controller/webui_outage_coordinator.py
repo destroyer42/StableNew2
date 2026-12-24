@@ -39,6 +39,7 @@ from src.api.webui_failure_evidence import (
 )
 from src.controller import webui_outage_projection as projection
 from src.controller.engine_failure_brake import EngineFailureBrake, failure_evidence
+from src.controller.memory_first_aid import MemoryFirstAid
 from src.controller.runtime_admission_hold import AdmissionAssess, RuntimeAdmissionHold
 from src.controller.video_backend_hold import NOT_HELD, VideoBackendHold
 from src.controller.webui_runtime_probe import ProbeResult, probe_webui_runtime
@@ -117,6 +118,7 @@ class WebUIOutageCoordinator:
         self._brake = EngineFailureBrake(job_queue)
         self._memory = MemoryFailureRecorder()
         self._manager_getter = manager_getter or _default_manager
+        self.first_aid = MemoryFirstAid(job_queue, self._brake, webui_manager=self._safe_manager)
         self._clock = clock
         self._release_interval_s = max(0.0, float(release_interval_s))
         self._budget = max(0, int(recovery_budget))
@@ -178,7 +180,7 @@ class WebUIOutageCoordinator:
     # -- assessment -------------------------------------------------------------------------------------------------
 
     def observe_success(self, job: Any) -> None:
-        for observer in (self._video, self._brake, self._memory):
+        for observer in (self._video, self._brake, self.first_aid, self._memory):
             observer.observe_success(job)
 
     def close(self, timeout_s: float = 2.0) -> None:  # terminal: ends the hold's re-check timer
@@ -187,20 +189,19 @@ class WebUIOutageCoordinator:
     def try_video_backend_again(self) -> str:
         """The operator's one "Try again": the video-backend hold and the failure brake (``TRIED`` or why not)."""
 
-        outcome = self._video.try_again()
-        braked = self._brake.try_again()
+        outcome, braked = self._video.try_again(), self._brake.try_again()
         return braked if outcome == NOT_HELD else outcome
 
     def assess(
         self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
     ) -> OutageDecision:
-        """Outages first; a failure no outage explains then counts towards the engine's failure brake."""
+        """Outages first; then the memory first aid, which hands every other failure to the failure brake."""
 
-        with self._memory.recording_after(job, result=result, exc=exc):
+        with self._memory.recording_after(job, result=result, exc=exc) as record:
             decision = self._assess_outage(job, result=result, exc=exc)
             if decision.requeue or decision.outage_confirmed or self._fenced():
                 return decision
-            returned = self._brake.assess(job, result=result, exc=exc)
+            returned = self.first_aid.assess(job, result=result, exc=exc, record=record)
             return decision if returned is None else OutageDecision(returned, requeue=True)
 
     def _assess_outage(
@@ -512,8 +513,8 @@ class WebUIOutageCoordinator:
     def prepare_next_dispatch(self, *, force: bool = False, allow_launch: bool = True) -> str:
         """Ready the runtime the next queued workload needs (or hold WebUI work) before the worker claims it."""
 
-        gate = self._gate
-        return gate.prepare(force=force, allow_launch=allow_launch) if gate is not None else "not_applicable"
+        due, gate = self.first_aid.prepare_next(allow_launch=allow_launch), self._gate
+        return due or (gate.prepare(force=force, allow_launch=allow_launch) if gate else "not_applicable")
 
     def _set_handoff_status(self, health: str, incident_id: str | None, last_recovery: str | None) -> None:
         with self._lock:
@@ -523,8 +524,7 @@ class WebUIOutageCoordinator:
                 self._last_recovery = last_recovery
 
     def _fresh_handoff_proof(self) -> ProbeResult:
-        gate = self._gate
-        proof = gate.fresh_proof() if gate is not None else None
+        proof = self._gate.fresh_proof() if self._gate is not None else None
         if proof is None:
             return self._fresh_probe()
         with self._lock:

@@ -36,6 +36,7 @@ from src.controller.video_backend_hold import (
     hold_remedy,
     video_backend_hold_info,
 )
+from src.queue.admission_holds import KIND_NAMES
 from src.queue.dispatch_evidence import assess_dispatch, withhold_requeue_after_progress
 from src.queue.job_model_key import job_model
 from src.queue.job_queue import JobQueue
@@ -113,6 +114,35 @@ def failure_evidence(exc: BaseException | None, result: dict[str, Any] | None) -
     return evidence if isinstance(evidence, dict) else {}
 
 
+def certain_engine_error(
+    job: Any, result: dict[str, Any] | None, exc: BaseException | None
+) -> tuple[str | None, str, FailureAssessment]:
+    """``(engine, the engine's own error text, assessment)``.
+
+    The text is empty unless the engine itself answered this job with an error and nothing was produced before it:
+    only then is the failure certain. Shared by the brake and the memory first aid.
+    """
+
+    assessment, runs_webui = assess_dispatch(job, result=result, exc=exc)
+    # The queue's own progress rule: output or a checkpoint means the engine did work for this job.
+    certain = withhold_requeue_after_progress(
+        replace(assessment, safe_to_requeue=True), job, result
+    )
+    text = str(exc if exc is not None else (result or {}).get("error") or "")
+    engine = COMFY if runs_on_comfy(job) else FORGE if runs_webui else None
+    if engine == COMFY:
+        match = _COMFY_FAILED.search(text)
+        text = match["detail"] if match else ""
+    elif (
+        assessment.category is not FailureCategory.DISPATCHED_HTTP_ERROR
+        or (assessment.http_status or 0) < 500
+    ):
+        text = ""
+    if not certain.safe_to_requeue or _made_a_segment(result):
+        text = ""
+    return engine, text, certain
+
+
 class EngineFailureBrake:
     """Counts identical engine failures in a row, per engine. Called by the one queue worker."""
 
@@ -128,32 +158,18 @@ class EngineFailureBrake:
         self._streaks.pop(engine, None)
         self._model_errors.pop((engine, job_model(job)[0]), None)
 
+    def forget_streak(self, engine: str) -> None:
+        """A failure that is handled elsewhere (a memory error) ends the run of identical ones."""
+
+        self._streaks.pop(engine, None)
+
     def _engine_error(
         self, job: Any, result: dict[str, Any] | None, exc: BaseException | None
     ) -> tuple[str | None, str, FailureAssessment]:
         """``(engine, stable error, assessment)``; the error is empty when this failure is not the engine's."""
 
-        assessment, runs_webui = assess_dispatch(job, result=result, exc=exc)
-        # The queue's own progress rule: output or a checkpoint means the engine did work for this job.
-        certain = withhold_requeue_after_progress(
-            replace(assessment, safe_to_requeue=True), job, result
-        )
-        text = str(exc if exc is not None else (result or {}).get("error") or "")
-        engine = COMFY if runs_on_comfy(job) else FORGE if runs_webui else None
-        if engine == COMFY:
-            match = _COMFY_FAILED.search(text)
-            text = match["detail"] if match else ""
-        elif (
-            assessment.category is not FailureCategory.DISPATCHED_HTTP_ERROR
-            or (assessment.http_status or 0) < 500
-        ):
-            text = ""
-        if (
-            not certain.safe_to_requeue
-            or _made_a_segment(result)
-            or _JOB_FAULT.search(text)
-            or _seconds_run(job) > QUICK_FAILURE_S
-        ):
+        engine, text, certain = certain_engine_error(job, result, exc)
+        if _JOB_FAULT.search(text) or _seconds_run(job) > QUICK_FAILURE_S:
             text = ""
         return engine, stable_error(text), certain
 
@@ -242,7 +258,9 @@ def engine_hold_info(queue: Any) -> dict[str, Any] | None:
         if len(reasons) > 1:  # each names its engine or model first, so a cut keeps that
             room = max(40, _REASONS_LIMIT // len(reasons) - 2)
             reasons = [text if len(text) <= room else f"{text[: room - 1]}…" for text in reasons]
-        engine = COMFY if holds[0].get("comfy_only") else FORGE
+        engine = KIND_NAMES.get(str(holds[0].get("kind") or ""), "") or (
+            COMFY if holds[0].get("comfy_only") else FORGE
+        )
         shown = {"reason": "; ".join(reasons), "engine": engine, "remedy": BRAKE_REMEDY}
         return {**holds[0], **shown}
     video = video_backend_hold_info(queue)
@@ -255,6 +273,7 @@ __all__ = [
     "HOLD_OWNER",
     "QUICK_FAILURE_S",
     "EngineFailureBrake",
+    "certain_engine_error",
     "engine_hold_info",
     "stable_error",
 ]

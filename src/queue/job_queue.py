@@ -320,6 +320,14 @@ class JobQueue(DispatchSlot):
             self._notify_state_listeners()
         return applied
 
+    def hold_kind_dispatch(self, *, reason: str, kind: str, owner: str) -> None:
+        """OOM-FIRST-AID: stop new claims of one kind of in-app work (SVD, Diffusers) until ``owner`` releases it."""
+
+        with self._transition_lock, self._lock:
+            changed = self._admission.place_kind(reason, kind, owner)
+        if changed:
+            self._notify_state_listeners()
+
     def release_admission_dispatch(self, owner: str = "") -> bool:
         with self._lock:  # an until_restart hold goes to its owner only
             if not self._admission.release(owner):
