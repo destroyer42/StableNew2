@@ -874,7 +874,6 @@ def build_mac_pilot_desk(app: Any) -> Any:
             workflow_registry=DefaultWorkflowRegistryPort(),
             output_dir_provider=lambda: str(output_root),
         ),
-        staging_root=output_root / "mac_pilot_staging",
         output_root=output_root,
     )
 
