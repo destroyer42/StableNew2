@@ -107,7 +107,9 @@ class PipelineController(CorePipelineController):
         extras_fit: Any | None = None,
     ) -> list[NormalizedJobRecord]:
         """Build NormalizedJobRecord(s) from a bundle of PackJobEntry using the canonical builder pipeline."""
-        _logger.info(f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects")
+        _logger.info(
+            f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects"
+        )
         builder = self._get_prompt_pack_builder()
         njrs = build_with_recipes(self, builder, pack_entries, dict(global_policy), extras_fit)
         _logger.info(f"[PipelineController] Builder returned {len(njrs)} NormalizedJobRecord(s)")

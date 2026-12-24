@@ -23,9 +23,7 @@ ROWS = [
         "negative_embeddings": [["xl_neg", 1.0]],
     }
 ]
-SENTENCE = (
-    "Left out: LoRA xl_style (not known to fit this model); embedding xl_neg (this model takes none)."
-)
+SENTENCE = "Left out: LoRA xl_style (not known to fit this model); embedding xl_neg (this model takes none)."
 
 
 def _use(site, tmp_path):  # noqa: F811

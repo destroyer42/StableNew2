@@ -220,7 +220,12 @@ class PhonePreviewHost:
         chosen = config_snapshot.get("txt2img") or {}
         extras_fit = run_extras_fit(
             run_context,
-            str(chosen.get("model") or chosen.get("model_name") or config_snapshot.get("model") or ""),
+            str(
+                chosen.get("model")
+                or chosen.get("model_name")
+                or config_snapshot.get("model")
+                or ""
+            ),
         )
         jobs = tuple(
             compiler.get_preview_jobs_for_request(
