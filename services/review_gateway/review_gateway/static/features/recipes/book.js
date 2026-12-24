@@ -10,6 +10,7 @@ import { el } from "../../core/dom.js";
 import { stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
+import { readSetting, writeSetting } from "../../core/settings.js";
 
 // What a screen calls each form a recipe can be for (the PC's names).
 export const FORMS = {
@@ -35,6 +36,12 @@ export const recipeForm = (sheet) => (sheet === "clip_batch" ? "make_video" : sh
 const NEVER = new Set(["frame_s"]);
 
 export const editable = recipesEditable;
+
+// More › Recipes shows one kind at a time; the tab last used is kept on this phone.
+const TAB = "rg.recipes.tab";
+export const tabOf = (recipe) => (recipe.kind === "clip" ? "clips" : "images");
+export const keptTab = () => readSetting(TAB, "");
+export const keepTab = (tab) => writeSetting(TAB, tab);
 export const orderRevision = () => section("recipes")?.body?.order_revision || 0;
 export const isRecipeList = (name) => name === "recipes" || String(name).startsWith("recipes/");
 export const formFor = (target) => (section("recipe_forms")?.body?.forms || []).find((form) => form.target === target) || null;
@@ -146,7 +153,10 @@ export async function askPc(place, { control, target, params, confirmText, done,
   const status = el("p", { class: "muted", text: t("flow.asking") });
   place.replaceChildren(steps(), status);
   const alive = () => document.body.contains(place);
+  // A saved recipe's tab is the one Recipes opens on next (a save under a request form never opens the recipe).
+  const keep = () => control === "recipe_save" && keepTab(isClipForm(params.for) ? "clips" : "images");
   const leave = () => {
+    keep();
     changeList(QUEUE_KEY, (list) => [
       ...list,
       { control, target, params: { step: "queue", ...params }, idempotency_key: idempotencyKey() },
@@ -183,6 +193,7 @@ export async function askPc(place, { control, target, params, confirmText, done,
         );
       }
       await sync(true);
+      keep();
       done(result);
       void follow(control, result);
     }, true);

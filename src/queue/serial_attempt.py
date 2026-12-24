@@ -78,15 +78,34 @@ def chosen_worker(record: Any) -> str:
     )
 
 
+def _worker(chosen: str) -> str:
+    return UNREADABLE if chosen == UNREADABLE else "mac" if chosen else "local"
+
+
 def worker_of(record: Any) -> str:
     """``local`` (this PC), ``mac`` or ``unreadable``, whichever Mac route it names."""
-    chosen = chosen_worker(record)
-    return UNREADABLE if chosen == UNREADABLE else "mac" if chosen else "local"
+    return _worker(chosen_worker(record))
+
+
+def worker_of_snapshot(snapshot: Any, job_id: str = "") -> str:
+    """``worker_of`` for a stored History snapshot. One that names no worker is this PC's."""
+
+    def part(value: Any, key: str) -> Any:
+        return value.get(key) if isinstance(value, Mapping) else None
+
+    job = part(snapshot, "normalized_job")
+    metadata = part(part(job, "provenance"), "metadata")
+    return _worker(read_choice(metadata, str(part(job, "job_id") or job_id)))
 
 
 def worker_of_job(job: Any) -> str:
     """``worker_of`` for a queue job. One without a record is this PC's, as everywhere else in the queue."""
     return worker_of(getattr(job, "_normalized_record", None))
+
+
+def pc_jobs[T](jobs: Iterable[T]) -> list[T]:
+    """Only the jobs of this PC, for a reader that asks about this computer."""
+    return [job for job in jobs if worker_of_job(job) == "local"]
 
 
 def pc_first[T](jobs: Iterable[T]) -> list[T]:

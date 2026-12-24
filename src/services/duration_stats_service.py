@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from src.pipeline.job_facts import JobFacts, job_facts
+from src.pipeline.job_facts import JobFacts, facts_of, job_facts
 from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import worker_of_snapshot
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.length_times import MIN_SAMPLES
 
@@ -48,12 +49,12 @@ def _units(facts: JobFacts) -> int:
 
 
 def _fact_keys(facts: JobFacts) -> tuple[tuple[Any, ...], ...]:
-    """History buckets of a job, most specific first. Image and video never share one (the kind is in every key)."""
+    """History buckets of a job, most specific first. Two computers never share one, nor image and video."""
     amount = facts.frames if facts.kind == "video" else facts.steps
     return (
-        (facts.kind, facts.chain, facts.engine, facts.width, facts.height, amount),
-        (facts.kind, facts.chain, facts.engine),
-        (facts.kind, facts.chain),
+        (facts.worker, facts.kind, facts.chain, facts.engine, facts.width, facts.height, amount),
+        (facts.worker, facts.kind, facts.chain, facts.engine),
+        (facts.worker, facts.kind, facts.chain),
     )
 
 
@@ -91,11 +92,12 @@ class DurationStatsService:
         self._history_store = history_store
         self._max_samples = max_samples_per_chain
         self._min_samples = min_samples_for_stats
-        self._stats_cache: dict[tuple[str, ...], StageChainStats] = {}
+        #: By computer (``serial_attempt.worker_of``) and stage chain. A record without a worker is the PC's.
+        self._stats_cache: dict[tuple[str, tuple[str, ...]], StageChainStats] = {}
         #: QUEUE-JOB-DETAILS: median seconds per unit (image, or clip) of similar past jobs, by ``_fact_keys``.
         self._fact_medians: dict[tuple[Any, ...], float] = {}
-        #: CLIP-LENGTH-COST: finished clips per (workflow id, version), newest first: (width, height, frames, seconds).
-        self._clips: dict[tuple[str, str], list[tuple[int, int, int, float]]] = {}
+        #: CLIP-LENGTH-COST: finished clips per (computer, workflow id, version), newest first: (width, height, frames, seconds).
+        self._clips: dict[tuple[str, str, str], list[tuple[int, int, int, float]]] = {}
         self._last_refresh: datetime | None = None
 
     def refresh(self) -> None:
@@ -103,8 +105,8 @@ class DurationStatsService:
         if self._history_store is None:
             return
 
-        # Group durations by stage chain
-        chain_durations: dict[tuple[str, ...], list[int]] = defaultdict(list)
+        # Group durations by computer and stage chain
+        chain_durations: dict[tuple[str, tuple[str, ...]], list[int]] = defaultdict(list)
 
         try:
             entries = self._history_store.list_jobs(limit=1000)
@@ -113,7 +115,7 @@ class DurationStatsService:
             return
 
         fact_durations: dict[tuple[Any, ...], list[float]] = defaultdict(list)
-        clips: dict[tuple[str, str], list[tuple[int, int, int, float]]] = defaultdict(list)
+        clips: dict[tuple[str, str, str], list[tuple[int, int, int, float]]] = defaultdict(list)
         for entry in entries:  # newest first
             duration_ms = entry.duration_ms
             if duration_ms is None or duration_ms <= 0:
@@ -122,7 +124,8 @@ class DurationStatsService:
             # Extract stage chain from NJR snapshot
             chain = self._extract_stage_chain(entry)
             if chain:
-                chain_durations[chain].append(duration_ms)
+                worker = worker_of_snapshot(entry.snapshot, entry.job_id)
+                chain_durations[worker, chain].append(duration_ms)
             record = self._extract_record(entry)
             facts = job_facts(record) if record is not None else None
             if facts is not None:
@@ -131,8 +134,8 @@ class DurationStatsService:
                     and facts.kind == "video"
                     and facts.frames
                 ):
-                    identity = _clip_identity(record)
-                    if identity[0] and len(clips[identity]) < self._max_samples:
+                    identity = (facts.worker, *_clip_identity(record))
+                    if identity[1] and len(clips[identity]) < self._max_samples:
                         clips[identity].append(
                             (facts.width, facts.height, facts.frames, duration_ms / 1000.0)
                         )
@@ -142,17 +145,17 @@ class DurationStatsService:
 
         # Compute stats for each chain into a fresh dict and swap it in whole: refresh may run on a background
         # thread while the queue panel reads the cache, so readers must never see a cleared or half-filled one.
-        new_cache: dict[tuple[str, ...], StageChainStats] = {}
+        new_cache: dict[tuple[str, tuple[str, ...]], StageChainStats] = {}
         now = datetime.utcnow()
 
-        for chain, durations in chain_durations.items():
+        for (worker, chain), durations in chain_durations.items():
             # Keep only most recent samples
             recent = durations[-self._max_samples :]
 
             if len(recent) < self._min_samples:
                 continue
 
-            new_cache[chain] = StageChainStats(
+            new_cache[worker, chain] = StageChainStats(
                 stage_chain=chain,
                 sample_count=len(recent),
                 mean_duration_ms=statistics.mean(recent),
@@ -187,14 +190,18 @@ class DurationStatsService:
             return None
 
     def clip_samples(
-        self, workflow_id: str, version: str, size: tuple[int, int] | None = None
+        self,
+        workflow_id: str,
+        version: str,
+        size: tuple[int, int] | None = None,
+        worker: str = "local",
     ) -> tuple[list[tuple[int, float]], bool]:
-        """``(frames, seconds)`` of the engine's finished clips, and whether other sizes had to be used.
+        """``(frames, seconds)`` of the engine's finished clips on ``worker``, and whether other sizes had to be used.
 
         ``size`` keeps to clips of that output size when there are enough of them. Reads only what the last
         :meth:`refresh` held, so it is safe on the UI thread.
         """
-        found = self._clips.get((workflow_id, version), [])
+        found = self._clips.get((worker, workflow_id, version), [])
         if size is not None:
             same = [(f, s) for w, h, f, s in found if (w, h) == size]
             if len(same) >= MIN_SAMPLES:
@@ -204,7 +211,7 @@ class DurationStatsService:
     def estimate_for_facts(self, facts: JobFacts) -> tuple[float, bool] | None:
         """``(seconds, rough)`` from similar past jobs, or ``None`` without enough history (never invented).
 
-        Most specific first: same kind, stages, engine, size and frames (or steps) is exact; the same engine, or only
+        Most specific first, always the job's own computer: same kind, stages, engine, size and frames (or steps) is exact; the same engine, or only
         the same kind and stages, is rough. History is per image (or per clip), scaled to this job's image count.
         """
         for index, key in enumerate(_fact_keys(facts)):
@@ -226,19 +233,21 @@ class DurationStatsService:
             return tuple(str(s) for s in stages)
         return None
 
-    def get_estimate_for_chain(self, stage_chain: Sequence[str]) -> float | None:
+    def get_estimate_for_chain(
+        self, stage_chain: Sequence[str], worker: str = "local"
+    ) -> float | None:
         """Get estimated duration in seconds for a stage chain.
 
         Returns median duration if enough samples, None otherwise.
 
         Args:
             stage_chain: Sequence of stage names.
+            worker: The computer the job runs on; only its own past jobs count.
 
         Returns:
             Estimated duration in seconds, or None if insufficient data.
         """
-        key = tuple(stage_chain)
-        stats = self._stats_cache.get(key)
+        stats = self._stats_cache.get((worker, tuple(stage_chain)))
 
         if stats is not None:
             return stats.median_duration_ms / 1000.0
@@ -290,7 +299,7 @@ class DurationStatsService:
             chain = getattr(summary, "stage_chain", None)
 
         if chain:
-            return self.get_estimate_for_chain(chain)
+            return self.get_estimate_for_chain(chain, facts_of(job).worker)
         return None
 
     def get_queue_total_estimate(
@@ -330,13 +339,16 @@ class DurationStatsService:
             return list(snapshot.get("stages") or ["txt2img"])
         return ["txt2img"]
 
-    def get_stats(self, stage_chain: tuple[str, ...]) -> StageChainStats | None:
+    def get_stats(
+        self, stage_chain: tuple[str, ...], worker: str = "local"
+    ) -> StageChainStats | None:
         """Get full statistics for a stage chain, or None if insufficient data.
 
         Args:
             stage_chain: Tuple of stage names.
+            worker: The computer the jobs ran on.
 
         Returns:
             StageChainStats if available, None otherwise.
         """
-        return self._stats_cache.get(stage_chain)
+        return self._stats_cache.get((worker, stage_chain))
