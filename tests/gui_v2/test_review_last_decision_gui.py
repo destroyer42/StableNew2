@@ -4,10 +4,13 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
+from src.gui.views.review_lanes_v2 import LaneChoice
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.review import archive as arc
 from tests.gui_v2.test_review_lanes_e_gui import _open
@@ -100,5 +103,49 @@ def test_the_strip_has_no_thumbnail_in_sfw_and_clears_with_a_new_set(tk_root, tm
 
         tab._set_selected_images(paths[1:])
         assert not _shown(tab)
+    finally:
+        tab.destroy()
+
+
+@pytest.mark.gui
+def test_a_kept_image_sent_to_another_lane_is_worded_with_that_lane(tk_root, tmp_path: Path):
+    tab = ReviewTabFrame(tk_root)
+    try:
+        _open(tab, tmp_path)
+        strip = tab.last_decision_strip
+
+        tab._decide_current("retain", lane=LaneChoice("rework", "fix_hands"))
+        assert _word(tab) == "Rework · Fix hands"
+        assert str(strip.word.cget("background")) == "#2f6fe6"
+
+        tab._on_decision_key("retain")  # the usual lane stays "Kept"
+        assert _word(tab) == "Kept"
+
+        tab._on_decision_key("undo")
+        assert _word(tab) == "Rework · Fix hands"
+    finally:
+        tab.destroy()
+
+
+@pytest.mark.gui
+def test_a_clip_shows_its_saved_frame_and_a_mark_alone_without_one(tk_root, tmp_path: Path):
+    run = tmp_path / "run"
+    (run / "manifests").mkdir(parents=True)
+    Image.new("RGB", (64, 48), "#336699").save(run / "frame_00001.png")
+    with_still, without = run / "a.mp4", run / "b.mp4"
+    (run / "manifests" / "a.json").write_text(
+        json.dumps({"video_path": str(with_still), "thumbnail_path": str(run / "frame_00001.png")}),
+        encoding="utf-8",
+    )
+    tab = ReviewTabFrame(tk_root)
+    try:
+        strip = tab.last_decision_strip
+        # A Discard moved the clip: the still is found from where the run published it.
+        strip.show(tmp_path / "archive" / "a.mp4", "discard", [], source=with_still)
+        assert str(strip.thumbnail.cget("image")) and str(strip.thumbnail.cget("text")) == "▶"
+
+        strip.show(without, "retain", [], source=without)
+        assert not str(strip.thumbnail.cget("image"))
+        assert str(strip.thumbnail.cget("text")) == "▶"
     finally:
         tab.destroy()

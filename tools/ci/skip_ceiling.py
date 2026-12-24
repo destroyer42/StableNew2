@@ -66,7 +66,7 @@ def ceiling_problems(
         named = "; ".join(f"{n} x {r}" for r, n in reasons if group_of(r, groups) == name)
         problems.append(
             f"skip ceiling: {count} skipped in group '{name}', {key} {ceilings[name]} "
-            f"(raise it in tools/ci/{BASELINE.name} only if the rise is intended): {named[:600]}"
+            f"(raise it, with that group's note, in tools/ci/{BASELINE.name} only if the rise is intended): {named[:600]}"
         )
     return problems
 

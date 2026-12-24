@@ -70,6 +70,7 @@ class MotionIntentPanel(ttk.Frame):
         self.duration_var = tk.StringVar(master=self, value="")
         self.duration_line_var = tk.StringVar(master=self, value="")
         self.duration_advisory_var = tk.StringVar(master=self, value="")
+        self.duration_times_var = tk.StringVar(master=self, value="")  # CLIP-LENGTH-COST
 
         self.phrase_label = ttk.Label(self, text="Motion words", style="Dark.TLabel")
         self.phrase_label.grid(row=0, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
@@ -179,6 +180,14 @@ class MotionIntentPanel(ttk.Frame):
         )
         self.duration_advisory_label.grid(row=1, column=0, columnspan=2, sticky="ew")
         bind_wraplength(self.duration_advisory_label)
+        self.duration_times_label = ttk.Label(
+            duration_row,
+            textvariable=self.duration_times_var,
+            style="Muted.TLabel",
+            justify="left",
+        )
+        self.duration_times_label.grid(row=2, column=0, columnspan=2, sticky="ew")
+        bind_wraplength(self.duration_times_label)
 
     # ------------------------------------------------------------------ operator events
 
@@ -241,6 +250,10 @@ class MotionIntentPanel(ttk.Frame):
         self.duration_var.set(text)
         self.duration_line_var.set(line)
         self.duration_advisory_var.set(advisory)
+
+    def set_times(self, line: str) -> None:
+        """CLIP-LENGTH-COST: about how long each length takes on this PC."""
+        self.duration_times_var.set(line)
 
     def set_preset(self, label: str, status: str) -> None:
         self.preset_var.set(label)

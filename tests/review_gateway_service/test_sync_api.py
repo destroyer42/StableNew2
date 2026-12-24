@@ -298,6 +298,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "character_coach",
             "clip_ltx_lora",
             "clip_end_picture",
+            "clip_times",
             "device_grants",
             "device_grant_queue",
             "face_match",

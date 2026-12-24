@@ -2,7 +2,9 @@
 
 The ceilings count the whole hosted census, which a pull request's selected tests never reach. So this runs the changed
 test files of the change and their versions at the fork point, and fails when a group's count rose by more than the
-change raised that group's ceiling (tool tests: its ``tool_ceiling``). A pull request job runs it on the hosted runner; the local gate runs it with
+change raised that group's ceiling (tool tests: its ``tool_ceiling``). It also fails when a group has no ``note``, or
+when a raised limit keeps the old one: each group states its own reason, so two changes to different groups do not
+clash. A pull request job runs it on the hosted runner; the local gate runs it with
 ``--local``, where FFmpeg and Windows skips differ from the hosted runner and only warn.
 
     python tools/ci/changed_skips.py [--base origin/main] [--local]
@@ -84,14 +86,50 @@ def run_skips(tree: Path, files: Sequence[str], work: Path, label: str) -> Kinds
     return skip_ceiling.reasons_by_kind(xml, tree)
 
 
+def name_line(text: str, name: str) -> int:
+    """The line of ``skip_baseline.json`` that names group ``name`` (0 if none)."""
+
+    lines = enumerate(text.splitlines(), 1)
+    return next((i for i, line in lines if f'"name": "{name}"' in line), 0)
+
+
 def ceiling_line(text: str, name: str, key: str = skip_ceiling.APP_KEY) -> int:
     """The line of ``skip_baseline.json`` that holds the ``key`` of group ``name`` (the group list's end if none)."""
 
     lines = text.splitlines()
-    named = next((i for i, line in enumerate(lines) if f'"name": "{name}"' in line), None)
-    if named is None:
+    named = name_line(text, name) - 1
+    if named < 0:
         return len(lines)
     return next((i + 1 for i in range(named, len(lines)) if f'"{key}"' in lines[i]), named + 1)
+
+
+def note_problems(
+    base_groups: Sequence[dict], groups: Sequence[dict], baseline_text: str
+) -> list[str]:
+    """A sentence per group without a ``note``, or with a raised limit and the note it had before."""
+
+    old = {g["name"]: g for g in base_groups}
+    found = []
+    for group in groups:
+        name, note = group["name"], str(group.get("note") or "").strip()
+        where = f"the group that starts on line {name_line(baseline_text, name)} of {BASELINE_PATH}"
+        if not note:
+            found.append(f"skip ceiling: group '{name}' has no note: add one to {where}.")
+            continue
+        was = old.get(name)
+        if was is None or note != str(was.get("note") or "").strip():
+            continue
+        raised = [
+            f"{key} {was.get(key, 0)} -> {group.get(key, 0)}"
+            for key in (skip_ceiling.APP_KEY, skip_ceiling.TOOL_KEY)
+            if int(group.get(key, 0)) > int(was.get(key, 0))
+        ]
+        if raised:
+            found.append(
+                f"skip ceiling: group '{name}' raises {' and '.join(raised)} with an unchanged note: "
+                f"say why in the note of {where}."
+            )
+    return found
 
 
 def problems(
@@ -122,7 +160,7 @@ def problems(
         found[name] = (
             f"skip ceiling: the changed test files add {added} skips in group '{name}' "
             f"({old[name]} -> {count}) and this change raises its {key} by {raised}: "
-            f"if the skips are intended, {change}."
+            f"if the skips are intended, {change}, and say why in that group's note."
         )
     return found
 
@@ -137,10 +175,15 @@ def check(
 ) -> int:
     fork = _git(root, "merge-base", base, "HEAD").strip()
     before_files, after_files = changed_test_files(fork, root=root)
+    text = (root / BASELINE_PATH).read_text(encoding="utf-8")
+    base_groups = json.loads(_git(root, "show", f"{fork}:{BASELINE_PATH}"))["groups"]
+    unexplained = note_problems(base_groups, json.loads(text)["groups"], text)
+    for sentence in unexplained:
+        print(sentence)
     after = run(root, after_files, work, "after") if after_files else {}
     if not any(after.values()):
         print("changed skips: the changed test files skip nothing that can be counted here")
-        return 0
+        return 1 if unexplained else 0
     before: Kinds = {}
     if before_files:
         tree = work / "base-tree"
@@ -149,14 +192,12 @@ def check(
             before = run(tree, before_files, work, "before")
         finally:
             _git(root, "worktree", "remove", "--force", str(tree))
-    text = (root / BASELINE_PATH).read_text(encoding="utf-8")
-    base_groups = json.loads(_git(root, "show", f"{fork}:{BASELINE_PATH}"))["groups"]
     found = []
     for key, reasons in after.items():
         base_ceilings = {g["name"]: int(g.get(key, 0)) for g in base_groups}
         groups = skip_ceiling.load(root / BASELINE_PATH, key)
         found += problems(before.get(key, []), reasons, groups, base_ceilings, text, key).items()
-    failed = False
+    failed = bool(unexplained)
     for name, sentence in found:
         if local and name in PC_DIFFERS:
             print(

@@ -68,6 +68,7 @@ CHARACTERS: Final = "characters"
 CHARACTER_COACH: Final = "character_coach"
 CLIP_LTX_LORA: Final = "clip_ltx_lora"
 CLIP_END_PICTURE: Final = "clip_end_picture"
+CLIP_TIMES: Final = "clip_times"
 DEVICE_GRANTS: Final = "device_grants"
 DEVICE_GRANT_QUEUE: Final = "device_grant_queue"
 FACE_MATCH: Final = "face_match"
@@ -158,6 +159,7 @@ ALL_FLAGS: Final = frozenset(
         CHARACTER_COACH,
         CLIP_LTX_LORA,
         CLIP_END_PICTURE,
+        CLIP_TIMES,
         DEVICE_GRANTS,
         DEVICE_GRANT_QUEUE,
         FACE_MATCH,
