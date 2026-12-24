@@ -3,6 +3,7 @@
 
 import { bus } from "../../core/bus.js";
 import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
@@ -330,22 +331,21 @@ function makeSheet(item, batch = null, done = () => {}) {
   };
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
-    field("Engine", picker),
+    helped(field("Engine", picker), "video.engine"),
     ...slots.render("clip.engine", { item, engineId: () => chosen().id }), // PHONE-ENGINE: About this engine
-    showAll.node,
+    helped(showAll.node, "video.engine.experimental"),
     warnings,
-    field("Length", length.node, line),
-    field("Motion preset", preset),
+    helped(field("Length", length.node, line), "video.length"),
+    helped(field("Motion preset", preset), "video.motion_preset"),
     field("Motion words", motion),
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
-    negative && field("Negative prompt", negative, negativeNote),
+    negative && helped(field("Negative prompt", negative, negativeNote), "video.negative_prompt"),
     field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
-    smooth.node,
+    helped(smooth.node, "video.smoothing"),
     ...finishing.nodes,
     files.node,
-    end.node,
-    helpers.node,
-    ltxLora.node,
+    helped(end.node, "video.end_picture"),
+    helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"),
     noHelpers,
     tries.node,
     attest.node,

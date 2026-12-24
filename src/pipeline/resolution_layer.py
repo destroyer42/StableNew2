@@ -397,7 +397,8 @@ def adapt_pack_intent(
 
     negative_slots: list[str] = []
     negative_texts: list[str] = []
-    if intent.apply_global_negative and intent.global_negative:
+    applies_global = intent.apply_global_negative and policy.global_negative_applies
+    if applies_global and intent.global_negative:
         negative_slots.append("global")
         negative_texts.append(intent.global_negative.strip())
     if intent.pack_negative:
@@ -453,6 +454,7 @@ def adapt_pack_intent(
             triggers=result.triggers,
             pack_negative=pack_negative,
             global_negative=global_negative,
+            apply_global_negative=applies_global,
             negative_phrases=tuple(phrases),
             safety_negative=safety_negative,
             negative_channel=result.negative_channel,

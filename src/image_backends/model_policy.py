@@ -41,6 +41,7 @@ from src.image_backends.comfy_ideogram46_profile import (
     ideogram46_profile_for_model,
 )
 from src.image_backends.comfy_klein_profile import (
+    KLEIN_NEGATIVE_COST_NOTE,
     KleinComfyProfile,
     klein_comfy_profile_for_model,
 )
@@ -292,6 +293,8 @@ class ModelPolicy:
     #: Non-empty when StableNew refuses this model outright (shown as the blocking sentence; the backend refuses
     #: independently). Not part of a frozen Learning policy context.
     refusal: str = ""
+    global_negative_applies: bool = True
+    negative_prompt_note: str = ""
 
     def control(self, name: str, stage: str | None = None) -> ControlPolicy:
         if stage is not None and name in self.stage_controls.get(stage, {}):
@@ -645,12 +648,14 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        global_negative_applies=False,
+        negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
             f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
             "image per job. "
             + (
-                "A negative prompt is applied with NAG (not yet compared). No LoRA, "
+                "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
                 if profile.supports_negative_prompt
                 else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
                 if profile.max_loras

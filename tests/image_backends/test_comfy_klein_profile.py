@@ -169,7 +169,7 @@ def test_profile_is_forges_files_and_locked_recipe() -> None:
 
 
 def test_identity_is_distinct_from_forge_and_exact() -> None:
-    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME.upper()) is P
+    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME.upper()) is V2
     assert klein_comfy_profile_for_model(KLEIN_PROFILE_V1.transformer.filename) is None
     assert not is_klein_transformer_name(KLEIN_COMFY_MODEL_NAME)
     assert klein_comfy_profile_for_model("") is None
@@ -181,7 +181,7 @@ def test_references_routing_and_policy() -> None:
     assert klein_comfy_profile_for_reference({"id": "other", "version": 1}) is None
     with pytest.raises(KleinComfyProfileError):
         klein_comfy_profile_for_reference({"id": P.profile_id, "version": 99})
-    assert model_profile_for_model(P.model_name) == P.reference()
+    assert model_profile_for_model(P.model_name) == V2.reference()
     assert resolve_model_profile(options()) is P
     assert model_backend_routing.required_backend_for_model(P.model_name) == "comfyui"
     # Forge stays Forge: its checkpoint is not routed anywhere else.
@@ -190,7 +190,7 @@ def test_references_routing_and_policy() -> None:
         is None
     )
     policy = resolve_model_policy(P.model_name)
-    assert policy.required_backend == "comfyui" and policy.profile_ref == P.reference()
+    assert policy.required_backend == "comfyui" and policy.profile_ref == V2.reference()
     assert resolve_model_policy(KLEIN_PROFILE_V1.transformer.filename).required_backend != "comfyui"
     assert "Forge stays the default" in policy.note
 
@@ -493,7 +493,7 @@ def nag_info(*, missing_class: str = "") -> dict[str, Any]:
     return {**extra, **object_info()}
 
 
-def test_v2_is_v1_plus_nag_and_only_an_explicit_reference_reaches_it() -> None:
+def test_v2_is_v1_plus_nag_and_a_model_selection_freezes_it() -> None:
     assert (
         replace(
             V2,
@@ -507,14 +507,14 @@ def test_v2_is_v1_plus_nag_and_only_an_explicit_reference_reaches_it() -> None:
     assert V2.supports_negative_prompt and V2.nag is not None
     assert V2.nag.to_dict() == {"nag_scale": 5.0, "nag_alpha": 0.5, "nag_tau": 1.5}
     assert klein_comfy_profile_for_reference(V2.reference()) is V2
-    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME) is P
-    assert model_profile_for_model(KLEIN_COMFY_MODEL_NAME) == P.reference()
-    assert resolve_model_policy(KLEIN_COMFY_MODEL_NAME).profile_ref == P.reference()
-    # An explicit reference survives the normal option step; without one the selection freezes version 1.
-    kept = normalize_image_backend_options(v2_options(), model_name=KLEIN_COMFY_MODEL_NAME)
-    assert kept["image"]["model_profile"] == V2.reference()
+    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME) is V2
+    assert model_profile_for_model(KLEIN_COMFY_MODEL_NAME) == V2.reference()
+    assert resolve_model_policy(KLEIN_COMFY_MODEL_NAME).profile_ref == V2.reference()
+    # An explicit reference survives the normal option step; without one the selection freezes version 2.
+    kept = normalize_image_backend_options(options(), model_name=KLEIN_COMFY_MODEL_NAME)
+    assert kept["image"]["model_profile"] == P.reference()
     plain = normalize_image_backend_options({}, model_name=KLEIN_COMFY_MODEL_NAME)
-    assert plain["image"]["model_profile"] == P.reference()
+    assert plain["image"]["model_profile"] == V2.reference()
 
 
 def test_the_1_0_0_graph_is_frozen_and_v2_sends_it_when_there_is_no_negative() -> None:
@@ -672,7 +672,7 @@ def test_v3_is_v1_plus_one_lora_and_only_an_explicit_reference_reaches_it() -> N
         P.scheduler,
         P.geometries,
     )
-    assert model_profile_for_model(P.model_name) == P.reference()
+    assert model_profile_for_model(P.model_name) == V2.reference()
     assert resolve_model_profile(v3_options()) is V3
     lora = policy_for_profile(V3).feature("lora")
     assert lora.supported and lora.limit == 1
