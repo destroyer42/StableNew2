@@ -15,6 +15,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
@@ -485,3 +486,12 @@ def test_the_existing_availability_path_still_scans_then_feeds_the_compatibility
         assert "has not been evaluated yet" not in _detail(frame)
     finally:
         frame.destroy()
+
+
+def test_klein_on_comfyui_says_what_its_negative_prompt_costs(tab: PromptTabFrame) -> None:
+    tab.on_model_projection(_projection(KLEIN_COMFY_MODEL_NAME))
+    assert "about a second" in tab.negative_note_var.get()
+    assert str(tab.negative_editor.cget("state")) == "normal"
+
+    tab.on_model_projection(_projection(KLEIN))
+    assert "about a second" not in tab.negative_note_var.get() and "Not supported" in tab.negative_note_var.get()

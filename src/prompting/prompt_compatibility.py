@@ -243,7 +243,7 @@ def project_prompt_target(
 
     negative = policy.feature("negative_prompt")
     negative_supported = negative.support is not Support.UNSUPPORTED
-    negative_note = ""
+    negative_note = policy.negative_prompt_note if negative_supported else ""
     if not negative_supported:
         negative_note = (
             f"Not supported by {policy.display_name}: existing text is preserved and can still be edited or removed, "
@@ -257,7 +257,7 @@ def project_prompt_target(
             ))
 
     global_negative_note = ""
-    if not negative_supported and state.global_negative_present:
+    if (not negative_supported or not policy.global_negative_applies) and state.global_negative_present:
         global_negative_note = f"Global Negative: stored but not applied for {policy.display_name}."
         findings.append(PromptFinding(
             GLOBAL_NEGATIVE_NOT_APPLIED, Severity.INFO, "negative",

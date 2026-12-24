@@ -43,6 +43,7 @@ from src.image_backends.comfy_ideogram46_profile import (
 from src.image_backends.comfy_klein_profile import (
     KleinComfyProfile,
     klein_comfy_profile_for_model,
+    frozen_klein_comfy_profile,
 )
 from src.image_backends.comfy_qwen_image_profile import (
     LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
@@ -156,6 +157,8 @@ DIALECT_UNSPECIFIED = "unspecified"
 
 #: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
 LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
+#: KLEIN-NAG-DEFAULT: said where a negative prompt is typed for FLUX.2 Klein on ComfyUI (measured: 1.2 s a picture).
+KLEIN_NEGATIVE_COST_NOTE = "A negative prompt adds about a second a picture. Leave it empty to switch it off."
 LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
 LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
 LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
@@ -292,6 +295,10 @@ class ModelPolicy:
     #: Non-empty when StableNew refuses this model outright (shown as the blocking sentence; the backend refuses
     #: independently). Not part of a frozen Learning policy context.
     refusal: str = ""
+    #: ``False``: the model takes its own negative text but not the global negative terms.
+    global_negative_applies: bool = True
+    #: One plain line about what a negative prompt costs on this model; empty when there is nothing to say.
+    negative_prompt_note: str = ""
 
     def control(self, name: str, stage: str | None = None) -> ControlPolicy:
         if stage is not None and name in self.stage_controls.get(stage, {}):
@@ -610,6 +617,22 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
     )
 
 
+def without_unfrozen_negative(policy: ModelPolicy, source_config: Any) -> ModelPolicy:
+    """A saved Comfy Klein reference without NAG keeps leaving the negative out, as before version 2 was the default."""
+
+    if not (policy.global_negative_applies is False and policy.feature("negative_prompt").supported):
+        return policy
+    options = source_config.get("backend_options") if isinstance(source_config, dict) else None
+    frozen = frozen_klein_comfy_profile(options)
+    if frozen is None or frozen.supports_negative_prompt:
+        return policy
+    return replace(
+        policy,
+        features={**policy.features, "negative_prompt": FeaturePolicy(Support.UNSUPPORTED)},
+        negative_prompt_note="",
+    )
+
+
 def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
     """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img and (v4) edits."""
 
@@ -645,12 +668,14 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        global_negative_applies=False,
+        negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
             f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
             "image per job. "
             + (
-                "A negative prompt is applied with NAG (not yet compared). No LoRA, "
+                "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
                 if profile.supports_negative_prompt
                 else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
                 if profile.max_loras

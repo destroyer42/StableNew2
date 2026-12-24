@@ -26,6 +26,7 @@ from src.image_backends.model_policy import (
     RegistryFamilyLookup,
     policy_for_profile,
     resolve_model_policy,
+    without_unfrozen_negative,
 )
 from src.image_backends.model_policy_lora import LoraEvidenceContext
 from src.prompting.prompt_compatibility import target_is_unverified
@@ -95,7 +96,7 @@ class CompileEvidence:
         """
         policy = self.policy_for(model_name)
         if not target_is_unverified(policy):
-            return policy
+            return without_unfrozen_negative(policy, source_config)
         options = source_config.get("backend_options") if isinstance(source_config, dict) else None
         profile = resolve_model_profile(options)
         if isinstance(profile, (Flux1Profile, ZImageProfile)):

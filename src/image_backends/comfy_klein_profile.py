@@ -10,8 +10,9 @@ No face pass; no LoRA before version 3 and no editing before version 4. This mod
 graphs live in ``comfy_klein_graphs``.
 
 Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
-identity and is reached only by an explicit ``{"id", "version": 2}`` profile reference in the image options: a model
-selection still freezes version 1, which refuses a negative prompt, until the blind sitting passes.
+identity, and since KLEIN-NAG-DEFAULT a model selection freezes it. Without a negative text it runs version 1's graph. A
+record or saved setting that names version 1 keeps it, and it still refuses a negative prompt. An empty negative field is
+how the negative prompt is switched off; the global negative terms are not added for this model.
 
 Version 3 (COMFY-KLEIN-EDIT) is version 1 plus one LoRA made for Klein 4B (``comfy_klein_lora``), reached in the same way:
 only by an explicit ``version: 3`` reference, until its pictures have been compared with Forge's.
@@ -167,7 +168,7 @@ KLEIN_COMFY_PROFILE_V2 = replace(
     KLEIN_COMFY_PROFILE_V1,
     version=2,
     graph_version="1.1.0",
-    qualification_status="nag_sitting_not_yet_run",
+    qualification_status="nag_sitting_passed",
     nag=NagSettings(),
 )
 #: COMFY-KLEIN-EDIT: V1 plus one LoRA, the Forge profile's own limit. Without a LoRA it runs exactly V1's graph.
@@ -195,8 +196,8 @@ KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V3,
     KLEIN_COMFY_PROFILE_V4,
 )
-#: What selecting the model freezes. Not the newest: V2, V3 and V4 need an explicit reference until their checks pass.
-LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V1
+#: What selecting the model freezes. Not the newest: V3 and V4 need an explicit reference until their checks pass.
+LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V2
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
 }
@@ -281,8 +282,8 @@ def check_klein_comfy_negative(profile: KleinComfyProfile, negative: Any, prompt
         return
     if not profile.supports_negative_prompt:
         raise KleinComfyProfileError(
-            f"{profile.display_name} takes no negative prompt: it runs at CFG {profile.cfg_scale:g}, where a negative "
-            "text has no effect. The version that can use one (NAG) is not released yet"
+            f"{profile.display_name} v{profile.version} takes no negative prompt: it runs at CFG "
+            f"{profile.cfg_scale:g}, where a negative text has no effect without NAG (version 2)"
         )
     if "<lora:" in text.lower():
         raise KleinComfyProfileError(
