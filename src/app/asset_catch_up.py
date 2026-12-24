@@ -88,19 +88,22 @@ class AssetCatchUp:
 
         if self._give_way():
             return BUSY_SECONDS
+        checkpoints = False
         try:
             waiting = self._waiting()
-            checkpoints = False
             for batch in self._batches(waiting):
                 if self._bytes_left <= 0:
-                    log.info("Model file catch-up: this run's limit is reached; the rest waits for the next start")
+                    log.info(
+                        "Model file catch-up: this run's limit is reached; the rest waits for the next start"
+                    )
                     break
                 checkpoints |= self._read(batch)
+            delay = LOOK_SECONDS
         except InterruptedError:
-            return BUSY_SECONDS
-        if checkpoints:
+            delay = BUSY_SECONDS
+        if checkpoints and not self._stop.is_set():
             self._on_checkpoints()
-        return LOOK_SECONDS
+        return delay
 
     def _waiting(self) -> list[ObservedFile]:
         """Settled files without a current row, the newest first: that is the one about to be used."""
@@ -138,9 +141,14 @@ class AssetCatchUp:
             raise
         except (OSError, ValueError) as error:
             if len(batch) > 1:
-                return any([self._read([item]) for item in batch])
+                read = [
+                    self._read([item]) for item in batch
+                ]  # every one, not only up to the first checkpoint
+                return any(read)
             self._refused.add(self._key(batch[0]))
-            log.warning("Model file catch-up: %s was not read (%s)", batch[0].name, type(error).__name__)
+            log.warning(
+                "Model file catch-up: %s was not read (%s)", batch[0].name, type(error).__name__
+            )
             return False
         finally:
             self._bytes_left -= self._registry.last_refresh.bytes_hashed

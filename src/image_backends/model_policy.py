@@ -1137,7 +1137,9 @@ class RegistryFamilyLookup:
             if paths:
                 named.append((record.compatibility, paths))
         # The row of a file that was moved or deleted does not conflict with a present file.
-        found = [compatibility for compatibility, _paths in prefer_present(named, lambda item: item[1])]
+        found = [
+            compatibility for compatibility, _paths in prefer_present(named, lambda item: item[1])
+        ]
         if not found:
             return None
         outcomes = {

@@ -31,6 +31,7 @@ from src.assets.cache_file import (
     Signature,
     last_good,
     read_cache_file,
+    remember,
     remove_abandoned_temp_files,
     signature_of,
 )
@@ -696,8 +697,13 @@ class AssetRegistry:
                 if not current:
                     found.append(
                         ObservedFile(
-                            label, kind.value, str(path), path.relative_to(root).as_posix(),
-                            stat.st_size, stat.st_mtime_ns, path.suffix.lower(),
+                            label,
+                            kind.value,
+                            str(path),
+                            path.relative_to(root).as_posix(),
+                            stat.st_size,
+                            stat.st_mtime_ns,
+                            path.suffix.lower(),
                         )
                     )
         return tuple(found)
@@ -1006,10 +1012,10 @@ class AssetRegistry:
             # Each entry is still checked against its file's size and time, so an older copy cannot vouch for new bytes.
             entries = known.entries if known is not None else {}
         overlay = _UNSAVED.get(self.cache_path)
-        self._cache_state, self._signature, self._overlay = found.state, found.signature, overlay
         self._entries = {**entries, **(overlay or {})}
         self._snapshot = self._make_snapshot()
         # Set last: a registry shared with a worker thread is never seen half-loaded.
+        self._cache_state, self._signature, self._overlay = found.state, found.signature, overlay
         self._loaded = True
 
     @staticmethod
@@ -1033,6 +1039,7 @@ class AssetRegistry:
         """
 
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps({"version": _CACHE_VERSION, "entries": self._entries}, sort_keys=True)
         # A name of its own: two writers never share (or delete) each other's temp file.
         descriptor, name = tempfile.mkstemp(
             prefix=f"{self.cache_path.stem}.", suffix=".tmp", dir=self.cache_path.parent
@@ -1040,11 +1047,7 @@ class AssetRegistry:
         temporary = Path(name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(
-                    json.dumps(
-                        {"version": _CACHE_VERSION, "entries": self._entries}, sort_keys=True
-                    )
-                )
+                stream.write(text)
             if self._cache_state in (CacheState.UNREADABLE, CacheState.UNSUPPORTED_VERSION):
                 # Never silently destroy a cache this build could not read (a newer schema, or evidence a person may
                 # want to inspect). Copy it aside *before* replacing it, so the live path is never absent and a failed
@@ -1071,6 +1074,7 @@ class AssetRegistry:
             except OSError:
                 logger.warning("Asset registry temp file %s could not be removed", temporary.name)
         self._cache_state, self._signature = CacheState.OK, published
+        remember(self.cache_path, text, published)
         return True
 
     def _make_snapshot(self) -> AssetRegistrySnapshot:

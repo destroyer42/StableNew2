@@ -55,6 +55,14 @@ def last_good(path: Path) -> CacheRead | None:
     return _LAST_GOOD.get(path)
 
 
+def remember(path: Path, text: str, signature: Signature | None) -> None:
+    """Keep what this process has just published, exactly as a reader would get it."""
+
+    state, version, entries = _parse(text)
+    if state is CacheState.OK and signature is not None:
+        _LAST_GOOD[path] = CacheRead(state, version, entries, signature)
+
+
 def forget(path: Path) -> None:
     """Drop what this process remembers of one cache file, as a restart would."""
 
