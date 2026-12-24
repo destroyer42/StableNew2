@@ -26,6 +26,7 @@ PHONE_ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "motion_scene",
         "use_picture",
     }
 )
@@ -63,6 +64,7 @@ PHONE_CONTROLS = frozenset(
         "item_settings",
         "pose_set",
         "character_plan",
+        "motion_scene_save",
         "pack_words_save",
         "file_upload",
         "recipe_extras",
@@ -73,6 +75,7 @@ VIDEO_CONTROLS = frozenset(
     {
         "motion_harvest",
         "use_frame",
+        "motion_scene_save",
     }
 )
 #: The catalog sections' names.
@@ -107,6 +110,7 @@ SECTION_NAME = re.compile(
     r"|face_models"
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
+    r"|motion_scenes"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
@@ -141,6 +145,7 @@ CONTROL_SECTIONS = (
     "characters",
     "face_match",
     "face_models",
+    "motion_scenes",
     "paint_part",
     "recipe_extras",
     "use_picture",
@@ -215,6 +220,7 @@ FEATURES = (
     "clip_again_engine",
     "lane_item_note",
     "model_pages",
+    "motion_scene",
     "pack_fit",
     "pack_settings",
     "pack_words",

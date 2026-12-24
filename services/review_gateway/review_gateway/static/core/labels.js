@@ -19,8 +19,9 @@ import { analytics } from "./labels/analytics.js";
 import { upload } from "./labels/upload.js";
 import { usepicture } from "./labels/usepicture.js";
 import { lanes } from "./labels/lanes.js";
+import { motionscene } from "./labels/motionscene.js";
 
-export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue, settings, flow, keepers, download, analytics, upload, usepicture, lanes };
+export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue, settings, flow, keepers, download, analytics, upload, usepicture, lanes, motionscene };
 
 // The label at a dotted key ("core.reason.unknown_item"), with each {name} filled from ``values``.
 export function t(key, values = {}) {

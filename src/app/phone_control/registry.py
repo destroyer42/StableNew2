@@ -20,6 +20,7 @@ from src.app.phone_control import (
     learned,
     learning,
     motion_harvest,
+    motion_scenes,
     pack_words,
     pose_set,
     prompt_edit,
@@ -47,6 +48,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "lane_op": lane_ops.HANDLER,
         "learned": learned.HANDLER,
         "motion_harvest": motion_harvest.HANDLER,
+        "motion_scene_save": motion_scenes.HANDLER,  # MOTION-SCENE
         "use_frame": frame_still.HANDLER,  # CLIP-REVIEW CR-4
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
         "item_settings": item_settings.HANDLER,  # MORE-INFO-2
@@ -67,6 +69,7 @@ ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
         "make_video": clips.HANDLER,
         "continue_clip": clips.HANDLER,
         "follow_motion": follow.HANDLER,
+        "motion_scene": motion_scenes.HANDLER,  # MOTION-SCENE
         "replay_job": replay_job.HANDLER,  # PHONE-RERUN
         "use_picture": use_picture.HANDLER,  # PHONE-PICTURE-TOOLS
         "storyboard_from_image": storyboards.HANDLER,  # PHONE-STORYBOARD

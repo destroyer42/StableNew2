@@ -31,9 +31,10 @@ from src.video.motion_library.scenes import (
 )
 from src.video.motion_scene_plan import MotionScenePlan, plan_motion_scene
 from src.video.motion_source_preparation import sha256_file
-from src.video.sequence_plan import ROOT_PARENT
+from src.video.sequence_plan import ROOT_PARENT, STAGE_VIDEO_WORKFLOW
 from src.video.storyboard_motion import DEFAULT_MOTION_CONTROLS, PROMPT_ENGINE_FOR_DRIVEN_ROOT
 from src.video.storyboard_requests import ContinueRequest, ContinueResult, ContinueRow
+from src.video.storyboard_tree import StoryboardTreeError
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.whole_driver_plan import SegmentClip
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DRIVE_ID
@@ -42,6 +43,7 @@ from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_registry import latest_spec_per_workflow
 
 PLAN_ORIGIN_KIND: Final = "motion_scene"
+CLIP_NAME: Final = "motion_scene"
 CONSENT_NEEDED: Final = (
     "Motion scenes are experimental. Tick the box to allow this job. Nothing was queued."
 )
@@ -54,6 +56,30 @@ class SceneDraft:
     parts: tuple[ScenePart, ...]
     clips: Mapping[str, str]
     picture: str
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedScene:
+    """A scene ready to become one job: its plan and form, and every part's cut and lined-up driver window."""
+
+    plan: MotionScenePlan
+    form: Mapping[str, Any]
+    clips: Mapping[int, SegmentClip]
+    prepared: Mapping[int, Mapping[str, Any] | None]
+    origin: Mapping[str, Any]
+    #: What the lining up fell back to (empty when every part was lined up).
+    fallback: Mapping[str, Any]
+
+    def job_inputs(self) -> dict[str, Any]:
+        """The keywords ``build_whole_driver_njr`` and the phone's ``build_phone_sequence`` share."""
+
+        return {
+            "driver_path": self.clips[0].path,
+            "prepared": self.prepared,
+            "clip_name": CLIP_NAME,
+            "clips": self.clips,
+            "origin": self.origin,
+        }
 
 
 class MotionSceneService:
@@ -114,14 +140,22 @@ class MotionSceneService:
 
     # ------------------------------------------------------------------------------------------ keep
 
-    def draft_from_take(self, storyboard_id: str, take_id: str) -> SceneDraft:
-        """The row that ends at ``take_id``: each take's own clip, as far as the finished cut plays it."""
+    def draft_from_take(
+        self, storyboard_id: str, take_id: str, *, boards: Any = None
+    ) -> SceneDraft:
+        """The row that ends at ``take_id``: each take's own clip, as far as the finished cut plays it.
 
-        boards = self._video.storyboards
+        A Storyboard that starts from a StableNew clip (every Continue on the phone makes one) counts that clip as the
+        row's first part. ``boards`` is the Storyboard service to read when it is not the tab's own.
+        """
+
+        boards = self._video.storyboards if boards is None else boards
         tree = boards.store.load(storyboard_id)
-        if tree.root.kind != "image":
+        from_clip = tree.root.kind == "clip"
+        if from_clip and not tree.root.job_id:
             raise MotionSceneError(
-                "This Storyboard starts from a clip, not a picture. Pick its clips from the Motion Library instead."
+                "This Storyboard starts from a clip StableNew did not make. Pick its clips from the Motion Library "
+                "instead."
             )
         takes = {take.take_id: take for take in tree.takes}
         row: list[Any] = []
@@ -137,25 +171,34 @@ class MotionSceneService:
         if cut is None or views[take_id].state != "completed":
             raise MotionSceneError("This take is not finished yet.")
         owned: dict[str, int] = {}
-        for item in cut.segment_ranges():
+        for item in cut.ranges:  # with the frames an earlier job of the row made (the lead-in)
             owned[item.owner] = owned.get(item.owner, 0) + item.end - item.start + 1 + item.trimmed
+        found = [(take.take_id, views[take.take_id].clip_path, take.prompt) for take in row]
+        if from_clip:
+            found.insert(0, (ROOT_PARENT, *_root_clip(boards.job_repository(), tree.root.job_id)))
         parts: list[ScenePart] = []
         clips: dict[str, str] = {}
-        for number, take in enumerate(row, start=1):
-            path = views[take.take_id].clip_path
-            if not path or not Path(path).is_file() or take.take_id not in owned:
+        for number, (owner, path, words) in enumerate(found, start=1):
+            if not path or not Path(path).is_file() or owner not in owned:
                 raise MotionSceneError(f"The clip of part {number} is missing.")
             fps, frames = self._measure(path, number)
-            played = int((owned[take.take_id] - 1) * fps / cut.fps + 1e-6) + 1
+            played = int((owned[owner] - 1) * fps / cut.fps + 1e-6) + 1
             digest = sha256_file(Path(path))
             clips[digest] = str(path)
-            parts.append(
-                ScenePart(sha256=digest, frames=min(frames, played), fps=fps, words=take.prompt)
-            )
-        return SceneDraft(tuple(parts), clips, boards.original_picture(tree).path)
+            parts.append(ScenePart(sha256=digest, frames=min(frames, played), fps=fps, words=words))
+        try:
+            picture = str(boards.original_picture(tree).path)
+        except StoryboardTreeError:
+            if not from_clip:
+                raise
+            picture = ""  # the movement can still be kept; running it asks for a picture
+        return SceneDraft(tuple(parts), clips, picture)
 
-    def save_draft(self, name: str, draft: SceneDraft) -> MotionScene:
-        """Save ``draft``; each driver clip is copied into the Motion Library unless it is there already."""
+    def save_draft(self, name: str, draft: SceneDraft, *, scene_id: str = "") -> MotionScene:
+        """Save ``draft``; each driver clip is copied into the Motion Library unless it is there already.
+
+        A caller that may ask twice names the scene's id, so the second call answers the scene the first one saved.
+        """
 
         store = self._scenes()
         if not name.strip():
@@ -170,7 +213,7 @@ class MotionSceneService:
                 raise MotionSceneError(f"The clip of part {number} was not kept: {outcome.reason}")
             if self._video.motion_library().find_by_sha(part.sha256) is None:
                 raise MotionSceneError(f"The clip of part {number} changed while it was saved.")
-        return store.save(name, draft.parts)
+        return store.save(name, draft.parts, scene_id=scene_id)
 
     def save_library_clips(self, name: str, asset_ids: Sequence[str], words: str) -> MotionScene:
         """Save whole Motion Library clips, in the given order, as a scene; ``words`` are every part's."""
@@ -207,8 +250,8 @@ class MotionSceneService:
         assert policy is not None  # the catalog declares it
         return plan_motion_scene(parts, policy, first=first, continuation=later, pictures=pictures)
 
-    def submit_scene(self, scene_id: str, picture: str, **choices: Any) -> str:
-        """Run a saved scene from ``picture`` as one job; the job id."""
+    def scene_draft(self, scene_id: str, picture: str) -> SceneDraft:
+        """A saved scene with its driver clips found in the Motion Library, to run from ``picture``."""
 
         scene = self._scenes().require(scene_id)
         library = self._video.motion_library()
@@ -220,8 +263,13 @@ class MotionSceneService:
                     f"The driver clip of part {number} is not in the Motion Library any more. Nothing was queued."
                 )
             clips[part.sha256] = str(library.asset_path(asset))
+        return SceneDraft(scene.parts, clips, picture)
+
+    def submit_scene(self, scene_id: str, picture: str, **choices: Any) -> str:
+        """Run a saved scene from ``picture`` as one job; the job id."""
+
         return self.submit(
-            SceneDraft(scene.parts, clips, picture), picture, scene_id=scene_id, **choices
+            self.scene_draft(scene_id, picture), picture, scene_id=scene_id, **choices
         )
 
     def submit(
@@ -237,6 +285,41 @@ class MotionSceneService:
         lineup_report: dict[str, Any] | None = None,
     ) -> str:
         """One plan, one NJR, one queue row: every part from ``picture`` with its own driver clip."""
+
+        ready = self.prepare(
+            draft,
+            picture,
+            experimental_opt_in=experimental_opt_in,
+            pictures=pictures,
+            scene_id=scene_id,
+            cancel=cancel,
+        )
+        if lineup_report is not None:
+            lineup_report.update(ready.fallback)
+        built = build_whole_driver_njr(
+            njr_builder=self._video._njr_builder,
+            registry=self._video._workflow_registry,
+            plan=ready.plan.whole,
+            source_image_path=picture,
+            form_data={**ready.form, "seed": seed},
+            **ready.job_inputs(),
+        )
+        job_ids = self._video._job_service().submit_njrs([built.njr], SubmissionPolicy())
+        if not job_ids:
+            raise RuntimeError("Failed to enqueue the motion scene job")
+        return str(job_ids[0])
+
+    def prepare(
+        self,
+        draft: SceneDraft,
+        picture: str,
+        *,
+        experimental_opt_in: bool,
+        pictures: Sequence[str] = (),
+        scene_id: str = "",
+        cancel: Any = None,
+    ) -> PreparedScene:
+        """Everything before the job: the checks, and each part's driver window cut and lined up (CPU work)."""
 
         if not experimental_opt_in:
             raise MotionSceneError(CONSENT_NEEDED)
@@ -262,7 +345,6 @@ class MotionSceneService:
             "workflow_id": engine.workflow_id,
             "workflow_version": engine.workflow_version,
             "prompt": clips[0].words,
-            "seed": seed,
             OPERATOR_CONTROLS_KEY: dict(DEFAULT_MOTION_CONTROLS),
             EXPERIMENTAL_OPT_IN_FIELD: True,
         }
@@ -277,35 +359,25 @@ class MotionSceneService:
             cancel=cancel,
             clips=clips,
         )
-        if lineup_report is not None:
-            lineup_report.update(fallback)
         for index, item in enumerate(plan.segments):
             original = prepared[index].get("original")
             if isinstance(original, Mapping) and original.get("sha256") != item.sha256:
                 raise MotionSceneError(
                     f"The driver clip of part {item.part + 1} changed. Nothing was queued."
                 )
-        built = build_whole_driver_njr(
-            njr_builder=builder,
-            registry=registry,
-            plan=plan.whole,
-            source_image_path=picture,
-            form_data={**form, **fallback},
-            driver_path=clips[0].path,
-            prepared=prepared,
-            clip_name="motion_scene",
+        return PreparedScene(
+            plan=plan,
+            form={**form, **fallback},
             clips=clips,
+            prepared=prepared,
             # Flat on purpose: a frozen job's nested mappings do not survive the plan's own digest check.
             origin={
                 "kind": PLAN_ORIGIN_KIND,
                 "scene_id": scene_id,
                 "drivers": [item.sha256 for item in plan.segments],
             },
+            fallback=dict(fallback),
         )
-        job_ids = self._video._job_service().submit_njrs([built.njr], SubmissionPolicy())
-        if not job_ids:
-            raise RuntimeError("Failed to enqueue the motion scene job")
-        return str(job_ids[0])
 
     # ------------------------------------------------------------------------------------------ helpers
 
@@ -353,4 +425,24 @@ class MotionSceneService:
                 )
 
 
-__all__ = ["CONSENT_NEEDED", "PLAN_ORIGIN_KIND", "MotionSceneService", "SceneDraft"]
+def _root_clip(repository: Any, job_id: str) -> tuple[str, str]:
+    """``(file, words)`` of the finished clip a Storyboard starts from."""
+
+    job = repository.get_job_model(job_id)
+    result = getattr(job, "result", None)
+    metadata = result.get("metadata") if isinstance(result, Mapping) else None
+    artifact = metadata.get("video_workflow_artifact") if isinstance(metadata, Mapping) else None
+    path = str(artifact.get("primary_path") or "") if isinstance(artifact, Mapping) else ""
+    for stage in getattr(getattr(job, "_normalized_record", None), "stage_chain", ()):
+        if stage.stage_type == STAGE_VIDEO_WORKFLOW:
+            return path, str((stage.extra or {}).get("prompt") or "")
+    return path, ""
+
+
+__all__ = [
+    "CONSENT_NEEDED",
+    "PLAN_ORIGIN_KIND",
+    "MotionSceneService",
+    "PreparedScene",
+    "SceneDraft",
+]
