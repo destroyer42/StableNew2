@@ -1,5 +1,6 @@
 // PMF-1: a pack's mark for the chosen model family, and the model the owner chose.
 
+import { savedListNote } from "../../core/backends.js";
 import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 
@@ -34,6 +35,9 @@ export function negativeCostLine(settings, values) {
   const text = "A negative prompt adds about a second a picture. Leave it empty to switch it off.";
   return comfy ? el("p", { class: "muted", text, hook: "create.negative_cost" }) : null;
 }
+// The pack list's model picker and, while its list is a saved one, the line that says so.
+export const modelRows = (picker) =>
+  picker ? [el("label", { class: "pack-model" }, [el("span", { text: "Model " }), picker]), savedListNote()] : [];
 export function chosenModel(models) {
   let saved = "";
   try { saved = localStorage.getItem(MODEL_KEY) || ""; } catch { saved = ""; }

@@ -424,15 +424,16 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
                 if hasattr(status_bar, "attach_backend_status_source"):
                     from src.controller.backend_status import BackendStatusSource
 
-                    status_bar.attach_backend_status_source(
-                        BackendStatusSource(
-                            connection_controller=connection_controller,
-                            webui_manager_getter=lambda: getattr(
-                                controller, "webui_process_manager", None
-                            ),
-                            outage_snapshot_getter=getattr(outage, "snapshot", None),
-                        )
+                    status_source = BackendStatusSource(
+                        connection_controller=connection_controller,
+                        webui_manager_getter=lambda: getattr(
+                            controller, "webui_process_manager", None
+                        ),
+                        outage_snapshot_getter=getattr(outage, "snapshot", None),
                     )
+                    status_bar.attach_backend_status_source(status_source)
+                    if controller is not None:
+                        controller.backend_status_source = status_source  # the phone reads it too
 
                 def start_connection_op(
                     op_name: str, work, on_result, on_error, on_started=None
