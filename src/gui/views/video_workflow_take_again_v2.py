@@ -17,9 +17,9 @@ from typing import Any
 from src.controller.continue_clip import ClipContinuation, ContinueRefused, branched_take
 from src.controller.take_again import (
     TakeAgainRefused,
+    prune_remakes,
     remake_of,
     remake_take,
-    prune_remakes,
     remember_remake,
     take_change,
 )
