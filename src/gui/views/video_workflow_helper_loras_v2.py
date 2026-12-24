@@ -13,6 +13,7 @@ from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.gui.views.video_workflow_lora_library_v2 import LoraLibraryWindow
 from src.video.wan_helper_loras import helper_lora_projection
 
@@ -53,6 +54,7 @@ class HelperLorasPanel(ttk.Frame):
         )
         combo.grid(row=row, column=0, sticky="w", pady=(2, 0))
         combo.bind("<<ComboboxSelected>>", lambda _event: self._fill_defaults(index), add="+")
+        attach_help(combo, "video.helpers")
         strengths: dict[str, tk.StringVar] = {}
         entries: dict[str, ttk.Entry] = {}
         for position, half in enumerate(_HALVES):

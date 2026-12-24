@@ -13,6 +13,7 @@ from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.video.ltx25_loras import available_ltx_loras, ltx_lora_projection
 
 _NONE = "None"
@@ -39,6 +40,7 @@ class LtxLoraPanel(ttk.Frame):
             self, textvariable=self.name_var, state="readonly", style="Dark.TCombobox", width=40
         )
         self.combo.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        attach_help(self.combo, "video.ltx_lora")
         ttk.Label(self, text="strength", style="Muted.TLabel").grid(
             row=1, column=1, sticky="e", padx=(10, 4), pady=(2, 0)
         )

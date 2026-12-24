@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from tkinter import ttk
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.gui.tooltip import attach_tooltip
 from src.gui.views.video_workflow_motion_ideas_v2 import IDEAS_HELP, STAR_HELP
 from src.gui.views.video_workflow_task_panel_v2 import MAKE_BAR_STYLE, configure_make_bar_style
@@ -23,10 +24,6 @@ from src.video.scene_prompt_clean import typed_video_words
 PHRASE_HELP = (
     "Words that describe the movement. A Movement chip fills this in; you can edit it, and the text that is sent "
     "is shown below."
-)
-PRESET_HELP = (
-    "A starting point for the movement: it sets the length and the motion words. These are untested "
-    "wording; values beyond the engine's defaults were observed once, not qualified."
 )
 RESET_HELP = "Forget your edits to the settings and take the suggested ones again."
 SUGGEST_HELP = (
@@ -130,7 +127,7 @@ class MotionIntentPanel(ttk.Frame):
                 command=self._preset_chosen,
             )
             chip.grid(row=0, column=column, sticky="w", padx=(0, 4))
-            attach_tooltip(chip, PRESET_HELP)
+            attach_help(chip, "video.motion_preset")
             self.preset_chips[label] = chip
 
         # The one Reset (design 4.7): beside what the chosen movement is, in every mode that has something to reset.
