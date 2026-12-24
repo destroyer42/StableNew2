@@ -870,6 +870,7 @@ def main() -> None:
         user_data=default_sources,
         off_pc=off_pc_folder,
         library_root=load_library_root,
+        output_dir=lambda: app_controller.output_dir or "output",
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).

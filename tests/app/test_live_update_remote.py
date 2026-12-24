@@ -527,6 +527,16 @@ def test_the_status_carries_shas_and_counts_only(remote):
         backup_notice.set_notice(None)
     validate_def(with_notice, "pc_status")
     assert with_notice["notices"] == ["Backup is on C: only."]
+    backup_notice.set_notice("The drive is filling up.", backup_notice.OUTPUT_DRIVE)
+    backup_notice.set_notice("o" * 400, backup_notice.OFF_PC)
+    backup_notice.set_notice("Backup is on C: only.")
+    try:
+        all_three = remote["handler"].status_payload()
+    finally:
+        for subject in backup_notice.SUBJECTS:
+            backup_notice.set_notice(None, subject)
+    validate_def(all_three, "pc_status")
+    assert all_three["notices"] == ["Backup is on C: only.", "o" * 300, "The drive is filling up."]
     assert status["remote_update_enabled"] is True
     assert status["checkout"] == {}  # nothing fetched yet
     text = repr(status)

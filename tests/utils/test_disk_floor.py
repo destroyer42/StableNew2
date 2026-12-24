@@ -31,6 +31,20 @@ def test_the_floor_must_remain_after_the_download(monkeypatch, tmp_path: Path) -
         disk_floor.require_room(tmp_path, 21 * GIB)
 
 
+def test_the_output_drive_warns_under_the_floor_and_clears_only_with_some_room(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _free(monkeypatch, 100)
+    assert disk_floor.filling_up(tmp_path) == ""
+    assert "100.0 GB free" in disk_floor.filling_up(tmp_path, warned=True)
+    _free(monkeypatch, 99)
+    text = disk_floor.filling_up(tmp_path / "not" / "there" / "yet")
+    assert "99.0 GB free" in text and "at least 105 GB" in text
+    assert str(tmp_path) not in text
+    _free(monkeypatch, 105)
+    assert disk_floor.filling_up(tmp_path, warned=True) == ""
+
+
 def test_an_unknown_size_uses_the_free_space_alone_and_says_so(monkeypatch, tmp_path: Path) -> None:
     _free(monkeypatch, 100)
     disk_floor.require_room(tmp_path)
