@@ -7,7 +7,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import PureWindowsPath
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -23,9 +23,11 @@ from src.app.site_phone_queue import (
     phone_job_id,
     phone_owner,
 )
+from src.controller.app_controller_services.pack_run_settings import with_values
 from src.controller.job_service import JobService
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.submission_policy_v26 import SubmissionPolicy
+from src.pipeline.batch_extras_fit import describe_left_out
 from src.pipeline.job_models_v2 import NormalizedJobRecord, UnifiedJobSummary, WorkloadKind
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
 from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY, job_control_block
@@ -51,6 +53,8 @@ class PhonePreviewInput:
     eval_run: str = ""
     #: PMF-2-Q4: that a pack run uses its chosen model's recommended settings, or has none ("" otherwise).
     settings_note: str = ""
+    #: A pack run's LoRAs and embeddings its model cannot use: ``(kind, name) -> reason``.
+    left_out: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,18 @@ class _FrozenPreview:
     until: float
     draft: PhonePreviewInput
     evidence_kind: str = ""
+
+
+def _preview_label(draft: PhonePreviewInput, records: tuple[NormalizedJobRecord, ...]) -> str:
+    """The preview's title. The older phone page draws only this and the jobs, so a pack run's settings sentence and
+    what was left out are said here."""
+
+    said = [draft.label]
+    if draft.settings_note:
+        said.append(with_values(draft.settings_note, records))
+    if draft.left_out:
+        said.append(f"Left out: {describe_left_out(draft.left_out)}.")
+    return " - ".join(said)
 
 
 def _preview_job(record: NormalizedJobRecord) -> dict[str, Any]:
@@ -353,7 +369,7 @@ class PhoneQueueAdmission:
         return {
             "preview_id": identifier,
             "kind": body["kind"],
-            "label": draft.label,
+            "label": _preview_label(draft, records),
             "jobs": [
                 {"job_id": record.job_id, "stages": record.stage_chain_labels, **details}
                 for record, details in zip(records, draft.job_details, strict=True)
