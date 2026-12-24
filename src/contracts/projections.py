@@ -70,8 +70,6 @@ class PreviewRequest:
     #: PHONE-HELPER-GLOBALS: ``(key, value)`` global-prompt policy kwargs (``positive_text``, ``positive_enabled``,
     #: ``negative_text``, ``negative_enabled``) laid over the desktop's current policy for this compile only.
     global_policy: tuple[tuple[str, Any], ...] = ()
-    #: A phone pack run's ``ExtrasFit``: the LoRAs and embeddings its model cannot use are left out of this compile.
-    extras_fit: Any | None = None
 
 
 @dataclass(frozen=True)

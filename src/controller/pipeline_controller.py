@@ -101,17 +101,12 @@ class PreparedQueueRunSubmission:
 
 class PipelineController(CorePipelineController):
     def _build_njrs_from_pack_bundle(
-        self,
-        pack_entries: list[PackJobEntry],
-        global_policy: tuple[tuple[str, Any], ...] = (),
-        extras_fit: Any | None = None,
+        self, pack_entries: list[PackJobEntry], global_policy: tuple[tuple[str, Any], ...] = ()
     ) -> list[NormalizedJobRecord]:
         """Build NormalizedJobRecord(s) from a bundle of PackJobEntry using the canonical builder pipeline."""
-        _logger.info(
-            f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects"
-        )
+        _logger.info(f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects")
         builder = self._get_prompt_pack_builder()
-        njrs = build_with_recipes(self, builder, pack_entries, dict(global_policy), extras_fit)
+        njrs = build_with_recipes(self, builder, pack_entries, dict(global_policy))
         _logger.info(f"[PipelineController] Builder returned {len(njrs)} NormalizedJobRecord(s)")
         return njrs
 
@@ -367,9 +362,7 @@ class PipelineController(CorePipelineController):
             if request.pack_entries:
                 source = "pack_bundle"
                 entries = list(request.pack_entries)
-                njrs = self._build_njrs_from_pack_bundle(
-                    entries, request.global_policy, request.extras_fit
-                )
+                njrs = self._build_njrs_from_pack_bundle(entries, request.global_policy)
                 if njrs:
                     _logger.debug(
                         "Built %d preview jobs from %d pack entries", len(njrs), pack_entry_count

@@ -232,8 +232,7 @@ class PhonePreviewHost:
                 PreviewRequest(
                     tuple(entries),
                     use_state_fallback=False,
-                    global_policy=command.global_policy,
-                    extras_fit=extras_fit,
+                    global_policy=(*command.global_policy, ("extras_fit", extras_fit)),
                 )
             )
         )
