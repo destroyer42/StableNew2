@@ -13,7 +13,6 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, cast
 
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.help_text.workflow_guidance_v2 import build_video_workflow_guidance
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
@@ -83,9 +82,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     ttk.Label(length_card, text="Doubles the frame rate.", style="Muted.TLabel").grid(
         row=1, column=2, columnspan=2, sticky="w", padx=(8, 0), pady=(0, 4)
     )
-    tab._attach_setting_help(
-        "rife_smooth", VIDEO_WORKFLOW_SETTING_HELP["rife_smooth"], tab.smooth_check
-    )
+    tab._attach_setting_help("rife_smooth", "video.workflow.rife_smooth", tab.smooth_check)
     # What the suggestions want the operator to know; hidden while there is nothing to say.
     tab.settings_notes_var = tk.StringVar(value="")
     tab.settings_notes_label = ttk.Label(
@@ -104,7 +101,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.finish_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
     tab._attach_setting_help(
         "finishing",
-        VIDEO_WORKFLOW_SETTING_HELP["finishing"],
+        "video.workflow.finishing",
         tab.finish_panel.loop_combo,
         tab.finish_panel.upscale_check,
     )
@@ -190,7 +187,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.frame_count_advisory_label.pack(side="left", padx=(8, 0))
     tab._attach_setting_help(
         "frame_count",
-        VIDEO_WORKFLOW_SETTING_HELP["frame_count"],
+        "video.workflow.frame_count",
         frame_count_label,
         tab.frame_count_combo,
     )
@@ -198,9 +195,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.seed_label.grid(row=3, column=0, sticky="w", padx=(0, 8))
     tab.seed_entry = ttk.Entry(adv, textvariable=tab.seed_var, style="Dark.TEntry", width=40)
     tab.seed_entry.grid(row=3, column=1, sticky="ew")
-    tab._attach_setting_help(
-        "seed", VIDEO_WORKFLOW_SETTING_HELP["seed"], tab.seed_label, tab.seed_entry
-    )
+    tab._attach_setting_help("seed", "video.workflow.seed", tab.seed_label, tab.seed_entry)
     ttk.Label(adv, text="Empty: a new seed for each clip.", style="Muted.TLabel").grid(
         row=4, column=1, columnspan=3, sticky="w", pady=(0, 6)
     )
@@ -220,7 +215,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.negative_hint_label.grid(row=6, column=1, columnspan=3, sticky="w", pady=(0, 6))
     tab._attach_setting_help(
         "negative",
-        VIDEO_WORKFLOW_SETTING_HELP["negative"],
+        "video.workflow.negative",
         negative_label,
         tab.negative_prompt_text,
     )

@@ -19,7 +19,6 @@ from src.assets.picker_compatibility import picker_entry, picker_model_family, v
 from src.config import app_config
 from src.controller.app_controller_services.offline_model_lists import forge_note
 from src.gui.generation_profile_strip import GenerationProfileStrip
-from src.gui.help_text.stage_setting_help_v2 import BASE_GENERATION_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.model_policy_panel_projection import ModelPolicyPanelProjection
 from src.gui.model_readiness_presenter import ModelReadinessPresenter
@@ -222,7 +221,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             self._model_combo,
             row_idx,
             help_key="model",
-            help_text=BASE_GENERATION_SETTING_HELP["model"],
+            help_id="image.model",
         )
         self._model_combo.bind("<<ComboboxSelected>>", self._on_model_chosen, add="+")
         row_idx += 1
@@ -253,7 +252,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
                 self._vae_combo,
                 row_idx,
                 help_key="vae",
-                help_text=BASE_GENERATION_SETTING_HELP["vae"],
+                help_id="image.model.vae",
             )
             row_idx += 1
 
@@ -287,7 +286,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._sampler_combo.grid(row=row_idx, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
             "sampler",
-            BASE_GENERATION_SETTING_HELP["sampler"],
+            "image.sampler",
             sampler_label,
             self._sampler_combo,
         )
@@ -301,7 +300,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._scheduler_combo.grid(row=row_idx, column=3, sticky="ew", pady=(0, 4))
         self._attach_setting_help(
             "scheduler",
-            BASE_GENERATION_SETTING_HELP["scheduler"],
+            "image.sampler.scheduler",
             scheduler_label,
             self._scheduler_combo,
         )
@@ -320,7 +319,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._steps_spin.grid(row=row_idx + 1, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
             "steps",
-            BASE_GENERATION_SETTING_HELP["steps"],
+            "image.steps",
             steps_label,
             self._steps_spin,
         )
@@ -335,7 +334,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._cfg_spin.grid(row=row_idx + 1, column=3, sticky="ew", pady=(0, 4))
         self._attach_setting_help(
             "cfg",
-            BASE_GENERATION_SETTING_HELP["cfg"],
+            "image.cfg",
             cfg_label,
             self._cfg_spin,
         )
@@ -351,7 +350,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._preset_combo.bind("<<ComboboxSelected>>", self._on_resolution_preset_selected)
         self._attach_setting_help(
             "preset",
-            BASE_GENERATION_SETTING_HELP["preset"],
+            "image.size",
             preset_label,
             self._preset_combo,
         )
@@ -366,7 +365,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._width_combo.grid(row=row_idx + 1, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
             "width",
-            BASE_GENERATION_SETTING_HELP["width"],
+            "image.size.width",
             width_label,
             self._width_combo,
         )
@@ -381,7 +380,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._height_combo.grid(row=row_idx + 1, column=3, sticky="ew", pady=(0, 4))
         self._attach_setting_help(
             "height",
-            BASE_GENERATION_SETTING_HELP["height"],
+            "image.size.height",
             height_label,
             self._height_combo,
         )
@@ -394,7 +393,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         seed_entry.grid(row=row_idx, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
             "seed",
-            BASE_GENERATION_SETTING_HELP["seed"],
+            "image.seed",
             seed_label,
             seed_entry,
         )
@@ -414,7 +413,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         subseed_entry.grid(row=row_idx + 1, column=1, sticky="ew", padx=(0, 4), pady=(0, 4))
         self._attach_setting_help(
             "subseed",
-            BASE_GENERATION_SETTING_HELP["subseed"],
+            "image.seed.subseed",
             subseed_label,
             subseed_entry,
         )
@@ -444,7 +443,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         )
         self._attach_setting_help(
             "subseed_strength",
-            BASE_GENERATION_SETTING_HELP["subseed_strength"],
+            "image.seed.subseed_strength",
             subseed_strength_label,
             subseed_strength_entry,
         )
@@ -897,13 +896,13 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         row_idx: int,
         *,
         help_key: str | None = None,
-        help_text: str | None = None,
+        help_id: str | None = None,
     ) -> tuple[tk.Widget, ...]:
         label_widget = ttk.Label(parent, text=label, style=BODY_LABEL_STYLE)
         label_widget.grid(row=row_idx, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
         widget.grid(row=row_idx, column=1, columnspan=3, sticky="ew", pady=(0, 4))
-        if help_key:
-            self._attach_setting_help(help_key, help_text, label_widget, widget)
+        if help_key and help_id:
+            self._attach_setting_help(help_key, help_id, label_widget, widget)
         return (label_widget, widget)
 
     def _build_combo(

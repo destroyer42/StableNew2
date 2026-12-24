@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.pipeline.adetailer_limits import ADETAILER_NUMBERS
 from src.video.finishing_controls import (
     CHOICE_DEFAULTS,
     CHOICE_TABLES,
@@ -56,8 +57,20 @@ def _facts() -> dict[str, Fact]:
     return found
 
 
+def _adetailer() -> dict[str, Fact]:
+    """``adetailer.<key>`` for the face pass, ``adetailer.hands.<key>`` for the hand pass."""
+
+    found = {}
+    for row in ADETAILER_NUMBERS:
+        for name, default in ((row.key, row.face), (f"hands.{row.key}", row.hands)):
+            found[f"adetailer.{name}"] = Fact(
+                default=default, low=row.low, high=row.high, step=row.step
+            )
+    return found
+
+
 #: Name to a function, so a table that is slow to read is only read when a page asks for it.
-FACT_TABLES: tuple[Callable[[], dict[str, Fact]], ...] = (_facts,)
+FACT_TABLES: tuple[Callable[[], dict[str, Fact]], ...] = (_facts, _adetailer)
 
 
 def fact(name: str) -> Fact | None:

@@ -24,7 +24,8 @@ never keeps its own copy. `design_values` and `ui_tokens` must stay importable w
 Metrics are frozen for Wave 1: Segoe UI 10 / 11 / 12 pt, spacing 4 / 8 / 12. A change to a global metric needs
 before/after geometry for every tab (`tests/gui_v2/test_design_foundation_400.py` pins them).
 
-Hover help, phone info buttons and the wiki: planned in the [help wiki design](../../work_packages/HELP-WIKI_design.md).
+Hover words of a setting live in [`help/`](../../../help/README.md); a control names its id (`_attach_setting_help`, `attach_help`).
+The plan for the phone and the wiki: [help wiki design](../../work_packages/HELP-WIKI_design.md).
 
 ## 2. Surfaces and which label style to use
 

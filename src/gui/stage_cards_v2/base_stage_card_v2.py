@@ -7,12 +7,13 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.app_state_v2 import AppStateV2
+from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import (
     CARD_FRAME_STYLE,
     HEADING_LABEL_STYLE,
     MUTED_LABEL_STYLE,
 )
-from src.gui.tooltip import Tooltip, attach_tooltip
+from src.gui.tooltip import Tooltip
 from src.gui.widgets.expander_v2 import ExpanderV2
 
 
@@ -105,11 +106,9 @@ class BaseStageCardV2(ttk.Frame):
     def _attach_setting_help(
         self,
         key: str,
-        text: str | None,
+        help_id: str,
         *widgets: tk.Widget | None,
     ) -> None:
-        if not text:
-            return
         if not hasattr(self, "_setting_tooltips"):
             self._setting_tooltips = {}
         if not hasattr(self, "_setting_labels"):
@@ -120,11 +119,14 @@ class BaseStageCardV2(ttk.Frame):
         if not live_widgets:
             return
         primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_tooltip(primary, text)
+        tooltip = attach_help(primary, help_id)
+        if tooltip is None:
+            return
+        self._setting_tooltips[key] = tooltip
         self._setting_labels[key] = primary
         for widget in live_widgets[1:]:
             self._setting_controls[key] = widget
-            attach_tooltip(widget, text)
+            attach_help(widget, help_id)
 
     # --- Collapsible helpers --------------------------------------------------
     def _toggle_body(self) -> None:

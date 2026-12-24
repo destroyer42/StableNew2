@@ -10,7 +10,7 @@
     "entry": {
       "type": "object", "required": ["id", "name", "what"],
       "properties": {
-        "id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/line"}, "what": {"$ref": "#/$defs/line"},
+        "id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/line"}, "what": {"$ref": "#/$defs/text"},
         "when": {"$ref": "#/$defs/text"}, "cost": {"$ref": "#/$defs/text"}, "good": {"$ref": "#/$defs/text"},
         "watch_out": {"$ref": "#/$defs/text"}, "facts": {"type": "string"}, "phone_keys": {"$ref": "#/$defs/keys"},
         "good_range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
@@ -20,7 +20,7 @@
       }
     },
     "page": {
-      "$ref": "#/$defs/entry", "unevaluatedProperties": false, "required": ["when", "cost", "where", "checked"],
+      "$ref": "#/$defs/entry", "unevaluatedProperties": false, "required": ["where", "checked"],
       "properties": {
         "aliases": {"$ref": "#/$defs/keys"}, "where": {"$ref": "#/$defs/text"}, "checked": {"$ref": "#/$defs/day"},
         "draft": {"type": "boolean"}, "related": {"type": "array", "items": {"$ref": "#/$defs/id"}},
@@ -28,6 +28,14 @@
         "links": {"type": "array", "items": {
           "type": "object", "additionalProperties": false, "required": ["title", "url"],
           "properties": {"title": {"$ref": "#/$defs/line"}, "url": {"type": "string", "pattern": "^https://"}}}}
+      },
+      "if": {"required": ["draft"], "properties": {"draft": {"const": true}}},
+      "else": {
+        "required": ["when", "cost"],
+        "properties": {
+          "what": {"$ref": "#/$defs/line"},
+          "settings": {"items": {"properties": {"what": {"$ref": "#/$defs/line"}}}}
+        }
       }
     }
   }

@@ -19,7 +19,6 @@ from tkinter import ttk
 from typing import Any, Final
 
 from src.app.clip_recipe_library import library_of
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
 from src.gui.view_contracts.video_sequence_contract import SequenceSession
@@ -122,7 +121,7 @@ def build_prompt_card(tab: Any, body: tk.Misc) -> None:
     tab.prompt_text.grid(row=0, column=1, columnspan=3, sticky="nsew", pady=(8, 6))
     tab._attach_setting_help(
         "prompt",
-        VIDEO_WORKFLOW_SETTING_HELP["prompt"],
+        "video.workflow.prompt",
         prompt_label,
         tab.prompt_text,
     )

@@ -11,7 +11,6 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.assets.hidden_checkpoints import visible_checkpoints
-from src.gui.help_text.stage_setting_help_v2 import ADETAILER_STAGE_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.theme_v2 import (
@@ -42,6 +41,11 @@ from src.pipeline.adetailer_contract import (
     schema_issues,
     split_detectors,
 )
+from src.pipeline.adetailer_limits import (
+    ADETAILER_NUMBER,
+    ADETAILER_NUMBERS,
+    AdetailerNumber,
+)
 from src.pipeline.adetailer_profiles import (
     FACE_MASK_LIMITS,
     FACE_MODES,
@@ -59,8 +63,20 @@ _MODE_LABELS = {
     "auto": "Auto (Prompt-Aware)",
     "legacy": "Inherited settings",
 }
+#: Settings whose help is another page's, by their key on this card; the others are ``faces.adetailer.<key>``.
+_SHARED_HELP = {
+    "sampler": "image.sampler",
+    "scheduler": "image.sampler.scheduler",
+    "steps": "image.steps",
+    "cfg": "image.cfg",
+    "denoising": "faces.adetailer.denoise",
+}
 _DRAFT_KEY = "adetailer_working_draft"
 _DRAFT_DELAY_MS = 450
+
+
+def _help_id(key: str) -> str:
+    return _SHARED_HELP.get(key, f"faces.adetailer.{key}")
 
 
 class ADetailerStageCardV2(BaseStageCardV2):
@@ -122,21 +138,21 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._detector_options_known = False
         self.model_var = tk.StringVar(value=self.MODEL_OPTIONS[0])
         self.face_model_var = self.model_var
-        self.confidence_var = tk.DoubleVar(value=0.35)
+        self.confidence_var = tk.DoubleVar(value=ADETAILER_NUMBER["confidence"].face)
         self.face_confidence_var = self.confidence_var
-        self.mask_blur_var = tk.IntVar(value=6)
+        self.mask_blur_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_blur"].face))
         self.face_mask_blur_var = self.mask_blur_var
         self.merge_var = tk.StringVar(value="None")
         self.face_merge_var = self.merge_var
-        self.steps_var = tk.IntVar(value=14)
+        self.steps_var = tk.IntVar(value=int(ADETAILER_NUMBER["steps"].face))
         self.face_steps_var = self.steps_var
-        self.cfg_var = tk.DoubleVar(value=5.5)
+        self.cfg_var = tk.DoubleVar(value=ADETAILER_NUMBER["cfg"].face)
         self.face_cfg_var = self.cfg_var
         self.sampler_var = tk.StringVar(value="DPM++ 2M Karras")
         self.face_sampler_var = self.sampler_var
         self.scheduler_var = tk.StringVar(value="inherit")
         self.face_scheduler_var = self.scheduler_var
-        self.denoise_var = tk.DoubleVar(value=0.32)
+        self.denoise_var = tk.DoubleVar(value=ADETAILER_NUMBER["denoising"].face)
         self.face_denoise_var = self.denoise_var
         self.prompt_var = tk.StringVar(value="")
         self.face_prompt_var = self.prompt_var
@@ -144,31 +160,31 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.face_negative_var = self.negative_var
         self.inpaint_masked_var = tk.BooleanVar(value=True)
         self.face_inpaint_masked_var = self.inpaint_masked_var
-        self.inpaint_padding_var = tk.IntVar(value=32)
+        self.inpaint_padding_var = tk.IntVar(value=int(ADETAILER_NUMBER["padding"].face))
         self.face_padding_var = self.inpaint_padding_var
         self.use_inpaint_wh_var = tk.BooleanVar(value=False)
         self.face_use_inpaint_wh_var = self.use_inpaint_wh_var
-        self.face_inpaint_width_var = tk.IntVar(value=1024)
-        self.face_inpaint_height_var = tk.IntVar(value=1024)
+        self.face_inpaint_width_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_width"].face))
+        self.face_inpaint_height_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_height"].face))
         self.mask_filter_method_var = tk.StringVar(value="Area")
         self.face_mask_filter_method_var = self.mask_filter_method_var
-        self.mask_k_largest_var = tk.IntVar(value=3)
+        self.mask_k_largest_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_max_k"].face))
         self.face_mask_k_largest_var = self.mask_k_largest_var
-        self.mask_min_ratio_var = tk.DoubleVar(value=0.0)
+        self.mask_min_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_min_ratio"].face)
         self.face_mask_min_ratio_var = self.mask_min_ratio_var
-        self.mask_max_ratio_var = tk.DoubleVar(value=1.0)
+        self.mask_max_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_max_ratio"].face)
         self.face_mask_max_ratio_var = self.mask_max_ratio_var
-        self.dilate_erode_var = tk.IntVar(value=4)
+        self.dilate_erode_var = tk.IntVar(value=int(ADETAILER_NUMBER["dilate_erode"].face))
         self.face_dilate_erode_var = self.dilate_erode_var
 
         self.enable_hands_pass_var = tk.BooleanVar(value=FRESH_PASS_DEFAULTS["enable_hands_pass"])
         self.hands_model_var = tk.StringVar(value=self.HAND_MODEL_OPTIONS[0])
-        self.hands_confidence_var = tk.DoubleVar(value=0.30)
-        self.hands_steps_var = tk.IntVar(value=12)
-        self.hands_cfg_var = tk.DoubleVar(value=5.0)
+        self.hands_confidence_var = tk.DoubleVar(value=ADETAILER_NUMBER["confidence"].hands)
+        self.hands_steps_var = tk.IntVar(value=int(ADETAILER_NUMBER["steps"].hands))
+        self.hands_cfg_var = tk.DoubleVar(value=ADETAILER_NUMBER["cfg"].hands)
         self.hands_sampler_var = tk.StringVar(value="DPM++ 2M Karras")
         self.hands_scheduler_var = tk.StringVar(value="inherit")
-        self.hands_denoise_var = tk.DoubleVar(value=0.25)
+        self.hands_denoise_var = tk.DoubleVar(value=ADETAILER_NUMBER["denoising"].hands)
         self.hands_prompt_var = tk.StringVar(
             value="well-formed fingers, natural knuckles, correct hand anatomy, sharp details"
         )
@@ -176,16 +192,18 @@ class ADetailerStageCardV2(BaseStageCardV2):
             value="extra fingers, fused fingers, broken fingers, deformed hands, missing fingers"
         )
         self.hands_inpaint_masked_var = tk.BooleanVar(value=True)
-        self.hands_padding_var = tk.IntVar(value=16)
+        self.hands_padding_var = tk.IntVar(value=int(ADETAILER_NUMBER["padding"].hands))
         self.hands_use_inpaint_wh_var = tk.BooleanVar(value=False)
-        self.hands_inpaint_width_var = tk.IntVar(value=1024)
-        self.hands_inpaint_height_var = tk.IntVar(value=1024)
+        self.hands_inpaint_width_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_width"].hands))
+        self.hands_inpaint_height_var = tk.IntVar(
+            value=int(ADETAILER_NUMBER["inpaint_height"].hands)
+        )
         self.hands_mask_filter_method_var = tk.StringVar(value="Area")
-        self.hands_mask_k_largest_var = tk.IntVar(value=6)
-        self.hands_mask_min_ratio_var = tk.DoubleVar(value=0.003)
-        self.hands_mask_max_ratio_var = tk.DoubleVar(value=1.0)
-        self.hands_dilate_erode_var = tk.IntVar(value=6)
-        self.hands_mask_blur_var = tk.IntVar(value=4)
+        self.hands_mask_k_largest_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_max_k"].hands))
+        self.hands_mask_min_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_min_ratio"].hands)
+        self.hands_mask_max_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_max_ratio"].hands)
+        self.hands_dilate_erode_var = tk.IntVar(value=int(ADETAILER_NUMBER["dilate_erode"].hands))
+        self.hands_mask_blur_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_blur"].hands))
         self.hands_merge_var = tk.StringVar(value="None")
 
         self._model_combo: ttk.Combobox | None = None
@@ -263,7 +281,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         )
         self._attach_setting_help(
             "stage_model_override",
-            ADETAILER_STAGE_HELP["stage_model_override"],
+            "faces.adetailer.checkpoint",
             stage_model_label,
             self._stage_model_combo,
         )
@@ -280,7 +298,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         face_pass_check.grid(row=1, column=1, sticky="w", pady=2)
         self._attach_setting_help(
             "face_pass_enabled",
-            ADETAILER_STAGE_HELP["face_pass_enabled"],
+            "faces.adetailer",
             face_pass_label,
             face_pass_check,
         )
@@ -299,7 +317,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._hand_pass_check = hand_pass_check
         self._attach_setting_help(
             "hand_pass_enabled",
-            ADETAILER_STAGE_HELP["hand_pass_enabled"],
+            "faces.adetailer.hand_pass",
             hand_pass_label,
             hand_pass_check,
         )
@@ -316,7 +334,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         keep_lora_check.grid(row=2, column=1, columnspan=3, sticky="w", pady=2)
         self._attach_setting_help(
             "keep_character_lora",
-            ADETAILER_STAGE_HELP["keep_character_lora"],
+            "faces.adetailer.character_lora",
             keep_lora_label,
             keep_lora_check,
         )
@@ -335,9 +353,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._mode_combo.bind("<<ComboboxSelected>>", self._select_mode)
         self._attach_setting_help(
             "face_mode",
-            "Single Face retains one eligible region without identifying the intended subject. "
-            "Multiple Faces keeps eligible regions separate and may still introduce identity drift. "
-            "Auto selects a profile for each compiled prompt and falls back to Multiple Faces when the subject count is uncertain.",
+            "faces.adetailer.face_mode",
             mode_label,
             self._mode_combo,
         )
@@ -448,30 +464,22 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._face_widgets.append(self._scheduler_combo)
         row += 1
 
-        for label, variable, start, end, increment, help_key in (
-            ("Confidence", self.face_confidence_var, 0.0, 1.0, 0.01, "confidence"),
-            ("Steps", self.face_steps_var, 1, 150, 1, "steps"),
-            ("CFG", self.face_cfg_var, 1.0, 24.0, 0.1, "cfg"),
-            ("Denoising", self.face_denoise_var, 0.0, 1.0, 0.01, "denoising"),
-            ("Padding", self.face_padding_var, 0, 256, 1, "padding"),
-            ("Mask Blur", self.face_mask_blur_var, 0, 64, 1, "mask_blur"),
-            ("Dilate / Erode", self.face_dilate_erode_var, -64, 64, 1, "dilate_erode"),
-            ("Retained Masks (Top-K)", self.face_mask_k_largest_var, 0, 16, 1, "mask_max_k"),
-            ("Mask Min Ratio", self.face_mask_min_ratio_var, 0.0, 1.0, 0.001, "mask_min_ratio"),
-            ("Mask Max Ratio", self.face_mask_max_ratio_var, 0.0, 1.0, 0.001, "mask_max_ratio"),
-            ("Inpaint Width", self.face_inpaint_width_var, 64, 4096, 64, "inpaint_width"),
-            ("Inpaint Height", self.face_inpaint_height_var, 64, 4096, 64, "inpaint_height"),
-        ):
-            widget = self._add_spin_row(
-                parent,
-                row,
-                label,
-                variable,
-                start,
-                end,
-                increment,
-                help_key=help_key,
-            )
+        variables = (
+            self.face_confidence_var,
+            self.face_steps_var,
+            self.face_cfg_var,
+            self.face_denoise_var,
+            self.face_padding_var,
+            self.face_mask_blur_var,
+            self.face_dilate_erode_var,
+            self.face_mask_k_largest_var,
+            self.face_mask_min_ratio_var,
+            self.face_mask_max_ratio_var,
+            self.face_inpaint_width_var,
+            self.face_inpaint_height_var,
+        )
+        for number, variable in zip(ADETAILER_NUMBERS, variables, strict=True):
+            widget = self._add_spin_row(parent, row, number, variable)
             if variable is self.face_mask_k_largest_var:
                 self._face_mask_spin = widget
             self._face_widgets.append(widget)
@@ -508,7 +516,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             style=DARK_CHECKBUTTON_STYLE,
         )
         masked.pack(side="left", padx=(0, 8))
-        self._attach_setting_help("only_masked", ADETAILER_STAGE_HELP["only_masked"], masked)
+        self._attach_setting_help("only_masked", "faces.adetailer.only_masked", masked)
         inpaint_wh = ttk.Checkbutton(
             inpaint_frame,
             text="Use inpaint width/height",
@@ -517,9 +525,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             command=self._sync_pass_states,
         )
         inpaint_wh.pack(side="left")
-        self._attach_setting_help(
-            "use_inpaint_wh", ADETAILER_STAGE_HELP["use_inpaint_wh"], inpaint_wh
-        )
+        self._attach_setting_help("use_inpaint_wh", "faces.adetailer.use_inpaint_wh", inpaint_wh)
         self._face_widgets.extend([masked, inpaint_wh])
 
     def _build_hand_tab(self, parent: ttk.Frame) -> None:
@@ -555,30 +561,22 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._hand_widgets.append(hand_scheduler)
         row += 1
 
-        for label, variable, start, end, increment, help_key in (
-            ("Confidence", self.hands_confidence_var, 0.0, 1.0, 0.01, "confidence"),
-            ("Steps", self.hands_steps_var, 1, 150, 1, "steps"),
-            ("CFG", self.hands_cfg_var, 1.0, 24.0, 0.1, "cfg"),
-            ("Denoising", self.hands_denoise_var, 0.0, 1.0, 0.01, "denoising"),
-            ("Padding", self.hands_padding_var, 0, 256, 1, "padding"),
-            ("Mask Blur", self.hands_mask_blur_var, 0, 64, 1, "mask_blur"),
-            ("Dilate / Erode", self.hands_dilate_erode_var, -64, 64, 1, "dilate_erode"),
-            ("Retained Masks (Top-K)", self.hands_mask_k_largest_var, 0, 16, 1, "mask_max_k"),
-            ("Mask Min Ratio", self.hands_mask_min_ratio_var, 0.0, 1.0, 0.001, "mask_min_ratio"),
-            ("Mask Max Ratio", self.hands_mask_max_ratio_var, 0.0, 1.0, 0.001, "mask_max_ratio"),
-            ("Inpaint Width", self.hands_inpaint_width_var, 64, 4096, 64, "inpaint_width"),
-            ("Inpaint Height", self.hands_inpaint_height_var, 64, 4096, 64, "inpaint_height"),
-        ):
-            widget = self._add_spin_row(
-                parent,
-                row,
-                label,
-                variable,
-                start,
-                end,
-                increment,
-                help_key=help_key,
-            )
+        variables = (
+            self.hands_confidence_var,
+            self.hands_steps_var,
+            self.hands_cfg_var,
+            self.hands_denoise_var,
+            self.hands_padding_var,
+            self.hands_mask_blur_var,
+            self.hands_dilate_erode_var,
+            self.hands_mask_k_largest_var,
+            self.hands_mask_min_ratio_var,
+            self.hands_mask_max_ratio_var,
+            self.hands_inpaint_width_var,
+            self.hands_inpaint_height_var,
+        )
+        for number, variable in zip(ADETAILER_NUMBERS, variables, strict=True):
+            widget = self._add_spin_row(parent, row, number, variable)
             self._hand_widgets.append(widget)
             row += 1
 
@@ -612,7 +610,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             style=DARK_CHECKBUTTON_STYLE,
         )
         hand_masked.pack(side="left", padx=(0, 8))
-        self._attach_setting_help("only_masked", ADETAILER_STAGE_HELP["only_masked"], hand_masked)
+        self._attach_setting_help("only_masked", "faces.adetailer.only_masked", hand_masked)
         inpaint_wh = ttk.Checkbutton(
             inpaint_frame,
             text="Use inpaint width/height",
@@ -621,9 +619,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             command=self._sync_pass_states,
         )
         inpaint_wh.pack(side="left")
-        self._attach_setting_help(
-            "use_inpaint_wh", ADETAILER_STAGE_HELP["use_inpaint_wh"], inpaint_wh
-        )
+        self._attach_setting_help("use_inpaint_wh", "faces.adetailer.use_inpaint_wh", inpaint_wh)
         self._hand_widgets.extend([hand_masked, inpaint_wh])
 
     def _build_prompt_tab(self, parent: ttk.Frame) -> None:
@@ -664,9 +660,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
                 editor_label.grid(row=2 * index, column=0, sticky="w", pady=(4, 0))
                 editor = self._build_prompt_editor(frame, 2 * index + 1, variable)
                 editor_label.bind("<Button-1>", partial(self._focus_prompt_editor, editor))
-                self._attach_setting_help(
-                    help_key, ADETAILER_STAGE_HELP[help_key], editor_label, editor
-                )
+                self._attach_setting_help(help_key, _help_id(help_key), editor_label, editor)
                 widgets.append(editor)
             if row == 1:
                 self._face_prompt_frame = frame
@@ -757,35 +751,25 @@ class ADetailerStageCardV2(BaseStageCardV2):
         combo = self._build_combo(parent, variable, options)
         combo.grid(row=row, column=1, sticky="ew", pady=2, padx=(8, 0))
         if help_key:
-            self._attach_setting_help(help_key, ADETAILER_STAGE_HELP[help_key], label_widget, combo)
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, combo)
         return combo
 
     def _add_spin_row(
-        self,
-        parent: ttk.Frame,
-        row: int,
-        label: str,
-        variable: tk.Variable,
-        minimum: float,
-        maximum: float,
-        increment: float,
-        *,
-        help_key: str | None = None,
+        self, parent: ttk.Frame, row: int, number: AdetailerNumber, variable: tk.Variable
     ) -> ttk.Spinbox:
-        label_widget = ttk.Label(parent, text=label, style=BODY_LABEL_STYLE)
+        label_widget = ttk.Label(parent, text=number.label, style=BODY_LABEL_STYLE)
         label_widget.grid(row=row, column=0, sticky="w", pady=2)
         spin = ttk.Spinbox(
             parent,
-            from_=minimum,
-            to=maximum,
-            increment=increment,
+            from_=number.low,
+            to=number.high,
+            increment=number.step,
             textvariable=variable,
             width=10,
             style=DARK_SPINBOX_STYLE,
         )
         spin.grid(row=row, column=1, sticky="ew", pady=2, padx=(8, 0))
-        if help_key:
-            self._attach_setting_help(help_key, ADETAILER_STAGE_HELP[help_key], label_widget, spin)
+        self._attach_setting_help(number.key, _help_id(number.key), label_widget, spin)
         return spin
 
     def _build_combo(

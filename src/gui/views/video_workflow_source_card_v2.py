@@ -33,7 +33,6 @@ from src.generation_profiles.characters import (
     start_picture,
 )
 from src.generation_profiles.store import ProfileStoreError
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
@@ -492,7 +491,7 @@ def build_end_image_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
     entry = ttk.Entry(entry_row, textvariable=tab.end_anchor_var, style="Dark.TEntry", width=30)
     entry.grid(row=0, column=1, sticky="ew")
     tab.end_image_entry = entry
-    tab._attach_setting_help("end_anchor", VIDEO_WORKFLOW_SETTING_HELP["end_anchor"], label, entry)
+    tab._attach_setting_help("end_anchor", "video.workflow.end_anchor", label, entry)
     buttons = ttk.Frame(frame, style="Panel.TFrame")
     buttons.grid(row=1, column=2, sticky="nw", pady=(6, 0))
     tab.change_end_button = ttk.Button(
