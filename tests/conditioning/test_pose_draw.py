@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -118,11 +119,17 @@ class _Registry:
         raise AssertionError
 
 
-def test_service_makes_the_same_set_for_the_same_choice(tmp_path: Path) -> None:
+@pytest.mark.parametrize("size", [(768, 1024), (1024, 768)])
+def test_service_makes_the_same_set_for_the_same_choice(
+    tmp_path: Path, size: tuple[int, int]
+) -> None:
     a, b = tmp_path / "a", tmp_path / "b"
     for root in (a, b):
         make_pose_set(
-            ["wave", "stand"], [(30, 0), (0, 0)], registry_factory=lambda root=root: _Registry(root)
+            ["wave", "stand"],
+            [(30, 0), (0, 0)],
+            size,
+            registry_factory=lambda root=root: _Registry(root),
         )
     names_a = sorted(p.name for p in (a / "models" / "OpenPose" / "app_made").iterdir())
     names_b = sorted(p.name for p in (b / "models" / "OpenPose" / "app_made").iterdir())
@@ -131,3 +138,60 @@ def test_service_makes_the_same_set_for_the_same_choice(tmp_path: Path) -> None:
         assert (a / "models" / "OpenPose" / "app_made" / name).read_bytes() == (
             b / "models" / "OpenPose" / "app_made" / name
         ).read_bytes()
+
+
+def _joint(image: Image.Image, index: int) -> tuple[float, float]:
+    """Where a joint dot landed in the picture (only the joint dots use the full colour)."""
+
+    width = image.width
+    found = [
+        (n % width, n // width)
+        for n, pixel in enumerate(image.getdata())
+        if pixel == pose_draw.COLORS[index]
+    ]
+    assert found, f"joint {index} is not in the picture"
+    xs, ys = zip(*found, strict=True)
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+@pytest.mark.parametrize("size", [(1024, 768), (1216, 832), (1024, 1024), (2048, 512)])
+def test_landscape_and_square_keep_the_figure_proportions(size: tuple[int, int]) -> None:
+    def shoulders_and_torso(image: Image.Image) -> tuple[float, float]:
+        right, left, neck, hip = (_joint(image, index) for index in (2, 5, 1, 8))
+        return left[0] - right[0], hip[1] - neck[1]
+
+    base_width, base_torso = shoulders_and_torso(pose_draw.draw("stand"))
+    width, torso = shoulders_and_torso(pose_draw.draw("stand", size=size))
+    assert width == pytest.approx(torso * base_width / base_torso, abs=2)
+
+
+@pytest.mark.parametrize("size", [(1024, 768), (1024, 1024), (2048, 256)])
+def test_wide_canvas_figure_is_centred_and_inside_with_the_portrait_margins(
+    size: tuple[int, int],
+) -> None:
+    width, height = size
+    scale = height / 1024
+    left = (width - 768 * scale) / 2
+    for body, yaw, pitch in pose_draw.all_ids():
+        base = pose_draw.keypoints(body, yaw, pitch)
+        placed = pose_draw.canvas_keypoints(body, yaw, pitch, size)
+        for (bx, by), (x, y) in zip(base, placed, strict=True):
+            assert (x, y) == pytest.approx((left + bx * scale, by * scale))
+            assert 0 <= x < width and 0 <= y < height
+
+
+#: One digest over all 90 pictures at portrait sizes, taken before the landscape fix (768x1024 has its own pins).
+PORTRAIT_DIGESTS = {
+    (832, 1216): "62a26d88f199e41fb04a376e5dc0aea6a0ca4edd4cb5b9c704ea02a1ed1cf7d8",
+    (512, 683): "4147269255fd1f5f4c30570eeed9175769dbdbb5694be09d2d4e5be7475d1f60",
+    (512, 2048): "f11cad09adfa3d9e9d1f9680f9e8271cfb5a029d0eb4c2ab82b23cff77a592da",
+    (1023, 1024): "ba4a785c52992639238494c1da29a59c2760ba1a6ea6a96da6ffc18efd02c44c",
+}
+
+
+@pytest.mark.parametrize("size", sorted(PORTRAIT_DIGESTS))
+def test_portrait_pixels_are_what_they_were(size: tuple[int, int]) -> None:
+    digest = hashlib.sha256()
+    for body, yaw, pitch in pose_draw.all_ids():
+        digest.update(pose_draw.pixels_sha256(pose_draw.draw(body, yaw, pitch, size)).encode())
+    assert digest.hexdigest() == PORTRAIT_DIGESTS[size]

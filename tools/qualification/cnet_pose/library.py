@@ -131,11 +131,7 @@ def build_drawn(root: Path) -> list[dict[str, Any]]:
         map_id = map_id_drawn(body, yaw, size)
         image = pose_draw.draw(body, yaw, 0, size)
         _write_png(library_folder(root) / f"{PREFIX}{map_id}.png", image)
-        sx, sy = size[0] / pose_draw.BASE_SIZE[0], size[1] / pose_draw.BASE_SIZE[1]
-        points = [
-            [min(x * sx, size[0] - 0.001), min(y * sy, size[1] - 0.001), 1.0]
-            for x, y in pose_draw.keypoints(body, yaw, 0)
-        ]
+        points = [[x, y, 1.0] for x, y in pose_draw.canvas_keypoints(body, yaw, 0, size)]
         entry = _entry_from_png(
             root,
             f"{PREFIX}{map_id}.png",
