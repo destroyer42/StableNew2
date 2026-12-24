@@ -462,17 +462,17 @@ def _select_bundle_job_summary(job_snapshot: Mapping[str, Any] | None) -> dict[s
     if not isinstance(jobs, list):
         return {}
     queue = job_snapshot.get("queue")
-    current_job_id = queue.get("current_job_id") if isinstance(queue, Mapping) else None
-
-    for job in jobs:
-        if isinstance(job, Mapping) and current_job_id and job.get("job_id") == current_job_id:
-            return dict(job)
-    for job in jobs:
-        if isinstance(job, Mapping) and job.get("status") == "running":
-            return dict(job)
-    for job in jobs:
-        if isinstance(job, Mapping):
-            return dict(job)
+    queue = queue if isinstance(queue, Mapping) else {}
+    rows = [job for job in jobs if isinstance(job, Mapping)]
+    # The bundle has room for one job's result: the runner's current one, else the first running one (this PC's
+    # first), else the first row. ``job_snapshot.json`` beside it holds every job.
+    for job_id in (queue.get("current_job_id"), *(queue.get("running_job_ids") or ())):
+        for job in rows:
+            if job_id and job.get("job_id") == job_id:
+                return dict(job)
+    running = [job for job in rows if job.get("status") == "running"]
+    for job in (*running, *rows):
+        return dict(job)
     return {}
 
 

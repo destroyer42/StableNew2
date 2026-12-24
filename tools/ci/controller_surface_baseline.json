@@ -3,10 +3,10 @@
   "metric": "physical_lines",
   "new_controller_limit": 600,
   "ceilings": {
-    "src/controller/app_controller.py": 3813,
+    "src/controller/app_controller.py": 3804,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1526
+    "src/controller/pipeline_controller.py": 1515
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1688

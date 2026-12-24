@@ -17,15 +17,10 @@ NAMES = {"current_job", "current_job_id", "get_current_job"}
 ALLOWED = {
     "src/app/phone_control/sections_queue.py::running_job",
     "src/app/queue_control_api.py::_close.check_and_schedule",
-    "src/controller/app_controller.py::AppController.__init__",
-    "src/controller/app_controller.py::AppController.on_stop_clicked",
-    "src/controller/app_controller_services/shutdown_coordinator.py::close_repository_for_forced_exit",
-    "src/controller/job_service.py::JobService.get_diagnostics_snapshot",
-    "src/controller/job_service_shutdown.py::cancel_current_job",
+    "src/controller/running_rows.py::jobs_in_runner",
     "src/gui/site_connection_dialog.py::SiteConnectionDialog.__init__.preview_idle",
     "src/gui/views/daily_ten_window.py::open_daily_ten.busy",
     "src/queue/job_queue.py::JobQueue._running_locked",
-    "src/utils/diagnostics_bundle_v2.py::_select_bundle_job_summary",
 }
 
 
