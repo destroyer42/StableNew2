@@ -22,6 +22,7 @@ from src.image_backends.model_policy import (
     CONTROL_STEPS,
     CONTROL_VAE,
     STAGE_ADETAILER,
+    STAGE_IMG2IMG,
     STAGE_UPSCALE,
     ControlMode,
     ModelPolicy,
@@ -46,8 +47,9 @@ FEATURES: Mapping[str, tuple[str, str | None]] = {
     "global_negative_prompt": ("negative_prompt", None),
     "apply_global_negative_txt2img": ("negative_prompt", None),
 }
-#: Stages a pack run may switch, for the "N stages not used" line.
-STAGES = (STAGE_ADETAILER, STAGE_UPSCALE)
+#: Stages the PC may switch, for the "N stages not used" line. img2img has no policy feature: ``policy.stages`` alone
+#: says whether the model runs it.
+STAGES = (STAGE_IMG2IMG, STAGE_ADETAILER, STAGE_UPSCALE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +88,9 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
                 if CONTROLS[key] == CONTROL_GEOMETRY and isinstance(value, tuple | list):
                     value = value[0 if key == "width" else 1]
                 fixed.append((key, value))
+        elif key == STAGE_IMG2IMG:
+            if key not in policy.stages:
+                hidden.append(key)
         elif key in FEATURES and not _uses_feature(policy, *FEATURES[key]):
             hidden.append(key)
     return SettingsFit(tuple(hidden), tuple(fixed))
@@ -95,6 +100,14 @@ def hidden_stages(policy: ModelPolicy | None) -> tuple[str, ...]:
     """The switchable stages this model does not run (the PC's "2 stages not used by this model")."""
 
     return tuple(key for key in settings_fit(policy, list(STAGES)).hidden)
+
+
+def uses_global_negative(policy: ModelPolicy | None) -> bool:
+    """Whether the global negative prompt reaches this model's jobs (compile reads the same two policy facts)."""
+
+    if policy is None or not policy.explicit_capabilities:
+        return True
+    return policy.feature("negative_prompt").supported and policy.global_negative_applies
 
 
 def unused_stages_text(count: int) -> str:
@@ -142,4 +155,5 @@ __all__ = [
     "not_applied_text",
     "settings_fit",
     "unused_stages_text",
+    "uses_global_negative",
 ]

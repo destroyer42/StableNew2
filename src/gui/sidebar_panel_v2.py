@@ -678,9 +678,8 @@ class SidebarPanelV2(ttk.Frame):
 
         # Global Negative
         neg_row = 3
-        ttk.Label(global_frame, text="🛡️ Negative:", style="Dark.TLabel").grid(
-            row=neg_row, column=0, sticky="w"
-        )
+        neg_label = ttk.Label(global_frame, text="🛡️ Negative:", style="Dark.TLabel")
+        neg_label.grid(row=neg_row, column=0, sticky="w")
         neg_cb = ttk.Checkbutton(
             global_frame,
             text="Enable",
@@ -705,6 +704,7 @@ class SidebarPanelV2(ttk.Frame):
             style="Dark.TButton",
         )
         save_neg_btn.grid(row=neg_row + 2, column=0, columnspan=2, sticky="ew", pady=(2, 0))
+        self._global_negative_widgets = (neg_label, neg_cb, neg_entry, save_neg_btn)
 
         frame.rowconfigure(2, weight=1)
         self._populate_packs_for_selected_list()
@@ -1492,6 +1492,18 @@ class SidebarPanelV2(ttk.Frame):
     # No sidebar Run Now button or Add to Queue button in new layout
     def _refresh_run_mode_widgets(self) -> None:
         pass
+
+    def show_global_negative(self, shown: bool) -> None:
+        """Hide the global negative for a model that does not use it (PMF-2B-LEFT).
+
+        Presentation only: the text and the switch are kept, and compile leaves them out of that model's jobs.
+        """
+
+        for widget in getattr(self, "_global_negative_widgets", ()):
+            if shown:
+                widget.grid()  # ``grid_remove`` kept its options
+            else:
+                widget.grid_remove()
 
     def get_global_negative_config(self) -> dict[str, object]:
         return {
