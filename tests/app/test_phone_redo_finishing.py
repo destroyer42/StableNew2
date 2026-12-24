@@ -20,7 +20,10 @@ from tests.app.test_phone_control_clips import (  # noqa: F401 - fixtures
 )
 from tests.helpers.review_gateway_fakes import validate_def
 
-ENGINE_JS = Path("services/review_gateway/review_gateway/static/features/clips/again_engine.js")
+ENGINE_JS = (
+    Path(__file__).resolve().parents[2]
+    / "services/review_gateway/review_gateway/static/features/clips/again_engine.js"
+)
 NO_HELPERS = {"workflow_id": LTX_ID, "helper_1": "none"}
 
 KNOBS = {
