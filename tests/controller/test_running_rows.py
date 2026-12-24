@@ -350,6 +350,7 @@ def test_stop_button_asks_the_runner_list(monkeypatch) -> None:
     monkeypatch.setattr(app, "on_cancel_current_job", lambda: asked.append("cancel"))
     app.on_stop_clicked()
     assert asked == []
-    app.job_service.runner = SimpleNamespace(running_jobs=lambda: [_job("mac")])
+    runner = SimpleNamespace(running_jobs=lambda: [_job("mac")])
+    monkeypatch.setattr(app.job_service, "_runner", runner)
     AppController.on_stop_clicked(app)
     assert asked == ["cancel"]
