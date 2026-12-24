@@ -147,15 +147,15 @@ from src.gui.views.video_workflow_source_card_v2 import (
     source_badge,
     source_detail_line,
 )
+from src.gui.views.video_workflow_tab_support_v2 import IMAGE_FILETYPES as _IMAGE_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import VIDEO_FILETYPES as _VIDEO_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import sync_length_times
 from src.gui.views.video_workflow_tab_text_v2 import (
     _SETTINGS_FIELDS,
     _control_text,
     _frame_count_label,
     _settings_title,
 )
-from src.gui.views.video_workflow_tab_support_v2 import IMAGE_FILETYPES as _IMAGE_FILETYPES
-from src.gui.views.video_workflow_tab_support_v2 import VIDEO_FILETYPES as _VIDEO_FILETYPES
-from src.gui.views.video_workflow_tab_support_v2 import sync_length_times
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
     PinTracker,
