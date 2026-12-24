@@ -330,7 +330,7 @@ def test_a_clip_sheet_is_filled_from_a_clip_recipe_at_phone_width(phone, gateway
 
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Little wave").click()
-    expect(phone.get_by_label("Motion preset")).to_have_value("gesture")
+    expect(phone.get_by_label("Motion preset", exact=True)).to_have_value("gesture")
     expect(phone.get_by_label("Motion words")).to_have_value("she waves at the camera")
     expect(phone.get_by_role("button", name="3.1 s", exact=True)).to_have_attribute(
         "aria-pressed", "true"
@@ -380,7 +380,7 @@ def test_a_recipe_without_smoothing_leaves_the_smooth_toggle_alone(phone, gatewa
 
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Little wave").click()
-    expect(phone.get_by_label("Motion preset")).to_have_value("gesture")
+    expect(phone.get_by_label("Motion preset", exact=True)).to_have_value("gesture")
     expect(smooth).not_to_be_checked()
 
     hook(phone, "flow.check").click()
