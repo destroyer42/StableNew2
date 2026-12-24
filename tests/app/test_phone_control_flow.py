@@ -409,6 +409,7 @@ LANDED = {
     "character_plan",
     "character_pictures",
     "character_reference",
+    "character_angles",
 }
 
 

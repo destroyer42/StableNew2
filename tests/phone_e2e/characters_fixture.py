@@ -261,3 +261,51 @@ def reference_body(*digests: str, revision: int = 3) -> dict[str, Any]:
         "max_pictures": 8,
         "not_checked": "The face is not checked yet.",
     }
+
+
+def angles_body() -> dict[str, Any]:
+    """Step 3 of character B (CTW-3): one side view is missing. Character A's sitting waits."""
+
+    def action(act: str, label: str, **more: Any) -> dict[str, Any]:
+        text = "Queues 4 jobs with Klein edit."
+        return {
+            "act": act,
+            "label": label,
+            "text": text,
+            "rows": [],
+            "angle": "",
+            "editor": "",
+        } | more
+
+    more = action(
+        "more",
+        "Make 4 more of the left side",
+        angle="side_left",
+        rows=[f"side_left-{number}" for number in range(3, 7)],
+    )
+    table = [
+        {"label": "Front", "made": 2, "kept": 1, "rejected": 1},
+        {"label": "Side left", "made": 2, "kept": 0, "rejected": 2},
+    ]
+    lines = ["Made 14 of 14, kept 6, rejected 8."]
+    shown = {"run": "run-0001", "lines": lines, "table": table}
+    better = action("reference", "Choose a better front picture")
+    rate = action("rate", "Rate the angle pictures")
+    return {
+        "characters": [
+            {"id": "char-a", **shown, "actions": [rate], "task": "character-angles-1"},
+            {"id": "char-b", **shown, "actions": [more, better], "task": ""},
+        ],
+        "left_out": [],
+    }
+
+
+def angled_body() -> dict[str, Any]:
+    """The coached characters: A waits at step 3 for its rating, B has one angle to make again."""
+
+    body = coached_body()
+    first, second = body["characters"]
+    first["walk"] = _walk(3, {"id": "rate", "label": "Rate in To Rate"})
+    first["walk"]["steps"][2].update(state="waiting_for_owner", label="Waiting for you")
+    second["walk"] = _walk(3, {"id": "make_angles", "label": "Make 4 more of the left side"})
+    return body

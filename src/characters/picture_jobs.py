@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from src.characters.picture_rows import KLEIN
+from src.characters.picture_rows import KLEIN, QWEN
 from src.characters.step_runs import StepRefused, StepRun
 from src.generation_profiles.characters import Character
 
@@ -73,8 +73,15 @@ def _klein_item(source: Path, prompt: str) -> Any:
     return ReprocessSourceItem(str(source), prompt, metadata={KLEIN_EDIT_METADATA_KEY: engine})
 
 
+def _qwen_item(source: Path, prompt: str) -> Any:
+    from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
+    from src.pipeline.reprocess_builder import ReprocessSourceItem
+
+    return ReprocessSourceItem(str(source), prompt, metadata={QWEN_EDIT_METADATA_KEY: True})
+
+
 #: How each tool's source item is made; the rest of a batch is the same for every tool.
-BUILDERS: dict[str, Callable[[Path, str], Any]] = {KLEIN: _klein_item}
+BUILDERS: dict[str, Callable[[Path, str], Any]] = {KLEIN: _klein_item, QWEN: _qwen_item}
 
 
 def edit_job(character: Character, run: StepRun, item: Mapping[str, Any], output_dir: str) -> Any:

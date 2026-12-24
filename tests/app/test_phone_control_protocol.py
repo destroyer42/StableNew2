@@ -135,6 +135,19 @@ EXAMPLES = {
             "pictures": [{"library_id": "d" * 32, "sha256": "e" * 64}],
         },
     ),
+    # CTW-3: more pictures of one angle, as the button was shown; no target.
+    "character_angles": (
+        {},
+        {
+            "step": "prepare",
+            "character": "char-a",
+            "act": "more",
+            "run": "run-0001",
+            "angle": "side_left",
+            "editor": "",
+            "rows": ["side_left-3", "side_left-4"],
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},

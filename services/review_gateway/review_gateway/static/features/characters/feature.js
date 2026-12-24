@@ -1,13 +1,14 @@
 // CHAR-TRAIN-2B and CTW-1: "Characters" under More. The PC's characters and, for each, the training walkthrough
 // (walk.js): the steps, what the coach says, what is missing and what to do next. A character is started and gets its
 // reference pictures here (reference.js), what is trained is chosen here, the training pictures are planned and queued
-// here (pictures.js), and rating goes to To Rate; the rest is the PC's. From an older PC or gateway, and for a
+// here (pictures.js), as are the angle pictures (angles.js), and rating goes to To Rate; the rest is the PC's. From an older PC or gateway, and for a
 // character without a walk, it is the six training steps, read only: a step the app cannot do yet says why. With no
 // "characters" section (an older PC, or the gateway's feature off) the row is not shown.
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { ANGLES } from "./angles.js";
 import { PICTURES, PICTURE_SET } from "./pictures.js";
 import { REFERENCE, newCharacterNodes, referenceOf, takesReference } from "./reference.js";
 import { walkNodes } from "./walk.js";
@@ -27,7 +28,7 @@ const said = (one) => (one.walk && coach() ? `${one.walk.place} · ${one.walk.ne
 // After a save: the list is read again until it holds what was saved, so that the character opens as it is now.
 async function untilSaved(id, revision) {
   for (let left = SAVED_TRIES; left; left -= 1) {
-    await Promise.all([NAME, REFERENCE].map((name) => refreshSection(name, 0)));
+    await Promise.all([NAME, REFERENCE, ANGLES].map((name) => refreshSection(name, 0)));
     const seen = Math.min(found(id)?.walk?.revision ?? 0, takesReference() ? (referenceOf(id)?.revision ?? 0) : Infinity);
     if (seen >= revision) return;
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -36,10 +37,10 @@ async function untilSaved(id, revision) {
 
 // After a plan, a switch or a batch: the PC sends its new list by itself; it is read until it is another one.
 async function untilChanged() {
-  const revisions = () => [PICTURES, PICTURE_SET].map((name) => section(name)?.revision).join();
+  const revisions = () => [PICTURES, PICTURE_SET, ANGLES].map((name) => section(name)?.revision).join();
   const before = revisions(); // a training folder changes only the set
   for (let left = SAVED_TRIES; left; left -= 1) {
-    await Promise.all([PICTURES, PICTURE_SET, NAME].map((name) => refreshSection(name, 0)));
+    await Promise.all([PICTURES, PICTURE_SET, ANGLES, NAME].map((name) => refreshSection(name, 0)));
     if (revisions() !== before) return;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
@@ -174,7 +175,7 @@ const row = () =>
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET, REFERENCE].map((name) => refreshSection(name)));
+  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET, REFERENCE, ANGLES].map((name) => refreshSection(name)));
 }
 
 export default {

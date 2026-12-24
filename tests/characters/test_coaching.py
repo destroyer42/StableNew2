@@ -14,7 +14,6 @@ from src.characters.coaching import (
     EDIT,
     NOT_BUILT,
     NOT_NEEDED,
-    PLAN,
     RATE,
     STEPS,
     Walk,
@@ -112,9 +111,8 @@ def test_a_complete_set_up_passes_and_one_picture_only_warns(
     assert [(line.text, line.blocks) for line in reference.gate if not line.ok] == [
         ("Reference pictures advised: 1 of 3", False)
     ]
-    # The angles step is not built, so the walk goes on to the pictures and says what would be better.
-    assert walk.current == 4
-    assert walk.next.action_id == PLAN and "3 are better" in walk.next.text
+    assert (walk.current, walk.next.action_id) == (3, coaching.ANGLES)
+    assert "Queues 14 jobs" in walk.next.text
 
 
 def test_a_step_that_is_not_built_says_so_and_is_passed_over(
@@ -123,9 +121,9 @@ def test_a_step_that_is_not_built_says_so_and_is_passed_over(
     made = shelf.create("Character A", pictures=pictures(tmp_path, 3), **READY)
     walk = walk_of(shelf, made.character_id)
 
-    assert (walk.current, walk.next.action_id, walk.next.button) == (4, PLAN, True)
+    assert (walk.current, walk.next.action_id, walk.next.button) == (3, coaching.ANGLES, True)
     for step in walk.steps[2:]:
-        if step.step.step_id in ("pictures", "rate"):
+        if step.step.step_id in ("angles", "pictures", "rate"):
             assert step.label == "Not started"
         elif step.step.step_id != "clips":
             assert step.label == NOT_BUILT and step.note.startswith("Not built yet: ")

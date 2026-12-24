@@ -63,6 +63,7 @@ PHONE_CONTROLS = frozenset(
         "use_frame",
         "item_settings",
         "pose_set",
+        "character_angles",
         "character_pictures",
         "character_reference",
         "character_plan",
@@ -107,6 +108,7 @@ SECTION_NAME = re.compile(
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
     r"|backend_status"
+    r"|character_angles"
     r"|character_pictures"
     r"|character_set"
     r"|character_reference"
@@ -148,6 +150,7 @@ CONTROL_SECTIONS = (
     "review_lists",
     "lanes",
     "backend_status",
+    "character_angles",
     "character_pictures",
     "character_set",
     "character_reference",
@@ -218,6 +221,7 @@ FEATURES = (
     "item_sound",
     "analytics",
     "backend_status",
+    "character_angles",
     "character_pictures",
     "character_set",
     "character_reference",

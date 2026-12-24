@@ -87,7 +87,7 @@ def test_a_step_not_built_yet_says_not_available_and_why(
     [one] = characters_body(shelf)["characters"]
 
     built = [step for step in one["steps"] if step["available"]]
-    assert [step["id"] for step in built] == ["set_up", "training_stills"]
+    assert [step["id"] for step in built] == ["set_up", "reference_sheet", "training_stills"]
     for step in one["steps"]:
         if step["available"]:
             continue

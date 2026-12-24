@@ -2,7 +2,8 @@
 
 The tab reads and writes characters through ``CharacterShelf`` and shows the state ``StepRunStore`` works out from job
 history. The steps, the coach's words, the checks and the next action are ``src.characters.coaching``'s, which the
-phone reads too. The training pictures are planned, queued and rated here through ``TrainingPictures`` (CHAR-TRAIN-3B1).
+phone reads too. The training pictures are planned, queued and rated here through ``TrainingPictures`` (CHAR-TRAIN-3B1), the
+angle pictures through ``AnglePictures`` (CTW-3).
 A step the app cannot do yet says so, with the reason, and has no button.
 """
 
@@ -14,7 +15,9 @@ from tkinter import ttk
 from typing import Any
 
 from src.app.character_pictures import connected, submitter, take_results
+from src.characters.angle_rows import STEP as ANGLES_STEP
 from src.characters.coaching import (
+    ANGLES,
     EDIT,
     FILL,
     FOCUS,
@@ -29,6 +32,7 @@ from src.characters.coaching import (
     plan_line,
     walkthrough,
 )
+from src.characters.picture_step import PictureStep
 from src.characters.step_runs import DONE, RUNNING, WAITING, JobLookup, StepRunStore
 from src.characters.training_pictures import TrainingPictures
 from src.generation_profiles.characters import (
@@ -39,6 +43,7 @@ from src.generation_profiles.characters import (
 )
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
+from src.gui.character_angles_panel import AngleActions, CharacterAnglesPanel
 from src.gui.character_dialog import CharacterDialog
 from src.gui.character_pictures_panel import CharacterPicturesPanel, PictureRatingDialog
 from src.gui.character_reference_actions import ReferenceActions
@@ -90,6 +95,8 @@ class CharacterTrainingFrame(ttk.Frame):
         self.dialog: CharacterDialog | None = None
         self.pictures_panel: CharacterPicturesPanel | None = None
         self.reference_panel: CharacterReferencePanel | None = None
+        self.angles_panel: CharacterAnglesPanel | None = None
+        self.angle_actions = AngleActions(self, self._shelf)
         self.reference_actions = ReferenceActions(self, self._shelf, self._reference_saved)
         self.rating_dialog: PictureRatingDialog | None = None
         self._look: str | None = None
@@ -282,7 +289,11 @@ class CharacterTrainingFrame(ttk.Frame):
                 view = {**pictures.view(run), "set": pictures.set_view(run)}
             if pictures.needs_sync(run):
                 take_results(pictures, [character.character_id])
-            if run is not None and run.state in (RUNNING, WAITING):
+            angles = next(v.run for v in views if v.step.step_id == ANGLES_STEP)
+            if shown == "angles" and walk.steps[1].state == DONE:
+                view = self.angle_actions.look(angles, character)
+            self.angle_actions.take_in(angles)
+            if any(one is not None and one.state in (RUNNING, WAITING) for one in (run, angles)):
                 self._look_again()
         drawn = (character, walk, self._picked, entry_id, view)
         if drawn != self._drawn:
@@ -294,7 +305,7 @@ class CharacterTrainingFrame(ttk.Frame):
         for child in self.steps_frame.winfo_children():
             child.destroy()
         self._drawn = self.walk = self.next_button = self.save_choice_button = None
-        self.pictures_panel = self.reference_panel = None
+        self.pictures_panel = self.reference_panel = self.angles_panel = None
         self.step_buttons = []
 
     @staticmethod
@@ -358,7 +369,15 @@ class CharacterTrainingFrame(ttk.Frame):
                 self._line(checks, f"{'✓' if line.ok else '○'} {line.text}{needed}")
         if editable:
             self._draw_next(walk)
-        if view is not None and walk.steps[1].state == DONE:
+        if view is not None and shown.step.step_id == "angles":
+            run_id = view["run"]
+            self.angles_panel = CharacterAnglesPanel(
+                self.steps_frame,
+                view,
+                lambda action: self.angle_actions.press(character.character_id, run_id, action),
+            )
+            self.angles_panel.pack(fill="x", pady=(8, 0))
+        elif view is not None and walk.steps[1].state == DONE:
             self.pictures_panel = CharacterPicturesPanel(self.steps_frame, view, self._on_pictures)
             self.pictures_panel.pack(fill="x", pady=(8, 0))
 
@@ -441,6 +460,11 @@ class CharacterTrainingFrame(ttk.Frame):
             self.show_step(2)  # the set-up is done, so it is about the pictures
         elif action == EDIT:
             self._on_edit()
+        elif action == ANGLES and self.walk is not None:
+            if self.angles_panel is None:
+                self.show_step(self.walk.current)
+            elif self.angles_panel.buttons:
+                self.angles_panel.buttons[0].invoke()
         elif action in (PLAN, MAKE, RETRY, FILL) and self.walk is not None:
             if self.pictures_panel is None:
                 self.show_step(self.walk.current)
@@ -448,9 +472,10 @@ class CharacterTrainingFrame(ttk.Frame):
                 self.pictures_panel.buttons[
                     {PLAN: "plan", MAKE: "queue", RETRY: "retry", FILL: "missing"}[action]
                 ].invoke()
-        elif action == RATE and self._rate_pictures():
-            return
-        elif action == RATE:
+        elif action == RATE and self.walk is not None:
+            on_angles = self.walk.current == 3
+            if self.rate_step(self.angle_actions.service() if on_angles else self._pictures()):
+                return
             window = getattr(self.app_controller, "main_window", None)
             if window is None or not window.select_tab("review"):
                 self.status_var.set("Open Review, or To Rate on the phone, to rate the results.")
@@ -504,10 +529,10 @@ class CharacterTrainingFrame(ttk.Frame):
         else:
             self.app_controller.open_path_in_file_browser(folder)
 
-    def _rate_pictures(self) -> bool:
-        """Open the oldest sitting of training pictures; ``False`` when it is another step that waits."""
+    def rate_step(self, pictures: PictureStep) -> bool:
+        """Open the oldest sitting of these pictures; ``False`` when it is another step that waits."""
 
-        character_id, pictures = self._selected, self._pictures()
+        character_id = self._selected
         run = pictures.newest(character_id)
         tasks = pictures.open_tasks(run) if run is not None else []
         if run is None or not tasks:
