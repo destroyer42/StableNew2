@@ -41,6 +41,7 @@ from .api.webui_process_manager import (
 )
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
+from .config.app_config import get_jsonl_log_config
 from .controller.job_service_outage import arm_runtime_handoff
 from .controller.webui_start_policy import (
     StartDecision,
@@ -48,7 +49,7 @@ from .controller.webui_start_policy import (
     decide_webui_start,
 )
 from .services.runtime_transition_service import webui_endpoint_present
-from .utils import setup_logging
+from .utils import attach_jsonl_log_handler, setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
 from .utils.startup_timing import log_startup_timings
@@ -762,7 +763,6 @@ def main() -> None:
         _install_file_access_hooks(file_access_logger)
 
     logging.info("Starting StableNew V2 GUI (MainWindowV2)")
-    log_start_route()
     # APP-SINGLE: the first thing that can refuse is the single-instance lock, before any lookup, queue, runner,
     # persistence worker or gateway publisher exists.
     single_instance_lock = SingleInstanceLock()
@@ -770,6 +770,10 @@ def main() -> None:
     if not single_instance_lock.acquire():
         _refuse_second_instance()
         return
+    # START-ROUTE-LOG: the file log is attached here, ahead of the controller, so that it holds the start route. Only
+    # after the lock: a second handle on the file would stop the running app from rotating it.
+    attach_jsonl_log_handler(get_jsonl_log_config(), level=logging.INFO)
+    log_start_route()
 
     _install_image_family_lookups()
     # Don't bootstrap WebUI synchronously - do it asynchronously after GUI loads

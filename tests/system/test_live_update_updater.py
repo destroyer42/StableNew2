@@ -38,6 +38,7 @@ $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $code = [int](Get-Content -LiteralPath (Join-Path $root "exit_code.txt") -Raw)
 $head = (& git -C $root rev-parse HEAD).Trim()
 Add-Content -LiteralPath (Join-Path $state "launches.log") -Value $head
+Add-Content -LiteralPath (Join-Path $state "started_by.log") -Value "by=$env:STABLENEW_STARTED_BY"
 if ($code -eq 0) {
     $intent = Get-Content -LiteralPath (Join-Path $state "intent.json") -Raw | ConvertFrom-Json
     @{ update_id = $intent.update_id; head_sha = $head; pid = $PID } | ConvertTo-Json -Compress |
@@ -287,6 +288,8 @@ def test_fast_forward_then_relaunch_reports_old_and_new_sha(repos, state):
     assert (repos.live / "data" / "history.db").read_bytes() == b"owner state"
     assert (repos.live / "my-notes.txt").read_text(encoding="utf-8") == "untracked\n"
     assert launches(state) == [new]
+    # START-ROUTE-LOG: the app the updater starts is told who started it.
+    assert (state / "started_by.log").read_text(encoding="utf-8-sig").split() == ["by=update"]
     assert git(repos.live, "rev-parse", "origin/main") == new  # origin untouched
     assert git(repos.origin, "rev-parse", "main") == new
 
