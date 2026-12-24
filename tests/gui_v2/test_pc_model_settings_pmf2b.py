@@ -41,7 +41,7 @@ POLICIES = {
     "mystery": unclassified_policy(),
     "comfy_klein": policy_for_profile(LATEST_KLEIN_COMFY_PROFILE),
 }
-#: On the PC these two are the sidebar's global negative rows, hidden by ``show_global_negative`` below.
+#: On the PC these two are the sidebar's global negative rows, which ``global_negative_rows`` hides.
 NEGATIVE = {"global_negative_prompt", "apply_global_negative_txt2img"}
 #: model -> (global negative shown, img2img card shown)
 PC_ONLY = {
@@ -70,7 +70,9 @@ def pc(tk_root: tk.Tk):
     optional = ZImageOptionalControlProjection(
         SimpleNamespace(stage_cards_panel=cards),
         SimpleNamespace(),
-        SimpleNamespace(show_global_negative=negative.append, winfo_children=lambda: []),
+        SimpleNamespace(
+            global_negative_rows=SimpleNamespace(show=negative.append), winfo_children=lambda: []
+        ),
     )
     projection.add_listener(optional.apply)
 
@@ -215,7 +217,7 @@ def test_the_real_window_follows_the_chosen_checkpoint(gui_app_factory) -> None:
     cards = app.pipeline_tab.stage_cards_panel
     sidebar = app.sidebar_panel_v2
     sidebar.global_negative_text_var.set("watermark")
-    negatives = sidebar._global_negative_widgets
+    negatives = sidebar.global_negative_rows.widgets
     base.model_var.set("mystery.safetensors")  # an unidentified model shows everything
     assert all(shown(widget) for widget in negatives)
     base.model_var.set(KLEIN_PROFILE_V2.transformer.filename)
