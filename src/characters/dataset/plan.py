@@ -84,16 +84,24 @@ def caption_for(spec: Mapping[str, Any], item: Mapping[str, Any], bucket: str) -
     return f"{spec['trigger']} {spec['class_word']}, {tail}"
 
 
+def traits_words(traits: Any) -> str:
+    """The fixed traits in words: the four named ones, or a list of the character's own phrases."""
+    if isinstance(traits, Mapping):
+        return (
+            f"{traits['eye_colour']} eyes, {traits['hair_length']} {traits['hair_colour']} hair and a "
+            f"{traits['build']} build"
+        )
+    return ", ".join(str(part).strip() for part in traits)
+
+
 def prompt_for(spec: Mapping[str, Any], item: Mapping[str, Any]) -> str:
     """The edit prompt: the fixed traits in words every time, then what varies for this picture."""
-    traits = spec["traits"]
     view = VIEW_WORDS[item["bucket"]]
     if item["bucket"] != "front":
         view += f", head turned to the {item['side']}"
     return (
         f"Photo of the same adult {spec['class_word']} as in the reference picture, with "
-        f"{traits['eye_colour']} eyes, {traits['hair_length']} {traits['hair_colour']} hair and a "
-        f"{traits['build']} build. {item['framing_words'].capitalize()}, {view}, "
+        f"{traits_words(spec['traits'])}. {item['framing_words'].capitalize()}, {view}, "
         f"{item['expression']}, {item['clothes']}, {item['setting']}, {item['light']}."
     )
 
@@ -146,13 +154,17 @@ def _require_spec(spec: Mapping[str, Any]) -> tuple[int, int]:
     for key in ("trigger", "class_word", "count", "references", "traits", *LISTS):
         if not spec.get(key):
             raise PlanRefused(f"spec is missing {key}")
-    if not re.fullmatch(r"[A-Za-z0-9_]+", str(spec["trigger"])):
-        raise PlanRefused("trigger must be one word of letters, digits or _")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", str(spec["trigger"])):
+        raise PlanRefused("trigger must be one word of letters, digits, - or _")
     if spec["class_word"] not in CLASS_WORDS:
         raise PlanRefused(f"class_word must be one of {CLASS_WORDS} (adult characters only)")
-    missing = [name for name in TRAITS if not spec["traits"].get(name)]
-    if missing:
-        raise PlanRefused(f"traits are missing {missing}")
+    traits = spec["traits"]
+    if isinstance(traits, Mapping):
+        missing = [name for name in TRAITS if not traits.get(name)]
+        if missing:
+            raise PlanRefused(f"traits are missing {missing}")
+    elif isinstance(traits, str) or not all(str(part).strip() for part in traits):
+        raise PlanRefused("traits are a list of phrases")
     if not 1 <= len(spec["references"]) <= MAX_REFERENCES:
         raise PlanRefused(f"need 1 to {MAX_REFERENCES} approved reference pictures")
     count = spec["count"]
