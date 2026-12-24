@@ -13,6 +13,7 @@ import pytest
 from src.app.batch_inbox import InboxStore
 from src.app.batch_inbox.controls import BatchInboxControls
 from src.app.batch_inbox.service import HOLD_ALL_SETTING
+from src.app.batch_inbox.store import STATUS_CANCELLED, STATUS_NEEDS_OK
 from src.app.phone_control import queue_ops
 from src.app.phone_control.plan import ControlContext
 from src.app.phone_control.sections import envelope
@@ -140,10 +141,11 @@ def test_section_sources_gate_each_shape_by_the_gateways_features(env, controls)
         (RUNTIME_HOLD_FEATURE, INBOX_FEATURE),
         (INBOX_FEATURE, "queue_video_hold"),
         ("queue_video_hold", "queue_order"),
-        ("queue_order", ""),
+        ("queue_order", "queue_inbox_decide"),
+        ("queue_inbox_decide", ""),
     ]
     bodies = [[s.body for s in source.build()][0] for source in sources]
-    assert ["batches" in body for body in bodies] == [False, False, False, True, True, True]
+    assert ["batches" in body for body in bodies] == [False, False, False, True, True, True, True]
 
 
 # -- hold and resume ---------------------------------------------------------------------------------------------------
@@ -238,6 +240,94 @@ def test_hold_takes_a_batch_only_and_cancel_of_an_inbox_batch_is_not_offered(env
     assert refused(ask(env, "cancel")[1])[0] == "action_unavailable"
 
 
+# -- approve and cancel (PHONE-IDLE-BATCH-OK) ---------------------------------------------------------------------------
+
+
+def decide(env, op: str, batch: str = BATCH_ID) -> tuple[dict, dict]:
+    """Prepare and confirm, as the phone does once the owner has pressed the button."""
+
+    prepared, ack = ask(env, op, batch)
+    assert ack["outcome"] == "applied", ack
+    revision = ack["receipt"]["action_summary"]["revision"]
+    return prepared, env.answer(env.confirm_control(prepared, revision, op=op))
+
+
+def test_the_section_offers_approve_and_cancel_only_to_a_gateway_that_takes_them(env, controls):
+    (plain,) = section(env, batch=True, runtime=True, inbox=True)["batches"]
+    assert "can_approve" not in plain and "can_cancel" not in plain
+
+    (batch,) = section(env, batch=True, runtime=True, inbox=True, decide=True)["batches"]
+
+    assert (batch["can_approve"], batch["can_cancel"]) == (False, True)
+
+
+def test_cancel_names_the_batch_and_the_jobs_then_cancels_once(env, controls, store, inbox_jobs):
+    prepared, ack = ask(env, "inbox_cancel")
+
+    summary = ack["receipt"]["action_summary"]
+    assert summary["title"] == "Cancel this batch"
+    assert summary["lines"][:2] == ["LIM-VIDEO re-run", "This batch has 3 jobs still to run."]
+    assert summary["lines"][-1] == "This cannot be undone."
+    assert store.record(BATCH_ID).status != STATUS_CANCELLED, "a prepare changes nothing"
+
+    confirmed = env.answer(env.confirm_control(prepared, summary["revision"], op="inbox_cancel"))
+
+    assert confirmed["outcome"] == "applied", confirmed
+    assert store.record(BATCH_ID).status == STATUS_CANCELLED
+    again = env.answer(env.confirm_control(prepared, summary["revision"], op="inbox_cancel"))
+    assert again["outcome"] == "duplicate"
+    # A new tap on a cancelled batch: the panel no longer lists it.
+    assert refused(ask(env, "inbox_cancel")[1]) == ("action_unavailable", "choice_unavailable")
+
+
+def test_approve_accepts_the_warnings_of_a_batch_that_needs_an_ok(env, controls, store):
+    store.needs_ok(BATCH_ID, ["long_job"])
+    (batch,) = section(env, batch=True, runtime=True, inbox=True, decide=True)["batches"]
+    assert batch["can_approve"] is True
+
+    prepared, ack = ask(env, "inbox_approve")
+    summary = ack["receipt"]["action_summary"]
+    assert summary["title"] == "Approve this batch"
+    assert "This batch has 3 jobs still to run." in summary["lines"]
+    assert "Approving accepts its warnings: long_job." in summary["lines"]
+    assert store.record(BATCH_ID).status == STATUS_NEEDS_OK
+
+    confirmed = env.answer(env.confirm_control(prepared, summary["revision"], op="inbox_approve"))
+
+    assert confirmed["outcome"] == "applied", confirmed
+    assert store.record(BATCH_ID).status != STATUS_NEEDS_OK
+    assert refused(ask(env, "inbox_approve")[1]) == ("action_unavailable", "no_change")
+
+
+def test_new_warnings_between_the_steps_are_shown_again_not_accepted(env, controls, store):
+    store.needs_ok(BATCH_ID, ["long_job"])
+    prepared, ack = ask(env, "inbox_approve")
+    revision = ack["receipt"]["action_summary"]["revision"]
+    store.needs_ok(BATCH_ID, ["long_job", "another_warning"])
+
+    confirmed = env.answer(env.confirm_control(prepared, revision, op="inbox_approve"))
+
+    assert confirmed["reason_code"] == "summary_changed", confirmed
+    assert store.record(BATCH_ID).status == STATUS_NEEDS_OK
+
+
+def test_approve_of_a_batch_that_is_not_waiting_for_an_ok_changes_nothing(env, controls, store):
+    before = store.record(BATCH_ID)
+
+    assert refused(ask(env, "inbox_approve")[1]) == ("action_unavailable", "no_change")
+    assert store.record(BATCH_ID) == before
+
+
+@pytest.mark.parametrize("op", ["inbox_approve", "inbox_cancel"])
+def test_deciding_an_unknown_batch_or_without_an_inbox_is_refused(env, controls, op):
+    assert refused(ask(env, op, "no-such-batch")[1]) == (
+        "action_unavailable",
+        "choice_unavailable",
+    )
+    del env.app.batch_inbox_panel
+    assert refused(ask(env, op)[1]) == ("action_unavailable", "operation_unsupported")
+
+
 # -- the wire ----------------------------------------------------------------------------------------------------------
 
 
@@ -256,7 +346,7 @@ def record_of(op: str, batch: str) -> dict:
     }
 
 
-@pytest.mark.parametrize("op", ["hold", "resume"])
+@pytest.mark.parametrize("op", ["hold", "resume", "inbox_approve", "inbox_cancel"])
 @pytest.mark.parametrize("batch", [BATCH_ID, "short", "a.b_c-9", "x" * 64])
 def test_the_codec_takes_an_inbox_batch_id_for_hold_and_resume(op, batch):
     record = record_of(op, batch)

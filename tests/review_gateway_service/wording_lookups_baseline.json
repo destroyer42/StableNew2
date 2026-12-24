@@ -29,7 +29,7 @@
   "test_forms.py": 23,
   "test_gallery_view.py": 27,
   "test_harvest.py": 16,
-  "test_inbox_batches.py": 11,
+  "test_inbox_batches.py": 10,
   "test_installable.py": 13,
   "test_lane_free.py": 26,
   "test_learned.py": 40,
