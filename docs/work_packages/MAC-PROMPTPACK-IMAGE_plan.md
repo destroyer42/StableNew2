@@ -46,9 +46,9 @@ What a prompt may contain:
 Limit: an embedding that is written as a bare word and is not listed in the job cannot be recognised. It is sent as
 words.
 
-## 4. Decision needed: who owns a picture attempt
+## 4. Decided: who owns a picture attempt
 
-Recommended: keep one queue, one slot and one attempt record, and widen the existing code by target:
+The owner approved this: one queue, one slot and one attempt record, with the existing code widened by target:
 
 1. `targeted()` also recognises an explicit image consent that is frozen in the job, as the pilot's consent is.
 2. `run_njr` accepts the serial handler for `["txt2img"]` when that consent is present.
@@ -62,9 +62,11 @@ A second slot or a second worker would be a second queue authority, which `AGENT
 2. **Mac helper for pictures.** New file `tools/mac_node/stablenew_mac_image.py`, LF, standard library only. It hashes the
    checkpoint, reports the nodes in `NODE_CLASSES`, and answers in the formats of section 3. Own key line, own approval.
    Tested with a fake ComfyUI.
-3. **Ownership and dispatch**, after section 4 is decided. The Mac's checkpoint hash is read just before the durable send
+3. **Ownership and dispatch** (code done, not wired): `mac_image_consent.py`, `mac_image_link.py` and
+   `mac_image_route.py` in `src/services/`. The approved checkpoint is pinned there. The Mac's checkpoint hash is read just before the durable send
    mark. The send carries our own `prompt_id`. A lost answer becomes a read-only lookup of that id. "Not found" keeps the
    job held for the owner, because it does not prove that the send never arrived. Nothing is sent twice.
+   Until package 4, a finished picture keeps its job held. The SSH connector follows package 2's wire format.
 4. **Collection.** Private staging beside the output folder, then one atomic publication to the job's normal output
    place, then the existing fenced History write. A publication that is already there is verified, never overwritten.
 5. **Switch.** One setting, `mac_image`, absent means off. A test that with it off the runner, queue and settings behave as

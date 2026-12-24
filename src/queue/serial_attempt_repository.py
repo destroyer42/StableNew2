@@ -12,6 +12,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from src.queue.serial_attempt import (
+    CONSENT_KEY,
+    IMAGE_TARGET,
     AttemptAcknowledgement,
     AttemptConflict,
     AttemptIdentity,
@@ -31,7 +33,7 @@ KEY = "serial_attempt"
 # Existing v1 readers check this value for equality on writable open. This
 # reserved value denotes v1 with pending work that older writers cannot own.
 SERIAL_WRITER_VERSION = -150
-_CONSENT_KEY = '"serial_mac_consent":'
+_CONSENT_KEY = f'"{CONSENT_KEY}":'
 
 
 def fence_writer(connection: sqlite3.Connection, snapshot: str | None = None) -> None:
@@ -189,6 +191,16 @@ def _guard_target(row: sqlite3.Row, identity: AttemptIdentity) -> None:
     snapshot = _frozen_snapshot(row)
     try:
         job = snapshot["normalized_job"]
+        if identity.target_id == IMAGE_TARGET:
+            consent = job["provenance"]["metadata"][CONSENT_KEY]
+            stages = [item["stage_type"] for item in job["stages"] if item["enabled"]]
+            if (consent["target"], consent["job_id"], stages) != (
+                IMAGE_TARGET,
+                identity.job_id,
+                ["txt2img"],
+            ):
+                raise AttemptConflict("Job does not authorize a Mac picture")
+            return
         (stage,) = job["stages"]
         for mirror in (job["workload"]["config"]["video_workflow"], stage["extra"]):
             policy = mirror["video_execution"]["admission_contract"]["target_policy"]
