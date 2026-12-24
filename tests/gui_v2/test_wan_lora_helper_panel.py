@@ -14,6 +14,10 @@ from tests.helpers.video_tab_driver import drive, drive_part
 pytestmark = pytest.mark.gui
 
 DR_LABEL = "DR34ML4Y I2V v2"
+PAIR = [
+    {"helper": "general-nsfw-v008a", "high": "0.9", "low": "0.9"},
+    {"helper": "dr34ml4y-i2v-v2", "high": "0.6", "low": "0.6"},
+]
 
 
 @pytest.fixture
@@ -47,7 +51,8 @@ def test_the_default_engine_lists_the_pinned_helpers_and_nothing_else(env) -> No
         DR_LABEL,
         "K3NK 4llinOne Helper v1.0",
     ]
-    assert "helper_loras" not in tab.get_video_workflow_state(for_submission=True)
+    assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == PAIR
+    assert tab.get_video_workflow_state(for_submission=True)["frame_count"] in (81, "81")
 
 
 def test_a_chosen_helper_is_summarised_queued_and_not_saved_with_the_form(env) -> None:
@@ -56,7 +61,7 @@ def test_a_chosen_helper_is_summarised_queued_and_not_saved_with_the_form(env) -
     assert [v.get() for v in tab.helper_loras_panel.strength_vars[0].values()] == ["0.6", "0.6"]
     assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == [
         {"helper": "dr34ml4y-i2v-v2", "high": "0.6", "low": "0.6"}
-    ]
+    ]  # it moved up from the second row
     assert "helper_loras" not in tab.get_video_workflow_state()
     drive(tab).refresh_run_summary()
     assert f"helper {DR_LABEL} 0.6/0.6" in drive(tab).run_summary.summary_var.get()
@@ -70,7 +75,7 @@ def test_a_chosen_helper_is_summarised_queued_and_not_saved_with_the_form(env) -
     assert stage["helper_loras"][0]["helper"] == "dr34ml4y-i2v-v2"
 
 
-def test_a_restored_rerun_form_shows_the_choice_and_a_new_make_video_clears_it(env) -> None:
+def test_a_restored_form_keeps_its_choice_and_a_new_make_video_starts_at_the_pair(env) -> None:
     tab = env.tab
     state = tab.get_video_workflow_state()
     tab.restore_video_workflow_state(
@@ -81,6 +86,10 @@ def test_a_restored_rerun_form_shows_the_choice_and_a_new_make_video_clears_it(e
     ]
 
     tab.apply_make_video_defaults()
+
+    assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == PAIR
+
+    tab.restore_video_workflow_state(state)  # saved with no helper: it stays without one
 
     assert "helper_loras" not in tab.get_video_workflow_state(for_submission=True)
 

@@ -26,6 +26,9 @@ class HelperLorasPanel(ttk.Frame):
         self._on_change = on_change
         self._projection: dict[str, Any] = {}
         self._writing = False
+        #: True until the operator, a recipe, a saved form or a re-run says what the rows hold: until then they show
+        #: the selected workflow's default helpers (VIDEO-DEFAULT-81-HELPERS).
+        self._new_clip = True
         self._workflow: Mapping[str, Any] | None = None
         self._library: LoraLibraryWindow | None = None
         ttk.Label(self, text="Helper LoRAs", style="Dark.TLabel").grid(row=0, column=0, sticky="w")
@@ -88,6 +91,15 @@ class HelperLorasPanel(ttk.Frame):
             "Single clips, Continue a clip and sequences whose every segment's engine takes them."
         )
         self.grid()
+        if self._new_clip:
+            self._write(self._projection["default_slots"])
+
+    def new_clip(self) -> None:
+        """Start again at the selected workflow's default helpers."""
+
+        self._new_clip = True
+        self._write(self._projection.get("default_slots") or ())
+        self._on_change()
 
     def open_library(self) -> LoraLibraryWindow:
         """V64-LORA-LIBRARY: the operator's own LoRAs; one window, brought forward when it is already open."""
@@ -101,8 +113,10 @@ class HelperLorasPanel(ttk.Frame):
         """List the helpers again; a choice keeps its LoRA under a new name and is cleared when it was removed."""
 
         slots = [row or {} for row in self.rows()]
+        new_clip = self._new_clip
         self.apply(self._workflow)
         self.restore(slots)
+        self._new_clip = new_clip
 
     def _helper(self, label: str) -> dict[str, Any] | None:
         helpers = self._projection.get("helpers") or ()
@@ -110,6 +124,12 @@ class HelperLorasPanel(ttk.Frame):
 
     def _fill_defaults(self, index: int) -> None:
         item = self._helper(self.helper_vars[index].get())
+        # A helper is used once: picking one the other row holds moves it here.
+        for other, helper in enumerate(self.helper_vars):
+            if item is not None and other != index and helper.get() == item["label"]:
+                helper.set(_NONE)
+                for variable in self.strength_vars[other].values():
+                    variable.set("")
         for half in _HALVES:
             if item is None:
                 text = ""
@@ -146,6 +166,17 @@ class HelperLorasPanel(ttk.Frame):
     def restore(self, value: Any) -> None:
         """Show a saved or re-run choice; anything not listed here is left out (the job is rebuilt from the form)."""
 
+        self._new_clip = False
+        self._write(value)
+        self._on_change()
+
+    def restore_saved(self, state: Mapping[str, Any]) -> None:
+        """A saved form keeps its choice, "none" included. One saved on an engine without helpers said nothing."""
+
+        if "helper_loras" in state or self._projection:
+            self.restore(state.get("helper_loras"))
+
+    def _write(self, value: Any) -> None:
         slots = [item for item in value or () if isinstance(item, Mapping)]
         helpers = {item["id"]: item for item in self._projection.get("helpers") or ()}
         self._writing = True
@@ -161,7 +192,6 @@ class HelperLorasPanel(ttk.Frame):
                     strengths[half].set("" if number in (None, "") else f"{float(number):g}")
         finally:
             self._writing = False
-        self._changed()
 
     def summary(self) -> list[str]:
         parts = []
@@ -173,6 +203,7 @@ class HelperLorasPanel(ttk.Frame):
 
     def _changed(self) -> None:
         if not self._writing:
+            self._new_clip = False
             self._on_change()
 
 
