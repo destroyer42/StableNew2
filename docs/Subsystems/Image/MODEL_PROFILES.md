@@ -51,6 +51,7 @@ Enforced where:
 - ComfyUI (`flux2_klein_4b_fp8_comfy`): default [NAG negatives](../../work_packages/KLEIN-COMFY-2_nag_negative_prompt.md).
 - ComfyUI v4 (explicit only, `comfy_klein_edit.py`): edits with `{"engine": "comfyui"}`, optional `second_reference`; SHA-256 bound; no LoRA, mask or negative. Other edits stay on Forge.
 - [Ideogram 4.6 v3](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md): edits only, never latest.
+- Qwen Image Edit 2511 v1 (`comfy_qwen_edit.py`): one picture, an instruction, 4 steps with the step LoRA; reached only by an explicit edit, never by a model name. The graph is the one the identity screen scored (`qwen_edit_graph.py`).
 - Projection: `_finalize_config` overwrites model, sampling, modules (`additional_modules` = text encoder + VAE) and, for edits, `denoising_strength` and drops mask keys. [V]
 
 ### 2.2 Z-Image-Turbo (`z_image_turbo_fp8_scaled` v1 to v8; `z_image_turbo_bf16` v1 to v7; limited support)

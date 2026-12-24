@@ -27,6 +27,15 @@ from src.image_backends.comfy_klein_profile import (
     validate_klein_comfy_config,
     validate_klein_comfy_njr,
 )
+from src.image_backends.comfy_qwen_edit import (
+    QWEN_EDIT_PROFILE,
+    QWEN_EDIT_STAGES,
+    QwenEditProfile,
+    QwenEditProfileError,
+    qwen_edit_profile_for_reference,
+    validate_qwen_edit_config,
+    validate_qwen_edit_njr,
+)
 from src.image_backends.comfy_qwen_image_lora import qwen_lora_rule
 from src.image_backends.comfy_qwen_image_profile import (
     _MODEL_KEYS,
@@ -66,6 +75,7 @@ from src.image_backends.forge_klein_lora import (
     resolver_for_rule,
 )
 from src.image_backends.forge_klein_profile import (
+    MODE_SINGLE_REFERENCE_EDIT,
     KleinProfile,
     _model_key,
     validate_klein_intent,
@@ -101,6 +111,7 @@ ExactModelProfile = (
     | QwenImageProfile
     | Ideogram46Profile
     | KleinComfyProfile
+    | QwenEditProfile
 )
 
 
@@ -161,6 +172,8 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
         return ideogram46_profile_for_reference(reference)
     if isinstance(reference, Mapping) and reference.get("id") == KLEIN_COMFY_PROFILE_V1.profile_id:
         return klein_comfy_profile_for_reference(reference)
+    if isinstance(reference, Mapping) and reference.get("id") == QWEN_EDIT_PROFILE.profile_id:
+        return qwen_edit_profile_for_reference(reference)
     qwen = qwen_image_profile_for_reference(reference)
     if qwen is not None:
         return qwen
@@ -181,6 +194,7 @@ def validate_profile_njr(njr: Any) -> None:
     validate_qwen_image_njr(njr)
     validate_ideogram46_njr(njr)
     validate_klein_comfy_njr(njr)
+    validate_qwen_edit_njr(njr)
     validate_sdxl_comfy_njr(
         njr
     )  # PR-IMG-COMFY-381: an ordinary checkpoint bound for the comfyui backend
@@ -269,6 +283,8 @@ def profile_prompt_refusal(
         if profile.max_loras:
             return _typed_lora_refusal(profile, text, lora_resolver)
         return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
+    if isinstance(profile, QwenEditProfile):
+        return "The Qwen edit takes no LoRA tags" if "<lora:" in text.lower() else None
     if isinstance(profile, KleinComfyProfile):
         if profile.max_loras:
             return _typed_lora_refusal(profile, text, lora_resolver)
@@ -347,6 +363,25 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             if intent.get("width") is not None or intent.get("height") is not None:
                 check_edit_size(profile, intent.get("width"), intent.get("height"))
         return profile.modes[0]
+    if isinstance(profile, QwenEditProfile):
+        if (
+            intent["backend_id"] != profile.backend_id
+            or tuple(intent["stage_names"]) != QWEN_EDIT_STAGES
+        ):
+            raise QwenEditProfileError(
+                f"{profile.display_name} supports only an explicit edit on the '{profile.backend_id}' backend"
+            )
+        if intent.get("unsupported_features"):
+            raise QwenEditProfileError(
+                f"{profile.display_name} unsupported features: "
+                + "; ".join(intent["unsupported_features"])
+            )
+        validate_qwen_edit_config(
+            profile,
+            {"steps": intent.get("steps"), "cfg_scale": intent.get("cfg_scale")},
+            negative=str(intent.get("negative_prompt") or ""),
+        )
+        return MODE_SINGLE_REFERENCE_EDIT
     if isinstance(profile, KleinComfyProfile):
         stages = tuple(intent["stage_names"])
         edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES

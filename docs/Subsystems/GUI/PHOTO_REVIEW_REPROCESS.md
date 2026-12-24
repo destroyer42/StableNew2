@@ -42,7 +42,7 @@ Nothing in these surfaces may build a backend payload, call a runner, or add a q
 
 `VALID_REPROCESS_STAGES` also lists `svd_native` and `video_workflow` (a request for `animatediff` is refused with `AnimateDiffRetiredError`; its execution is retired): this builder is shared with the video paths (`src/controller/svd_controller.py`, `src/video/video_workflow_njr_builder.py`, `src/curation/curation_workflow_builder.py`). The Review path restricts stages to `adetailer`, `upscale`, `img2img` before calling it.
 
-An edit is explicit, never inferred: `with_klein_edit_request` marks sources with `KLEIN_EDIT_METADATA_KEY`; `prepare_klein_edit_item` (`klein_edit_reprocess.py`) freezes `latest_klein_profile()` (one image, img2img only, empty config and negative, source SHA-256) and forces group size 1. The [Ideogram 4.6 edit](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md) is its sibling.
+An edit is explicit, never inferred: `with_klein_edit_request` marks sources with `KLEIN_EDIT_METADATA_KEY`; `prepare_klein_edit_item` (`klein_edit_reprocess.py`) freezes `latest_klein_profile()` (one image, img2img only, empty config and negative, source SHA-256) and forces group size 1. The [Ideogram 4.6 edit](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md) and the Qwen edit (`prepare_qwen_edit_item`, `qwen_edit_reprocess.py`) are its siblings; a picture takes one of the three. The phone offers the Ideogram and Qwen edits in Edit prompt. Other code makes a Qwen edit job with `prepare_qwen_edit` (`src/controller/qwen_edit_job.py`).
 
 ### 2.2 Who calls it
 

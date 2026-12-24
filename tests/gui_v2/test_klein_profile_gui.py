@@ -14,6 +14,7 @@ from src.gui.view_contracts.review_workspace_contract import item_key
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui_v2.model_policy_projection import project_model_selection
 from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
+from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.learning.learning_record import LearningRecordWriter
 from src.review.workflow_adapter import ReviewWorkflowAdapter
@@ -238,8 +239,15 @@ def test_review_klein_edit_requires_exactly_one_image_and_an_edit_prompt(tk_root
         tab.destroy()
 
 
-def test_review_ideogram46_edit_submits_one_marked_image(
-    tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        ("ideogram46_edit_var", IDEOGRAM46_EDIT_METADATA_KEY),
+        ("qwen_edit_var", QWEN_EDIT_METADATA_KEY),
+    ],
+)
+def test_review_comfy_edit_submits_one_marked_image(
+    tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str, key: str
 ) -> None:
     from tkinter import messagebox
 
@@ -250,7 +258,7 @@ def test_review_ideogram46_edit_submits_one_marked_image(
     )
     tab, controller, images = _review(tk_root, tmp_path, count=2)
     try:
-        tab.ideogram46_edit_var.set(True)
+        getattr(tab, variable).set(True)
         tab.prompt_text.insert("1.0", "make the bicycle red")
         tab._start_rework()
         assert controller.calls == [] and "exactly one" in warnings[-1]
@@ -267,9 +275,7 @@ def test_review_ideogram46_edit_submits_one_marked_image(
             "",
             1,
         )
-        assert call["source_metadata_by_image"] == {
-            str(images[0]): {IDEOGRAM46_EDIT_METADATA_KEY: True}
-        }
+        assert call["source_metadata_by_image"] == {str(images[0]): {key: True}}
     finally:
         tab.destroy()
 
@@ -290,7 +296,11 @@ def test_review_offers_one_edit_at_a_time_and_gives_the_form_back(
         )
         tab.klein_edit_var.set(True)
         assert not tab.ideogram46_edit_var.get() and tab.prompt_mode_var.get() == "replace"
-        tab.klein_edit_var.set(False)
+        tab.qwen_edit_var.set(True)
+        assert not tab.klein_edit_var.get() and tab.stage_img2img_var.get()
+        tab.ideogram46_edit_var.set(True)
+        assert not tab.qwen_edit_var.get() and tab.prompt_mode_var.get() == "replace"
+        tab.ideogram46_edit_var.set(False)
         assert _review_state(tab) == before
     finally:
         tab.destroy()

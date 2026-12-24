@@ -20,6 +20,7 @@ from typing import Any
 
 from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
 from src.image_backends.comfy_klein_edit import MODE_TWO_REFERENCE_EDIT
+from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
 from src.image_backends.forge_klein_profile import (
     EDIT_STAGE_CHAIN,
     KLEIN_EDIT_METADATA_KEY,
@@ -242,6 +243,7 @@ def _explicit_edit(metadata: Mapping[str, Any] | None, mode: str) -> bool:
     found = [
         item.get("metadata", {}).get(KLEIN_EDIT_METADATA_KEY)
         or item.get("metadata", {}).get(IDEOGRAM46_EDIT_METADATA_KEY)
+        or item.get("metadata", {}).get(QWEN_EDIT_METADATA_KEY)
         for item in items
         if isinstance(item, Mapping) and isinstance(item.get("metadata"), Mapping)
     ]
