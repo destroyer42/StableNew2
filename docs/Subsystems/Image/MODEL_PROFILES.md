@@ -22,7 +22,7 @@ Four concepts stay separate (a fifth, advisory recommended generation profiles, 
 | Backend identity (`forge_webui`/`a1111_webui`) | Configuration, resolved by `resolve_image_backend_id` / `configured_image_backend_id` | inferred from a model name |
 | Model family (`sdxl`, `flux2_klein`, `z_image`, `unknown`, sd1/sd2/sd3/flux) | Exact profile first, else `AssetRegistry` evidence via `RegistryFamilyLookup` | guessed; nothing unclassified is labelled SDXL |
 | Exact profile (`{"id","version"}`) | Immutable dataclasses in `forge_klein_profile.py` / `forge_zimage_profile.py`, dispatched by `exact_model_profile.py` | edited after publication |
-| Policy (`ModelPolicy`) | `src/image_backends/model_policy.py` (import from it; types, per-family builders and registry lookup are in `model_policy_types.py`, `model_policy_builders.py`, `model_policy_lookup.py`), a read-only projection of the profile | an executor, compiler or hash authority |
+| Policy (`ModelPolicy`) | `src/image_backends/model_policy.py`, a read-only projection of the profile | an executor, compiler or hash authority |
 
 The GUI, PromptPack editor readiness, Learning and operation compatibility project the policy and are advisory. The compiler and the Forge backend validate every job independently and are final.
 
