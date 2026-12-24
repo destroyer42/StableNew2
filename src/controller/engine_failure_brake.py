@@ -1,5 +1,6 @@
 # Subsystem: Controller
-# Role: Hold one engine's jobs after three quick, identical engine failures in a row (BURST-FAILURE-BRAKE).
+# Role: Hold one engine's jobs, or one model's, after three quick, identical engine failures in a row
+#       (BURST-FAILURE-BRAKE, BRAKE-PER-MODEL).
 
 """One broken engine must not fail a whole batch.
 
@@ -10,8 +11,12 @@ in a row, each quick and with the same text once ids, numbers and paths are remo
 admission holds for that engine only. The third job goes back to the queue: the engine answered with an error and there
 is no output, so its failure is certain. A success, or any other failure, on that engine starts the count again.
 
+The hold covers one model's jobs only when all three jobs ran on that model and the error says its files could not be
+loaded (``_MODEL_FAULT``). Everything else, an unclear cause included, holds the whole engine. When the next job, on
+another model, fails with the same error, it is no longer one model's fault: that holds the engine at once.
+
 Only the operator releases the hold (the shared "Try again", or a restart). The count survives a release, so the next
-identical failure puts the hold straight back. Nothing is persisted and nothing is started here.
+identical failure puts the hold straight back; for a held model that stays so while other models work. Nothing is persisted and nothing is started here.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ from src.controller.video_backend_hold import (
     video_backend_hold_info,
 )
 from src.queue.dispatch_evidence import assess_dispatch, withhold_requeue_after_progress
+from src.queue.job_model_key import job_model
 from src.queue.job_queue import JobQueue
 from src.queue.video_backend_failure import runs_on_comfy
 from src.utils import LogContext, log_with_ctx
@@ -45,12 +51,26 @@ QUICK_FAILURE_S = 60.0
 BRAKE_REMEDY = "Try again, or check that engine on the PC"
 FORGE, COMFY = "Forge", "ComfyUI"
 _TEXT_LIMIT = 100
+_MODEL_LIMIT = 60
+#: Room for the reasons of several holds beside the remedy (the phone shows 300 characters).
+_REASONS_LIMIT = 230
 #: How ``comfy_workflow_backend`` words a prompt that ComfyUI itself ended with an error.
 _COMFY_FAILED = re.compile(r"Comfy workflow failed for prompt_id '[^']*': (?P<detail>.+)", re.S)
 #: Errors about what the job asked for. They are the job's own, however many jobs share the mistake.
 _JOB_FAULT = re.compile(
     r"\b(FileNotFoundError|IsADirectoryError|NotADirectoryError|UnidentifiedImageError|KeyError|ValueError|TypeError"
     r"|ValidationError|HTTPException)\b|no such file|not found|does not exist",
+    re.I,
+)
+#: Errors that say a model's own files do not load.
+_MODEL_FAULT = re.compile(
+    r"state[_ ]dict|size mismatch for|could not detect model type|InvalidHeader|HeaderTooLarge|HeaderTooSmall"
+    r"|MetadataIncompleteBuffer|deserializing header",
+    re.I,
+)
+#: What makes such an error unclear: the card, memory, disk or connection, or a part that is not the model itself.
+_NOT_MODEL = re.compile(
+    r"cuda|cudnn|memory|paging file|os error|device|driver|connection|lora|control_?net|\bvae\b|autoencoder",
     re.I,
 )
 _PATH = re.compile(r"""(?:[A-Za-z]:[\\/]|\\\\|(?<![\w/])/(?=[\w.-]+/))[^\s'"]*""")
@@ -98,10 +118,15 @@ class EngineFailureBrake:
 
     def __init__(self, job_queue: JobQueue) -> None:
         self._queue = job_queue
-        self._streaks: dict[str, tuple[str, int]] = {}
+        #: engine -> the error, how often in a row, and the models of the last ``FAILURES_TO_HOLD`` of those jobs.
+        self._streaks: dict[str, tuple[str, int, tuple[str, ...]]] = {}
+        #: (engine, model) -> the error that held this model, until it works or fails in another way.
+        self._model_errors: dict[tuple[str, str], str] = {}
 
     def observe_success(self, job: Any) -> None:
-        self._streaks.pop(COMFY if runs_on_comfy(job) else FORGE, None)
+        engine = COMFY if runs_on_comfy(job) else FORGE
+        self._streaks.pop(engine, None)
+        self._model_errors.pop((engine, job_model(job)[0]), None)
 
     def _engine_error(
         self, job: Any, result: dict[str, Any] | None, exc: BaseException | None
@@ -140,14 +165,36 @@ class EngineFailureBrake:
         engine, error, assessment = self._engine_error(job, result, exc)
         if engine is None:
             return None
+        key, model = job_model(job)
+        held_before = bool(error) and self._model_errors.get((engine, key)) == error
+        if not held_before:
+            self._model_errors.pop((engine, key), None)
         if not error:
             self._streaks.pop(engine, None)
             return None
-        previous, count = self._streaks.get(engine, ("", 0))
-        count = count + 1 if previous == error else 1
-        self._streaks[engine] = (error, count)
-        if count < FAILURES_TO_HOLD or self._queue.is_gpu_quarantined() is True:
+        previous, count, models = self._streaks.get(engine, ("", 0, ()))
+        count, models = (count + 1, models) if previous == error else (1, ())
+        models = (*models, key)[-FAILURES_TO_HOLD:]
+        self._streaks[engine] = (error, count, models)
+        tripped = count >= FAILURES_TO_HOLD
+        if not (tripped or held_before) or self._queue.is_gpu_quarantined() is True:
             return None
+        of_model = bool(key) and _MODEL_FAULT.search(error) and not _NOT_MODEL.search(error)
+        if not tripped or (of_model and set(models) == {key}):
+            self._model_errors[(engine, key)] = error
+            reason = (
+                f"{model[:_MODEL_LIMIT]} on {engine}: {FAILURES_TO_HOLD} jobs in a row failed with "
+                f"the same error: {error[:_TEXT_LIMIT].rstrip(' .')}"
+            )
+            self._queue.hold_model_dispatch(
+                reason=reason,
+                model_key=key,
+                model=model,
+                owner=HOLD_OWNER,
+                comfy_only=engine == COMFY,
+            )
+            self._log(logging.WARNING, "model_hold_placed", reason, job.job_id)
+            return assessment
         reason = (
             f"{engine} failed {FAILURES_TO_HOLD} jobs in a row with the same error: "
             f"{error[:_TEXT_LIMIT].rstrip(' .')}"
@@ -166,7 +213,7 @@ class EngineFailureBrake:
         if self._queue.is_gpu_quarantined() is True:
             return GPU_QUARANTINED
         released = False
-        while self._queue.release_admission_dispatch(HOLD_OWNER):  # one per held engine
+        while self._queue.release_admission_dispatch(HOLD_OWNER):  # one per held engine or model
             released = True
         if not released:
             return NOT_HELD
@@ -189,10 +236,15 @@ def engine_hold_info(queue: Any) -> dict[str, Any] | None:
 
     if queue.is_gpu_quarantined() is True:
         return None
-    info = queue.admission_hold_info(HOLD_OWNER)
-    if isinstance(info, Mapping):
-        engine = COMFY if info.get("comfy_only") else FORGE
-        return {**info, "engine": engine, "remedy": BRAKE_REMEDY}
+    if queue.admission_hold_info(HOLD_OWNER) is not None:
+        holds = queue.admission_hold_infos(HOLD_OWNER)
+        reasons = [str(hold["reason"]) for hold in holds]
+        if len(reasons) > 1:  # each names its engine or model first, so a cut keeps that
+            room = max(40, _REASONS_LIMIT // len(reasons) - 2)
+            reasons = [text if len(text) <= room else f"{text[: room - 1]}…" for text in reasons]
+        engine = COMFY if holds[0].get("comfy_only") else FORGE
+        shown = {"reason": "; ".join(reasons), "engine": engine, "remedy": BRAKE_REMEDY}
+        return {**holds[0], **shown}
     video = video_backend_hold_info(queue)
     return {**video, "engine": COMFY, "remedy": hold_remedy(video)} if video is not None else None
 
