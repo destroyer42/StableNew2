@@ -31,6 +31,7 @@ from src.app.phone_control import (
     clip_files,
     clip_helpers,
     clip_ltx_lora,
+    clip_times,
     continue_motion,
 )
 from src.app.phone_control.clip_assembly import (
@@ -63,6 +64,7 @@ from src.app.phone_control.plan import (
     CompiledAction,
     ControlContext,
     ControlHandler,
+    Section,
     SectionSource,
 )
 from src.app.phone_control.sections_engines import (
@@ -1119,6 +1121,12 @@ class ClipHandler(ControlHandler):
         # (PHONE-BATCH-MOTION) with a motion line for each picture.
         helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
         lines, ltx, end = ITEM_MOTION_FEATURE, LTX_LORA_FEATURE, clip_end.END_FEATURE
+        times = clip_times.TIMES_FEATURE
+
+        def latest() -> Section:  # everything the newest gateway takes, less the times
+            return engines_section(
+                helpers=True, batch=True, item_motion=True, ltx_lora=True, end_picture=True
+            )
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
@@ -1148,13 +1156,15 @@ class ClipHandler(ControlHandler):
                 without=end,
             ),
             SectionSource(  # PHONE-END-PICTURE: the start and end image engines too
-                lambda: (
-                    engines_section(
-                        helpers=True, batch=True, item_motion=True, ltx_lora=True, end_picture=True
-                    ),
-                ),
+                lambda: (latest(),),
                 build_every=60.0,
                 feature=end,
+                without=times,
+            ),
+            SectionSource(  # CLIP-LENGTH-COST: the expected time of each length
+                lambda: (clip_times.with_times(latest(), context),),
+                build_every=60.0,
+                feature=times,
             ),
         )
 

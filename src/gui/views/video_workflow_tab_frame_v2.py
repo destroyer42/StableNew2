@@ -144,6 +144,7 @@ from src.gui.views.video_workflow_source_card_v2 import (
     photo_from_png,
     picture_size,
     run_size_line,
+    run_target_size,
     source_badge,
     source_detail_line,
 )
@@ -171,6 +172,7 @@ from src.video.driver_intent import (
     WHOLE_MOVEMENT_LABEL,
 )
 from src.video.licence_attestation import declared_attestation
+from src.video.length_times import length_times_line
 from src.video.make_modes import MakeCard, cards_for
 from src.video.motion_alignment_support import (
     OUTCOME_FIELD,
@@ -180,6 +182,7 @@ from src.video.motion_alignment_support import (
 )
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
+    DurationOption,
     LengthPolicy,
     choice_for_frames,
     compose_prompt,
@@ -420,6 +423,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # V1-3: the driver clip of "Follow a driving video" (built once the body exists).
         self._driver_host: DriverClipHost | None = None
         self._duration_shown = ""
+        self._run_size: tuple[int, int] | None = None  # CLIP-LENGTH-COST
         self._driver_typed = False
         # V1-2: the finished job a Re-run with tweaks opened (its lineage applies while the source is unchanged).
         self._rerun: RerunOpening | None = None
@@ -1312,6 +1316,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         policy = (meta.get("motion_readiness") or {}).get("source_preparation")
         self.source_detail_var.set(source_detail_line(path, size, self._source_origin))
         self.source_size_var.set(run_size_line(policy, size))
+        self._run_size = run_target_size(policy, size)
+        self._sync_length_times()
         warning = self._card_crop_warning(meta, path, end)
         self.source_crop_warning_var.set(warning)
         if warning and not several:
@@ -2734,7 +2740,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if policy is None or frames is None:
             self._duration_shown = ""
             self.motion_intent_panel.set_duration("", "", "", ())
+            self.motion_intent_panel.set_times("")
             return
+        self._sync_length_times()
         if self._task == TASK_FOLLOW_CLIP:
             self._sync_driver_duration(policy, frames)
             return
@@ -2743,6 +2751,24 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._duration_shown = duration_label(frames, policy)
         self.motion_intent_panel.set_duration(
             self._duration_shown, choice.line(), choice.advisory, options
+        )
+
+    def _sync_length_times(self) -> None:
+        """CLIP-LENGTH-COST: the expected time beside each length (cached history; nothing is read here)."""
+
+        policy = self._length_policy()
+        stats = getattr(self.app_controller, "duration_stats_service", None)
+        if policy is None or stats is None:
+            self.motion_intent_panel.set_times("")
+            return
+        options = duration_options(policy)
+        frames = [option.frames for option in options]
+        current = self._current_frames()
+        if current is not None and current not in frames:
+            options = (*options, DurationOption(duration_label(current, policy), current))
+        identity = self._selected_workflow_identity()
+        self.motion_intent_panel.set_times(
+            length_times_line(stats, identity, self._run_size, options)
         )
 
     def _sync_driver_duration(self, policy: LengthPolicy, frames: int) -> None:

@@ -29,7 +29,10 @@ import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
-const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(1)} s`;
+// CLIP-LENGTH-COST: about how long the PC takes, when its section says so.
+const withTime = (text, time) => (time ? `${text} · ${time}` : text);
+const lengthText = (engine, index) =>
+  withTime(`${engine.length.presets_s[index].toFixed(1)} s`, engine.length.times?.[index]);
 
 // What a suggestion set and what this form could not take, in one line each.
 function suggestedLine({ filled, skipped }) {
@@ -194,7 +197,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const engine = chosen();
     const { length: lengths } = engine;
     length.fill([
-      ["", `Default (${lengths.default_s.toFixed(1)} s)`],
+      ["", `Default (${withTime(`${lengths.default_s.toFixed(1)} s`, lengths.default_time)})`],
       ...lengths.presets_frames.map((_, index) => [String(index), lengthText(engine, index)]),
     ]);
     const index = length.value();

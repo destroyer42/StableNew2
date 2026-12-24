@@ -477,3 +477,30 @@ def test_video_workflow_tab_smooth_with_rife_round_trips_and_reaches_the_submiss
 
     tab.restore_video_workflow_state({**state, "interpolation": None})
     assert tab.smooth_var.get() is False
+
+
+def test_each_length_shows_its_expected_time(tk_root) -> None:
+    """CLIP-LENGTH-COST: the line follows the selected engine; without history it says so."""
+    controller = _FrameCountControllerStub()
+    controller.duration_stats_service = SimpleNamespace(
+        clip_samples=lambda _workflow_id, _version, _size=None: ([(81, 240.0)] * 3, False)
+    )
+    tab = VideoWorkflowTabFrameV2(tk_root, app_controller=controller, app_state=SimpleNamespace())
+
+    variable = next(
+        label
+        for label, meta in tab._workflow_map.items()
+        if (meta.get("frame_count") or {}).get("choices")
+    )
+    tab.workflow_var.set(variable)
+    tab._on_workflow_label_changed()
+
+    shown = tab.motion_intent_panel.duration_times_var.get()
+    assert shown.startswith("Time on this PC: ") and "about " in shown
+
+    controller.duration_stats_service = SimpleNamespace(
+        clip_samples=lambda _workflow_id, _version, _size=None: ([], False)
+    )
+    tab._sync_duration()
+
+    assert tab.motion_intent_panel.duration_times_var.get() == "Time on this PC: no data yet"

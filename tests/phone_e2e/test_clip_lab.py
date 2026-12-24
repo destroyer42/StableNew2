@@ -55,9 +55,10 @@ def engine(workflow_id: str, label: str, **changes: Any) -> dict[str, Any]:
     }
 
 
-def publish_engines(gateway) -> None:
+def publish_engines(gateway, engines: list[dict[str, Any]] | None = None) -> None:
     body = {
-        "engines": [
+        "engines": engines
+        or [
             engine(FULL, "A14B full picture", recommended=True),
             engine(
                 LTX,
@@ -186,6 +187,29 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
         "action": "make_video",
         "params": {"step": "prepare"},
     }
+
+
+def test_the_lengths_say_how_long_they_take_when_the_pc_does(phone, gateway) -> None:
+    gateway.publish("one")
+    length = engine(FULL, "A14B full picture")["length"]
+    times = ["about 2 min", "about 3 min", "about 4 min", "no data yet"]
+    publish_engines(
+        gateway,
+        [
+            engine(
+                FULL,
+                "A14B full picture",
+                recommended=True,
+                length={**length, "times": times, "default_time": "about 4 min"},
+            )
+        ],
+    )
+    paired(phone, gateway)
+    phone.get_by_role("button", name="Review all (1)").click()
+    open_action(phone, "Make clip")
+
+    expect(phone.get_by_role("button", name="2.1 s · about 2 min")).to_be_visible()
+    expect(phone.get_by_role("button", name="Default (5.1 s · about 4 min)")).to_be_visible()
 
 
 def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -> None:

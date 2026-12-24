@@ -14,7 +14,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from src.pipeline.job_facts import JobFacts, job_facts
+from src.queue.job_model import JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+from src.video.length_times import MIN_SAMPLES
 
 if TYPE_CHECKING:
     from src.queue.job_history_store import JobHistoryEntry, JobHistoryStore
@@ -28,6 +30,16 @@ STAGE_FALLBACK_SECONDS: dict[str, float] = {
     "upscale": 60.0,
     "refiner": 40.0,
 }
+
+
+def _clip_identity(record: Any) -> tuple[str, str]:
+    """``(workflow id, version)`` of a video job's record, or empty strings."""
+
+    config = getattr(record, "config", None)
+    block = config.get("video_workflow") if isinstance(config, dict) else None
+    if not isinstance(block, dict):
+        return "", ""
+    return str(block.get("workflow_id") or ""), str(block.get("workflow_version") or "")
 
 
 def _units(facts: JobFacts) -> int:
@@ -82,6 +94,8 @@ class DurationStatsService:
         self._stats_cache: dict[tuple[str, ...], StageChainStats] = {}
         #: QUEUE-JOB-DETAILS: median seconds per unit (image, or clip) of similar past jobs, by ``_fact_keys``.
         self._fact_medians: dict[tuple[Any, ...], float] = {}
+        #: CLIP-LENGTH-COST: finished clips per (workflow id, version), newest first: (width, height, frames, seconds).
+        self._clips: dict[tuple[str, str], list[tuple[int, int, int, float]]] = {}
         self._last_refresh: datetime | None = None
 
     def refresh(self) -> None:
@@ -99,7 +113,8 @@ class DurationStatsService:
             return
 
         fact_durations: dict[tuple[Any, ...], list[float]] = defaultdict(list)
-        for entry in entries:
+        clips: dict[tuple[str, str], list[tuple[int, int, int, float]]] = defaultdict(list)
+        for entry in entries:  # newest first
             duration_ms = entry.duration_ms
             if duration_ms is None or duration_ms <= 0:
                 continue
@@ -108,8 +123,15 @@ class DurationStatsService:
             chain = self._extract_stage_chain(entry)
             if chain:
                 chain_durations[chain].append(duration_ms)
-            facts = self._extract_facts(entry)
+            record = self._extract_record(entry)
+            facts = job_facts(record) if record is not None else None
             if facts is not None:
+                if entry.status == JobStatus.COMPLETED and facts.kind == "video" and facts.frames:
+                    identity = _clip_identity(record)
+                    if identity[0] and len(clips[identity]) < self._max_samples:
+                        clips[identity].append(
+                            (facts.width, facts.height, facts.frames, duration_ms / 1000.0)
+                        )
                 per_unit = duration_ms / 1000.0 / _units(facts)
                 for key in _fact_keys(facts):
                     fact_durations[key].append(per_unit)
@@ -143,14 +165,15 @@ class DurationStatsService:
             if len(values) >= self._min_samples
         }
         self._fact_medians = new_facts
+        self._clips = dict(clips)
         self._stats_cache = new_cache
         self._last_refresh = now
 
     @staticmethod
-    def _extract_facts(entry: JobHistoryEntry) -> JobFacts | None:
-        """What the finished job was (kind, engine, size, amount), or ``None`` when its snapshot cannot be read."""
+    def _extract_record(entry: JobHistoryEntry) -> Any:
+        """The finished job's record, or ``None`` when its snapshot cannot be read."""
         try:
-            record = normalized_job_from_snapshot(entry.snapshot or {})
+            return normalized_job_from_snapshot(entry.snapshot or {})
         except (
             AttributeError,
             TypeError,
@@ -158,7 +181,21 @@ class DurationStatsService:
             KeyError,
         ):  # an unreadable old snapshot leaves that job out
             return None
-        return job_facts(record) if record is not None else None
+
+    def clip_samples(
+        self, workflow_id: str, version: str, size: tuple[int, int] | None = None
+    ) -> tuple[list[tuple[int, float]], bool]:
+        """``(frames, seconds)`` of the engine's finished clips, and whether other sizes had to be used.
+
+        ``size`` keeps to clips of that output size when there are enough of them. Reads only what the last
+        :meth:`refresh` held, so it is safe on the UI thread.
+        """
+        found = self._clips.get((workflow_id, version), [])
+        if size is not None:
+            same = [(f, s) for w, h, f, s in found if (w, h) == size]
+            if len(same) >= MIN_SAMPLES:
+                return same, False
+        return [(f, s) for _w, _h, f, s in found], size is not None and bool(found)
 
     def estimate_for_facts(self, facts: JobFacts) -> tuple[float, bool] | None:
         """``(seconds, rough)`` from similar past jobs, or ``None`` without enough history (never invented).
