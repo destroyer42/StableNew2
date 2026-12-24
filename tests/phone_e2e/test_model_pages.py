@@ -60,6 +60,10 @@ def open_analytics_models(phone) -> None:
     hook(phone, "analytics.models").locator("summary").first.click()
 
 
+def row(phone, model: str):
+    return phone.locator(f"[data-hook='models.row'][data-model='{model}']")
+
+
 def names(phone) -> list[str]:
     return hook(phone, "models.row").locator("strong").all_inner_texts()
 
@@ -86,7 +90,7 @@ def test_the_list_opens_from_more_and_is_searched_and_sorted_by_keep_rate(phone,
     hook(phone, "models.find").fill("zzz")
     expect(hook(phone, "models.none")).to_be_visible()
     hook(phone, "models.find").fill("")
-    rows.filter(has_text="Beta").click()
+    row(phone, "beta").click()
     expect(hook(phone, "models.block-1")).to_be_visible()
 
 
@@ -95,7 +99,7 @@ def test_a_page_answers_five_questions_in_order_and_shows_both_sides_of_a_clash(
 ) -> None:
     publish(gateway)
     paired(phone, gateway, "#/models")
-    hook(phone, "models.row").filter(has_text="Alpha One").click()
+    row(phone, "alpha one").click()
 
     expect(hook(phone, "core.title")).to_have_text("Alpha One")
     expect(phone.locator(".model-block h2")).to_have_text(
@@ -127,7 +131,7 @@ def test_a_page_answers_five_questions_in_order_and_shows_both_sides_of_a_clash(
 def test_what_is_not_known_says_so_and_a_family_fact_says_it_is_one(phone, gateway) -> None:
     publish(gateway)
     paired(phone, gateway, "#/models")
-    hook(phone, "models.row").filter(has_text="Beta").click()
+    row(phone, "beta").click()
 
     for ask in ("keep_rate", "best_settings", "speed", "failures"):
         expect(hook(phone, f"models.{ask}")).to_have_attribute("data-state", "not known")
@@ -188,7 +192,7 @@ def test_the_next_test_opens_the_learned_card_of_this_model(phone, gateway) -> N
     publish_learning(gateway, learning_body())
     publish_learned(gateway, learned_body([mine]))
     paired(phone, gateway, "#/models")
-    hook(phone, "models.row").filter(has_text="Alpha One").click()
+    row(phone, "alpha one").click()
 
     expect(hook(phone, "models.test")).to_have_text("Test it")
     hook(phone, "models.test").click()
@@ -198,12 +202,12 @@ def test_the_next_test_opens_the_learned_card_of_this_model(phone, gateway) -> N
 def test_without_a_next_test_the_page_gives_the_reason(phone, gateway) -> None:
     publish(gateway)
     paired(phone, gateway, "#/models")
-    hook(phone, "models.row").filter(has_text="Alpha One").click()
+    row(phone, "alpha one").click()
     expect(hook(phone, "models.no-test")).to_have_text("The PC does not offer Learning tests now.")
 
     publish_learning(gateway, learning_body())
     phone.evaluate("location.hash = '#/models'")
-    hook(phone, "models.row").filter(has_text="Alpha One").click()
+    row(phone, "alpha one").click()
     expect(hook(phone, "models.no-test")).to_have_text(
         "The app keeps these fixed for this model: Steps, CFG. "
         "The PC suggests no test for this model now."

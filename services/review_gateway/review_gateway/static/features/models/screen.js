@@ -36,7 +36,7 @@ function sorted(models) {
 }
 
 const rowOf = (model) =>
-  el("button", { type: "button", class: "wide model-row", hook: "models.row", onclick: go(pageOf(model)) }, [
+  el("button", { type: "button", class: "wide model-row", hook: "models.row", "data-model": model.id, onclick: go(pageOf(model)) }, [
     el("strong", { text: model.name }),
     el("span", { class: "muted", text: rateText(model) }),
   ]);

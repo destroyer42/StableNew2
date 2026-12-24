@@ -6,7 +6,7 @@ export const COPY = {
   link: "About this model",
   all: "All models",
   loading: "Asking the PC…",
-  old: "The PC app needs an update before it can send this page. Update StableNew on the PC, then come back.",
+  old: "The PC app needs an update before it can show this page here.",
   reading: "The PC is reading what it knows about your models. This takes a minute.",
   failed: "The PC could not read its model facts. It tries again in a few minutes.",
   empty: "The PC has no picture models yet.",
