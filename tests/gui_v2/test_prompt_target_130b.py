@@ -494,4 +494,7 @@ def test_klein_on_comfyui_says_what_its_negative_prompt_costs(tab: PromptTabFram
     assert str(tab.negative_editor.cget("state")) == "normal"
 
     tab.on_model_projection(_projection(KLEIN))
-    assert "about a second" not in tab.negative_note_var.get() and "Not supported" in tab.negative_note_var.get()
+    assert (
+        "about a second" not in tab.negative_note_var.get()
+        and "Not supported" in tab.negative_note_var.get()
+    )

@@ -58,7 +58,9 @@ def test_an_empty_negative_still_sends_the_plain_graph() -> None:
 def test_a_saved_version_1_reference_is_kept_and_leaves_the_negative_out() -> None:
     kept = normalize_image_backend_options(V1_OPTIONS, model_name=KLEIN_COMFY_MODEL_NAME)
     assert kept["image"]["model_profile"] == V1.reference()
-    policy = CompileEvidence().policy_for_job(KLEIN_COMFY_MODEL_NAME, {"backend_options": V1_OPTIONS})
+    policy = CompileEvidence().policy_for_job(
+        KLEIN_COMFY_MODEL_NAME, {"backend_options": V1_OPTIONS}
+    )
     assert not policy.feature("negative_prompt").supported
     fresh = CompileEvidence().policy_for_job(KLEIN_COMFY_MODEL_NAME, {})
     assert fresh.feature("negative_prompt").supported
@@ -71,7 +73,12 @@ def test_an_edit_still_takes_no_negative_prompt() -> None:
 
 
 def intent(**changes: Any) -> PackPromptIntent:
-    values: dict[str, Any] = {"quality": "", "subject": "A lantern.", "pack_negative": "", "global_negative": "bad hands"}
+    values: dict[str, Any] = {
+        "quality": "",
+        "subject": "A lantern.",
+        "pack_negative": "",
+        "global_negative": "bad hands",
+    }
     values.update(changes)
     return PackPromptIntent(**values)
 
@@ -87,7 +94,9 @@ def test_the_global_negative_stays_out_of_klein_on_comfy(own: str, expected: str
 
 def test_the_pc_prompt_area_says_what_the_negative_costs() -> None:
     state = PromptStateSnapshot(negative_text="people", global_negative_present=True)
-    comfy = project_prompt_target(resolve_model_policy(KLEIN_COMFY_MODEL_NAME), KLEIN_COMFY_MODEL_NAME, state)
+    comfy = project_prompt_target(
+        resolve_model_policy(KLEIN_COMFY_MODEL_NAME), KLEIN_COMFY_MODEL_NAME, state
+    )
     assert comfy.negative_prompt_supported
     assert "about a second" in comfy.negative_note
     assert "not applied" in comfy.global_negative_note
@@ -107,7 +116,9 @@ def test_a_pack_compiles_to_version_2_with_only_its_own_negative(
 ) -> None:
     """An old pack with global negative terms switched on sends what it sent before unless the pack has its own words."""
 
-    monkeypatch.setattr("src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui")
+    monkeypatch.setattr(
+        "src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui"
+    )
     config = _Config(tmp_path, model=KLEIN_COMFY_MODEL_NAME)
     txt2img = config._config["txt2img"]
     txt2img.update(width=1024, height=1024, negative_prompt=own_negative)
@@ -118,7 +129,9 @@ def test_a_pack_compiles_to_version_2_with_only_its_own_negative(
         job_builder=JobBuilderV2(time_fn=lambda: 1.0, id_fn=SequentialIdGenerator()),
         packs_dir=config.packs_dir,
     )
-    entry = PackJobEntry(pack_id="adapt-pack", pack_name="adapt-pack", config_snapshot={}, pack_row_index=0)
+    entry = PackJobEntry(
+        pack_id="adapt-pack", pack_name="adapt-pack", config_snapshot={}, pack_row_index=0
+    )
     (record,) = builder.build_jobs([entry])
     assert record.negative_prompt == own_negative
     assert record.backend_options["image"]["model_profile"] == V2.reference()

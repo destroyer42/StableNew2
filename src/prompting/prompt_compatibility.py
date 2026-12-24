@@ -257,12 +257,18 @@ def project_prompt_target(
             ))
 
     global_negative_note = ""
-    if (not negative_supported or not policy.global_negative_applies) and state.global_negative_present:
+    if (
+        not negative_supported or not policy.global_negative_applies
+    ) and state.global_negative_present:
         global_negative_note = f"Global Negative: stored but not applied for {policy.display_name}."
-        findings.append(PromptFinding(
-            GLOBAL_NEGATIVE_NOT_APPLIED, Severity.INFO, "negative",
-            f"{global_negative_note} It is kept as you set it; the qualified profile deliberately disables global negative terms.",
-        ))
+        findings.append(
+            PromptFinding(
+                GLOBAL_NEGATIVE_NOT_APPLIED,
+                Severity.INFO,
+                "negative",
+                f"{global_negative_note} It is kept as you set it; the qualified profile deliberately disables global negative terms.",
+            )
+        )
 
     embeddings = policy.feature("embeddings")
     additions_allowed = embeddings.support is not Support.UNSUPPORTED

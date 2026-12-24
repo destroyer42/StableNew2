@@ -158,7 +158,9 @@ DIALECT_UNSPECIFIED = "unspecified"
 #: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
 LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
 #: KLEIN-NAG-DEFAULT: said where a negative prompt is typed for FLUX.2 Klein on ComfyUI (measured: 1.2 s a picture).
-KLEIN_NEGATIVE_COST_NOTE = "A negative prompt adds about a second a picture. Leave it empty to switch it off."
+KLEIN_NEGATIVE_COST_NOTE = (
+    "A negative prompt adds about a second a picture. Leave it empty to switch it off."
+)
 LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
 LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
 LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
@@ -620,7 +622,9 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
 def without_unfrozen_negative(policy: ModelPolicy, source_config: Any) -> ModelPolicy:
     """A saved Comfy Klein reference without NAG keeps leaving the negative out, as before version 2 was the default."""
 
-    if not (policy.global_negative_applies is False and policy.feature("negative_prompt").supported):
+    if not (
+        policy.global_negative_applies is False and policy.feature("negative_prompt").supported
+    ):
         return policy
     options = source_config.get("backend_options") if isinstance(source_config, dict) else None
     frozen = frozen_klein_comfy_profile(options)
