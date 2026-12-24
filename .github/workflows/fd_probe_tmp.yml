@@ -1,0 +1,37 @@
+name: Temporary descriptor check
+on:
+  push:
+    branches: [claude/audit-25-dispatch]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      with:
+        python-version: "3.14"
+        cache: pip
+    - run: |
+        sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+        pip install -q -r requirements.txt -r requirements-dev.txt -r requirements-ci.txt
+    - name: Tk abort at a high descriptor number
+      run: |
+        ulimit -n 65536
+        for n in 0 1000 1100; do
+          echo "== $n files open first"
+          xvfb-run -a python tests/helpers/fd_tk_repro.py $n || echo "exit $?"
+        done
+    - name: Who holds a repository
+      if: always()
+      env:
+        STABLENEW_FD_PROBE: /tmp/probe.log
+        STABLENEW_FD_REFS: "1"
+      run: |
+        for extra in "" "--cov --cov-report="; do
+          echo "== extra: $extra"; rm -f /tmp/probe.log
+          xvfb-run -a python -m pytest -q $extra tests/queue/test_job_hygiene_report.py tests/queue/test_batch_catalog_201.py tests/app/test_phone_control_learning.py tests/queue/test_worker_choice.py || true
+          cut -c1-1500 /tmp/probe.log | grep -v ^TEST
+        done
