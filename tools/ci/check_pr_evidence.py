@@ -6,7 +6,8 @@ schema (``SECTIONS``, ``EVIDENCE_FIELDS``, ``USAGE_FIELDS``) and ``tools/ci/ci_t
 The PR body is untrusted data. It is read only from the GitHub event JSON (or a local file the operator names), parsed by
 a small line-based section extractor and never executed, evaluated, interpolated into a command or used to choose a path.
 Output carries only static finding codes and the schema's own field names, never PR text. Missing or contradictory
-fields are advisory findings (exit 0); a malformed or oversized event is an input error (exit 2), never a silent pass.
+fields are advisory findings (exit 0), with one exception for a GitHub event: a ready Standard or Architectural pull
+request from a person with no measured tokens and no ``UNAVAILABLE: reason`` exits 1. A malformed or oversized event is an input error (exit 2), never a silent pass.
 Standard library only; no network, no GitHub writes, no application imports.
 
     python tools/ci/check_pr_evidence.py --body-file draft.md                  # check a draft body locally
@@ -181,6 +182,7 @@ class PullRequest(NamedTuple):
     body: str
     draft: bool
     head_sha: str
+    bot: bool = False
 
 
 #: Linear by construction: the optional closing ``#`` sequence is removed in Python (``_heading_name``), never by a
@@ -511,7 +513,9 @@ def load_event(path: Path) -> PullRequest:
     head = pull.get("head")
     sha = head.get("sha") if isinstance(head, dict) else None
     head_sha = sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) else ""
-    return PullRequest(body=body, draft=draft, head_sha=head_sha)
+    user = pull.get("user")
+    bot = isinstance(user, dict) and user.get("type") == "Bot"
+    return PullRequest(body=body, draft=draft, head_sha=head_sha, bot=bot)
 
 
 def _escape_command(text: str) -> str:
@@ -564,6 +568,20 @@ def render_summary(findings: list[Finding], *, draft: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
+def usage_is_missing(body: str) -> bool:
+    """True when a package that must report tokens has neither a measured line nor UNAVAILABLE with a reason."""
+
+    sections, _ = split_sections(body[:MAX_BODY_CHARS])
+    if execution_class(sections) == "narrow":
+        return False
+    lines = sections.get(USAGE_SECTION.lower(), [])
+    values, _ = _fields(lines, tuple(label for label, _ in USAGE_FIELDS))
+    tokens = _plain(values.get("Measured tokens", ""))
+    if tokens.upper().startswith("UNAVAILABLE"):
+        return not tokens[len("UNAVAILABLE") :].strip(" \t:;,.-–—()")
+    return not re.search(r"\boutput\s+\d", tokens)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -604,6 +622,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.summary is not None:
         with args.summary.open("a", encoding="utf-8") as handle:
             handle.write(render_summary(findings, draft=pull.draft))
+    if args.event is not None and not (pull.draft or pull.bot) and usage_is_missing(pull.body):
+        message = (
+            "Token figures are missing. Run: python tools/usage_report.py --pr <number> "
+            "(or write UNAVAILABLE and the reason under Measured tokens)."
+        )
+        print(f"::error title=PR usage figures::{message}" if args.annotations else message)
+        return 1
     return 0
 
 
