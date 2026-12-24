@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 from src.curation.curation_manifest import build_review_chunk_lineage_block
 from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
+from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
 from src.image_backends.image_backend_types import configured_image_backend_id
@@ -353,8 +354,10 @@ def prepare_review_batch(
                     if isinstance(block, dict):
                         block.pop("vae", None)
                         block.pop("sd_vae", None)
-            single_edit = metadata.get(KLEIN_EDIT_METADATA_KEY) or metadata.get(
-                IDEOGRAM46_EDIT_METADATA_KEY
+            single_edit = (
+                metadata.get(KLEIN_EDIT_METADATA_KEY)
+                or metadata.get(IDEOGRAM46_EDIT_METADATA_KEY)
+                or metadata.get(QWEN_EDIT_METADATA_KEY)
             )
             if "img2img" in stages and not single_edit:
                 named = (config_overrides or {}).get("img2img") or {}

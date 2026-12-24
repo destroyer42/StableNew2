@@ -51,6 +51,7 @@ from src.pipeline.job_models_v2 import (
 from src.pipeline.klein_edit_reprocess import is_klein_edit_item, prepare_klein_edit_item
 from src.pipeline.njr_compiler import NjrDraft, PolicyState, compile_njr, reprocess_source_kind
 from src.pipeline.policy_warnings import with_pending_warnings
+from src.pipeline.qwen_edit_reprocess import is_qwen_edit_item, prepare_qwen_edit_item
 from src.pipeline.reprocess_config import REWORK_NOTICES_KEY
 from src.pipeline.sampling_lock import locked_stages
 
@@ -1057,8 +1058,11 @@ class ReprocessJobBuilder:
         edit_group_keys: set[tuple[str, str, str, str, str]] = set()
         for item in items:
             is_ideogram46 = is_ideogram46_edit_item(item)
-            is_klein = not is_ideogram46 and is_klein_edit_item(item)
-            if is_ideogram46:
+            is_qwen_edit = is_qwen_edit_item(item)
+            is_klein = not is_ideogram46 and not is_qwen_edit and is_klein_edit_item(item)
+            if is_qwen_edit:
+                item, merged_config = prepare_qwen_edit_item(item, list(stages))
+            elif is_ideogram46:
                 item, merged_config = prepare_ideogram46_edit_item(item, list(stages))
             elif is_klein:
                 item, klein_config = prepare_klein_edit_item(item, list(stages))
@@ -1095,7 +1099,7 @@ class ReprocessJobBuilder:
                 config_signature,
                 resolved_output_dir,
             )
-            if is_klein or is_ideogram46:
+            if is_klein or is_ideogram46 or is_qwen_edit:
                 edit_group_keys.add(group_key)
             group = grouped.get(group_key)
             if group is None:
@@ -1114,7 +1118,7 @@ class ReprocessJobBuilder:
         jobs: list[NormalizedJobRecord] = []
         for group_key, group in grouped.items():
             group_items = list(group["items"])
-            # An edit job (Klein or Ideogram 4.6) carries exactly one source image (no multi-reference).
+            # An edit job (Klein, Ideogram 4.6 or Qwen) carries exactly one source image (no multi-reference).
             group_batch_size = 1 if group_key in edit_group_keys else batch_size
             for idx in range(0, len(group_items), group_batch_size):
                 chunk = group_items[idx : idx + group_batch_size]

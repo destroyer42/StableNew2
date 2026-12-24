@@ -25,6 +25,7 @@ from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_preview_host import PhonePreviewHost
 from src.controller.app_controller import AppController
+from src.image_backends import comfy_qwen_edit
 from src.pipeline.job_models_v2 import LoRATag, SourceKind, StagePromptInfo
 from src.pipeline.phone_settings_provenance import phone_settings_block, phone_settings_text
 from tests.app.test_review_gateway_rework_settings import (
@@ -199,7 +200,7 @@ def test_regenerate_is_the_default_and_keeps_the_seed_and_everything_else(
         "positive": POSITIVE,
         "negative": NEGATIVE,
         "mode": "regenerate",
-        "modes": ["regenerate", "rework", "edit"],
+        "modes": ["regenerate", "rework", "edit", "qwen_edit"],
         "note": "",
         "negative_editable": True,
         "positive_cut": False,
@@ -324,7 +325,7 @@ def test_a_source_without_a_seed_can_only_be_reworked(tmp_path, image, monkeypat
 
     compiled = _compile(tmp_path, image)
 
-    assert _editor(compiled)["modes"] == ["rework", "edit"]
+    assert _editor(compiled)["modes"] == ["rework", "edit", "qwen_edit"]
     assert "seed" in _editor(compiled)["note"]
 
 
@@ -401,6 +402,7 @@ def test_a_picture_that_cannot_be_regenerated_is_reworked_by_default(tmp_path, i
     assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == [
         "rework",
         "edit",
+        "qwen_edit",
     ]
     assert compiled.records[0].stage_chain_labels == ["img2img"]
     assert _editor(compiled)["note"].startswith("Regenerate is not possible")
@@ -414,7 +416,7 @@ def test_a_multi_stage_recipe_is_reworked(tmp_path, image, monkeypatch):
     )
     _source(monkeypatch, _record(stage_chain=stages))
 
-    assert _editor(_compile(tmp_path, image))["modes"] == ["rework", "edit"]
+    assert _editor(_compile(tmp_path, image))["modes"] == ["rework", "edit", "qwen_edit"]
 
 
 # -- refusals -------------------------------------------------------------------------------------------------------
@@ -534,6 +536,7 @@ def test_the_settings_section_offers_every_form(tmp_path):
         "negative",
     ]
     assert "make the bicycle red" in sets["prompt_edit_edit"]["hint"]
+    assert "make the bicycle red" in sets["prompt_edit_qwen_edit"]["hint"]
     assert [s["key"] for s in sets["prompt_edit"]["settings"]] == [
         "mode",
         "positive",
@@ -667,6 +670,70 @@ def test_an_edit_takes_only_an_instruction(tmp_path, photo, monkeypatch, setting
     _source(monkeypatch)
 
     assert _refused(tmp_path, photo, mode="edit", **{"positive": "red", **settings}) == detail
+
+
+# -- edit with Qwen ---------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def qwen_files(monkeypatch):
+    """What ComfyUI is said to lack: nothing, until a test says otherwise."""
+
+    said = {"problem": None}
+    monkeypatch.setattr(comfy_qwen_edit, "qwen_edit_files_problem", lambda *_a: said["problem"])
+    return said
+
+
+def test_a_qwen_edit_is_one_job_on_this_exact_picture(tmp_path, monkeypatch, qwen_files):
+    _source(monkeypatch)
+    photo = tmp_path / "photo.png"
+    Image.new("RGB", (840, 1220), "#223344").save(photo)
+
+    compiled = _compile(tmp_path, photo, mode="qwen_edit", positive="make the bicycle red")
+
+    [job] = compiled.records
+    assert job.positive_prompt == "make the bicycle red" and job.negative_prompt == ""
+    assert list(job.input_image_paths) == [str(photo)]
+    assert (
+        job.backend_options["image"]["model_profile"]
+        == comfy_qwen_edit.QWEN_EDIT_PROFILE.reference()
+    )
+    assert (compiled.title, compiled.kind) == ("Edit with Qwen", "rework")
+    assert any("The result is 832x1216" in line for line in compiled.lines)
+    assert phone_settings_block(job.extra_metadata)["phone_settings"]["mode"] == "qwen_edit"
+    assert _editor(compiled)["mode"] == "qwen_edit"
+    compiled.require_current()
+
+
+def test_a_qwen_edit_without_its_files_names_them_on_the_phone(
+    tmp_path, photo, monkeypatch, qwen_files
+):
+    _source(monkeypatch)
+    names = ", ".join(f"the file {'x' * 40}{n}.safetensors" for n in range(4))
+    qwen_files["problem"] = f"ComfyUI does not have these Qwen edit files: {names}."
+    with pytest.raises(ActionRefused) as refused:
+        _compile(tmp_path, photo, mode="qwen_edit", positive="make it red")
+
+    assert refused.value.detail == "setting_invalid"
+    hint = refused.value.settings["hint"]
+    assert "x0.safetensors" in hint and hint.endswith(" and more.") and len(hint) <= 200
+
+
+@pytest.mark.parametrize(
+    "settings, detail",
+    [
+        ({"negative": "blurry"}, "setting_invalid"),
+        ({"steps": 30}, "setting_unknown"),
+        ({"positive": "<lora:fox:1> red"}, "setting_invalid"),
+        ({"positive": ""}, "prompt_required"),
+    ],
+)
+def test_a_qwen_edit_takes_only_an_instruction(
+    tmp_path, photo, monkeypatch, qwen_files, settings, detail
+):
+    _source(monkeypatch)
+
+    assert _refused(tmp_path, photo, mode="qwen_edit", **{"positive": "red", **settings}) == detail
 
 
 @pytest.fixture

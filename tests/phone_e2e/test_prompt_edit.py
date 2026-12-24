@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
@@ -18,6 +19,7 @@ def descriptors(mode: str, *, values: dict | None = None, modes=("regenerate", "
         "regenerate": "Regenerate",
         "rework": "Rework this picture",
         "edit": "Edit with Ideogram 4.6",
+        "qwen_edit": "Edit with Qwen",
     }
     entries = [
         {
@@ -99,10 +101,14 @@ def prepared(gateway, record, mode: str = "regenerate", **values) -> None:
     )
 
 
+EDIT_FORMS = [("prompt_edit_edit", "edit"), ("prompt_edit_qwen_edit", "qwen_edit")]
+EDIT_MODES = pytest.mark.parametrize("mode", ["edit", "qwen_edit"])
+
+
 def publish_sections(gateway, *, edit: bool = False) -> None:
     sets = []
     forms = [("prompt_edit", "regenerate"), ("prompt_edit_rework", "rework")]
-    for target, mode in [*forms, *([("prompt_edit_edit", "edit")] if edit else [])]:
+    for target, mode in [*forms, *(EDIT_FORMS if edit else [])]:
         found = descriptors(mode)
         found = {**found, "target": target}
         if target != "prompt_edit":
@@ -328,10 +334,11 @@ def test_a_picture_whose_prompt_the_phone_never_read_can_still_be_edited_away(
     }
 
 
-def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) -> None:
+@EDIT_MODES
+def test_a_picture_edit_takes_an_instruction_and_nothing_else(phone, gateway, mode) -> None:
     open_review(phone, gateway)
     open_action(phone, "Edit prompt")
-    modes = ("regenerate", "rework", "edit")
+    modes = ("regenerate", "rework", "edit", "qwen_edit")
     first = unanswered(gateway, "prepare")
     gateway.acknowledge(
         first["record_id"],
@@ -343,11 +350,11 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
         },
     )
     phone.locator("[data-prompt=positive]").fill("a blue heron")
-    hook(phone, "prompt.mode-edit").click()
+    hook(phone, f"prompt.mode-{mode}").click()
     switched = unanswered(gateway, "prepare")
-    assert switched["action_request"]["params"]["settings"] == {"mode": "edit"}
+    assert switched["action_request"]["params"]["settings"] == {"mode": mode}
     # The PC has no instruction yet: it answers with the form.
-    form = descriptors("edit", values={"positive": "", "negative": ""}, modes=modes)
+    form = descriptors(mode, values={"positive": "", "negative": ""}, modes=modes)
     gateway.acknowledge(
         switched["record_id"],
         "refused",
@@ -370,7 +377,7 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
     checked = unanswered(gateway, "prepare")
     assert checked["action_request"]["params"]["settings"] == {
         "positive": "make the bicycle red",
-        "mode": "edit",
+        "mode": mode,
     }
     gateway.acknowledge(
         checked["record_id"],
@@ -391,7 +398,8 @@ def test_an_ideogram_edit_takes_an_instruction_and_nothing_else(phone, gateway) 
     expect(phone.locator("[data-prompt=positive]")).to_have_value("make the bicycle red")
 
 
-def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
+@EDIT_MODES
+def test_a_picture_edit_made_offline_waits_as_an_edit(phone, gateway, mode) -> None:
     open_review(phone, gateway, edit=True)
     wait_for(
         lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.settings'))"),
@@ -401,7 +409,7 @@ def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
     gateway.stop()
     open_action(phone, "Edit prompt")
     phone.locator("[data-prompt=positive]").fill("a blue heron")
-    hook(phone, "prompt.mode-edit").click()
+    hook(phone, f"prompt.mode-{mode}").click()
     expect(phone.locator("[data-prompt=positive]")).to_have_value("")
     phone.locator("[data-prompt=positive]").fill("make the bicycle red")
     hook(phone, "flow.check").click()
@@ -413,7 +421,7 @@ def test_an_ideogram_edit_made_offline_waits_as_an_edit(phone, gateway) -> None:
     )
     assert queued[0]["action_request"]["params"]["settings"] == {
         "positive": "make the bicycle red",
-        "mode": "edit",
+        "mode": mode,
     }
 
 

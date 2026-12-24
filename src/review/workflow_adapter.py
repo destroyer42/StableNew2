@@ -12,6 +12,8 @@ from src.image_backends.comfy_ideogram46_edit import (
     IDEOGRAM46_EDIT_METADATA_KEY,
 )
 from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
+from src.image_backends.comfy_qwen_edit import EDIT_LIMITS_TEXT as QWEN_LIMITS_TEXT
+from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY, QWEN_EDIT_PROFILE
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY, latest_klein_profile
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
@@ -58,6 +60,8 @@ class ReviewWorkflowAdapter:
 
     #: The sizes an Ideogram 4.6 edit takes, for the tooltip that offers it.
     IDEOGRAM46_EDIT_LIMITS = EDIT_LIMITS_TEXT
+    #: The same for a Qwen edit.
+    QWEN_EDIT_LIMITS = QWEN_LIMITS_TEXT
 
     _STAGED_TARGET_TO_FLAGS: dict[str, tuple[bool, bool, bool]] = {
         "refine": (True, False, False),
@@ -390,10 +394,32 @@ class ReviewWorkflowAdapter:
         return marked
 
     @staticmethod
+    def with_qwen_edit_request(
+        source_metadata_by_image: dict[str, dict[str, Any]] | None,
+        targets: list[Path],
+    ) -> dict[str, dict[str, Any]]:
+        """Mark each target as an explicit Qwen edit of one picture (never inferred)."""
+
+        marked: dict[str, dict[str, Any]] = {}
+        for target in targets:
+            existing = (source_metadata_by_image or {}).get(str(target)) or {}
+            marked[str(target)] = {**existing, QWEN_EDIT_METADATA_KEY: True}
+        return marked
+
+    @staticmethod
     def assess_ideogram46_edit() -> OperationAssessment:
         """Read-only readiness of an Ideogram 4.6 edit: its profile and engine are frozen, whatever the source used."""
 
-        profile = IDEOGRAM46_EDIT_PROFILE
+        return ReviewWorkflowAdapter._assess_comfy_edit(IDEOGRAM46_EDIT_PROFILE)
+
+    @staticmethod
+    def assess_qwen_edit() -> OperationAssessment:
+        """The same for a Qwen edit."""
+
+        return ReviewWorkflowAdapter._assess_comfy_edit(QWEN_EDIT_PROFILE)
+
+    @staticmethod
+    def _assess_comfy_edit(profile: Any) -> OperationAssessment:
         return assess_operation(
             policy_for_profile(profile),
             OperationRequest(

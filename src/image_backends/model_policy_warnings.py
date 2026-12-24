@@ -221,6 +221,7 @@ def untested_value_warnings(record: Any) -> tuple[PolicyWarning, ...]:
     (ZIMAGE-SIZE) is not one of them: it lists only 1024x1024 and runs its other sizes without this warning.
     """
 
+    from src.image_backends.comfy_qwen_edit import QwenEditProfile
     from src.image_backends.exact_model_profile import resolve_model_profile
     from src.image_backends.forge_flux1_profile import Flux1Profile
     from src.image_backends.size_range import SizeRange, beyond_listed
@@ -229,7 +230,11 @@ def untested_value_warnings(record: Any) -> tuple[PolicyWarning, ...]:
         profile = resolve_model_profile(record.backend_options)
     except ValueError:
         return ()  # the profile's own checks refuse it, with their own message
-    if profile is None or not isinstance(getattr(profile, "size_range", None), SizeRange):
+    if (
+        profile is None
+        or isinstance(profile, QwenEditProfile)  # an edit has its picture's size, not a listed one
+        or not isinstance(getattr(profile, "size_range", None), SizeRange)
+    ):
         return ()
     found: list[PolicyWarning] = []
     width, height = record.width, record.height
