@@ -16,6 +16,7 @@ from typing import Any
 from src.app.character_pictures import connected, submitter, take_results
 from src.characters.coaching import (
     EDIT,
+    FILL,
     FOCUS,
     MAKE,
     PLAN,
@@ -274,7 +275,7 @@ class CharacterTrainingFrame(ttk.Frame):
             pictures = self._pictures()
             run = next(v.run for v in views if v.step.step_id == "training_stills")
             if shown in ("pictures", "rate"):
-                view = pictures.view(run)
+                view = {**pictures.view(run), "set": pictures.set_view(run)}
             if pictures.needs_sync(run):
                 take_results(pictures, [character.character_id])
             if run is not None and run.state in (RUNNING, WAITING):
@@ -425,12 +426,12 @@ class CharacterTrainingFrame(ttk.Frame):
         action = self.walk.next.action_id if self.walk is not None else ""
         if action == EDIT:
             self._on_edit()
-        elif action in (PLAN, MAKE, RETRY) and self.walk is not None:
+        elif action in (PLAN, MAKE, RETRY, FILL) and self.walk is not None:
             if self.pictures_panel is None:
                 self.show_step(self.walk.current)
             elif action != PLAN or "plan" in self.pictures_panel.buttons:
                 self.pictures_panel.buttons[
-                    {PLAN: "plan", MAKE: "queue", RETRY: "retry"}[action]
+                    {PLAN: "plan", MAKE: "queue", RETRY: "retry", FILL: "missing"}[action]
                 ].invoke()
         elif action == RATE and self._rate_pictures():
             return
@@ -465,15 +466,28 @@ class CharacterTrainingFrame(ttk.Frame):
             elif act in ("off", "on"):
                 pictures.switch(character_id, run, values["rows"], act == "off")
                 message = "Saved."
+            elif act == "export":
+                pictures.export(character_id, run)
+                message = "The training folder is being made and checked. The result shows here."
+            elif act == "open":
+                self._open_folder(pictures, character_id)
+                return
             else:
-                retry = act == "retry"
-                batch = pictures.prepare(character_id, run, values["rows"], retry=retry)
+                batch = pictures.prepare(character_id, run, values["rows"], act)
                 pictures.queue(batch, submitter(self.app_controller, surface=SURFACE_DESKTOP))
                 message = f"{len(batch.records)} pictures are in the queue."
         except (*ERRORS, RuntimeError, ValueError) as exc:
             message = f"Not done: {exc}"
         self.refresh()
         self.status_var.set(message)
+
+    def _open_folder(self, pictures: TrainingPictures, character_id: str) -> None:
+        run = pictures.newest(character_id)
+        folder = pictures.export_folder(run) if run is not None else None
+        if folder is None or not folder.is_dir():
+            self.status_var.set("The training folder is gone from the disk. Make it again.")
+        else:
+            self.app_controller.open_path_in_file_browser(folder)
 
     def _rate_pictures(self) -> bool:
         """Open the oldest sitting of training pictures; ``False`` when it is another step that waits."""

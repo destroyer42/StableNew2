@@ -199,6 +199,28 @@ def pictures_body() -> dict[str, Any]:
     }
 
 
+def set_body() -> dict[str, Any]:
+    """CHAR-TRAIN-3B2: the kept set of ``char-b``, two pictures short, with one early folder."""
+
+    return {
+        "characters": [
+            {
+                "id": "char-b",
+                "run": "run-0001",
+                "lines": ["48 of 50 kept."],
+                "gaps": [{"label": "Close-up", "kept": 8, "wanted": 10, "missing": 2}],
+                "missing": [_row(6), _row(7)],
+                "missing_text": "Missing 2. You kept 48 of 50 rated pictures.",
+                "export": True,
+                "export_text": "Copies the 48 kept pictures. This is early.",
+                "exports": [
+                    {"id": "export-0001", "state": "not_ready", "text": "export-0001: not ready."}
+                ],
+            }
+        ]
+    }
+
+
 def making_body() -> dict[str, Any]:
     """The coached characters with ``char-b`` at the training pictures."""
 

@@ -14,6 +14,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.characters import picture_rows
+from src.characters.picture_rows import KEEPS_EARLY, KEEPS_NEEDED
+from src.characters.picture_set import PictureSet, may_fill, picture_set
 from src.characters.step_runs import (
     CANCELLED,
     DONE,
@@ -42,9 +44,6 @@ NOT_BUILT = "Not available yet"
 
 REFERENCES_ADVISED = 3
 ANGLES_NEEDED = 6
-KEEPS_NEEDED = 50
-#: Training early is allowed from here, with a warning.
-KEEPS_EARLY = 25
 CHECKPOINTS_NEEDED = 2
 
 
@@ -219,6 +218,8 @@ RATE = "rate"
 PLAN = "plan_pictures"
 MAKE = "make_pictures"
 RETRY = "retry_pictures"
+#: CHAR-TRAIN-3B2: the pictures the kept set still lacks.
+FILL = "fill_pictures"
 
 
 @dataclass(frozen=True)
@@ -254,6 +255,10 @@ def may_train_early(kept: int) -> bool:
 
 def _counted(label: str, have: int, need: int, *, blocks: bool = False) -> GateLine:
     return GateLine(label, have >= need, have, need, blocks)
+
+
+def _set_of(run: StepRun) -> PictureSet:
+    return picture_set(run.inputs.plan, run.rows)
 
 
 def _outputs(run: StepRun | None) -> int:
@@ -298,9 +303,17 @@ def gate(
             return (_counted("Pictures made", counts.made, counts.planned - counts.off),)
         return (GateLine("Every picture of the batch is made", ended),)
     if step_id == "rate":
-        return (
+        counted = (
             _counted("Kept pictures", kept, KEEPS_NEEDED),
             _counted("Enough to train early", kept, KEEPS_EARLY),
+        )
+        if run is None or not run.rows:
+            return counted
+        checked = any(one["state"] == "ready" for one in run.exports)
+        return (
+            *counted,
+            GateLine("50 kept in the right mix of close-up, waist-up and body", _set_of(run).ready),
+            GateLine("A training folder is made and checked", checked),
         )
     if step_id == "clips":
         return (GateLine("Clips are kept", _outputs(run) > 0),) if character.use == "video" else ()
@@ -324,8 +337,10 @@ def _from_rows(step_id: str, run: StepRun) -> tuple[str, str, str]:
     if step_id == "rate":
         rated = counts.kept + counts.rejected
         state = WAITING if counts.unrated else NOT_STARTED
-        if rated and not counts.unrated and not (counts.left or counts.queued or counts.sorting):
-            state = DONE
+        if rated and not counts.unrated and not (counts.queued or counts.sorting):
+            # Rating goes on with the next batch, until the set is complete.
+            if not counts.left or _set_of(run).ready:
+                state = DONE
         note = f"{counts.kept} kept, {counts.rejected} rejected." if rated else ""
         if counts.unrated:
             note = f"{counts.unrated} pictures wait for your answer. {note}".strip()
@@ -335,6 +350,12 @@ def _from_rows(step_id: str, run: StepRun) -> tuple[str, str, str]:
     if counts.failed:
         note = f"{counts.failed} pictures were not made."
         return FAILED, STATE_LABELS[FAILED], note
+    now = _set_of(run)
+    if now.ready:
+        return DONE, STATE_LABELS[DONE], f"{counts.kept} pictures are kept, in the right mix."
+    if counts.made and not counts.left:
+        note = f"{counts.kept} of {KEEPS_NEEDED} pictures are kept; {now.missing} are missing."
+        return NOT_STARTED, "Partly made", note
     if counts.left:
         label = "Partly made" if counts.made else "Planned"
         return NOT_STARTED, label, f"{counts.made} of {wanted} pictures are made."
@@ -389,7 +410,18 @@ def _picture_action(character: Character, current: WalkStep, run: StepRun | None
         return NextAction(PLAN, "Make the picture plan", text, True)
     if current.state == FAILED:
         return NextAction(RETRY, "Look at the failed pictures", current.note, True)
-    count = min(picture_rows.count(run.rows).left, picture_rows.BATCH)
+    left = picture_rows.count(run.rows).left
+    if may_fill(run.inputs.plan, run.rows):
+        needed = _set_of(run).to_make
+        # The plan goes first while more than one batch is needed; after that only what is missing is made.
+        if not left or needed <= picture_rows.BATCH:
+            text = f"{current.note} The step below says why this many."
+            return NextAction(
+                FILL, f"Make the missing ones ({min(needed, picture_rows.BATCH)})", text, True
+            )
+    if not left:
+        return NextAction("look", "Look at the kept pictures", current.note)
+    count = min(left, picture_rows.BATCH)
     return NextAction(MAKE, f"Make the next {count}", current.note, True)
 
 
@@ -477,6 +509,7 @@ def plan_line(character: Character) -> str:
 
 __all__ = [
     "EDIT",
+    "FILL",
     "FOCUS",
     "KEEPS_EARLY",
     "KEEPS_NEEDED",

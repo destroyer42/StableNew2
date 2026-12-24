@@ -125,6 +125,8 @@ class StepRun:
     schema_version: int = SCHEMA_VERSION
     #: CHAR-TRAIN-3B1: what happened to each planned picture, by its plan id (``picture_rows``). Only that step has any.
     rows: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    #: CHAR-TRAIN-3B2: the training folders asked for and made from the kept pictures, oldest first (``picture_set``).
+    exports: tuple[Mapping[str, Any], ...] = ()
 
     @classmethod
     def from_dict(cls, data: Any) -> StepRun:
@@ -140,6 +142,7 @@ class StepRun:
             values["job_ids"] = tuple(data["job_ids"])
             values["outputs"] = tuple(data["outputs"])
             values["rows"] = {str(key): dict(row) for key, row in data.get("rows", {}).items()}
+            values["exports"] = tuple(dict(one) for one in data.get("exports", ()))
             run = cls(**values)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"not a readable step run: {exc}") from exc
@@ -416,7 +419,13 @@ class StepRunStore:
             raise StepRefused(f"This run cannot be repeated: {'; '.join(problems)}.")
         with self._shelf.store.state.lock:
             self.require_ready(character_id)
-            tools = {key: {"tool": row.get("tool", "")} for key, row in old.rows.items()}
+            planned = {item["id"] for item in old.inputs.plan["items"]} if old.rows else set()
+            # Only the plan's own pictures: what was added for gaps belongs to the old run's answers.
+            tools = {
+                key: {"tool": row.get("tool", "")}
+                for key, row in old.rows.items()
+                if key in planned
+            }
             run = self._new_run(character_id, step, old.inputs, run_id, rows=tools)
         self._shelf.store.state.wrote()
         return run
@@ -491,6 +500,22 @@ class StepRunStore:
             if changed == run:
                 return run
             changed = replace(changed, updated_at=self._shelf.store.now())
+            self._write(changed)
+        self._shelf.store.state.wrote()
+        return changed
+
+    def change_exports(
+        self,
+        character_id: str,
+        step: str,
+        run_id: str,
+        change: Callable[[StepRun], Sequence[Mapping[str, Any]]],
+    ) -> StepRun:
+        """Set the run's exports to what ``change`` returns, under the lock; it may raise to refuse."""
+
+        with self._shelf.store.state.lock:
+            run = self._stored(character_id, step, run_id)
+            changed = replace(run, exports=tuple(change(run)), updated_at=self._shelf.store.now())
             self._write(changed)
         self._shelf.store.state.wrote()
         return changed

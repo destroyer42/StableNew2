@@ -2,6 +2,9 @@
 
 The section holds ``TrainingPictures.view``, the same the PC's Character Training tab draws. The control makes the plan,
 switches rows and queues exactly the rows the phone showed; the queued jobs are ordinary Review edits.
+
+The ``character_set`` section (CHAR-TRAIN-3B2) holds ``TrainingPictures.set_view``. It is a section of its own, so a
+phone site or an app that does not know it goes on as before.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from src.app.phone_control.plan import (
 )
 from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.characters.step_runs import StepRefused
-from src.characters.training_pictures import TrainingPictures
+from src.characters.training_pictures import MISSING, NEXT, RETRY, TrainingPictures
 from src.generation_profiles.characters import Character, CharacterShelf, hidden_in_sfw
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
@@ -32,6 +35,8 @@ from src.utils import review_gateway_flags as gateway_flags
 CONTROL: Final = "character_pictures"
 SECTION: Final = "character_pictures"
 FEATURE: Final = gateway_flags.CHARACTER_PICTURES
+SET_SECTION: Final = "character_set"
+SET_FEATURE: Final = gateway_flags.CHARACTER_SET
 MAX_CHARACTERS: Final = 50
 
 
@@ -73,8 +78,40 @@ def pictures_section(
     return Section(SECTION, body), due
 
 
+def set_section(
+    pictures: TrainingPictures, *, mode: Any = None, limit: int | None = None
+) -> Section:
+    """What each kept set lacks and its training folders; a character that does not fit is left out."""
+
+    shown: list[dict[str, Any]] = []
+    size = len(encode_json({"characters": []}))
+    for character in pictures.shelf.list_latest()[:MAX_CHARACTERS]:
+        if hidden_in_sfw(character, mode):
+            continue
+        try:
+            view = pictures.set_view(pictures.newest(character.character_id))
+        except (ProfileStoreError, OSError):  # the characters section says it cannot be read
+            continue
+        if view is None:
+            continue
+        one = {"id": character.character_id, **view}
+        size += len(encode_json(one)) + 1
+        if limit is None or size <= limit:
+            shown.append(one)
+    return Section(SET_SECTION, {"characters": shown})
+
+
 def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource, ...]:
     seen: list[int] = [-1]
+    seen_set: list[int] = [-1]
+
+    def build_set() -> tuple[Section, ...]:
+        shelf = CharacterShelf()
+        seen_set[0] = shelf.store.state.changes
+        return (set_section(_pictures(context, shelf), mode=_mode(context), limit=limit),)
+
+    def due_set() -> bool:
+        return CharacterShelf().store.state.changes != seen_set[0]
 
     def build() -> tuple[Section, ...]:
         shelf = CharacterShelf()
@@ -87,7 +124,10 @@ def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource,
     def due() -> bool:
         return CharacterShelf().store.state.changes != seen[0]
 
-    return (SectionSource(build, build_every=30.0, due=due, feature=FEATURE),)
+    return (
+        SectionSource(build, build_every=30.0, due=due, feature=FEATURE),
+        SectionSource(build_set, build_every=30.0, due=due_set, feature=SET_FEATURE),
+    )
 
 
 def _texts(params: Mapping[str, Any], name: str) -> list[str]:
@@ -102,7 +142,7 @@ def _refused(error: Exception, detail: str = "settings_stale") -> ActionRefused:
 
 
 class CharacterPicturesHandler(ControlHandler):
-    """``act``: ``plan``, ``off``, ``on``, ``queue`` or ``retry``. ``run`` is the plan the phone showed, or empty."""
+    """``act``: ``plan``, ``off``, ``on``, ``queue``, ``retry``, ``missing`` or ``export``. ``run``: the plan shown, or empty."""
 
     def compile(
         self,
@@ -128,7 +168,9 @@ class CharacterPicturesHandler(ControlHandler):
                 return self._plan(pictures, character, run, params)
             if act in ("off", "on"):
                 return self._switch(pictures, character, run, act, _texts(params, "rows"))
-            if act in ("queue", "retry"):
+            if act == "export":
+                return self._export(pictures, character, run)
+            if act in (NEXT, RETRY, MISSING):
                 return self._queue(context, pictures, character, run, act, _texts(params, "rows"))
         except (StepRefused, ProfileStoreError) as error:
             raise _refused(error) from error
@@ -207,6 +249,18 @@ class CharacterPicturesHandler(ControlHandler):
             change,
         )
 
+    def _export(self, pictures: TrainingPictures, character: Character, run: str) -> CompiledAction:
+        now = pictures.set_view(pictures.require_export(character.character_id, run))
+        if now is None or not now["export"]:
+            raise StepRefused((now or {}).get("export_text") or "There is nothing new to export.")
+
+        def change(_receipt_id: str) -> Any:
+            return pictures.export(character.character_id, run)
+
+        lines = (f"{character.name}: a training folder", now["export_text"])
+        newest = now["exports"][0]["id"] if now["exports"] else ""
+        return self._change(character, ("export", run, newest), lines, change)
+
     def _queue(
         self,
         context: ControlContext,
@@ -216,7 +270,7 @@ class CharacterPicturesHandler(ControlHandler):
         act: str,
         rows: list[str],
     ) -> CompiledAction:
-        batch = pictures.prepare(character.character_id, run, rows, retry=act == "retry")
+        batch = pictures.prepare(character.character_id, run, rows, act)
         admit = submitter(context.app, surface=SURFACE_PHONE)
 
         def submit(records: Sequence[Any]) -> list[str]:
@@ -224,10 +278,12 @@ class CharacterPicturesHandler(ControlHandler):
             return [str(record.job_id) for record in records]
 
         source = pictures.view(batch.run)["lines"][1]
+        lacks = pictures.set_view(batch.run) if act == MISSING else None
         return CompiledAction(
             batch.records,
             (
                 f"{character.name}: {len(rows)} training pictures",
+                *([lacks["missing_text"]] if lacks else []),
                 source,
                 "When they are done they come to To Rate, to keep or reject.",
             ),
