@@ -9,6 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from src.queue.serial_attempt import pc_jobs
 from src.services.queue_idle_report import QueueIdleReporter
 from src.utils.contention_lock import held_locks
 from src.utils.logger import LogContext, log_with_ctx
@@ -438,9 +439,10 @@ class SystemWatchdogV2:
         if not runner_ts:
             return False
         if not (hasattr(self.app, "has_running_jobs") and bool(self.app.has_running_jobs())):
-            self._observed_runner_job_id = None
-            self._last_runtime_progress_signature = None
-            self._last_runtime_progress_ts = None
+            self._forget_owner()
+            return False
+        if self._only_elsewhere():
+            self._forget_owner()  # the PC is idle; a Mac job is judged by the age of its attempt
             return False
 
         owner_job_id, _owner_job = self._execution_owner()
@@ -480,12 +482,29 @@ class SystemWatchdogV2:
         except (ImportError, AttributeError, TypeError, RuntimeError, OSError):
             return False
 
-    def _execution_owner(self) -> tuple[str | None, object | None]:
-        """Return the exact job currently owned by SingleNodeJobRunner."""
+    def _forget_owner(self) -> None:
+        self._observed_runner_job_id = None
+        self._last_runtime_progress_signature = None
+        self._last_runtime_progress_ts = None
+
+    @staticmethod
+    def _running_in(source: object) -> list[object]:
+        lister = getattr(source, "running_jobs", None)
+        return list(lister()) if callable(lister) else []
+
+    def _only_elsewhere(self) -> bool:
+        """True when every running job, in the runner and in the queue, belongs to another computer."""
 
         service = getattr(self.app, "job_service", None)
-        runner = getattr(service, "runner", None)
-        job = getattr(runner, "current_job", None)
+        jobs = self._running_in(getattr(service, "runner", None)) + self._running_in(service)
+        return bool(jobs) and not pc_jobs(jobs)
+
+    def _execution_owner(self) -> tuple[str | None, object | None]:
+        """The job the runner executes on this PC. A Mac job is never the owner."""
+
+        service = getattr(self.app, "job_service", None)
+        here = pc_jobs(self._running_in(getattr(service, "runner", None)))
+        job = here[0] if here else None
         job_id = getattr(job, "job_id", None)
         return (str(job_id) if job_id else None, job)
 

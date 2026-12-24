@@ -34,7 +34,7 @@ def _app(*, owner_id: str = "running-1", status_id: str | None = None) -> Simple
         last_queue_activity_ts=time.monotonic(),
         last_runner_activity_ts=time.monotonic() - SystemWatchdogV2.RUNNER_STALL_S - 1,
         _last_runtime_status=status,
-        job_service=SimpleNamespace(runner=SimpleNamespace(current_job=owner)),
+        job_service=SimpleNamespace(runner=SimpleNamespace(running_jobs=lambda: [owner])),
         app_state=SimpleNamespace(running_job=SimpleNamespace(job_id="queued-next")),
         has_running_jobs=lambda: True,
         get_queue_state=lambda: {"running": 1},
