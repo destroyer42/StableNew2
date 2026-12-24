@@ -17,13 +17,13 @@ from uuid import uuid4
 import pytest
 
 from src.app import review_gateway_protocol as protocol
+from src.app import site_phone_continue
 from src.app.phone_control import continue_motion
 from src.app.phone_control.clip_sets import length_entry
 from src.app.phone_control.continue_sets import ContinueAsk, continue_set
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_store import SyncLedger
 from src.app.runtime_stack import _gateway_actions
-from src.app import site_phone_continue
 from src.app.site_phone_continue import ContinueNeedsPrompt, compile_continuation
 from src.controller.job_service import JobService
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
