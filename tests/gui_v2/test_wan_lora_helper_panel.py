@@ -107,28 +107,28 @@ def test_queue_asks_before_an_engine_without_helpers_leaves_the_chosen_ones_out(
     tab = env.tab
     _choose(tab, 0, DR_LABEL)
     queued: list[int] = []
-    tab._on_submit = lambda: queued.append(1)
+    drive(tab).submit = lambda: queued.append(1)
     asked: list[str] = []
     answers = iter([False, True])
-    tab._confirm = lambda _title, question: asked.append(question) or next(answers)
+    drive(tab).confirm = lambda _title, question: asked.append(question) or next(answers)
     tab.workflow_var.set(LTX_ENGINE)
     tab.update_idletasks()
     assert not tab.helper_loras_panel.grid_info()
 
-    tab._on_queue()  # no
+    drive(tab).queue()  # no
     assert not queued and DR_LABEL in asked[0]
-    tab._on_queue()  # yes: queued without them
+    drive(tab).queue()  # yes: queued without them
     assert queued == [1]
 
 
 def test_queue_does_not_ask_for_a_new_clips_untouched_defaults(env) -> None:
     tab = env.tab
     queued: list[int] = []
-    tab._on_submit = lambda: queued.append(1)
-    tab._confirm = lambda _title, _question: pytest.fail("nothing was chosen")
+    drive(tab).submit = lambda: queued.append(1)
+    drive(tab).confirm = lambda _title, _question: pytest.fail("nothing was chosen")
     tab.workflow_var.set(LTX_ENGINE)
     tab.update_idletasks()
 
-    tab._on_queue()
+    drive(tab).queue()
 
     assert queued == [1]
