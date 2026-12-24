@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.assets.presence import prefer_present
 from src.image_backends.comfy_sdxl_profile import SdxlComfyError
 from src.image_backends.forge_klein_profile import _model_key
 
@@ -64,19 +65,23 @@ def _registry_view(registry: Any, kind: str, key: str) -> tuple[set[str], dict[s
     from src.assets import AssetKind
 
     asset_kind = AssetKind(_KINDS[kind][0])
-    shas: set[str] = set()
     verified: dict[str, str] = {}
-    for record in registry.cached_snapshot().records_for(asset_kind):
-        for location in record.locations:
-            if location.kind is not asset_kind or _model_key(location.path.name) != key:
-                continue
-            shas.add(str(record.sha256))
-            try:
-                known = registry.verified_sha256(location.path)
-            except Exception:  # noqa: BLE001 - an unverifiable cache entry is simply not trusted
-                known = None
-            if known:
-                verified[str(Path(location.path).resolve()).lower()] = str(known)
+    named = [
+        (str(record.sha256), Path(location.path))
+        for record in registry.cached_snapshot().records_for(asset_kind)
+        for location in record.locations
+        if location.kind is asset_kind and _model_key(location.path.name) == key
+    ]
+    # The row of a file that was moved or deleted does not make a present file's name ambiguous.
+    named = prefer_present(named, lambda item: (item[1],))
+    for _sha, path in named:
+        try:
+            known = registry.verified_sha256(path)
+        except Exception:  # noqa: BLE001 - an unverifiable cache entry is simply not trusted
+            known = None
+        if known:
+            verified[str(path.resolve()).lower()] = str(known)
+    shas = {sha for sha, _path in named}
     return shas, verified
 
 

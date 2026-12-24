@@ -43,3 +43,7 @@ def _frame_count_label(choice: dict[str, Any]) -> str:
     """Operator-facing label for one legal length, so nobody has to compute the duration."""
 
     return f"{int(choice['frames'])} frames (~{float(choice['seconds']):.1f} s)"
+
+
+def _help_id(key: str) -> str:
+    return "video.workflow" if key == "workflow" else f"video.workflow.{key}"

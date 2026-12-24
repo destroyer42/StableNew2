@@ -164,3 +164,91 @@ def test_many_clips_are_made_again_on_the_chosen_engine(phone, gateway) -> None:
     assert [each["action_request"]["params"]["settings"] for each in asked] == [
         {"workflow_id": LTX}
     ] * 2
+
+
+def open_batch_again(phone, gateway, **kwargs) -> None:
+    publish_lists(gateway, LISTS)
+    tiles = batch.start(phone, gateway, **kwargs)
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.review_lists'))"),
+        what="the lists on the phone",
+        page=phone,
+    )
+    batch.select(phone, tiles, 2)
+    hook(phone, "core.do").click()
+    batch.do_entry(phone, "Again with changes").click()
+
+
+def test_many_clips_offer_one_clips_finishing_and_send_only_what_is_chosen(phone, gateway) -> None:
+    open_batch_again(phone, gateway)
+
+    expect(hook(phone, "clips.upscale")).to_have_value("")
+    expect(hook(phone, "clips.upscale-detail")).to_be_disabled()
+    expect(hook(phone, "clips.deflicker-strength")).to_be_disabled()
+    expect(hook(phone, "clips.smooth-method")).to_be_disabled()
+    hook(phone, "clips.again-smooth").select_option("on")
+    hook(phone, "clips.smooth-factor").select_option("4")
+    hook(phone, "clips.upscale").select_option("relayvsr")
+    hook(phone, "clips.upscale-detail").fill("0.4")
+    hook(phone, "clips.deflicker").select_option("on")
+    hook(phone, "clips.deflicker-strength").fill("2")
+
+    for record in batch.prepares(phone, gateway, "rerun_clip"):
+        assert record["action_request"]["params"]["settings"] == {
+            "smooth": True,
+            "smooth_factor": "4",
+            "upscale": "relayvsr",
+            "upscale_detail": 0.4,
+            "deflicker": True,
+            "deflicker_strength": 2,
+        }
+
+
+def test_many_clips_can_turn_a_pass_off(phone, gateway) -> None:
+    open_batch_again(phone, gateway)
+
+    hook(phone, "clips.upscale").select_option("off")
+    hook(phone, "clips.deflicker").select_option("off")
+
+    for record in batch.prepares(phone, gateway, "rerun_clip"):
+        assert record["action_request"]["params"]["settings"] == {
+            "upscale": "off",
+            "deflicker": False,
+        }
+
+
+def test_many_clips_with_helpers_need_a_choice_for_an_engine_without_them(phone, gateway) -> None:
+    carried = {
+        "model_name": f"{FULL} 1.1.0",
+        "helpers": [{"id": "helper-a", "high": 0.9, "low": 0.9}],
+    }
+    open_batch_again(phone, gateway, helpers=True, infos=[carried, None])
+
+    hook(phone, "clips.again-engine").select_option(LTX)
+    expect(hook(phone, "clips.again-helpers-lost")).to_contain_text("Clips with helper LoRAs: 1")
+    hook(phone, "flow.check").click()
+    expect(hook(phone, "clips.problem")).to_contain_text("helper LoRAs")
+    assert not batch.requests(gateway, "rerun_clip", "prepare")
+    hook(phone, "clips.again-helpers-choice").select_option("without")
+
+    for record in batch.prepares(phone, gateway, "rerun_clip"):
+        assert record["action_request"]["params"]["settings"] == {
+            "workflow_id": LTX,
+            "helper_1": "none",
+        }
+
+
+def test_one_clip_with_helpers_leaves_for_another_engine_only_when_ticked(phone, gateway) -> None:
+    why = "LTX-2.5 does not take this clip's helper LoRAs."
+    rows = [{**row, "why": why} if row["id"] == LTX else row for row in AGAIN["engines"]]
+    open_sheet(phone, gateway, LISTS)
+    answer(gateway, {"again": {**AGAIN, "engines": rows}})
+
+    hook(phone, "clips.again-show-experimental").check()
+    hook(phone, "clips.again-engine").select_option(LTX)
+    expect(hook(phone, "clips.again-helpers-lost")).to_contain_text(why)
+    hook(phone, "flow.check").click()
+    expect(hook(phone, "clips.problem")).to_contain_text("Make it without the helper LoRAs")
+    hook(phone, "clips.again-without-helpers").check()
+
+    assert sent(phone, gateway)["settings"] == {"workflow_id": LTX, "helper_1": "none"}

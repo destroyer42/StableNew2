@@ -342,7 +342,7 @@
         "BLE001": 2
       },
       "src/api/webui_resources.py": {
-        "BLE001": 5,
+        "BLE001": 4,
         "S110": 4
       },
       "src/app/job_database_care.py": {

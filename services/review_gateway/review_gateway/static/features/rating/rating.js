@@ -114,7 +114,8 @@ function emptyText(outlook) {
   return `${t("rating.nothing")} ${why}`;
 }
 
-async function showList(view) {
+// ``again``: the list is already on screen and is being read again, so a failure leaves it as it is.
+async function showList(view, again = false) {
   await flush();
   let tasks;
   let outlook;
@@ -123,7 +124,7 @@ async function showList(view) {
   } catch (error) {
     // No connection: the list cannot be read, but what this phone still holds can be said.
     const held = setsOnPhone();
-    if (!error.offline || !held) throw error;
+    if (again || !error.offline || !held) throw error;
     if (!view.alive()) return;
     show(
       "To rate",
@@ -150,6 +151,10 @@ async function showList(view) {
     nodes.unshift(el("p", { class: "muted", text: preparingText(outlook), hook: "rating.preparing" }));
   show("To rate", true, ...nodes);
 }
+
+// RATING-TO-RATE-REFRESH: only the list is ever read again; a set being answered is never redrawn.
+export const refresh = (taskId, view) => (taskId ? false : showList(view, true));
+export const liveTopics = (taskId) => (taskId ? [] : ["lists"]);
 
 // --- the route --------------------------------------------------------------------------------------------------
 

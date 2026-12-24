@@ -34,6 +34,15 @@ and kind before reusing a cached hash. Any mismatch, missing cache, or corrupt
 cache recomputes streamed SHA-256 safely. A registry snapshot can therefore
 contain locally installed bytes even when A1111 currently skips them.
 
+A process checks the cache with one `stat` per lookup, so rows saved elsewhere are
+seen without a restart. A held file is retried for about two seconds, then the
+last readable copy is used and unsaved rows wait in memory. A damaged file is
+reported, never replaced by an empty one.
+
+A row whose file is gone does not count against a present file of the same name.
+`src/app/asset_catch_up.py` hashes new files while no job runs; a moved file keeps
+its hash.
+
 ## Execution profile and validation
 
 - Execution class: Standard, Local/Desktop. Model recommendation: GPT-5.6

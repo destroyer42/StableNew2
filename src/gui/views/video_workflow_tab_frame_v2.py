@@ -154,6 +154,7 @@ from src.gui.views.video_workflow_tab_text_v2 import (
     _SETTINGS_FIELDS,
     _control_text,
     _frame_count_label,
+    _help_id,
     _settings_title,
 )
 from src.gui.views.video_workflow_task_panel_v2 import (
@@ -264,10 +265,6 @@ from src.video.workflow_warnings import (
 
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
-
-
-def _help_id(key: str) -> str:
-    return "video.workflow" if key == "workflow" else f"video.workflow.{key}"
 
 
 class VideoWorkflowTabFrameV2(ttk.Frame):
@@ -1785,6 +1782,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _on_queue(self) -> None:
         """The one Queue: the same submission the old Queue button of this mode called, and only that."""
 
+        label = self.workflow_label_var.get().strip()
+        if not self.helper_loras_panel.may_leave_out(label, self._ask):
+            return
         if self._queue_route() == ROUTE_BATCH:
             self.submission_notice.clear()
             self.batch_panel.queue()

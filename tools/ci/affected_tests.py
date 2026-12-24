@@ -83,6 +83,7 @@ SOURCE_WIDE = {
     "tests/review_gateway_service/test_design_tokens.py": (GATEWAY_STATIC,),
     "tests/review_gateway_service/test_feature_styles.py": (GATEWAY_STATIC,),
     "tests/review_gateway_service/test_labels.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_loader_manifest.py": (GATEWAY_STATIC,),
     "tests/review_gateway_service/test_phone_api.py": (GATEWAY_STATIC,),
     "tests/review_gateway_service/test_phone_contract_source.py": ("src/",),
     "tests/review_gateway_service/test_phone_sizes.py": ("tests/phone_e2e/",),

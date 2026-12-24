@@ -44,7 +44,7 @@ def quiet(monkeypatch):
 
 def _pick_folder(monkeypatch, folder: Path) -> None:
     monkeypatch.setattr(
-        "src.gui.views.review_tab_frame_v2.filedialog.askdirectory", lambda **_: str(folder)
+        "src.gui.views.review_open_v2.filedialog.askdirectory", lambda **_: str(folder)
     )
 
 

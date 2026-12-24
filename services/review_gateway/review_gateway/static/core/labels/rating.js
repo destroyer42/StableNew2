@@ -31,6 +31,13 @@ export const rating =
     "detail_not_valid": "its key or eval files do not match it",
     "submit_title": "Submit ratings", "submit": "Submit",
     "rated_on_pc": "Rated on the PC.",
+    "reply_submitted": "Submitted. The PC records it when it next syncs.",
+    "reply_applied": "The PC has recorded your answers.",
+    "reply_refused": "The PC did not accept these answers. The list says why.",
+    "reply_already_sent": "Already submitted. The PC has not confirmed it yet.",
+    "reply_already_applied": "The PC had already recorded this set. Nothing new was sent.",
+    "reply_closed": "This set is closed. Nothing was sent.",
+    "reply_not_taken": "This set takes no more answers. Nothing new was sent.",
     "submit_partial": "Submit is final. The pictures you left out are not asked again. Submit now?",
     "submit_confirm": "Submit is final. The PC then records your answers. Submit now?"
   }
