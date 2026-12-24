@@ -77,11 +77,11 @@ def sheet(phone, gateway) -> None:
     )
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
-    expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
+    expect(hook(phone, "clips.engine")).to_be_visible()
 
 
 def lora(phone):
-    return phone.get_by_label("LTX LoRA", exact=True)
+    return hook(phone, "clips.ltx-lora")
 
 
 def states(lines: list[list[str]]) -> dict[str, str]:
@@ -93,7 +93,7 @@ def test_a_recipe_fills_the_lora_and_one_without_empties_it(phone, gateway) -> N
 
     assert states(use(phone, "Filmic"))["ltx_lora"] == "filled"
     expect(lora(phone)).to_have_value(FITS)
-    expect(phone.get_by_label("LTX LoRA strength", exact=True)).to_have_value("0.6")
+    expect(hook(phone, "clips.ltx-lora-strength")).to_have_value("0.6")
     settings = asked(phone, gateway)["settings"]
     assert (settings["ltx_lora"], settings["ltx_lora_strength"]) == (FITS, 0.6)
 
@@ -120,9 +120,9 @@ def test_save_as_recipe_keeps_the_sheets_lora(phone, gateway) -> None:
     sheet(phone, gateway)
     use(phone, "Filmic")
 
-    phone.get_by_role("button", name="Save as recipe").click()
+    hook(phone, "recipes.save").click()
     tool = phone.locator(".recipe-save")
-    tool.get_by_label("Recipe name").fill("Mine")
+    hook(tool, "recipes.save-name").fill("Mine")
     hook(tool, "flow.check").click()
 
     values = control(phone, gateway, "prepare")["control_request"]["params"]["values"]

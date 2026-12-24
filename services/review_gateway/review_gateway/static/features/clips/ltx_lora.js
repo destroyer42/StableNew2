@@ -22,6 +22,8 @@ export function ltxLoraPicker(catalog) {
   const step = catalog.step || 0.1;
   for (let n = 0; catalog.minimum + n * step <= catalog.maximum + 1e-9; n += 1) levels.push(Math.round((catalog.minimum + n * step) * 100) / 100);
   const strength = selectBox("LTX LoRA strength", levels.map((value) => [String(value), String(value)]));
+  select.dataset.hook = "clips.ltx-lora";
+  strength.dataset.hook = "clips.ltx-lora-strength";
   strength.value = String(catalog.default);
   select.value = NONE;
   const tune = el("label", { class: "clip-helper-strengths" }, [el("span", { text: "Strength" }), strength]);
