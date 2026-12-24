@@ -44,11 +44,18 @@ def _entries(history: Any) -> ReadEntries | None:
 def connected(
     shelf: CharacterShelf, app: Any, *, history: Any = None, rating_folder: Path | None = None
 ) -> TrainingPictures:
+    """The service; without this PC's To Rate folder everything but the rating works."""
+
+    if rating_folder is None:
+        try:
+            rating_folder = default_rating_folder()
+        except OSError:
+            log.debug("To Rate's folder was not found; training pictures cannot be rated")
     found = history if history is not None else getattr(app, "job_service", None)
     return TrainingPictures(
         shelf,
         entries=_entries(found),
-        rating_folder=rating_folder or default_rating_folder(),
+        rating_folder=rating_folder,
         output_dir=review_output_dir(app),
     )
 
@@ -66,7 +73,11 @@ def submitter(app: Any, *, surface: str) -> Callable[[Sequence[Any]], list[str]]
 def face_scorer() -> Scorer | None:
     """The app's own face match, when its switch is on and it is installed."""
 
-    if not FaceMatchStore(_local_state_dir() / "face_match").enabled():
+    try:
+        folder = _local_state_dir() / "face_match"
+    except OSError:
+        return None
+    if not FaceMatchStore(folder).enabled():
         return None
     scorer = IdentScorer()
     if not scorer.installed():

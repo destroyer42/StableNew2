@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from src.characters.step_runs import DONE, RUNNING, WAITING, StepRunStore
+from src.app.character_pictures import face_scorer
+from src.app.review_gateway_ratings import default_rating_folder
+from src.characters.step_runs import DONE, RUNNING, WAITING, StepRefused, StepRunStore
 from src.generation_profiles.characters import CharacterShelf
 from src.gui.views.character_training_frame import HIDDEN_NAME, NONE_YET, CharacterTrainingFrame
 
@@ -21,6 +23,13 @@ READY = {
     "confirmed_adult": True,
     "confirmed_ai_generated": True,
 }
+
+
+@pytest.fixture(autouse=True)
+def app_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own data folder (To Rate, face match) is a temporary one, never this PC's."""
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
 
 
 @pytest.fixture
@@ -272,6 +281,22 @@ def studio(
     frame.open_character(character.character_id)
     yield SimpleNamespace(frame=frame, jobs=jobs, folder=tmp_path)
     frame.destroy()
+
+
+def test_without_a_to_rate_folder_only_the_rating_is_missing(
+    studio: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("src.app.character_pictures.default_rating_folder", default_rating_folder)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    frame = studio.frame
+    pictures = frame._pictures()
+    frame.refresh()
+    assert frame.next_button.cget("text") == "Make the picture plan"
+    frame.next_button.invoke()
+    assert "Nothing is queued" in frame.status_var.get()
+    assert face_scorer() is None
+    with pytest.raises(StepRefused, match="cannot be rated now"):
+        pictures.sitting(pictures.newest(frame._selected), "any")
 
 
 def test_the_plan_is_shown_first_and_the_batch_is_queued_once(studio: SimpleNamespace) -> None:

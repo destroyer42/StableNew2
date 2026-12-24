@@ -23,6 +23,13 @@ from tests.helpers.review_gateway_fakes import validate_def
 NAME = character_pictures.CONTROL
 
 
+@pytest.fixture(autouse=True)
+def app_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own data folder (To Rate, face match) is a temporary one, never this PC's."""
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+
+
 @pytest.fixture
 def phone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """A paired phone on a real job queue, and one character that is ready. The edit model's files are not looked for."""
@@ -107,6 +114,19 @@ def test_a_plan_asked_again_after_a_lost_answer_is_the_same_plan(phone: Any) -> 
     with pytest.raises(ActionRefused) as refused:
         action.apply("receipt-2")
     assert refused.value.detail == "settings_stale" and refused.value.result["why"]
+
+
+def test_without_a_to_rate_folder_the_plan_and_the_section_still_work(
+    phone: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    plan(phone)
+
+    [source] = character_pictures.section_sources(phone.context, MAX_SECTION_BYTES)
+    [section] = source.build()
+
+    validate_def(section.body, "section_body_character_pictures")
+    assert [one["id"] for one in section.body["characters"]] == [phone.cid]
 
 
 def test_exactly_the_shown_rows_are_queued_and_only_once(phone: Any) -> None:

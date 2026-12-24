@@ -57,6 +57,7 @@ from src.video.video_eval_rating_task import (
 )
 
 log = logging.getLogger(__name__)
+NO_RATING = "These pictures cannot be rated now: the To Rate folder of this PC was not found."
 #: What reading job history or scoring a picture can fail with.
 READ_ERRORS = (OSError, RuntimeError, ValueError, sqlite3.Error)
 
@@ -446,6 +447,8 @@ class TrainingPictures:
             return False
         if any(row.get("status") in _ENDED and not row.get("error") for row in run.rows.values()):
             return True
+        if self._ratings is None:
+            return False
         counts = count(run.rows)
         if counts.sorting and not counts.queued:
             return True
@@ -620,6 +623,8 @@ class TrainingPictures:
         return list(dict.fromkeys(waiting))
 
     def _read_answers(self, run: StepRun) -> None:
+        if self._ratings is None:
+            return
         found: dict[str, dict[str, str]] = {}
         for task in self.open_tasks(run):
             try:
@@ -645,7 +650,9 @@ class TrainingPictures:
     def sitting(self, run: StepRun, task_id: str) -> Any:
         """The registered sitting, for the PC's own rating window."""
 
-        if task_id not in self.open_tasks(run) or self._ratings is None:
+        if self._ratings is None:
+            raise StepRefused(NO_RATING)
+        if task_id not in self.open_tasks(run):
             raise StepRefused("These pictures no longer wait for an answer.")
         try:
             return validate_spec(json.loads((Path(self._ratings) / f"{task_id}.json").read_bytes()))
@@ -708,6 +715,8 @@ class TrainingPictures:
             lines.append(
                 "The lists are fixed since the first batch. Rows can still be switched off."
             )
+        if self._ratings is None and (counts.sorting or counts.unrated):
+            lines.append(NO_RATING)
         tasks = self.open_tasks(run)
 
         def named(chosen: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
