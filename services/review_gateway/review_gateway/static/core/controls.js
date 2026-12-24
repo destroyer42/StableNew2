@@ -5,7 +5,17 @@
 import { bus } from "./bus.js";
 import { el } from "./dom.js";
 import { buildField, known } from "./fields.js";
+import { idForKey, withInfo } from "./helpinfo.js";
 import { slots } from "./slots.js";
+
+// HELP-WIKI: ``node`` with the info button of help id ``help`` beside it; ``node`` itself while no page has that id.
+export const helped = (node, help) => node && withInfo(node, help);
+
+const CLIP_TARGET = /clip|video|follow|movement|harvest/;
+
+// The same for a setting the PC describes: its key finds the page, among those of the form's own kind.
+export const helpedKey = (node, key, target) =>
+  helped(node, idForKey(key, CLIP_TARGET.test(target || "") ? ["video", "motion"] : ["image", "faces", "prompts"]));
 
 const STORE = "rg.rework"; // { action: { key: value } }: what the owner last used
 const memory = new Map(); // used when storage is unusable
@@ -90,7 +100,8 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
     if (field.unticked) ticks.add(spec.key);
     const node = row(spec, field, resolved);
     fields.push({ spec, field, node });
-    rows[spec.group === "advanced" ? "advanced" : "basic"].push(node);
+    const shown = helpedKey(node, spec.key, descriptors.target || descriptors.action);
+    rows[spec.group === "advanced" ? "advanced" : "basic"].push(shown);
   }
   if (!fields.length) return null;
   let suggestion = "";
