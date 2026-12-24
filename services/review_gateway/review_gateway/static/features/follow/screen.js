@@ -4,6 +4,7 @@
 // summary. Choices are kept on the phone until the owner is done; nothing is sent before that.
 
 import { refreshSection } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { closeSheet, el, show, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { mediaElement, shownTime, startsItself } from "../../core/media.js";
@@ -150,14 +151,20 @@ function screen(view) {
     const fixed = lengths().map((seconds) => [seconds, secondsText(seconds)]);
     controls.replaceChildren(
       ...[
-        clip ? button(held.frame === "at" ? "Start: this frame" : "Start: last frame", () => change({ frame: held.frame === "at" ? "last" : "at" })) : null,
-        held.vary === "align"
-          ? button("Line up: both", () => variantsSheet(held, change))
-          : button(`Line up: ${held.align === "fit" ? "fit" : "off"}`, () =>
-              choose("Line up", Object.entries(ALIGN), held.align, (align) => change({ align })),
-            ),
-        button(held.seconds ? `Length: ${secondsText(held.seconds)}` : "Length: whole", () =>
-          choose("Length", [[0, "Whole movement"], ...fixed], held.seconds, (seconds) => change({ seconds })),
+        clip ? helped(button(held.frame === "at" ? "Start: this frame" : "Start: last frame", () => change({ frame: held.frame === "at" ? "last" : "at" })), "motion.frame") : null,
+        helped(
+          held.vary === "align"
+            ? button("Line up: both", () => variantsSheet(held, change))
+            : button(`Line up: ${held.align === "fit" ? "fit" : "off"}`, () =>
+                choose("Line up", Object.entries(ALIGN), held.align, (align) => change({ align })),
+              ),
+          "motion.align",
+        ),
+        helped(
+          button(held.seconds ? `Length: ${secondsText(held.seconds)}` : "Length: whole", () =>
+            choose("Length", [[0, "Whole movement"], ...fixed], held.seconds, (seconds) => change({ seconds })),
+          ),
+          "motion.length",
         ),
         button(held.words ? "Words ✓" : "Words", () => wordsSheet(held, (words) => change({ words }))),
         button(held.seed === null ? "Seed" : `Seed ${held.seed}`, () => seedSheet(held, (seed) => change({ seed }))),

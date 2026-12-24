@@ -3,6 +3,7 @@
 
 import { el, show } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
+import { slots } from "../../core/slots.js";
 import { head, kept, newest } from "./copy.js";
 
 const STEP = 40; // rows drawn at a time
@@ -33,7 +34,7 @@ function parts(rows, draw) {
 }
 
 // A table as cards: the first column is the heading, the others "Label: value". Sorting puts missing figures last.
-function table(columns, rows, hook, filters = []) {
+function table(columns, rows, hook, filters = [], more = () => []) {
   const numeric = columns.filter((column) => column[2]);
   const at = (key) => columns.findIndex((column) => column[0] === key);
   const result = el("div", {});
@@ -75,6 +76,7 @@ function table(columns, rows, hook, filters = []) {
         el("div", { class: "an-card", hook: `${hook}.row` }, [
           el("strong", { text: row[0] || "-" }),
           ...columns.slice(1).map(([, label], index) => row[index + 1] && el("p", { text: `${label}: ${row[index + 1]}` })),
+          ...more(row),
         ]),
       ),
     );
@@ -84,6 +86,11 @@ function table(columns, rows, hook, filters = []) {
 }
 
 function bars(lists, words, area) {
+  // MODEL-PAGE: the page of the model file this catalogue entry is about; the PC says which one that is.
+  const modelLink = ([name]) => {
+    const [id] = (lists[`names/${area}`] || []).find((entry) => entry[1] === name) || [];
+    return id ? slots.render("model.links", { entry: id, hook: "analytics.model-page" }) : [];
+  };
   const all = lists[`bars/${area}`] || [];
   const result = el("div", {});
   const host = picker(t("analytics.host"), "analytics.host", [["", t("analytics.hosts")], ...(lists[`hosts/${area}`] || []).map(([name]) => [name, name])], draw);
@@ -124,7 +131,7 @@ function bars(lists, words, area) {
     ...tables.map(([name, filters]) =>
       el("details", { class: "an-table", hook: `analytics.${name}` }, [
         el("summary", { text: t(`analytics.${name}`) }),
-        table(lists[`columns/${name}`], lists[`${name}/${area}`] || [], `analytics.${name}`, filters),
+        table(lists[`columns/${name}`], lists[`${name}/${area}`] || [], `analytics.${name}`, filters, name === "models" && area === "image" ? modelLink : undefined),
       ]),
     ),
   ];

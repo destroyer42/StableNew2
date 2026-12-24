@@ -1,7 +1,8 @@
 # Job database backup and restore (BACKUP-OFF-DISK)
 
 Only the job database is covered here; [user data](user_data_backup_restore.md) has its own copy. Output pictures and
-video, models and motion previews have none, and nothing leaves this PC.
+video, models and motion previews have none. Nothing leaves this PC unless an
+[off-PC backup folder](off_pc_backup.md) is set.
 
 Code: `src/queue/job_database_backup.py`, `src/app/job_database_care.py`.
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import tkinter as tk
 from pathlib import Path
 from unittest.mock import Mock
@@ -666,7 +667,49 @@ def test_the_decision_bar_and_the_set_bar_are_in_view_without_scrolling_on_the_l
         tk_root.withdraw()
 
 
-@pytest.mark.gui
+#: The timers the Review tab lays itself out on: label wrapping, wrapped button rows, the lanes re-read.
+_LAYOUT_TIMERS = ("apply", "reflow", "_refresh_due")
+
+
+def _layout_jobs(root) -> set[str]:
+    return {
+        job
+        for job in root.tk.splitlist(root.tk.call("after", "info"))
+        if str(root.tk.splitlist(root.tk.call("after", "info", job))[0]).endswith(_LAYOUT_TIMERS)
+    }
+
+
+def _on_screen(widget) -> list[tuple]:
+    if not widget.winfo_ismapped():
+        return []
+    here = (str(widget), widget.winfo_rootx(), widget.winfo_rooty())
+    rows = [(*here, widget.winfo_width(), widget.winfo_height())]
+    for child in widget.winfo_children():
+        rows += _on_screen(child)
+    return rows
+
+
+def _settle_layout(root) -> None:
+    """``update()`` leaves a timer that is not yet due, and the page moves when it fires.
+
+    Waits for what is on screen to stop moving, not for an empty timer list: at large text scaling a
+    label in the collapsed help re-wraps itself for as long as the tab lives.
+    """
+
+    deadline = time.monotonic() + 30
+    before, unchanged = None, 0
+    while unchanged < 3:
+        waiting = _layout_jobs(root)
+        root.update()
+        while waiting & _layout_jobs(root):
+            time.sleep(0.01)
+            root.update()
+        now = _on_screen(root)
+        unchanged = unchanged + 1 if now == before else 0
+        before = now
+        assert time.monotonic() < deadline, "the layout never settled"
+
+
 def test_the_lowest_control_stays_reachable_with_the_rework_and_returned_regions_shown(
     workflow, tmp_path
 ):
@@ -696,7 +739,7 @@ def test_the_lowest_control_stays_reachable_with_the_rework_and_returned_regions
         queue.mark_failed(second, "synthetic backend refusal")
         tab._session.refresh()
         tab._select_key(item_key(paths[0]))
-        root.update()
+        _settle_layout(root)
 
         # Both regions are open: a returned result and a failed one still in the re-work scope.
         assert tab._returned_frame.winfo_manager() == "grid"
@@ -719,7 +762,7 @@ def test_the_lowest_control_stays_reachable_with_the_rework_and_returned_regions
 
         canvas = tab._workspace_scroll._canvas
         canvas.yview_moveto(1.0)
-        root.update()
+        _settle_layout(root)
         top, bottom = canvas.winfo_rooty(), canvas.winfo_rooty() + canvas.winfo_height()
         for widget in controls:
             if widget is lowest:

@@ -36,6 +36,18 @@ def install(data_dir: Path, profile) -> None:
         target.write_bytes(CONTENT[a.role])
 
 
+def rewrite(target: Path, data: bytes) -> None:
+    """Rewrite a file so that the change shows in its stat, which is what the cache is keyed on.
+
+    Two writes inside one filesystem clock tick can leave the same times, and then a same-size rewrite looks
+    like the file that was already verified.
+    """
+
+    before = target.stat()
+    target.write_bytes(data)
+    os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns + 5_000_000))
+
+
 @pytest.fixture(autouse=True)
 def _fresh_cache():
     clear_verified_cache()
@@ -100,9 +112,7 @@ def test_mutation_after_verification_forces_a_rehash_and_fails(tmp_path, hashed)
     install(tmp_path, profile)
     verify_klein_assets(profile, data_dir=tmp_path)
     target = tmp_path / "models" / "Stable-diffusion" / profile.transformer.filename
-    before = target.stat()
-    target.write_bytes(b"y" * profile.transformer.size)  # same size, different bytes
-    os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns + 5_000_000))  # an observable stat change
+    rewrite(target, b"y" * profile.transformer.size)  # same size, different bytes
     with pytest.raises(KleinProfileError, match="SHA-256"):
         verify_klein_assets(profile, data_dir=tmp_path)
     assert hashed.count(profile.transformer.filename) == 2  # rehashed, not served from the cache
@@ -113,11 +123,13 @@ def test_restoring_the_exact_bytes_verifies_again(tmp_path):
     install(tmp_path, profile)
     verify_klein_assets(profile, data_dir=tmp_path)
     target = tmp_path / "models" / "VAE" / profile.vae.filename
-    target.write_bytes(b"z" * profile.vae.size)
-    with pytest.raises(KleinProfileError):
+    rewrite(target, b"z" * profile.vae.size)
+    with pytest.raises(KleinProfileError, match="SHA-256"):
         verify_klein_assets(profile, data_dir=tmp_path)
-    target.write_bytes(CONTENT["vae"])
-    assert verify_klein_assets(profile, data_dir=tmp_path)["vae"]["sha256"] == profile.vae.sha256
+    rewrite(target, CONTENT["vae"])
+    restored = verify_klein_assets(profile, data_dir=tmp_path)["vae"]
+    assert restored["sha256"] == profile.vae.sha256
+    assert restored["cache"] == "miss"  # read again, not answered from before the change
 
 
 def test_launch_command_data_dir_parsing():

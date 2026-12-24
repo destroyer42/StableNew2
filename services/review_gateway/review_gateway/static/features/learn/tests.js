@@ -6,6 +6,7 @@ import { api } from "../../core/api.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { closeSheet, el, show, toast } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { slots } from "../../core/slots.js";
 import { loadRun } from "../../core/store.js";
 import { askTest } from "./ask.js";
 import { openTest, pictureGrid, testSources } from "./builder.js";
@@ -121,6 +122,7 @@ function draw() {
     TITLE,
     true,
     start,
+    ...slots.render("model.links", { hook: "learn.models" }),
     el("h2", { text: "Suggested tests" }),
     note(body.model ? `For ${body.model}, the checkpoint of the Learning baseline on the PC.` : "No checkpoint is set on the PC."),
     ...(body.proposals.length ? body.proposals.map(proposalCard) : [note("Nothing is proposed for it now.")]),

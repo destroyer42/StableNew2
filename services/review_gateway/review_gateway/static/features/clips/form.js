@@ -1,6 +1,7 @@
 // The clip sheets' controls. Each reads as the PC's setting keys; a control left alone reads as nothing.
 
 import { recipesEditable, section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 
 export const NOTHING = ""; // "as the PC has it"
@@ -174,7 +175,7 @@ export function variantPicker(keys, choices, changed, extra = null) {
   vary.dataset.hook = "clips.vary";
   area.addEventListener("input", changed);
   area.addEventListener("change", changed);
-  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variations", hook: "clips.variants" }), field("Vary", vary), area]);
+  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variations", hook: "clips.variants" }), helped(field("Vary", vary), "video.vary"), area]);
   const offer = (on) => {
     if (!extra || on === offered) return;
     offered = on;

@@ -21,6 +21,7 @@ from typing import Any
 from PIL import Image, ImageTk
 
 from src.gui import theme_v2
+from src.gui.screen_fit import fit_window_to_screen
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_eval_motion_review_contract import (
@@ -34,6 +35,7 @@ from src.gui.view_contracts.video_eval_motion_review_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_review_contract import PLAYBACK_TICK_MS
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.utils.os_shell import ShellResult, open_file, reveal_in_file_manager
 from src.video.review_preview import prepare_review_preview
 from src.video.video_eval_motion_review import load_motion_review
@@ -73,8 +75,14 @@ class VideoEvalMotionReviewWindow(tk.Toplevel):
     ) -> None:
         super().__init__(master)
         self.title("Motion Review")
-        self.geometry("1280x900")
-        self.minsize(820, 560)
+        fit_window_to_screen(
+            self,
+            content_width=1280,
+            content_height=900,
+            parent=master.winfo_toplevel(),
+            min_width=820,
+            min_height=560,
+        )
         self._closed = False
         self._tick_id: str | None = None
         self._runner = runner
@@ -128,8 +136,11 @@ class VideoEvalMotionReviewWindow(tk.Toplevel):
         ttk.Label(self, textvariable=self.status_var, wraplength=1100).grid(
             row=1, column=0, sticky="ew", padx=10
         )
-        body = ttk.Frame(self, padding=(10, 4))
-        body.grid(row=2, column=0, sticky="nsew")
+        scroll = ScrollableFrame(self)  # the playback controls stay below it
+        scroll.grid(row=2, column=0, sticky="nsew")
+        scroll.inner.columnconfigure(0, weight=1)
+        body = ttk.Frame(scroll.inner, padding=(10, 4))
+        body.grid(row=0, column=0, sticky="nsew")
         for column, key in enumerate(_SLOT_TITLES):
             body.columnconfigure(column, weight=1)
             frame = ttk.LabelFrame(body, text=_SLOT_TITLES[key], padding=4)
@@ -168,9 +179,11 @@ class VideoEvalMotionReviewWindow(tk.Toplevel):
         self.scale.pack(side="left", fill="x", expand=True, padx=8)
         ttk.Label(transport, textvariable=self.position_var).pack(side="left")
         strip = ttk.LabelFrame(
-            self, text="First, middle and last moment (the same times in every clip)", padding=4
+            scroll.inner,
+            text="First, middle and last moment (the same times in every clip)",
+            padding=4,
         )
-        strip.grid(row=4, column=0, sticky="ew", padx=10)
+        strip.grid(row=1, column=0, sticky="ew", padx=10)
         for column, key in enumerate((SLOT_DRIVER, SLOT_LEFT, SLOT_RIGHT)):
             cell = ttk.Frame(strip)
             cell.grid(row=0, column=column, padx=6)
@@ -181,9 +194,9 @@ class VideoEvalMotionReviewWindow(tk.Toplevel):
             anchor_caption = ttk.Label(cell, text="")
             anchor_caption.pack(side="bottom")
             self._panels.setdefault(f"anchor_{key}", {})["caption"] = anchor_caption
-        self.notes = tk.Text(self, height=8, wrap="word", state="disabled")
+        self.notes = tk.Text(scroll.inner, height=8, wrap="word", state="disabled")
         theme_v2.style_text_widget(self.notes)
-        self.notes.grid(row=5, column=0, sticky="ew", padx=10, pady=(4, 10))
+        self.notes.grid(row=2, column=0, sticky="ew", padx=10, pady=(4, 10))
 
     @staticmethod
     def _selected(handler: Callable[[], None], _event: Any = None) -> None:

@@ -3,6 +3,7 @@
 // PC's own prepare answer, so an older PC is never asked for one. Strength controls stay at the PC's tested defaults.
 
 import { refreshSection, section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { chipRow, field } from "./form.js";
@@ -25,9 +26,9 @@ export function kindPicker(changed) {
   const length = chipRow(t("clips.movement_length"), () => {});
   const choice = el("div", { hook: "clips.kind" }, [field(t("clips.kind"), kinds.node), lines]);
   const details = el("div", {}, [
-    field(t("clips.movement"), list, about),
-    field(t("clips.movement_start"), start),
-    el("div", { hook: "clips.movement-length" }, [field(t("clips.length"), length.node)]),
+    helped(field(t("clips.movement"), list, about), "motion.movement"),
+    helped(field(t("clips.movement_start"), start), "motion.start"),
+    el("div", { hook: "clips.movement-length" }, [helped(field(t("clips.length"), length.node), "motion.length")]),
   ]);
   const node = el("div", {}, [choice, note, details]);
   node.hidden = true;

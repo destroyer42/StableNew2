@@ -856,6 +856,7 @@ def main() -> None:
 
     # USER-DATA-BACKUP: the user data is copied in the same pass.
     from src.app.user_data_backup import default_sources, off_pc_folder
+    from src.video.motion_library.config import load_library_root
 
     stop_database_care = schedule_job_database_care(
         root,
@@ -863,6 +864,7 @@ def main() -> None:
         warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
         user_data=default_sources,
         off_pc=off_pc_folder,
+        library_root=load_library_root,
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).

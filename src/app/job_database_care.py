@@ -16,6 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
+from src.app.off_pc_copy import copy_job_database_off_pc, copy_motion_library_off_pc
 from src.app.user_data_backup import Source, back_up_user_data, copy_off_pc
 from src.queue.job_database_backup import (
     OFF_DISK_DIR,
@@ -42,10 +43,25 @@ CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
 C_ONLY_TITLE = "Job database backup is on the main drive only"
 
+# The parts of the off-PC copy, by the name the operator log uses.
+_USER_DATA, _LIBRARY, _DATABASE = "user data", "Motion Library", "job database"
+
 # BACKUP-OFF-DISK: the second drive for the daily copies. Tests set it to a temporary folder or None.
 OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
 
 Warn = Callable[[str, str], object]
+
+# What an off-PC part can raise: unreachable or damaged files, a damaged listing, the queue or the import behind it.
+_OFF_PC_ERRORS = (
+    OSError,
+    ValueError,
+    RuntimeError,
+    LookupError,
+    TypeError,
+    AttributeError,
+    ImportError,
+    sqlite3.Error,
+)
 
 
 def schedule_job_database_care(
@@ -55,11 +71,13 @@ def schedule_job_database_care(
     warn: Warn,
     user_data: Callable[[], list[Source]] | None = None,
     off_pc: Callable[[], str] | None = None,
+    library_root: Callable[[], str] | None = None,
 ) -> Callable[[], None]:
     """Check the database shortly after startup, then back it up when due; returns the call that stops it.
 
     ``user_data`` lists the files of the daily user data copy (USER-DATA-BACKUP); without it none is made.
-    ``off_pc`` gives the folder outside this PC that also gets the newest one ("" when none is set).
+    ``off_pc`` gives the folder outside this PC that also gets the newest one ("" when none is set). That folder also
+    gets the newest verified database backup and, with ``library_root``, the Motion Library (OFF-PC-COPY-2).
     """
 
     queue = job_queue_of(app)
@@ -76,7 +94,7 @@ def schedule_job_database_care(
     retry_at = [0.0]
     user_retry_at = [0.0]
     off_pc_busy = threading.Lock()
-    off_pc_retry_at = [0.0]
+    off_pc_retry_at: dict[str, float] = {}  # per part: one that failed does not hold up the others
 
     def job_running() -> bool:
         try:
@@ -169,48 +187,66 @@ def schedule_job_database_care(
         else:  # recent, busy, cancelled: routine
             logger.debug("User data backup: %s (%s)", outcome.status, outcome.detail)
 
-    def report_off_pc(outcome: BackupOutcome) -> None:  # Tk thread
+    def report_off_pc(part: str, outcome: BackupOutcome) -> None:  # Tk thread
+        key = f"off_pc:{part}:"
         if outcome.status == "made":
-            for key in [key for key in told if key.startswith("off_pc")]:
-                told.discard(key)
-            operator_log(f"User data also copied off this PC to {outcome.path}")
+            for said in [said for said in told if said.startswith(key) or said == "off_pc_off"]:
+                told.discard(said)
+            operator_log(f"{part[0].upper()}{part[1:]} also copied off this PC to {outcome.path}")
         elif outcome.status == "off":
             tell_once(
                 "off_pc_off",
                 "No off-PC copy of the user data is set (Engine Settings > Off-PC backup folder).",
             )
-        elif outcome.status in ("missing", "low_disk", "failed"):
+        elif outcome.status in ("missing", "low_disk", "failed", "no_backup"):
             if outcome.status == "failed":
-                off_pc_retry_at[0] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
-            logger.warning("Off-PC user data copy not made: %s", outcome.detail)
-            tell_once(
-                f"off_pc:{outcome.detail}", f"Off-PC user data copy not made: {outcome.detail}"
-            )
+                off_pc_retry_at[part] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+            logger.warning("Off-PC %s copy not made: %s", part, outcome.detail)
+            tell_once(key + outcome.detail, f"Off-PC {part} copy not made: {outcome.detail}")
         else:  # recent, waiting, busy, cancelled: routine
-            logger.debug("Off-PC user data copy: %s (%s)", outcome.status, outcome.detail)
+            logger.debug("Off-PC %s copy: %s (%s)", part, outcome.status, outcome.detail)
+        if part == _LIBRARY and outcome.status in ("made", "recent") and outcome.detail:
+            tell_once(f"off_pc_note:{outcome.detail}", f"Off-PC {part} copy: {outcome.detail}")
+
+    def off_pc_parts(folder: str) -> list[tuple[str, Callable[[], BackupOutcome]]]:  # worker
+        options: dict[str, Any] = {
+            "job_running": job_running,
+            "closing": stop.is_set,
+            "off_disk_dir": OFF_DISK_BACKUP_DIR,
+        }
+        parts = [(_USER_DATA, lambda: copy_off_pc(database, folder, **options))]
+        if not folder:  # off: said once, by the first part
+            return parts
+        if library_root is not None:
+            parts.append(
+                (
+                    _LIBRARY,
+                    lambda: copy_motion_library_off_pc(database, folder, library_root(), **options),
+                )
+            )
+        parts.append((_DATABASE, lambda: copy_job_database_off_pc(database, folder, **options)))
+        return parts
 
     def start_off_pc() -> None:  # Tk thread, after the daily copy
-        if off_pc is None or stop.is_set() or time.monotonic() < off_pc_retry_at[0]:
+        if off_pc is None or stop.is_set():
             return
         if not off_pc_busy.acquire(blocking=False):  # still waiting for a slow or hung share
             return
         done = threading.Event()
-        outcomes: list[BackupOutcome] = []
+        outcomes: list[tuple[str, BackupOutcome]] = []
 
         def work() -> None:
             try:
-                outcomes.append(
-                    copy_off_pc(
-                        database,
-                        off_pc(),
-                        job_running=job_running,
-                        closing=stop.is_set,
-                        off_disk_dir=OFF_DISK_BACKUP_DIR,
-                    )
-                )
-            except (OSError, ValueError, RuntimeError) as exc:  # shown like a failed copy
-                logger.warning("Off-PC user data copy failed", exc_info=True)
-                outcomes.append(BackupOutcome("failed", type(exc).__name__))
+                for part, copy_part in off_pc_parts(off_pc()):
+                    if stop.is_set():
+                        break
+                    if time.monotonic() < off_pc_retry_at.get(part, 0.0):
+                        continue
+                    try:
+                        outcomes.append((part, copy_part()))
+                    except _OFF_PC_ERRORS as exc:  # one part must not stop the others
+                        logger.warning("Off-PC %s copy failed", part, exc_info=True)
+                        outcomes.append((part, BackupOutcome("failed", type(exc).__name__)))
             finally:
                 off_pc_busy.release()
                 done.set()
@@ -221,15 +257,15 @@ def schedule_job_database_care(
             if not done.is_set():
                 root.after(POLL_MS, collect)
                 return
-            for outcome in outcomes:
-                report_off_pc(outcome)
+            for part, outcome in outcomes:
+                report_off_pc(part, outcome)
 
         try:
             # Its own thread: a share that hangs must not hold up the daily copies.
             get_thread_registry().spawn(
                 target=work,
                 name="OffPcCopy",
-                purpose="Copy the user data to the off-PC folder",
+                purpose="Copy the backups and the Motion Library to the off-PC folder",
             )
         except RuntimeError:  # shutting down
             off_pc_busy.release()

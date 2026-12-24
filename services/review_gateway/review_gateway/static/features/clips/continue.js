@@ -7,6 +7,7 @@
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { recipesEditable, refusalText, section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
@@ -116,14 +117,14 @@ export function continueSheet(item, frame) {
   const was = item.info?.helpers?.length ? item.info.helpers : null;
   const helpers = helperPicker(was || catalog?.workflows.includes(item.info?.model_name) ? catalog : null, { keep: true, was });
   // STORY-MIX-2: a motion-driven take has its own length and runs without helpers.
-  const extras = el("div", { hook: "clips.continue-extras" }, [field("Length to add", length.node), helpers.node].filter(Boolean));
+  const extras = el("div", { hook: "clips.continue-extras" }, [helped(field("Length to add", length.node), "video.length"), helped(helpers.node, "video.helpers")].filter(Boolean));
   // PHONE-END-PICTURE: a clip of its own from the chosen frame to a picture. Nothing is shown without such an engine.
   const ends = item ? endEngines() : [];
   const ending = selectBox(t("clips.end_from_continue"), [["", t("clips.end_no")], ...ends.map((engine) => [engine.id, engine.label])]);
   ending.dataset.hook = "clips.end-engine";
   const end = endPicker();
   const endNote = el("p", { class: "muted", text: t("clips.end_engine_note") });
-  const endRow = el("div", { hook: "clips.continue-end" }, [field(t("clips.end_from_continue"), ending, endNote), end.node]);
+  const endRow = el("div", { hook: "clips.continue-end" }, [helped(field(t("clips.end_from_continue"), ending, endNote), "video.end_picture"), end.node]);
   let driven = false; // a motion-driven take ends where its movement does
   const noEffect = el("div", {}, [negativeNote([item])]); // follows the end engine once one is picked
   const fitEnd = () => {
@@ -140,7 +141,7 @@ export function continueSheet(item, frame) {
   ending.addEventListener("change", fitEnd);
   let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
-  const more = el("div", {}, [words.prompt.node, words.negative.node, noEffect, field("Start from", start.node, seen?.picture)]);
+  const more = el("div", {}, [words.prompt.node, helped(words.negative.node, "video.negative_prompt"), noEffect, helped(field("Start from", start.node, seen?.picture), "video.continue.start_from")]);
   more.hidden = true;
   // The PC's words once it answered; null while asking or when it could not say, false for an older PC.
   let own = null;

@@ -24,8 +24,8 @@ def add_picture_actions(tab: Any, actions: Any) -> None:
     actions.add(tab.use_picture_button)
     attach_tooltip(
         tab.use_picture_button,
-        "A new picture guided by the one shown (its pose, outlines, depth or face), or make it larger: the "
-        "same choices as the phone. Nothing is queued until you press Queue there.",
+        "A new picture guided by the one shown (its pose, outlines, depth or face), change a part of it, "
+        "or make it larger: the same choices as the phone. Nothing is queued until you press Queue.",
     )
     tab.edit_image_button = ttk.Menubutton(actions, text="Edit image...")
     tab.edit_image_menu = tk.Menu(tab.edit_image_button, tearoff=False)
@@ -61,4 +61,5 @@ def open_use_picture(tab: Any) -> None:
         source_path=path,
         controller=tab.app_controller,
         open_larger=lambda source: tab._open_outpaint_editor(source=source),
+        open_part=lambda source: tab._open_mask_editor(source=source),
     )
