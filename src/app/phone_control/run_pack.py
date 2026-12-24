@@ -49,10 +49,10 @@ from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
+from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.batch_extras_fit import describe_left_out
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
-from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names

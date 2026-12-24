@@ -193,7 +193,9 @@ def preview_failed(request: Any, error: Exception) -> list[Any]:
     told why a recipe's extras or the chosen picture engine refused; the desktop reads it from the build's timing
     record."""
 
-    if isinstance(error, (RecipeExtrasError, OperationNotSupportedError)) and "recipe_extras" in dict(request.global_policy):
+    if isinstance(
+        error, (RecipeExtrasError, OperationNotSupportedError)
+    ) and "recipe_extras" in dict(request.global_policy):
         raise error
     return []
 

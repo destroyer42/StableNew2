@@ -17,11 +17,11 @@ from src.assets.compatibility import (
     CompatibilityStatus,
     ModelFamily,
 )
+from src.controller.recipe_extras_service import preview_failed
 from src.gui_v2.history_compare_model import recipe_differences
 from src.image_backends import comfy_klein_graphs, model_policy
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
-from src.controller.recipe_extras_service import preview_failed
 from src.image_backends.operation_compatibility import (
     STAGE_UNSUPPORTED,
     OperationAssessment,
