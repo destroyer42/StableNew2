@@ -50,6 +50,7 @@ from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
 from src.pipeline import adetailer_character_lora
+from src.pipeline.batch_extras_fit import describe_left_out
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
@@ -632,6 +633,8 @@ class RunPackHandler(ControlHandler):
         ]
         if draft.settings_note:
             lines.append(with_values(draft.settings_note, records)[:200])
+        if draft.left_out:
+            lines.append(f"Left out: {describe_left_out(draft.left_out)}."[:200])
         if own_words:
             lines.append(own_words)
         if edits:
@@ -677,6 +680,16 @@ class RunPackHandler(ControlHandler):
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
+                **(
+                    {
+                        "extras_left_out": [
+                            {"kind": kind, "name": name, "reason": reason}
+                            for (kind, name), reason in draft.left_out.items()
+                        ]
+                    }
+                    if draft.left_out
+                    else {}
+                ),
             },
         )
 

@@ -58,13 +58,22 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     if held_comfy > 0:
         reason = (summary.get("comfy_hold") or {}).get("reason") or "no reason given"
         parts.append(f"{held_comfy} held because ComfyUI is failing - {reason} ({COMFY_HINT})")
-    if held_admission > held_comfy:
+    held_model = int(summary.get("held_model") or 0) if held_admission > 0 else 0
+    if held_model > 0:
+        reasons = "; ".join(str(hold.get("reason")) for hold in summary.get("model_holds") or ())
+        parts.append(
+            f"{held_model} held because one model keeps failing - {reasons} ({COMFY_HINT})"
+        )
+    if held_admission > held_comfy + held_model:
         hold = summary.get("admission_hold") or {}
+        hold = {} if hold.get("model") else hold  # told above; it does not hold these jobs
         reason = hold.get("reason") or "no reason given"
         cause, hint = "the image runtime refused new work", ADMISSION_HINT
         if hold.get("until_restart") and hold.get("webui_only"):
             cause, hint = "Forge keeps failing", COMFY_HINT
-        parts.append(f"{held_admission - held_comfy} held because {cause} - {reason} ({hint})")
+        parts.append(
+            f"{held_admission - held_comfy - held_model} held because {cause} - {reason} ({hint})"
+        )
     if held_webui > 0 and (summary.get("hold") or {}).get("reason") == "startup_unverified":
         parts.append(f"{held_webui} waiting for Forge - {FORGE_WAIT_HINT}")
     elif held_webui > 0:

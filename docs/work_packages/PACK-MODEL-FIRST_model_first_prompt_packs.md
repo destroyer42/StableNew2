@@ -130,6 +130,10 @@ chosen family, then what the owner set for this run. **When the pack has no sett
 family is not the one the pack was written for, the model's recommended settings replace the pack's sampling, size and
 stages (question 4). Otherwise SDXL's steps or size would leak into another model wherever that model lets them vary.
 
+A Packs x Models batch follows the same order: the pack's settings for a model's family go over its basic ones and
+over that model's recipe, and under the Pipeline settings when the override box is ticked (PMF-BATCH-SETTINGS). A phone
+pack run filters LoRAs and embeddings with the batch's own rule and says what it left out (PHONE-PACK-EXTRAS-FIT).
+
 Compiling stays in one place. `PromptPackNormalizedJobBuilder` already picks the row in `_selected_pack_row`
 (`src/pipeline/prompt_pack_job_builder.py:764`) and merges settings in `_prepare_entry` (`:385`). The section is chosen
 there, before conversion. There is no second compiler, and words the owner types for one run still win over the section.

@@ -529,7 +529,7 @@ class JobQueue(DispatchSlot):
         if "serial_mac_consent" in (getattr(record, "extra_metadata", None) or {}):
             if self.serial_pilot is None or not self.serial_pilot.accepts(record):
                 return True
-        return self._admission.holds(self._assessment_locked(job))
+        return self._admission.holds(self._assessment_locked(job), job)
 
     def _is_held_locked(self, job: Job) -> bool:
         return (
@@ -578,7 +578,7 @@ class JobQueue(DispatchSlot):
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
-                **self._admission.summary([self._assessment_locked(job) for job in queued]),
+                **self._admission.summary([(self._assessment_locked(job), job) for job in queued]),
                 "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
                 "held_batches": sorted(self._held_batches),
                 # Unheld LOW jobs waiting behind a phone confirm or a higher job held only by the WebUI hold.
