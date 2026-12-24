@@ -31,6 +31,7 @@ from src.pipeline import adetailer_character_lora, config_contract_v26
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.batch_extras_fit import ExtrasFit
+from src.pipeline.card_settings import hires_request_settings, upscale_stage_extra
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
@@ -1174,6 +1175,7 @@ class PromptPackNormalizedJobBuilder:
             "hr_resize_y": txt2img.get("hr_resize_y"),
             "hires_use_base_model": txt2img.get("hires_use_base_model"),
             "hr_checkpoint_name": txt2img.get("hr_checkpoint_name"),
+            **hires_request_settings(txt2img),
             # Add refiner settings only if use_refiner is True
             "use_refiner": txt2img.get("use_refiner", False),
             **(
@@ -1289,16 +1291,7 @@ class PromptPackNormalizedJobBuilder:
                     }
                 )
             if stage == "upscale":
-                extra.update(
-                    {
-                        "upscaler": data.get("upscaler"),
-                        "upscale_mode": data.get("upscale_mode"),
-                        "upscaling_resize": data.get("upscaling_resize"),  # Keep original key name
-                        "gfpgan_visibility": data.get("gfpgan_visibility"),
-                        "codeformer_visibility": data.get("codeformer_visibility"),
-                        "codeformer_weight": data.get("codeformer_weight"),
-                    }
-                )
+                extra.update(upscale_stage_extra(data))
             if stage == "animatediff":
                 # Inert placeholder settings only: they keep the persisted stage entry byte-compatible.
                 extra.update(

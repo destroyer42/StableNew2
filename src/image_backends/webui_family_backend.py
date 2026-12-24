@@ -39,6 +39,7 @@ from src.pipeline.adetailer_localized import (
     LocalizedRefinementError,
     execution_mode,
 )
+from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.pipeline.image_performance import timed_step
 from src.services.runtime_transition_service import (
     RuntimeTransitionCoordinator,
@@ -142,7 +143,13 @@ class WebUIFamilyImageBackend:
             config["hr_upscaler"] = execution.get("hr_upscaler", "Latent")
             config["hr_second_pass_steps"] = execution.get("hr_second_pass_steps", 0)
             config["denoising_strength"] = execution.get("denoising_strength", 0.7)
-            for key in ("hr_resize_x", "hr_resize_y", "hires_use_base_model", "hr_checkpoint_name"):
+            for key in (
+                "hr_resize_x",
+                "hr_resize_y",
+                "hires_use_base_model",
+                "hr_checkpoint_name",
+                HIRES_MODEL_KEY,
+            ):
                 if execution.get(key) is not None:
                     config[key] = execution[key]
         if execution.get("use_refiner") and execution.get("refiner_checkpoint"):

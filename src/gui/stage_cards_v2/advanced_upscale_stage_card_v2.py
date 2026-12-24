@@ -64,12 +64,13 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.mode_combo = ttk.Combobox(
             parent,
             textvariable=self.mode_var,
-            values=["single", "batch"],
+            values=["single", "batch", "img2img"],
             state="readonly",
             width=12,
             style="Dark.TCombobox",
         )
         self.mode_combo.grid(row=0, column=3, sticky="ew")
+        self.mode_var.trace_add("write", self._refresh_mode_state)
         self._attach_setting_help(
             "mode",
             "image.upscale.mode",
@@ -206,7 +207,6 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
             face_restore_frame,
             text="Face restore",
             variable=self.face_restore_var,
-            command=self._on_face_restore_toggle,
             style="Dark.TCheckbutton",
         )
         face_restore_check.pack(side="left")
@@ -247,14 +247,43 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
             self.final_dimensions_label,
         )
 
+        #: Which settings the chosen mode does not use, in plain words.
+        self.mode_note_label = ttk.Label(
+            parent, text="", style=BODY_LABEL_STYLE, wraplength=460, justify="left"
+        )
+        self.mode_note_label.grid(row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.face_restore_var.trace_add("write", self._refresh_mode_state)
+        self._refresh_mode_state()
+
         configure_grid_columns(parent, get_two_pair_form_column_specs())
 
-    def _on_face_restore_toggle(self) -> None:
-        """Show/hide face restore method dropdown based on checkbox state."""
-        if self.face_restore_var.get():
-            self.face_restore_method_combo.configure(state="readonly")
+    def _refresh_mode_state(self, *_: Any) -> None:
+        """Switch off what the mode does not use, and say why. The values stay in the saved settings."""
+        if not hasattr(self, "mode_note_label"):
+            return
+        mode = self.mode_var.get().strip()
+        redraws = mode == "img2img"
+        for spin in (self.steps_spin, self.denoise_spin):
+            spin.configure(state="normal" if redraws else "disabled")
+        for combo in (self.sampler_combo, self.scheduler_combo):
+            combo.configure(state="readonly" if redraws else "disabled")
+        restores = bool(self.face_restore_var.get())
+        self.face_restore_method_combo.configure(state="readonly" if restores else "disabled")
+
+        notes = []
+        if redraws:
+            notes.append("img2img redraws the whole picture at the new size with the model.")
         else:
-            self.face_restore_method_combo.configure(state="disabled")
+            notes.append(
+                "Steps, Denoise, Sampler and Scheduler are off: only img2img mode redraws the picture."
+            )
+        if mode == "batch":
+            notes.append(
+                "Batch sends up to 8 pictures of the same size together. They look the same as in single mode."
+            )
+        if restores and not redraws:
+            notes.append("Forge repairs faces only in img2img mode; in this mode it ignores it.")
+        self.mode_note_label.configure(text=" ".join(notes))
 
     def load_from_config(self, cfg: dict[str, Any]) -> None:
         section = (cfg or {}).get("upscale", {}) or {}
@@ -280,8 +309,6 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         # BUGFIX: Load sampler and scheduler
         self.sampler_var.set(section.get("sampler_name", "Euler a"))
         self.scheduler_var.set(section.get("scheduler", "normal"))
-        # Update dropdown state
-        self._on_face_restore_toggle()
 
     def to_config_dict(self) -> dict[str, Any]:
         upscaler_name = self._upscaler_name_map.get(

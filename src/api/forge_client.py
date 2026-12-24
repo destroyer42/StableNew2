@@ -86,6 +86,7 @@ def module_set_key(names: Sequence[str] | None) -> list[str]:
 class ForgeWebUIClient(SDWebUIClient):
     """``SDWebUIClient`` with Forge Neo's VAE/module contract."""
 
+    extras_face_restore_supported = False
     #: The last module read-back (file names; ``None`` = unknown), for the job manifest. Never used to decide.
     observed_modules: list[str] | None = None
 
