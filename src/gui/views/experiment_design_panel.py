@@ -2164,17 +2164,16 @@ class ExperimentDesignPanel(ttk.Frame):
         self.checkbox_container.pack(fill="both", expand=True)
         self._bind_checklist_wheel(self.checkbox_container)
 
-        entries = [str(choice) for choice in choices]
-        # Drawn by name; ``choice_vars`` keeps the given order, which the variants run in.
-        inner = {name: self._choice_display_map.get(name, name) for name in entries}
-        self.choice_vars.update({name: tk.BooleanVar(value=False) for name in inner.values()})
+        inner = {str(name): self._choice_display_map.get(str(name), str(name)) for name in choices}
         for choice in in_picker_order(inner):
-            var = self.choice_vars[inner[choice]]
+            var = tk.BooleanVar(value=False)
             cb = ttk.Checkbutton(self.checkbox_container, text=choice, variable=var)
             cb.pack(anchor="w", pady=2)
             self._bind_checklist_wheel(cb)
-            # Bind checkbox changes to update count
+            self.choice_vars[inner[choice]] = var
             var.trace_add("write", lambda *args: self._update_choice_count())
+        # Drawn by name; ``choice_vars`` keeps the given order, which the variants run in.
+        self.choice_vars = {name: self.choice_vars[name] for name in inner.values()}
 
         # Add count label
         self.choice_count_var = tk.StringVar(value="0 items selected")
@@ -2618,12 +2617,13 @@ class ExperimentDesignPanel(ttk.Frame):
                 button_frame, text="Clear All", command=lambda: self._select_all_lora_choices(False)
             ).pack(side="left")
 
-            # Checkboxes
-            self.lora_choice_vars.update({x: tk.BooleanVar(value=False) for x in available_loras})
+            # Drawn by name; ``lora_choice_vars`` keeps the given order, as above.
             for lora in in_picker_order(available_loras):
-                var = self.lora_choice_vars[lora]
+                var = tk.BooleanVar(value=False)
                 cb = ttk.Checkbutton(checklist_inner, text=lora, variable=var)
                 cb.pack(anchor="w", pady=2)
+                self.lora_choice_vars[lora] = var
+            self.lora_choice_vars = {name: self.lora_choice_vars[name] for name in available_loras}
 
             # Count label
             self.lora_count_var = tk.StringVar(value="0 LoRAs selected")
