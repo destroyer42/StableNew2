@@ -139,7 +139,7 @@ Trap: the dead-reference scan treats every whitespace-free backticked token with
 | Docs-only checks | `git diff --check`, then `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` in `tools/ci/` |
 | Hosted verdict (Level 3) | the PR's `required`, `full-suite`, `windows` checks |
 
-Heavy test runs do not belong on the owner's PC while it is in use: leave them to hosted CI.
+Heavy test runs do not belong on the owner's PC while it is in use: leave them to hosted CI, the full-suite gate. While the app is working, tests and checks must not load the PC: no local full suite, and no GPU or backend use by tests.
 
 The default gate skips the census, the Windows lane and `ci_truth.py`: green does not predict `full-suite`. `--full [--workers N]` appends `run_sharded_census.py` (default 2 workers, one isolated checkout each, ~13 minutes); the Windows lane stays hosted-only.
 
@@ -246,11 +246,9 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 1. Tests, gates and CI never start, adopt, restart or kill an external A1111/Forge/Comfy process or touch a GPU; physical work belongs to a package's own acceptance run (`STATUS.md` Holds).
 2. Tests must not make the repository dirty; CI checks `git status` clean and the fingerprint covers ignored runtime paths in the pytest gates.
 3. One routing policy: `tools/ci/validation_plan.py`. No path rules in the workflow; main always runs everything.
-4. One pytest configuration authority: `pyproject.toml`.
-5. Ratchets never go up silently: fix the code; a lowered baseline is committed with the improvement; a raised controller ceiling needs architecture approval.
-6. Positive lists (`REQUIRED_SMOKE_TARGETS`, `CONTRACT_GATE_TARGETS`, `WINDOWS_LANE_TARGETS`) are edited deliberately and every entry must exist.
-7. Workflows stay SHA-pinned with a read-only token; no workflow runs fork code with secrets [A: `STATUS.md`].
-8. Rules live in `AGENTS.md`; this file adds procedure only.
+4. Positive lists (`REQUIRED_SMOKE_TARGETS`, `CONTRACT_GATE_TARGETS`, `WINDOWS_LANE_TARGETS`) are edited deliberately and every entry must exist.
+5. Workflows stay SHA-pinned with a read-only token; no workflow runs fork code with secrets [A: `STATUS.md`].
+6. Rules live in `AGENTS.md`; this file adds procedure only.
 
 ## 16. Known debt and traps
 
