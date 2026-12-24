@@ -182,6 +182,12 @@ def get(help_id: str) -> HelpEntry | None:
     return _library()[1].get(help_id)
 
 
+def all_pages() -> list[HelpPage]:
+    """Every readable page."""
+
+    return list(_library()[0].values())
+
+
 def page_of(help_id: str) -> HelpPage | None:
     """The whole page an id belongs to."""
 

@@ -3,7 +3,7 @@
   "metric": "physical_lines",
   "new_controller_limit": 600,
   "ceilings": {
-    "src/controller/app_controller.py": 3822,
+    "src/controller/app_controller.py": 3813,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
     "src/controller/pipeline_controller.py": 1526
@@ -17,7 +17,7 @@
     "src/app/review_gateway_protocol.py": 1525,
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
-    "src/gui/main_window_v2.py": 2095,
+    "src/gui/main_window_v2.py": 2073,
     "src/gui/preview_panel_v2.py": 1837,
     "src/gui/prompt_ai_suggestions.py": 2090,
     "src/gui/sidebar_panel_v2.py": 1660,

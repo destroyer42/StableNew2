@@ -278,7 +278,7 @@ class TabOverviewPanel(ttk.Frame):
             # Expanded is a style state, not only the button's words.
             self.toggle_button.state(["selected"])
             if self._help_mode_enabled:
-                self.toggle_button.configure(text="Help Mode On", state="disabled")
+                self.toggle_button.configure(text="Kept open by Help", state="disabled")
             else:
                 self.toggle_button.configure(text="Hide Guidance", state="normal")
         else:

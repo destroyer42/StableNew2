@@ -396,7 +396,7 @@
       "broad_excepts": 2
     },
     "src/gui/main_window_v2.py": {
-      "broad_excepts": 99
+      "broad_excepts": 98
     },
     "src/gui/model_comparison_readiness.py": {
       "daemon_threads": 1,

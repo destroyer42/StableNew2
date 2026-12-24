@@ -18,6 +18,7 @@ from src.gui.app_state_v2 import AppStateV2
 from src.gui.controlnet_base_settings import wire_run_cfg
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
 from src.gui.engine_settings_dialog import EngineSettingsDialog
+from src.gui.help_window_v2 import HelpHost
 from src.gui.layout_v2 import configure_root_grid
 from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, add_trailing_lazy_tabs, build_tab
 from src.gui.log_trace_panel_v2 import LogTracePanelV2
@@ -96,7 +97,7 @@ class HeaderZone(ttk.Frame):
         self.stop_button = ttk.Button(self, text="Stop", style="Secondary.TButton")
         self.settings_button = ttk.Button(self, text="Settings", style="Secondary.TButton")
         self.refresh_button = ttk.Button(self, text="Refresh", style="Secondary.TButton")
-        self.help_button = ttk.Button(self, text="Help Mode: Off", style="Secondary.TButton")
+        self.help_button = ttk.Button(self, text="Help", style="Secondary.TButton")
         self.debug_button = ttk.Button(self, text="Debug", style="Secondary.TButton")
         self.readiness_button = ttk.Button(self, text="Readiness", style="Secondary.TButton")
         self.about_button = ttk.Button(self, text="About", style="Secondary.TButton")
@@ -586,6 +587,8 @@ class MainWindowV2:
                 self.app_controller
             )
         self._wire_toolbar_callbacks()
+        self.help_host = HelpHost(self.root, self.app_state)
+        self.help_host.install(self.header_zone.help_button)
         self._wire_status_bar()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -1452,7 +1455,6 @@ class MainWindowV2:
                 ("on_stop_clicked", header.stop_button),
                 ("on_open_settings", header.settings_button),
                 ("on_refresh_clicked", header.refresh_button),
-                ("on_help_clicked", header.help_button),
                 ("open_debug_hub", header.debug_button),
             ]:
                 callback = getattr(ctrl, attr, None)
@@ -1474,7 +1476,6 @@ class MainWindowV2:
                     header.run_button.configure(command=start_cb)
                 if callable(stop_cb):
                     header.stop_button.configure(command=stop_cb)
-            header.help_button.configure(command=self._toggle_help_mode)
 
         header.about_button.configure(command=self.show_about)
         try:
@@ -1492,10 +1493,6 @@ class MainWindowV2:
             except Exception:
                 pass
             try:
-                self.app_state.subscribe("help_mode", self._update_help_button_state)
-            except Exception:
-                pass
-            try:
                 self.app_state.subscribe(
                     "content_visibility_mode",
                     self._on_content_visibility_mode_changed,
@@ -1503,7 +1500,6 @@ class MainWindowV2:
             except Exception:
                 pass
         self._update_run_button_state()
-        self._update_help_button_state()
 
     def _update_run_button_state(self, *_: Any) -> None:
         header = getattr(self, "header_zone", None)
@@ -1525,14 +1521,6 @@ class MainWindowV2:
 
     def show_about(self) -> None:
         messagebox.showinfo("About StableNew", f"StableNew {app_version()}", parent=self.root)
-
-    def _toggle_help_mode(self) -> None:
-        app_state = getattr(self, "app_state", None)
-        if app_state is None:
-            return
-        toggle = getattr(app_state, "toggle_help_mode", None)
-        if callable(toggle):
-            toggle()
 
     def _on_content_visibility_mode_changed(self, *_: Any) -> None:
         mode = str(getattr(self.app_state, "content_visibility_mode", "nsfw") or "nsfw")
@@ -1561,16 +1549,6 @@ class MainWindowV2:
                     callback(mode)
                 except Exception:
                     continue
-
-    def _update_help_button_state(self, *_: Any) -> None:
-        header = getattr(self, "header_zone", None)
-        if header is None:
-            return
-        button = getattr(header, "help_button", None)
-        if button is None:
-            return
-        enabled = bool(getattr(self.app_state, "help_mode_enabled", False))
-        button.configure(text=f"Help Mode: {'On' if enabled else 'Off'}")
 
     def set_graceful_exit_handler(self, handler: Callable[[str], None] | None) -> None:
         """Register the handler used for canonical shutdown."""

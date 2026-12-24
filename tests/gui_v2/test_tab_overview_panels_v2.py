@@ -44,7 +44,7 @@ def test_tab_overview_panel_expands_with_help_mode(tk_root: tk.Tk) -> None:
         assert panel.is_expanded() is False
         app_state.set_help_mode_enabled(True)
         assert panel.is_expanded() is True
-        assert panel.toggle_button.cget("text") == "Help Mode On"
+        assert panel.toggle_button.cget("text") == "Kept open by Help"
         assert str(panel.toggle_button.cget("state")) == "disabled"
     finally:
         panel.destroy()
