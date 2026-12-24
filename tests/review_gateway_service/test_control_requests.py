@@ -422,3 +422,25 @@ def test_a_run_may_carry_row_units_by_digest_and_nothing_else(queue_rig) -> None
     assert run([{**good, "model": "../x"}]).status_code == 422
     assert run([{**model, "values": {"weight": 3}}]).status_code == 422
     assert run([{**model, "values": {"cfg": 4.5}}]).status_code == 422
+
+
+@pytest.mark.parametrize("op", ["inbox_approve", "inbox_cancel"])
+def test_deciding_a_batch_needs_an_enrolled_phone_that_may_queue(rig, op) -> None:
+    rig.publish()
+    body = {
+        "control": "queue_op",
+        "target": {"batch": "lim-video-2026-12-08"},
+        "params": {"step": "prepare", "op": op},
+        "idempotency_key": "k" * 20,
+    }
+
+    unknown = rig.phone.post("/api/controls", json=body)
+    assert unknown.status_code == 401 and unknown.json() == {"error": "not_enrolled"}
+
+    rig.pair()
+    review_only = rig.phone.post("/api/controls", json=body)
+    assert review_only.status_code == 403 and review_only.json() == {"error": "not_granted"}
+    assert rig.outbox()["records"] == []
+
+    rig.pair(scopes=("review", "queue"))
+    assert rig.phone.post("/api/controls", json=body).status_code == 200

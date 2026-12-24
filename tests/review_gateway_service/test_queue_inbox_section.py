@@ -62,3 +62,10 @@ def test_more_than_twenty_batches_are_refused(queue_rig) -> None:
     response = put(queue_rig, section(queue_rig, "queue", body(batches=[BATCH] * 21)))
 
     assert response.status_code == 422, response.text
+
+
+def test_a_batch_may_say_it_can_be_approved_or_cancelled(queue_rig) -> None:
+    offered = {**BATCH, "can_approve": True, "can_cancel": False}
+
+    assert put(queue_rig, section(queue_rig, "queue", body(batches=[offered]))).status_code == 200
+    assert queue_rig.phone.get("/api/catalog/queue").json()["body"]["batches"] == [offered]

@@ -223,6 +223,7 @@ FEATURES = (
     "phone_upload",
     "picture_loras",
     "push_switch",
+    "queue_inbox_decide",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",
