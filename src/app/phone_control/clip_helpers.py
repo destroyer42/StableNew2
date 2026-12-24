@@ -48,6 +48,9 @@ VARIED_LABELS: Final = {
 }
 #: The token an engine's ``supports`` carries when this PC can vary its helpers.
 VARY_TOKEN: Final = "vary_helpers"
+#: The token an engine's ``supports`` carries when a new clip starts with helpers: the first ``slots`` listed helpers
+#: at their listed strength (``default_helper_slots``).
+DEFAULT_TOKEN: Final = "default_helpers"
 
 
 def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
@@ -57,6 +60,8 @@ def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
     found = next(filter(None, (helper_lora_projection(spec) for spec in specs)), None)
     if found is None:
         return None
+    # The starting choice is per engine and said by ``DEFAULT_TOKEN``; the section's schema has no member for it.
+    found.pop("default_slots", None)
     return {
         **found,
         "step": STRENGTH_STEP,

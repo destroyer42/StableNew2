@@ -306,6 +306,8 @@ def test_another_engine_on_the_phone_is_the_job_of_the_desktop_form(
     """PHONE-REDO-ENGINE: frame count, engine settings and negative prompt after an engine change."""
 
     tab = env.tab
+    # The phone refuses another engine while the clip carries helpers that engine does not take.
+    tab.helper_loras_panel.restore(None)
     drive(tab).set_text(tab.negative_prompt_text, "text, logo")
     if seconds:
         tab.motion_intent_panel.enter_duration(seconds)

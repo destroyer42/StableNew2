@@ -28,7 +28,7 @@ from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
 from src.video.video_workflow_intent import negative_prompt_has_no_effect
-from src.video.wan_helper_loras import accepts_helper_loras
+from src.video.wan_helper_loras import accepts_helper_loras, default_helper_slots
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
 from src.video.workflow_tasks import (
@@ -283,6 +283,8 @@ def engines_section(
                 "helpers"
             ]:  # VARY-HELPERS: said in an existing list, so no new contract member
                 entry["supports"] = [*entry["supports"], clip_helpers.VARY_TOKEN]
+                if default_helper_slots(item.spec):
+                    entry["supports"] = [*entry["supports"], clip_helpers.DEFAULT_TOKEN]
         body["helper_loras"] = found
     if ltx_lora:
         lora = clip_ltx_lora.catalog([item.spec for item in catalog.engines])

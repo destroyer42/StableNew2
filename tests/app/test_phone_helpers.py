@@ -27,8 +27,12 @@ from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
 from src.video.motion_intent import length_policy
 from src.video.motion_rerun import RERUN_LINEAGE_FIELD, intent_snapshot, rerun_submission_form
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
-from src.video.wan_helper_loras import helper_lora_projection, resolve_helper_loras
-from src.video.workflow_frame_count import frame_count_policy
+from src.video.wan_helper_loras import (
+    default_helper_slots,
+    helper_lora_projection,
+    resolve_helper_loras,
+)
+from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 from tests.app.test_phone_control_clips import LTX_ID, STANDARD_ID, TICK, Env, stage
 from tests.helpers.make_video_313 import RECOMMENDED_ID
 from tests.helpers.review_gateway_fakes import validate_def
@@ -105,6 +109,7 @@ def test_the_engines_section_publishes_the_catalog_only_when_asked() -> None:
     # The desktop form's own bounds, names and defaults.
     projection = helper_lora_projection(engine_catalog().default.spec)
     catalog = offered["helper_loras"]
+    projection.pop("default_slots")  # said per engine, by a supports token
     assert {key: catalog[key] for key in projection} == projection
     assert catalog["step"] == 0.1
     assert f"{RECOMMENDED_ID} 1.1.0" in catalog["workflows"]
@@ -567,3 +572,34 @@ def test_the_slots_go_only_to_a_gateway_that_takes_them(features, sent) -> None:
     info = GatewayPublisher._info(publisher, client, Path("clip.mp4"), Event())
 
     assert ("helpers" in info) is sent
+
+
+def test_a_new_clip_starts_at_81_frames_with_the_first_two_helpers_on_pc_and_phone() -> None:
+    body = engines_section(helpers=True).body
+    catalog = body["helper_loras"]
+    said = [
+        {"helper": item["id"], "high": item["default"], "low": item["default"]}
+        for item in catalog["helpers"][: catalog["slots"]]
+    ]
+    assert "default_slots" not in catalog  # the section has no member for it
+    for entry, item in zip(body["engines"], engine_catalog().engines, strict=True):
+        slots = default_helper_slots(item.spec)
+        assert ("default_helpers" in entry["supports"]) == bool(slots)
+        if entry["helpers"]:
+            # One rule: what the phone fills from the listed helpers is what the PC fills.
+            assert slots == said == helper_lora_projection(item.spec)["default_slots"]
+            assert [s["helper"] for s in slots] == [GENERAL, DR]
+            assert entry["length"]["default_frames"] == 81
+            assert parse_frame_count(item.spec, "") == 81
+            assert parse_frame_count(item.spec, "49") == 49
+            assert resolve_helper_loras(item.spec, slots)  # admissible as it stands
+        else:
+            assert slots == []
+
+
+def test_an_engine_without_helpers_keeps_its_own_start() -> None:
+    others = [
+        item.spec for item in engine_catalog().engines if helper_lora_projection(item.spec) is None
+    ]
+    assert others
+    assert all(default_helper_slots(spec) == [] for spec in others)
