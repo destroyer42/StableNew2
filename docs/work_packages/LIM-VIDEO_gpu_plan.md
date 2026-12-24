@@ -51,7 +51,7 @@ PR-VID-190 acceptance harness (the same one the other physical video acceptances
 It reuses that harness unchanged for the isolated scratch workspace and queue, the resource sampler, preflight and
 teardown, and submits through the production chain `VideoWorkflowController -> NJR -> JobService -> SQLite ->
 PipelineRunner.run_njr -> ComfyWorkflowVideoBackend`. It never stops a process it did not start. Its planning half is
-tested offline (`tests/video/test_lim_video_sizes.py`); its GPU half has not been run.
+tested offline (`tests/video/test_lim_video_sizes.py`); its GPU half ran on 2026-12-04, 12 of 12 jobs completed (see "Run record 2026-12-04" below).
 
 1. Write `cases.json` next to the 12 pictures (paths relative to the file):
 
