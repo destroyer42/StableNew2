@@ -99,7 +99,6 @@ VERIFY_TIMEOUT_SECONDS = 300
 #: A cycle checks at most this many cached copies it has not yet checked in this process (self-heal).
 CACHE_CHECKS_PER_CYCLE = 8
 
-
 #: LEARNING-DAILY-TEN: the gateway takes a sitting with items left out.
 PARTIAL_FEATURE = gateway_flags.RATING_PARTIAL
 
