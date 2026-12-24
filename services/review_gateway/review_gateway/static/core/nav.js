@@ -3,10 +3,10 @@
 
 import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
-import { el, show } from "./dom.js";
+import { el, show, view } from "./dom.js";
 import { actionCard } from "./kit/card.js";
 import { LABELS, t } from "./labels.js";
-import { register, tabOf } from "./router.js";
+import { register, route, tabOf } from "./router.js";
 import { loadScopes } from "./session.js";
 import { slots } from "./slots.js";
 
@@ -61,6 +61,16 @@ async function showMore(params, view) {
   show(t("core.tab.more"), false, ...moreGroups([...rows, { group: "phone", row: settings }])); // Settings stays last
 }
 
+// PHONE-CREATE-REDRAW: the Create screens that are drawn without waiting for the grants (the others wait for them).
+const DRAWN_AT_ONCE = ["#/create", "#/create/scenes"];
+
+// Never under the owner's hands: not with a sheet open, a field filled in or the list scrolled down.
+function redrawForGrants() {
+  if (!DRAWN_AT_ONCE.includes(location.hash) || document.getElementById("sheet") || window.scrollY > 0) return;
+  if ([...view.querySelectorAll("input:not([type=checkbox], [type=radio]), textarea")].some((field) => field.value)) return;
+  route();
+}
+
 // Before the features register, so that a feature's own screen replaces the one here.
 export function registerTabScreens() {
   register({ pattern: "#/create", tab: "create", render: showCreate });
@@ -92,4 +102,5 @@ export function buildTabs() {
   const links = tabs.map(({ id, label, hash }) => el("a", { href: hash, "data-tab": id, text: label, hook: `tabs.${id}` }));
   document.body.append(el("nav", { id: "tabs", "aria-label": t("core.tabs"), hook: "core.tabs" }, links));
   bus.on("route:start", () => mark(tabOf(location.hash)));
+  bus.on("session:grants", redrawForGrants);
 }
