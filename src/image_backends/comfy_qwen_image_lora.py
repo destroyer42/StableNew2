@@ -34,19 +34,25 @@ if TYPE_CHECKING:
     from src.image_backends.comfy_qwen_image_profile import QwenImageProfile
 
 _LORA_TAG = compile_tag(LORA_OR_LYCO)
-_VALUE_21 = re.compile(r"^(?:[a-z0-9]+/)?qwenimage21.*$")
+#: ``Qwen 2.1`` is the wording of public download pages; it squashes to ``qwen21``.
+_VALUE_21 = re.compile(r"^(?:(?:[a-z0-9]+/)?qwenimage21.*|qwen21)$")
 _VALUE_QWEN_IMAGE = re.compile(r"^(?:[a-z0-9]+/)?qwenimage.*$")
 _names_other_family = _names_family_other_than("Qwen-Image")
+#: ``qwen_image_2`` is what one training tool writes into 2.1 LoRAs. Like a bare ``Qwen`` it does not name the model.
+_TRAINER_LABEL = "qwenimage2"
 
 
 def _not_20b(raw: Any) -> bool:
-    return _names_other_family(raw) or _VALUE_21.match(_squash(raw)) is not None
+    value = _squash(raw)
+    return _names_other_family(raw) or value == _TRAINER_LABEL or _VALUE_21.match(value) is not None
 
 
 def _not_21(raw: Any) -> bool:
     value = _squash(raw)
     return _names_other_family(raw) or (
-        _VALUE_QWEN_IMAGE.match(value) is not None and _VALUE_21.match(value) is None
+        value != _TRAINER_LABEL
+        and _VALUE_QWEN_IMAGE.match(value) is not None
+        and _VALUE_21.match(value) is None
     )
 
 
@@ -81,12 +87,14 @@ def _attention_widths(shapes: dict[str, tuple[int, ...]]) -> set[int]:
 
 
 def _proves_21(record: Any) -> tuple[str, str] | None:
-    """A file labelled just "Qwen" (which names no model) is a 2.1 LoRA when its layers are 4096 wide.
+    """A file labelled ``Qwen`` or ``qwen_image_2`` (no model named) is a 2.1 LoRA when its layers are 4096 wide.
 
     There is no such proof for 20B: the Edit and Layered models are other models of the same shape.
     """
 
-    if not any(_squash(raw) == "qwen" for _source, raw in _evidence_items(record)):
+    if not any(
+        _squash(raw) in ("qwen", _TRAINER_LABEL) for _source, raw in _evidence_items(record)
+    ):
         return None
     for location in getattr(record, "locations", None) or ():
         path = getattr(location, "path", None)
@@ -114,7 +122,7 @@ QWEN_IMAGE_20B_RULE = LoraFitRule(
 QWEN_IMAGE_21_RULE = LoraFitRule(
     label="Qwen-Image 2.1",
     values=frozenset(
-        {"qwenimage21", "qwen/qwenimage21", "qwenimage21turbo", "qwen/qwenimage21turbo"}
+        {"qwen21", "qwenimage21", "qwen/qwenimage21", "qwenimage21turbo", "qwen/qwenimage21turbo"}
     ),
     normalize=_squash,
     names_other=_not_21,

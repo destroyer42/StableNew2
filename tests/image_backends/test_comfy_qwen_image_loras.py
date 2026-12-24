@@ -93,6 +93,9 @@ def _build(profile, loras=()):
         ("Qwen/Qwen-Image-2.1-Turbo", "incompatible", "compatible"),
         ("Qwen-Image-Edit", "unverified", "incompatible"),
         ("Qwen", "unverified", "unverified"),
+        ("qwen_image_2", "incompatible", "unverified"),
+        ("Qwen 2.1", "incompatible", "compatible"),
+        ("qwen_image_layered", "unverified", "incompatible"),
         ("", "unverified", "unverified"),
         ("Flux.1 D", "incompatible", "incompatible"),
     ],
@@ -116,6 +119,24 @@ def test_a_file_that_only_says_qwen_is_settled_by_its_header_for_21_alone(tmp_pa
     # A header without the Qwen label proves nothing either; nor does one that cannot be read.
     for record in (_record("", wide), _record("Qwen", tmp_path / "gone")):
         assert classify_lora_fit(QWEN_IMAGE_21_RULE, "x", record).status.value == "unverified"
+
+
+def test_the_trainer_label_qwen_image_2_is_settled_by_the_header(tmp_path):
+    wide, narrow = write_lora(tmp_path / "w", 4096), write_lora(tmp_path / "n", 3072)
+
+    def fit(rule, side, path):
+        record = _record(side, path)
+        record.embedded_metadata = {"ss_base_model_version": "qwen_image_2"}
+        return classify_lora_fit(rule, "x", record).status.value
+
+    assert fit(QWEN_IMAGE_21_RULE, "", wide) == "compatible"
+    for path in (narrow, tmp_path / "gone"):
+        assert fit(QWEN_IMAGE_21_RULE, "", path) == "unverified"
+    for side in ("Qwen-Image-2.1", "Qwen 2.1"):
+        assert fit(QWEN_IMAGE_21_RULE, side, wide) == "compatible"
+    # 20B never takes it, not even beside a side file that names 20B.
+    for side in ("", "Qwen 2.1", "Qwen-Image"):
+        assert fit(QWEN_IMAGE_20B_RULE, side, wide) != "compatible"
 
 
 def test_the_header_check_refuses_a_lora_comfyui_would_silently_skip(tmp_path):
@@ -193,8 +214,8 @@ def test_old_versions_judge_nothing_and_a_repeated_or_fourth_lora_is_refused():
     ("profile", "listed"),
     [
         (QWEN_IMAGE_20B_FP8_PROFILE_V5, ["twenty"]),
-        (QWEN_IMAGE_21_PROFILE_V3, ["two-one", "qwen-wide"]),
-        (QWEN_IMAGE_21_TURBO_PROFILE_V3, ["two-one", "qwen-wide"]),
+        (QWEN_IMAGE_21_PROFILE_V3, ["two-one", "qwen-wide", "trainer-wide"]),
+        (QWEN_IMAGE_21_TURBO_PROFILE_V3, ["two-one", "qwen-wide", "trainer-wide"]),
     ],
 )
 def test_the_menu_lists_only_files_that_fit(tmp_path, profile, listed):
@@ -204,6 +225,7 @@ def test_the_menu_lists_only_files_that_fit(tmp_path, profile, listed):
         "qwen-wide": _record("Qwen", write_lora(tmp_path / "w", 4096)),
         "flux": _record("Flux.1 D"),
         "silent": _record(""),
+        "trainer-wide": _record("qwen_image_2", write_lora(tmp_path / "t", 4096)),
     }
     files = [resource(name, record=record) for name, record in records.items()]
     names, note = menu_loras(files, policy_for_profile(profile))

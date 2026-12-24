@@ -247,6 +247,31 @@ def test_a_mislabelled_file_is_stopped_before_comfyui_gets_the_job(tmp_path):
     assert client.payloads == []
 
 
+def test_a_qwen_image_2_labelled_lora_passes_the_job_check(tmp_path, monkeypatch):
+    header = write_lora(tmp_path / "trainer.safetensors", 4096)
+    record = SimpleNamespace(
+        sha256="b" * 64,
+        embedded_metadata={"ss_base_model_version": "qwen_image_2"},
+        locations=(SimpleNamespace(sidecar_metadata={}, path=header),),
+        compatibility=SimpleNamespace(status=CompatibilityStatus.UNKNOWN, family=None),
+    )
+    made_up = _Registry.__call__
+    monkeypatch.setattr(
+        _Registry,
+        "__call__",
+        lambda self, name: (
+            classify_lora_fit(self.rule, name, record)
+            if name == "q21-style"
+            else made_up(self, name)
+        ),
+    )
+    runner, client = _runner(tmp_path, 4096)
+    job = _pipeline_job(qwen.QWEN_IMAGE_21_PROFILE_V3, "A teapot <lora:q21-style:1>")
+    _run(runner, client, job, [("q21-style", 1)])
+    with pytest.raises(qwen.QwenImageProfileError, match="q21-style"):
+        _pipeline_job(qwen.QWEN_IMAGE_20B_FP8_PROFILE_V5, "A teapot <lora:q21-style:1>")
+
+
 @pytest.mark.parametrize(
     ("old", "name"),
     [
