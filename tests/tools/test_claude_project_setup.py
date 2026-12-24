@@ -183,7 +183,7 @@ def test_project_settings_carry_deny_rules_only() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "model"), [("gate-runner", "claude-sonnet-5-5"), ("explorer", "claude-haiku-5-5")]
+    ("name", "model"), [("gate-runner", "claude-sonnet-5-6"), ("explorer", "claude-haiku-5-5")]
 )
 def test_agents_pin_model_and_effort(name, model) -> None:
     lines = (ROOT / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8").splitlines()
