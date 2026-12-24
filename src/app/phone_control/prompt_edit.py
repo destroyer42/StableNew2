@@ -34,6 +34,8 @@ from src.app.phone_control.plan import (
     ControlHandler,
 )
 from src.app.phone_control.prompt_batch import edited_words, take_edits
+from src.app.phone_control.prompt_words import shown_words as shown_words
+from src.app.phone_control.prompt_words import unchanged_words as unchanged_words
 from src.app.phone_control.validate import (
     SEED_MAX,
     SettingError,
@@ -94,8 +96,6 @@ MODES = {
 _REWORK = "another_model"
 _SOURCE_BYTES = 256 * 1024 * 1024
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
-#: A drive or share path inside a prompt. A prompt's own ``\(`` escapes are not paths and stay.
-_PATH = re.compile(r"(?<!\w)[A-Za-z]:[\\/][^\s,;\"'()]*|\\\\[^\s,;\"'()\\]+\\[^\s,;\"'()]*")
 _ESCAPE = re.compile(r"\\([()\[\]{}])")
 _HINTS = {
     "regenerate": "A fresh picture from the same recipe. Keep the seed to see what only your words changed.",
@@ -112,23 +112,6 @@ class _Source:
     record: NormalizedJobRecord
     snapshot: str
     seed: int
-
-
-def unchanged_words(sent: str, recorded: str, limit: int) -> bool:
-    """Whether ``sent`` says what the picture recorded, or what the phone was shown of it."""
-
-    def line(text: str) -> str:
-        return " ".join(text.split())
-
-    seen = (recorded, shown_words(recorded, len(recorded)), shown_words(recorded, limit))
-    return line(sent) in {line(text) for text in seen}
-
-
-def shown_words(text: str, limit: int) -> str:
-    """A recorded prompt as the phone is sent it: no drive or share path, within the transport bound."""
-
-    reduced = _PATH.sub(lambda found: PureWindowsPath(found.group(0)).name, text)
-    return reduced[:limit]
 
 
 def _edit(

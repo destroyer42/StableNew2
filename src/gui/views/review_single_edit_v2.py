@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.image_backends.operation_compatibility import OperationAssessment
 from src.review.workflow_adapter import ReviewWorkflowAdapter
 
 
@@ -51,6 +52,26 @@ class SingleEditChoice:
     _workflow_adapter: ReviewWorkflowAdapter
     _get_text: Callable[[tk.Text], str]
     _sync_edit_box_to_mode: Callable[[str], None]
+
+    _refresh_effective_settings: Callable[[], None]
+
+    def _make_single_edit_vars(self) -> None:
+        self.klein_edit_var = tk.BooleanVar(value=False)
+        self.ideogram46_edit_var = tk.BooleanVar(value=False)
+        self.qwen_edit_var = tk.BooleanVar(value=False)
+        self._klein_snapshot = None
+
+    def _watch_single_edits(self) -> None:
+        for variable in (self.klein_edit_var, self.ideogram46_edit_var, self.qwen_edit_var):
+            variable.trace_add("write", lambda *_, chosen=variable: self._on_edit_toggled(chosen))
+            variable.trace_add("write", lambda *_: self._refresh_effective_settings())
+
+    def _comfy_edit_readiness(self) -> OperationAssessment | None:
+        """The readiness of the checked edit on ComfyUI, or ``None`` when neither is checked."""
+
+        if self.ideogram46_edit_var.get():
+            return self._workflow_adapter.assess_ideogram46_edit()
+        return self._workflow_adapter.assess_qwen_edit() if self.qwen_edit_var.get() else None
 
     def _build_single_edit_checks(self, run_box: Any) -> None:
         klein_check = ttk.Checkbutton(
@@ -120,15 +141,6 @@ class SingleEditChoice:
                 self._workflow_adapter.with_qwen_edit_request,
             )
         return None
-
-    def _on_klein_edit_toggled(self) -> None:
-        self._on_edit_toggled(self.klein_edit_var)
-
-    def _on_ideogram46_edit_toggled(self) -> None:
-        self._on_edit_toggled(self.ideogram46_edit_var)
-
-    def _on_qwen_edit_toggled(self) -> None:
-        self._on_edit_toggled(self.qwen_edit_var)
 
     def _on_edit_toggled(self, chosen: tk.BooleanVar) -> None:
         if chosen.get():

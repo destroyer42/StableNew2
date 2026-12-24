@@ -372,7 +372,9 @@ def test_review_klein_repeated_checked_callbacks_keep_the_original_snapshot(tk_r
         before = _review_state(tab)
         tab.klein_edit_var.set(True)
         for _ in range(3):
-            tab._on_klein_edit_toggled()  # still checked: forced values are now in effect, snapshot must not change
+            tab._on_edit_toggled(
+                tab.klein_edit_var
+            )  # still checked: forced values are now in effect, snapshot must not change
         tab.klein_edit_var.set(True)
         tab.klein_edit_var.set(False)
         assert _review_state(tab) == before
