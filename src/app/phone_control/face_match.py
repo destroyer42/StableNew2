@@ -11,9 +11,10 @@ from typing import Any
 from src.app.face_match.words import FaceMatch
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
+from src.utils import review_gateway_flags as gateway_flags
 
 #: The gateway feature that takes the section; an older gateway is sent none.
-FACE_MATCH_FEATURE = "face_match"
+FACE_MATCH_FEATURE = gateway_flags.FACE_MATCH
 SECTION = "face_match"
 BUILD_SECONDS = 30.0
 

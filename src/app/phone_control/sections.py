@@ -39,15 +39,16 @@ from src.app.review_gateway_protocol import (
 )
 from src.app.review_gateway_settings import SETTINGS, descriptors
 from src.utils import LogContext, log_with_ctx
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 #: PHONE-BATCH PB-3a: the gateway part that takes ``params.batch`` on a fix (its health feature).
-BATCH_FEATURE = "phone_batch"
+BATCH_FEATURE = gateway_flags.PHONE_BATCH
 #: PHONE-BATCH PB-3b: the gateway part that also takes ``prompt_edit`` in the ``batch`` member's actions.
-TWEAK_FEATURE = "batch_tweak"
+TWEAK_FEATURE = gateway_flags.BATCH_TWEAK
 #: BATCH-CONTINUE: the gateway part that also takes ``continue_clip`` and ``rerun_clip`` in the ``batch`` member's actions.
-CLIPS_FEATURE = "batch_clips"
+CLIPS_FEATURE = gateway_flags.BATCH_CLIPS
 #: A transport bound per document (the gateway's JSON limit is 64 KiB).
 MAX_SECTION_BYTES = 60 * 1024
 RESEND_SECONDS = 600.0

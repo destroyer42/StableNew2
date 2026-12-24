@@ -42,10 +42,11 @@ from src.learning.model_facts import (
     match_entry,
 )
 from src.learning.model_run_history import FailureGroup
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
-FEATURE: Final = "model_pages"
+FEATURE: Final = gateway_flags.MODEL_PAGES
 SECTION: Final = "model_pages"
 _UNREADABLE: Final = (
     OSError,

@@ -49,6 +49,7 @@ from src.app.review_gateway_protocol import (
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
 from src.learning import probe_rating
 from src.review import review_scores
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.clip_audio import clip_has_sound
 from src.video.movement_setup import FEATURE as SETUP_FEATURE
@@ -70,7 +71,7 @@ from src.video.video_eval_rating_task import (
 
 log = logging.getLogger(__name__)
 
-FEATURE = "rating_tasks"
+FEATURE = gateway_flags.RATING_TASKS
 #: An unchanged set is sent again this often, which repairs a gateway that lost its data.
 HEARTBEAT_SECONDS = 600.0
 #: A cycle encodes at most this many clips, so a large sitting never holds phone decisions back for long.
@@ -98,9 +99,8 @@ VERIFY_TIMEOUT_SECONDS = 300
 #: A cycle checks at most this many cached copies it has not yet checked in this process (self-heal).
 CACHE_CHECKS_PER_CYCLE = 8
 
-
 #: LEARNING-DAILY-TEN: the gateway takes a sitting with items left out.
-PARTIAL_FEATURE = "rating_partial"
+PARTIAL_FEATURE = gateway_flags.RATING_PARTIAL
 
 
 def default_rating_folder() -> Path:
@@ -640,9 +640,9 @@ class RatingTaskSync:
             spec,
             busy,
             cancel,
-            mark_sound="item_sound" in client.features,
-            thumbs="rating_thumbs" in client.features,
-            reference_thumbs="rating_reference_thumbs" in client.features,
+            mark_sound=gateway_flags.ITEM_SOUND in client.features,
+            thumbs=gateway_flags.RATING_THUMBS in client.features,
+            reference_thumbs=gateway_flags.RATING_REFERENCE_THUMBS in client.features,
         )
         if spec.partial and PARTIAL_FEATURE in client.features:
             # An older gateway is not told: it then wants every item answered.

@@ -21,10 +21,11 @@ from typing import Any, Final
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
 from src.image_backends.forge_klein_lora import LoraTag, extract_lora_tags
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
-FEATURE: Final = "picture_loras"
+FEATURE: Final = gateway_flags.PICTURE_LORAS
 SECTION: Final = "picture_loras"
 STEP: Final = 0.05
 DEFAULT_WEIGHT: Final = 0.8
