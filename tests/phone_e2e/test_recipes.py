@@ -240,9 +240,8 @@ def test_more_lists_renames_and_deletes_recipes(phone, gateway) -> None:
     phone.locator("#tabs a", has_text="More").click()
     phone.get_by_role("button", name="Recipes (3)").click()
     expect(phone.locator("#title")).to_have_text("Recipes")
-    expect(phone.get_by_role("heading", name="Pictures")).to_be_visible()
-    expect(phone.get_by_role("heading", name="Clips")).to_be_visible()
     expect(phone.locator(".recipe-row", has_text="Desk portrait")).to_contain_text("from the PC")
+    hook(phone, "recipes.tabs").locator("[data-segment='clips']").click()
     phone.locator(".recipe-row", has_text="Little wave").click()
 
     expect(phone.locator("#title")).to_have_text("Little wave")
@@ -306,6 +305,8 @@ def test_more_lists_renames_and_deletes_recipes(phone, gateway) -> None:
         },
     )
     expect(phone.locator("#title")).to_have_text("Recipes")
+    expect(phone.locator(".recipe-row")).to_have_count(0)  # back on Clips, now empty
+    hook(phone, "recipes.tabs").locator("[data-segment='images']").click()
     expect(phone.locator(".recipe-row")).to_have_count(2)
 
 

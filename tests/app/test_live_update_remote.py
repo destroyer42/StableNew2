@@ -806,14 +806,14 @@ def test_the_composed_queue_view_is_counts_only(remote):
             return self.paused
 
     queue = Queue()
-    runner = SimpleNamespace(current_job_id=None)
+    runner = SimpleNamespace(running_jobs=lambda: [])
     app = SimpleNamespace(job_service=SimpleNamespace(job_queue=queue, runner=runner))
     built = build_remote_update(app, remote["service"], spawn=Spawned())
 
     assert built.status_payload()["queue"] == {"state": "idle", "queued": 3}
     queue.paused = True
     assert built.status_payload()["queue"] == {"state": "paused", "queued": 3}
-    runner.current_job_id = "job-1"
+    runner.running_jobs = lambda: ["job-1"]
     assert built.status_payload()["queue"] == {"state": "running", "queued": 3}
     unknown = build_remote_update(SimpleNamespace(), remote["service"], spawn=Spawned())
     assert unknown.status_payload()["queue"] == {"state": "unknown", "queued": 0}

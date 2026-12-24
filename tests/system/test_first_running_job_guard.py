@@ -15,9 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 NAMES = {"current_job", "current_job_id", "get_current_job"}
 
 ALLOWED = {
-    "src/app/runtime_stack.py::build_live_update_service.busy",
-    "src/app/runtime_stack.py::build_remote_update.queue_state",
-    "src/app/runtime_stack.py::build_review_gateway_sync.busy",
     "src/controller/app_controller.py::AppController.__init__",
     "src/controller/app_controller.py::AppController.on_stop_clicked",
     "src/controller/app_controller_services/shutdown_coordinator.py::close_repository_for_forced_exit",
@@ -26,7 +23,6 @@ ALLOWED = {
     "src/gui/site_connection_dialog.py::SiteConnectionDialog.__init__.preview_idle",
     "src/gui/views/daily_ten_window.py::open_daily_ten.busy",
     "src/queue/job_queue.py::JobQueue._running_locked",
-    "src/services/watchdog_system_v2.py::SystemWatchdogV2._execution_owner",
     "src/utils/diagnostics_bundle_v2.py::_select_bundle_job_summary",
 }
 
