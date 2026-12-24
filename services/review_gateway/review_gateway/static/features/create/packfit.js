@@ -1,6 +1,7 @@
 // PMF-1: a pack's mark for the chosen model family, and the model the owner chose.
 
 import { section } from "../../core/catalog.js";
+import { el } from "../../core/dom.js";
 
 // PMF-1: the marks the PC worked out for each model family (section pack_fit), in the design's order. None from an
 // older PC or gateway: the list is then names only, as before.
@@ -21,14 +22,17 @@ export function fitLine(fit) {
   return fit.left_out?.length ? `leaves out ${leftOutText(fit.left_out)}` : "";
 }
 // KLEIN-NAG-DEFAULT: FLUX.2 Klein on ComfyUI takes a negative prompt, which costs about a second a picture. Nothing for
-// Klein on Forge. ``checkpoint`` is the picked one's file name; without a pick, the PC names the family "(Comfy)".
-export function negativeCostLine(checkpoint) {
+// Klein on Forge. Without a picked checkpoint, the PC names the family "(Comfy)".
+export function negativeCostLine(settings, values) {
+  const choices = settings?.settings?.find((entry) => entry.key === "model")?.choices || [];
+  const checkpoint = values.model ? choices.find((choice) => choice.id === values.model)?.label || values.model : "";
   const models = fitBody()?.models || [];
   const family = chosenModel(models);
-  if (family !== "flux2_klein") return "";
+  if (family !== "flux2_klein") return null;
   const label = models.find((model) => model.id === family)?.label || "";
   const comfy = checkpoint ? checkpoint.toLowerCase().includes("klein-4b-fp8-comfy") : label.endsWith("(Comfy)");
-  return comfy ? "A negative prompt adds about a second a picture. Leave it empty to switch it off." : "";
+  const text = "A negative prompt adds about a second a picture. Leave it empty to switch it off.";
+  return comfy ? el("p", { class: "muted", text, hook: "create.negative_cost" }) : null;
 }
 export function chosenModel(models) {
   let saved = "";

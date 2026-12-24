@@ -15,7 +15,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
@@ -23,6 +22,7 @@ from src.gui.prompt_target_presenter import NO_TARGET_LABEL
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
 from src.gui_v2.model_policy_projection import project_model_controls
 from src.image_backends import model_policy as mp
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.forge_klein_lora import KleinLoraDecision, KleinLoraStatus
 from src.image_backends.model_policy import ControlPolicy, FeaturePolicy, ModelPolicy, Support
 from src.utils.prompt_templates import list_prompt_templates

@@ -197,7 +197,6 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
     closeSheet();
     redraw();
   };
-  const cost = negativeCostLine(pickedCheckpoint(state.values));
   const reset = () => {
     dropDraft(pack, row);
     delete state.edits[row.index];
@@ -212,7 +211,7 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
     fields[0],
     loraPicker(boxes.positive, { id: state.values.model, family: chosenModel(fitBody()?.models || []) }),
     ...fields.slice(1),
-    cost ? el("p", { class: "muted", text: cost, hook: "create.negative_cost" }) : null,
+    negativeCostLine(settingsFor("run_pack"), state.values),
     ...(own?.nodes || []),
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,
@@ -229,13 +228,6 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
     ]),
   );
   if (askNow) variations?.ask();
-}
-
-// The file name of the checkpoint picked for this run ("" when the PC's own is used).
-function pickedCheckpoint(values) {
-  if (!values.model) return "";
-  const spec = (settingsFor("run_pack")?.settings || []).find((entry) => entry.key === "model");
-  return (spec?.choices || []).find((choice) => choice.id === values.model)?.label || values.model;
 }
 
 function rowNode(pack, row, state, changed, redraw) {

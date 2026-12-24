@@ -27,7 +27,6 @@ from src.image_backends.comfy_klein_graphs import (
     graph_for_klein_comfy_profile,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_COMFY_PROFILE_V1,
     KLEIN_COMFY_PROFILE_V2,
     KLEIN_COMFY_PROFILE_V3,
     LATEST_KLEIN_COMFY_PROFILE,

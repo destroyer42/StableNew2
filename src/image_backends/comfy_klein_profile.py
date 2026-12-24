@@ -153,6 +153,10 @@ class KleinComfyProfile:
         return {"id": self.profile_id, "version": self.version}
 
 
+#: KLEIN-NAG-DEFAULT: said where a negative prompt is typed for FLUX.2 Klein on ComfyUI (measured: 1.2 s a picture).
+KLEIN_NEGATIVE_COST_NOTE = (
+    "A negative prompt adds about a second a picture. Leave it empty to switch it off."
+)
 KLEIN_COMFY_PROFILE_V1 = KleinComfyProfile(
     profile_id=KLEIN_COMFY_PROFILE_ID,
     display_name=KLEIN_COMFY_DISPLAY_NAME,

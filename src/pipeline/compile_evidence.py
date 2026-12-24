@@ -20,13 +20,13 @@ from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.forge_flux1_profile import Flux1Profile
 from src.image_backends.forge_klein_lora import LoraResolver, RegistryLoraResolver
 from src.image_backends.forge_zimage_profile import ZImageProfile
+from src.image_backends.frozen_negative import without_unfrozen_negative
 from src.image_backends.model_policy import (
     FamilyLookup,
     ModelPolicy,
     RegistryFamilyLookup,
     policy_for_profile,
     resolve_model_policy,
-    without_unfrozen_negative,
 )
 from src.image_backends.model_policy_lora import LoraEvidenceContext
 from src.prompting.prompt_compatibility import target_is_unverified
