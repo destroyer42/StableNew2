@@ -32,13 +32,18 @@ export function swipeChoice(dx, dy) {
 
 // Swipes on the stage. ``items`` is how many items are on screen: with more than one (a compare, a group) a swipe
 // decides nothing, whoever asks. ``media`` follows the finger; ``zoomed()`` and ``blocked(event)`` say when a gesture
-// is not a swipe (a zoomed picture, a video's scrub bar); ``onDecide(choice)`` takes keep | delete | favorite.
-export function swipeStage(stage, { media, items = 1, zoomed = () => false, blocked = () => false, onDecide, hook }) {
+// is not a swipe (a zoomed picture, a video's scrub bar); a choice ``allows(choice)`` refuses shows no hint and decides
+// nothing; ``onDecide(choice)`` takes keep | delete | favorite.
+export function swipeStage(stage, { media, items = 1, zoomed = () => false, blocked = () => false, allows = () => true, onDecide, hook }) {
   if (items !== 1) return;
   const hint = el("div", { class: "hint", hidden: "", hook });
   stage.append(hint);
   let start = null;
   let pointers = 0;
+  const choiceAt = (dx, dy) => {
+    const choice = swipeChoice(dx, dy);
+    return choice && allows(choice) ? choice : null;
+  };
   const reset = () => {
     start = null;
     if (!zoomed()) media.style.transform = "";
@@ -55,7 +60,7 @@ export function swipeStage(stage, { media, items = 1, zoomed = () => false, bloc
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     media.style.transform = `translate(${dx}px, ${Math.min(dy, 0)}px)`;
-    const choice = swipeChoice(dx, dy);
+    const choice = choiceAt(dx, dy);
     hint.hidden = !choice;
     if (choice) {
       hint.className = `hint ${choice}`;
@@ -65,7 +70,7 @@ export function swipeStage(stage, { media, items = 1, zoomed = () => false, bloc
   stage.addEventListener("pointerup", (event) => {
     pointers = Math.max(0, pointers - 1);
     if (!start) return;
-    const choice = swipeChoice(event.clientX - start.x, event.clientY - start.y);
+    const choice = choiceAt(event.clientX - start.x, event.clientY - start.y);
     reset();
     if (choice) onDecide(choice);
   });
