@@ -1318,7 +1318,9 @@ class PreviewPanelV2(ttk.Frame):
         stages = []
         if getattr(job, "stage_chain", None):
             stage_names = [
-                s.get("name", "?") if isinstance(s, dict) else s.stage_type for s in job.stage_chain
+                s.get("name", "?") if isinstance(s, dict) else s.stage_type
+                for s in job.stage_chain
+                if isinstance(s, dict) or s.enabled
             ]
             stages = stage_names
         else:
