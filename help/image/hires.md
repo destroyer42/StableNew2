@@ -1,27 +1,30 @@
 ---
 id: image.hires
-name: Enable Hires fix
-what: Turns on a second upscale-and-redetail pass. Use it when the base render is good but needs more final resolution or cleaner fine detail, knowing that it increases time and memory pressure.
-where: 'PC: Pipeline tab, txt2img card, Hires fix.'
+name: Hires fix
+aliases: [enable hires fix, two pass]
+what: "Makes the picture at your size, then enlarges it and redraws detail in a second pass."
+when: "Turn it on when you want more pixels and finer detail. Leave it off for a quick test."
+cost: "Takes clearly more time and graphics memory. Time: not measured."
+where: "PC: Pipeline tab, txt2img card, Hires fix."
 settings:
-- id: image.hires.upscaler
-  name: Upscaler
-  what: Chooses how the latent or image upscale is performed before the hires pass. Different upscalers trade speed, sharpness, and texture preservation differently.
-- id: image.hires.model
-  name: Hires model
-  what: Optional model override for the hires pass. Keep it on the base model unless you intentionally want the second pass to impose a different style or detail bias.
-- id: image.hires.factor
-  name: Upscale factor
-  what: Multiplier applied before the hires pass. Larger values produce more pixels and more cost. Around 1.5x-2.0x is a common safe range before artifacts and runtime start climbing sharply.
-- id: image.hires.steps
-  name: Hires steps
-  what: Extra denoising steps for the hires pass. Raise it when the upscale looks under-resolved, but avoid pushing it too high because the second pass can drift or waste time.
-- id: image.hires.denoise
-  name: Denoise
-  what: How aggressively the hires pass is allowed to redraw content. Lower values preserve the original composition; higher values can add detail but also alter pose, face, or clothing structure. Around 0.2-0.4 is a common safe band.
-- id: image.hires.use_base_model
-  name: Use base model during hires
-  what: When enabled, the hires pass keeps using the base checkpoint. Disable it only when you deliberately want the hires pass to use a separate model override.
-draft: true
-checked: '2026-12-23'
+  - id: image.hires.upscaler
+    name: Upscaler
+    what: "How the picture is enlarged before the second pass. They differ in speed, sharpness and texture."
+  - id: image.hires.model
+    name: Hires model
+    what: "Meant to use another model for the second pass. The job does not send it at present, so the same model is used."
+  - id: image.hires.factor
+    name: Upscale factor
+    what: "How many times wider and higher the second pass makes the picture. More pixels cost more time and memory."
+  - id: image.hires.steps
+    name: Hires steps
+    what: "Steps of the second pass. 0 uses the same number as Steps. Raise it if the enlarged picture looks unfinished."
+  - id: image.hires.denoise
+    name: Denoise
+    what: "How much the second pass may redraw. Low keeps the picture, high adds detail but can change face, pose or clothes."
+  - id: image.hires.use_base_model
+    name: Use base model during hires
+    what: "The job does not send this choice at present; the second pass uses the same model either way."
+related: [image.size, image.upscale]
+checked: "2026-12-24"
 ---
