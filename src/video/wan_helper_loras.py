@@ -49,7 +49,10 @@ from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_STANDARD_LIMITS_VERSION,
     WAN_A14B_VERSION,
 )
+from src.video.workflow_frame_count import frame_count_policy
 
+#: The clip length the default helper pair goes with (VIDEO-DEFAULT-81-HELPERS).
+DEFAULT_HELPER_FRAMES: Final = 81
 #: The form key a submission carries its slots under, and the stage-config / metadata key they are frozen as.
 HELPER_LORAS_KEY: Final = "helper_loras"
 MAX_HELPER_SLOTS: Final = 2
@@ -119,6 +122,24 @@ def accepts_helper_loras(spec: Any) -> bool:
     return identity in HELPER_WORKFLOWS
 
 
+def default_helper_slots(spec: Any) -> list[dict[str, Any]]:
+    """What a NEW clip's helper slots start with, on the PC and the phone: the first two built-in helpers at their own
+    strengths, on a workflow that takes helpers and starts at ``DEFAULT_HELPER_FRAMES``; else nothing.
+
+    The forms prefill it and the operator can change it. Nothing else applies it: a job, recipe or saved form that
+    names no helper still has none.
+    """
+
+    # The desktop passes its picker record, which carries the length projection, not the spec's policy.
+    frames = getattr(spec, "frame_count", None) or frame_count_policy(spec) or {}
+    if not accepts_helper_loras(spec) or frames.get("default") != DEFAULT_HELPER_FRAMES:
+        return []
+    return [
+        {"helper": item.helper_id, **dict.fromkeys(HALVES, item.default_strength)}
+        for item in WAN_HELPER_LORAS[:MAX_HELPER_SLOTS]
+    ]
+
+
 def helper_lora_projection(spec: Any) -> dict[str, Any] | None:
     """What an operator form needs to offer the slots, or None for a workflow without them."""
 
@@ -129,6 +150,7 @@ def helper_lora_projection(spec: Any) -> dict[str, Any] | None:
         "minimum": HELPER_STRENGTH_MIN,
         "maximum": HELPER_STRENGTH_MAX,
         "combined_maximum": HELPER_COMBINED_MAX,
+        "default_slots": default_helper_slots(spec),
         "helpers": [
             {
                 "id": item.helper_id,

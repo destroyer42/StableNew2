@@ -70,13 +70,15 @@ def test_the_summary_words_for_lengths_shapes_engines_and_drivers() -> None:
 
 #: With smoothing suggested and no RIFE on the host, the line says so.
 UNSMOOTHED = "not smoothed: RIFE not found · "
+#: A new clip starts with the default helper pair, which the line names.
+HELPERS = "( · helper [^·]+ [0-9.]+/[0-9.]+){2}"
 
 
 def test_prompt_only_summary(env) -> None:
     tab = env.tab
     tab.motion_intent_panel.choose_preset("Gesture")
     text = _summary(tab).replace(UNSMOOTHED, "")
-    assert re.fullmatch(r"A14B CK · [\d.]+ s · 3:4 · Gesture · new seed", text), text
+    assert re.fullmatch(r"A14B CK · [\d.]+ s · 3:4 · Gesture" + HELPERS + " · new seed", text), text
     tab.seed_var.set("391")
     assert _summary(tab).endswith("seed 391")
 
@@ -88,7 +90,7 @@ def test_start_and_end_image_summary(env) -> None:
     tab.end_anchor_var.set(make_image(env.path / "end.png", size=(768, 1024)))
     text = _summary(tab).replace(UNSMOOTHED, "")
     assert re.fullmatch(
-        r"A14B start/end( ⚠)? · [\d.]+ s · start\.png → end\.png · new seed", text
+        r"A14B start/end( ⚠)? · [\d.]+ s · start\.png → end\.png" + HELPERS + " · new seed", text
     ), text
 
 
