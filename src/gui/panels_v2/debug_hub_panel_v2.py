@@ -15,6 +15,7 @@ from typing import Any
 from src.gui.log_trace_panel_v2 import LogTracePanelV2
 from src.gui.panels_v2.api_failure_visualizer_v2 import ApiFailureVisualizerV2
 from src.gui.panels_v2.asset_readiness_tab_v2 import AssetReadinessTab
+from src.gui.view_contracts.running_jobs import running_jobs_of
 from src.gui.views.diagnostics_dashboard_v2 import DiagnosticsDashboardV2
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.utils import InMemoryLogHandler
@@ -151,6 +152,7 @@ class _PipelineTab(ttk.Frame):
             app_state.subscribe("history_items", self._on_history_updated)
             app_state.subscribe("queue_jobs", self._on_history_updated)
             app_state.subscribe("running_job", self._on_history_updated)
+            app_state.subscribe("running_jobs", self._on_history_updated)
             self._history_listener_registered = True
             self._on_history_updated()
 
@@ -192,12 +194,12 @@ class _PipelineTab(ttk.Frame):
             seen.add(job_id)
             choices.append((label, job_id))
 
-        running_job = getattr(self.app_state, "running_job", None)
-        if running_job is not None and getattr(running_job, "job_id", None):
-            _add(
-                str(running_job.job_id),
-                self._format_summary_label("RUNNING", running_job, str(running_job.job_id)),
-            )
+        for running_job in running_jobs_of(self.app_state):
+            if getattr(running_job, "job_id", None):
+                _add(
+                    str(running_job.job_id),
+                    self._format_summary_label("RUNNING", running_job, str(running_job.job_id)),
+                )
 
         for summary in list(getattr(self.app_state, "queue_jobs", []) or []):
             job_id = getattr(summary, "job_id", None)
@@ -297,6 +299,7 @@ class _PipelineTab(ttk.Frame):
                 pass
             try:
                 self.app_state.unsubscribe("running_job", self._on_history_updated)
+                self.app_state.unsubscribe("running_jobs", self._on_history_updated)
             except Exception:
                 pass
             self._history_listener_registered = False

@@ -279,6 +279,7 @@ def open_daily_ten(owner: Any) -> DailyTenWindow:
     """Open (or raise) the window for the Learning tab ``owner``."""
 
     from src.app.daily_ten_source import daily_ten_of, phone_sets_text
+    from src.controller.running_rows import jobs_in_runner
 
     existing: DailyTenWindow | None = getattr(owner, "_daily_ten_window", None)
     if existing is not None and existing.winfo_exists():
@@ -289,8 +290,7 @@ def open_daily_ten(owner: Any) -> DailyTenWindow:
     writer = getattr(owner, "learning_record_writer", None)
 
     def busy() -> bool:
-        runner = getattr(getattr(app, "job_service", None), "runner", None)
-        return bool(getattr(runner, "current_job_id", None))
+        return bool(jobs_in_runner(getattr(getattr(app, "job_service", None), "runner", None)))
 
     daily = daily_ten_of(app, records=getattr(writer, "records_path", None))
     window = DailyTenWindow(

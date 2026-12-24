@@ -108,7 +108,9 @@ class AppStateProjectionSink:
         app_state = self._app_state
         if app_state is None:
             return
-        if projection.running_job is not UNSET:
+        if projection.running_jobs is not UNSET:
+            app_state.set_running_jobs(projection.running_jobs)  # type: ignore[arg-type]
+        elif projection.running_job is not UNSET:
             app_state.set_running_job(projection.running_job)  # type: ignore[arg-type]
         if projection.runtime_status is not UNSET:
             app_state.set_runtime_status(projection.runtime_status)  # type: ignore[arg-type]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -20,7 +21,9 @@ from src.controller.running_rows import (
     pc_row,
     pc_stage_labels,
     running_id_facts,
+    show_rows,
 )
+from src.gui.app_state_v2 import AppStateV2
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.serial_attempt import CONSENT_KEY
@@ -354,3 +357,51 @@ def test_stop_button_asks_the_runner_list(monkeypatch) -> None:
     monkeypatch.setattr(app.job_service, "_runner", runner)
     AppController.on_stop_clicked(app)
     assert asked == ["cancel"]
+
+
+# The application's state (FARM-2A-3) ---------------------------------------------------------------------------
+
+
+@BOTH_ORDERS
+def test_the_app_state_lists_every_running_job_with_its_own_start(order) -> None:
+    app = make_test_app_controller()
+    assert app.app_state.running_jobs == ()
+    jobs = {name: _job(name) for name in order}
+    for hour, name in enumerate(order, start=1):
+        jobs[name].started_at = datetime(2026, 1, 1, hour)
+        app._on_job_started(jobs[name])
+
+    assert _ids(app.app_state.running_jobs) == ["pc", "mac"]
+    assert app.app_state.running_job is app.app_state.running_jobs[0]
+    assert [row.started_at for row in app.app_state.running_jobs] == [
+        jobs["pc"].started_at,
+        jobs["mac"].started_at,
+    ]
+
+    app._on_job_finished(jobs["pc"])
+    assert _ids(app.app_state.running_jobs) == ["mac"]
+    assert app.app_state.running_job.started_at == jobs["mac"].started_at
+    app._on_job_finished(jobs["mac"])
+    assert app.app_state.running_jobs == () and app.app_state.running_job is None
+
+
+def test_the_pipeline_controllers_rows_fill_the_same_list() -> None:
+    state, rows = AppStateV2(), RunningRows()
+    pc, mac = _job("pc"), _job("mac")
+    show_rows(state, rows, mac, None)
+    assert _ids(state.running_jobs) == ["mac"]
+    show_rows(state, rows, pc, None)
+    assert _ids(state.running_jobs) == ["pc", "mac"] and state.running_job.job_id == "pc"
+    show_rows(state, rows, None, mac)
+    assert _ids(state.running_jobs) == ["pc"]
+    show_rows(state, rows, None, pc)
+    assert state.running_jobs == () and state.running_job is None
+
+
+def test_cancel_and_return_names_the_job_only_when_asked_to() -> None:
+    pipeline = MagicMock()
+    app = make_test_app_controller(pipeline_controller=pipeline, _stopping_display=None)
+    app.on_cancel_job_and_return_v2()
+    pipeline.on_cancel_job_and_return_v2.assert_called_once_with()
+    app.on_cancel_job_and_return_v2("mac")
+    pipeline.on_cancel_job_and_return_v2.assert_called_with("mac")

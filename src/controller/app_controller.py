@@ -2386,13 +2386,13 @@ class AppController:
         if cancel_token and hasattr(cancel_token, "cancel"):
             cancel_token.cancel()
 
-    def on_cancel_job_and_return_v2(self) -> None:
-        """Cancel the running job and return it to the bottom of the queue.
+    def on_cancel_job_and_return_v2(self, job_id: str | None = None) -> None:
+        """Cancel the running job, or only ``job_id``, and return it to the bottom of the queue.
 
         PR-GUI-F3: Allows user to cancel a job but keep it for retry later.
         """
-        self._begin_stopping_row()
-        self.pipeline_controller.on_cancel_job_and_return_v2()
+        self._begin_stopping_row(job_id)
+        self.pipeline_controller.on_cancel_job_and_return_v2(*([job_id] if job_id else []))
         cancel_token = getattr(self, "_cancel_token", None)
         if cancel_token and hasattr(cancel_token, "cancel"):
             cancel_token.cancel()

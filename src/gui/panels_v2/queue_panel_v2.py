@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any
@@ -36,6 +36,7 @@ from src.gui.view_contracts.queue_status_contract import (
     resolve_queue_status_display,
     resolve_queue_status_from_label,
 )
+from src.gui.view_contracts.running_jobs import pc_job_first, running_jobs_of
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerContent, ActionExplainerPanel
 from src.pipeline.job_models_v2 import (
     JobQueueItemDTO,
@@ -453,7 +454,9 @@ class QueuePanelV2(ttk.Frame):
 
     def _queue_total_text(self) -> str:
         """QUEUE-JOB-DETAILS: the waiting jobs' estimates plus the rest of the running job's; never an invented one."""
-        running = [job for job in self._jobs if self._job_status_value(job) == "running"]
+        running = pc_job_first(
+            [job for job in self._jobs if self._job_status_value(job) == "running"]
+        )
         queued = [job for job in self._jobs if job not in running]
         started = getattr(getattr(self.app_state, "runtime_status", None), "started_at", None)
         total = estimate_queue(
@@ -476,7 +479,7 @@ class QueuePanelV2(ttk.Frame):
         queued_position, queued_indices = self._selected_queued_position()
         has_selected_queued_position = queued_position is not None
         last_queued_position = len(queued_indices) - 1
-        running_job = getattr(self.app_state, "running_job", None) if self.app_state else None
+        running_jobs = running_jobs_of(self.app_state)
         selected_before_last = (
             has_selection
             and selected_is_queued
@@ -497,7 +500,7 @@ class QueuePanelV2(ttk.Frame):
             send=(
                 self._can_send_job(
                     has_queued_jobs=has_queued_jobs,
-                    running_job=running_job,
+                    running_job=running_jobs[0] if running_jobs else None,
                     is_queue_paused=self._is_queue_paused,
                 )
                 and self._controller_supports("on_queue_send_job_v2")
@@ -1000,11 +1003,12 @@ class QueuePanelV2(ttk.Frame):
         # QUEUE-JOB-DETAILS: each row says what the job is and its history-based estimate
         stats_service = self._duration_stats()
         rendered_rows: list[str] = []
+        marked = self._marked_ids()
         for i, job in enumerate(self._jobs):
             estimate = estimate_job(stats_service, job) if stats_service is not None else None
             line = format_job_line(job, estimate)
             # PR-GUI-F2: 1-based order number prefix, and a marker on the running job
-            marker = "▶" if self._running_job_id and job.job_id == self._running_job_id else " "
+            marker = "▶" if job.job_id in marked else " "
             rendered_rows.append(
                 f"#{i + 1} {marker}{line}" if marker != " " else f"#{i + 1}  {line}"
             )
@@ -1104,14 +1108,14 @@ class QueuePanelV2(ttk.Frame):
         self.auto_run_var.set(auto_run)
         self._dispatch_hold = str(getattr(app_state, "queue_dispatch_hold", "") or "")
 
-        running_job = getattr(app_state, "running_job", None)
+        running_jobs = running_jobs_of(app_state)
         queue_count = len(self._jobs)
 
         # Update pause/resume button
         self.pause_resume_button.configure(text="Resume Queue" if is_paused else "Pause Queue")
 
         # Update status label
-        self._update_queue_status_display(is_paused, running_job, queue_count)
+        self._update_queue_status_display(is_paused, running_jobs, queue_count)
         self._update_button_states()
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         self._record_refresh_metric("update_from_app_state", elapsed_ms)
@@ -1215,12 +1219,13 @@ class QueuePanelV2(ttk.Frame):
             )
 
     def _update_queue_status_display(
-        self, is_paused: bool, running_job: Any | None, queue_count: int
+        self, is_paused: bool, running_jobs: Sequence[Any], queue_count: int
     ) -> None:
         """Update the queue status label text and color."""
         state = resolve_queue_status_display(
             is_paused=bool(is_paused),
-            has_running_job=running_job is not None,
+            has_running_job=bool(running_jobs),
+            running_count=len(running_jobs),
             queue_count=int(queue_count or 0),
             dispatch_hold=self._dispatch_hold,
         )
@@ -1278,6 +1283,12 @@ class QueuePanelV2(ttk.Frame):
             self._running_job_id = new_id
             # Refresh the display to show/hide the running indicator
             self.update_jobs(self._jobs)
+
+    def _marked_ids(self) -> set[str]:
+        """The rows with a ▶: the running job, and while more than one runs all of them."""
+        listed = running_jobs_of(self.app_state)
+        ids = {job.job_id for job in listed} if len(listed) > 1 else set()
+        return ids | {self._running_job_id} if self._running_job_id else ids
 
     def get_running_job_queue_position(self) -> int | None:
         """Get the 1-based queue position of the running job, if present.
@@ -1362,7 +1373,8 @@ class QueuePanelV2(ttk.Frame):
                 # Remove from queue display if completed/failed/cancelled
                 self.remove_job(job_id)
                 if self._running_job_id == job_id:
-                    self._running_job_id = None
+                    left = (job.job_id for job in running_jobs_of(self.app_state))
+                    self._running_job_id = next((row for row in left if row != job_id), None)
                 self._refresh_display()
 
     def _on_dispatch_hold_changed(self) -> None:
@@ -1371,7 +1383,7 @@ class QueuePanelV2(ttk.Frame):
             return
         self._dispatch_hold = str(getattr(self.app_state, "queue_dispatch_hold", "") or "")
         self._update_queue_status_display(
-            self._is_queue_paused, getattr(self.app_state, "running_job", None), len(self._jobs)
+            self._is_queue_paused, running_jobs_of(self.app_state), len(self._jobs)
         )
 
     def _on_queue_jobs_changed(self) -> None:

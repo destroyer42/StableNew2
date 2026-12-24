@@ -16,8 +16,6 @@ NAMES = {"current_job", "current_job_id", "get_current_job"}
 
 ALLOWED = {
     "src/controller/running_rows.py::jobs_in_runner",
-    "src/gui/site_connection_dialog.py::SiteConnectionDialog.__init__.preview_idle",
-    "src/gui/views/daily_ten_window.py::open_daily_ten.busy",
     "src/queue/job_queue.py::JobQueue._running_locked",
 }
 

@@ -324,6 +324,7 @@ class PipelineTabFrame(ttk.Frame):
                 self.app_state.subscribe("job_draft", self._on_job_draft_changed)
                 self.app_state.subscribe("queue_jobs", self._on_queue_jobs_changed)
                 self.app_state.subscribe("running_job", self._on_running_job_changed)
+                self.app_state.subscribe("running_jobs", self._on_running_job_changed)
                 self.app_state.subscribe("runtime_status", self._on_runtime_status_changed)
                 self.app_state.subscribe("queue_status", self._on_queue_status_changed)
                 self.app_state.subscribe("is_queue_paused", self._on_queue_control_changed)
