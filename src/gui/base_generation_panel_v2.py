@@ -238,7 +238,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         row_idx += 1
 
         self._profile_strip = GenerationProfileStrip(
-            parent, controller_getter=self._profile_controller, wraplength=COMPACT_HINT_WRAPLENGTH
+            parent, controller_getter=self._profile_controller
         )
         self._profile_strip.grid(row=row_idx, column=0, columnspan=4, sticky="ew", pady=(0, 4))
         row_idx += 1

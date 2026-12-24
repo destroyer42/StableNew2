@@ -44,7 +44,7 @@ def _with_recipe_strengths(
 ) -> tuple[PackPromptIntent, list[dict[str, Any]]]:
     """The recipe's strength on every LoRA the pack already has, in the pack's place, and what that changed."""
 
-    wanted = dict((name.lower(), weight) for name, weight in extras.loras)
+    wanted = {name.lower(): weight for name, weight in extras.loras}
     replaced: dict[str, dict[str, Any]] = {}
 
     def note(name: str, before: Any, weight: float) -> None:
