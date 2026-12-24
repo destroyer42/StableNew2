@@ -28,6 +28,7 @@ from src.controller.app_controller_services.pack_draft_service import (
 from src.controller.app_controller_services.pack_run_settings import (
     capture_run_context,
     decide_run_settings,
+    run_extras_fit,
 )
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
@@ -216,10 +217,22 @@ class PhonePreviewHost:
             matrix_overrides=dict(command.row_matrices),
         )
         require_current()
+        chosen = config_snapshot.get("txt2img") or {}
+        extras_fit = run_extras_fit(
+            run_context,
+            str(
+                chosen.get("model")
+                or chosen.get("model_name")
+                or config_snapshot.get("model")
+                or ""
+            ),
+        )
         jobs = tuple(
             compiler.get_preview_jobs_for_request(
                 PreviewRequest(
-                    tuple(entries), use_state_fallback=False, global_policy=command.global_policy
+                    tuple(entries),
+                    use_state_fallback=False,
+                    global_policy=(*command.global_policy, ("extras_fit", extras_fit)),
                 )
             )
         )
@@ -231,7 +244,13 @@ class PhonePreviewHost:
             for job in jobs
         ):
             raise SiteOutputError("image_preview_required")
-        return PhonePreviewInput(pack.name, jobs, require_current, settings_note=run_settings.note)
+        return PhonePreviewInput(
+            pack.name,
+            jobs,
+            require_current,
+            settings_note=run_settings.note,
+            left_out=dict(extras_fit.left_out) if extras_fit is not None else {},
+        )
 
     def compile_rework(
         self, catalog: SiteOutputCatalog, key: str, digest: str, stage: str
