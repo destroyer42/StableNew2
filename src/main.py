@@ -897,6 +897,11 @@ def main() -> None:
 
     face_match = start_face_match(app_controller)
 
+    # ASSET-REGISTRY-STALE: new or moved model files get their hash while no job runs.
+    from src.app.asset_catch_up import start_asset_catch_up
+
+    start_asset_catch_up(app_controller)
+
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
             app_controller,

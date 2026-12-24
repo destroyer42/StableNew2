@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 
 from src.ai_assist.contracts import OutcomeCode
 from src.assets import AssetRegistry
+from src.assets import registry as registry_module
 from src.gui.generation_profile_strip import GenerationProfileStrip
 from src.gui_v2.generation_profile_projection import build_strip_view
 from tests.gui_v2.test_ai_suggestions_112 import journey  # noqa: F401 - fixture
@@ -140,20 +142,21 @@ def test_a_direct_ai_refresh_supersedes_a_slow_poll_result(journey) -> None:  # 
     assert "fresh action" in j.flow.explanation.cget("text")
 
 
-def test_registry_cache_is_complete_for_a_second_thread_while_it_loads(tmp_path) -> None:
+def test_registry_cache_is_complete_for_a_second_thread_while_it_loads(
+    tmp_path, monkeypatch
+) -> None:
     """The strip worker and Tk can both reach one shared registry; neither may see it half-loaded."""
     registry = AssetRegistry(tmp_path, cache_path=tmp_path / "cache.json")
     reading = threading.Event()
     release = threading.Event()
-    original = registry._read_cache_file
+    original = registry_module.read_cache_file
 
-    def slow_read():
+    def slow_read(path, **kwargs):
         reading.set()
         release.wait(5)
-        state, version, _entries = original()
-        return state, version, {"known": {}}
+        return replace(original(path, **kwargs), entries={"known": {}})
 
-    registry._read_cache_file = slow_read  # type: ignore[method-assign]
+    monkeypatch.setattr(registry_module, "read_cache_file", slow_read)
     seen: list[dict] = []
     first = threading.Thread(target=registry._load)
     first.start()
