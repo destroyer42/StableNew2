@@ -91,7 +91,7 @@ def test_new_character_is_created_opened_and_shows_its_steps(
     dialog.adult_var.set(True)
     dialog.ai_var.set(True)
     dialog.save_button.invoke()
-    assert listed(frame) == [("Character A", "Step 4 of 8")]
+    assert listed(frame) == [("Character A", "Step 3 of 8")]
     assert frame.walk is not None and frame.walk.steps[1].state == DONE
     (character,) = shelf.list_latest()
     assert character.revision == 2
@@ -209,8 +209,8 @@ def test_a_step_that_is_not_built_says_so_and_is_passed_over(
         paths.append(str(path))
     made = shelf.create("Character A", pictures=paths, **READY)
     frame.open_character(made.character_id)
-    assert frame.walk is not None and frame.walk.current == 4
-    for number in (3, 7, 8):
+    assert frame.walk is not None and frame.walk.current == 3
+    for number in (7, 8):
         frame.show_step(number)
         assert any("Not built yet" in text for text in frame.shown_texts())
 
@@ -272,6 +272,9 @@ def studio(
     source = tmp_path / "reference.png"
     Image.new("RGB", (768, 1024), (80, 60, 40)).save(source)
     character = shelf.create("Character A", pictures=[source], **READY)
+    runs = StepRunStore(shelf)  # the angles of step 3 are done, so the tab is at the pictures
+    angles = runs.create(character.character_id, "reference_sheet")
+    runs.update(character.character_id, "reference_sheet", angles.run_id, state=DONE)
     service = SimpleNamespace(
         submit_njrs=submit_njrs, history_store=SimpleNamespace(get_job_entries=read)
     )

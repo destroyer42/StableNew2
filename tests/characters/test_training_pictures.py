@@ -118,7 +118,7 @@ def bench(tmp_path: Path) -> Bench:
 
 
 def test_the_default_plan_is_a_hundred_pictures_and_queues_nothing(bench: Bench) -> None:
-    assert bench.walk().next.action_id == coaching.PLAN
+    assert bench.walk().next.action_id == coaching.ANGLES  # step 3 comes first (CTW-3)
     run = bench.pictures.make_plan(bench.cid)
 
     view = bench.pictures.view(run)

@@ -63,6 +63,7 @@ QUEUE_ORDER: Final = "queue_order"
 ITEM_SOUND: Final = "item_sound"
 ANALYTICS: Final = "analytics"
 BACKEND_STATUS: Final = "backend_status"
+CHARACTER_ANGLES: Final = "character_angles"
 CHARACTER_PICTURES: Final = "character_pictures"
 CHARACTER_SET: Final = "character_set"
 CHARACTER_REFERENCE: Final = "character_reference"
@@ -160,6 +161,7 @@ ALL_FLAGS: Final = frozenset(
         ITEM_SOUND,
         ANALYTICS,
         BACKEND_STATUS,
+        CHARACTER_ANGLES,
         CHARACTER_PICTURES,
         CHARACTER_SET,
         CHARACTER_REFERENCE,

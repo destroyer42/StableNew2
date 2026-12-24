@@ -242,3 +242,21 @@ def test_a_save_that_fails_halfway_leaves_nothing(
     assert len(calls) == 2
     assert files(shelf) == before
     assert shelf.latest(made.character_id) == made
+
+
+def test_an_approved_angle_is_copied_by_content_and_a_changed_file_is_not(
+    shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    made = shelf.create("Character A")
+    source = picture(tmp_path, 1)
+    digest = characters.sha256_file(source)
+    given = (made.character_id, source, digest, "front", "f" * 64, "run-0001")
+    view = shelf.keep_view(*given)
+    assert view is not None and shelf.keep_view(*given) == view
+    saved = shelf.save(made.character_id, expected_revision=1, views=(view,))
+    assert shelf.latest(made.character_id) == saved and saved.views == (view,)
+    source.write_bytes(picture(tmp_path, 2).read_bytes())
+    assert shelf.keep_view(*given) is None
+    source.unlink()
+    assert shelf.keep_view(*given) is None
+    assert shelf.view_path(made.character_id, view).is_file()
