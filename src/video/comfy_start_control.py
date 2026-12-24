@@ -16,6 +16,8 @@ from src.video.comfy_runtime_setup import ComfyLaunchFacts
 
 # A start waiting for another start to end looks at its cancel token this often.
 _START_LOCK_SLICE_SECONDS = 0.1
+# An exited child's last lines may still be in the pipe when its exit is seen.
+_EXIT_OUTPUT_DRAIN_SECONDS = 2.0
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -74,6 +76,30 @@ def bounded_output_tail(lines: list[str]) -> list[str]:
 
     useful = [text for line in lines if (text := _ANSI_ESCAPE.sub("", line).rstrip())]
     return [line[:240] for line in useful[-10:]]
+
+
+def startup_failure_detail(
+    manager: Any, managed: Any, base_url: str, error: Exception, *, waited_seconds: float
+) -> str:
+    """Bounded diagnostics for a ComfyUI ``manager`` owns that failed to get ready.
+
+    Read before the manager releases ``managed``, its process, whose output tails end with it. Nothing outside that
+    launch is looked for or inspected.
+    """
+
+    process = manager.process
+    pid = getattr(process, "pid", None)
+    return_code = process.poll() if process is not None else None
+    if return_code is not None and managed is not None:
+        managed.wait_output_drained(_EXIT_OUTPUT_DRAIN_SECONDS)
+    process_state = "alive" if return_code is None else f"exited (return code {return_code})"
+    return (
+        "Managed ComfyUI did not become ready "
+        f"(pid={pid}, process={process_state}, endpoint={base_url}, "
+        f"timeout_seconds={manager.readiness_timeout_seconds}, waited_seconds={waited_seconds:.0f}): {error}; "
+        f"stdout_tail={bounded_output_tail(manager.get_stdout_tail())!r}; "
+        f"stderr_tail={bounded_output_tail(manager.get_stderr_tail())!r}"
+    )
 
 
 def manager_base_url(manager: Any) -> str:
@@ -167,4 +193,5 @@ __all__ = [
     "bounded_output_tail",
     "manager_base_url",
     "saved_and_environment_launch",
+    "startup_failure_detail",
 ]

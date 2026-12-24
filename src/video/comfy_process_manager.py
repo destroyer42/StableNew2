@@ -35,8 +35,8 @@ from src.video.comfy_start_control import (
     ComfyProcessExited,
     ComfyStartupError,
     StartControl,
-    bounded_output_tail,
     saved_and_environment_launch,
+    startup_failure_detail,
 )
 from src.video.managed_comfy_runtime import (
     CK_ATTENTION_FLAG,
@@ -67,8 +67,6 @@ OWNED_COLD_START_MIN_SECONDS = 180.0
 OWNED_START_STALL_SECONDS = 60.0
 OWNED_START_MAX_SECONDS = 900.0
 _ACTIVITY_SAMPLE_SECONDS = 5.0
-# An exited child's last lines may still be in the pipe when its exit is seen.
-_EXIT_OUTPUT_DRAIN_SECONDS = 2.0
 
 
 # Seconds between looks at the launch tree while the exit watcher waits for the launcher to exit.
@@ -581,7 +579,9 @@ class ComfyProcessManager:
             if self.owns_process:
                 waited = time.monotonic() - waiting_since
                 # The message first: it reads the live process and its output.
-                detail = self._startup_failure_detail(base_url, exc, waited_seconds=waited)
+                detail = startup_failure_detail(
+                    self, self._managed, base_url, exc, waited_seconds=waited
+                )
                 if not self._became_ready:
                     self._stop_never_ready()
                 raise ComfyLaunchFailed(detail) from exc
@@ -677,31 +677,6 @@ class ComfyProcessManager:
         if self._config.base_url:
             return self._config.base_url
         return os.environ.get("STABLENEW_COMFY_BASE_URL", "http://127.0.0.1:8188")
-
-    def _startup_failure_detail(
-        self, base_url: str, error: Exception, *, waited_seconds: float
-    ) -> str:
-        """Return bounded diagnostics for a failed process this manager owns.
-
-        The manager already retains bounded output tails.  Including them here
-        preserves the state available at readiness failure before an owner
-        releases its process, without discovering or inspecting any external
-        runtime.
-        """
-
-        process = self.process
-        pid = getattr(process, "pid", None)
-        return_code = process.poll() if process is not None else None
-        if return_code is not None and self._managed is not None:
-            self._managed.wait_output_drained(_EXIT_OUTPUT_DRAIN_SECONDS)
-        process_state = "alive" if return_code is None else f"exited (return code {return_code})"
-        return (
-            "Managed ComfyUI did not become ready "
-            f"(pid={pid}, process={process_state}, endpoint={base_url}, "
-            f"timeout_seconds={self.readiness_timeout_seconds}, waited_seconds={waited_seconds:.0f}): {error}; "
-            f"stdout_tail={bounded_output_tail(self.get_stdout_tail())!r}; "
-            f"stderr_tail={bounded_output_tail(self.get_stderr_tail())!r}"
-        )
 
 
 def get_global_comfy_process_manager() -> ComfyProcessManager | None:
