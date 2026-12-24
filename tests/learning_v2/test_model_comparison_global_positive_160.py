@@ -371,7 +371,12 @@ def test_inline_adapter_token_in_global_terms_is_admitted_like_authored_prose_fo
 
 
 def test_unsupported_inline_global_terms_do_not_refuse_an_executor_owned_only_study(tmp_path):
-    arms_for(tmp_path, [SDXL, "peer.safetensors"], config=global_baseline(text="rim light <lora:glow:0.5>"))
+    _, arms = arms_for(
+        tmp_path,
+        [SDXL, "peer.safetensors"],
+        config=global_baseline(text="rim light <lora:glow:0.5>"),
+    )
+    assert len(arms) == 2
 
 
 @pytest.mark.parametrize(

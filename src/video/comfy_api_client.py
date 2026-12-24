@@ -246,7 +246,7 @@ class ComfyApiClient:
     def open_progress_socket(
         self, client_id: str, *, timeout: float = 1.0
     ) -> ComfyProgressStream | None:
-        """The websocket that reports the progress of prompts queued as ``client_id``, or ``None`` (display only)."""
+        """The websocket that reports the progress of prompts queued as ``client_id``, or ``None``."""
 
         try:
             return ComfyProgressStream.connect(self.base_url, client_id, timeout=timeout)

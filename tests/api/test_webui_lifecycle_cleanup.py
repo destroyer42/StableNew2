@@ -138,16 +138,17 @@ class TestSDWebUIClientClose(unittest.TestCase):
         # Should not raise
         client.close()
 
+        client._session.close.assert_called_once()
+
     def test_client_destructor_calls_close(self) -> None:
         """Verify __del__ calls close() to clean up on garbage collection."""
         client = SDWebUIClient()
         client.close = Mock()
 
-        # Trigger deletion
-        del client
+        # Call the finalizer itself: ``del`` does not say when it runs
+        client.__del__()
 
-        # Note: __del__ is not guaranteed to be called immediately in tests,
-        # but the pattern is established and documented
+        client.close.assert_called_once()
 
 
 class TestClearGlobalWebUIProcessManager(unittest.TestCase):
@@ -176,6 +177,8 @@ class TestClearGlobalWebUIProcessManager(unittest.TestCase):
         clear_global_webui_process_manager()
         # Should not raise
         clear_global_webui_process_manager()
+
+        self.assertIsNone(get_global_webui_process_manager())
 
     def test_multiple_clears_are_idempotent(self) -> None:
         """Verify multiple calls to clear are safe."""
@@ -306,17 +309,6 @@ class TestClientCloseWithMockedSession(unittest.TestCase):
         client.close()
 
         mock_session.close.assert_called_once()
-
-    def test_close_called_on_del(self) -> None:
-        """Verify close() is called when client is garbage collected."""
-        client = SDWebUIClient()
-        close_method = Mock()
-        client.close = close_method
-
-        # Delete the client
-        del client
-
-        # Note: __del__ may or may not be called in tests, but the pattern exists
 
     def test_multiple_closes_safe(self) -> None:
         """Verify calling close() multiple times is safe."""

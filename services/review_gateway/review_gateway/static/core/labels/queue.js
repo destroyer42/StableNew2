@@ -14,6 +14,7 @@ export const queue =
       "done": "Done today",
       "earlier": "Earlier"
     },
+    "running_on": { "local": "On this PC", "mac": "On the Mac", "unreadable": "Its computer cannot be read" },
     "engine_last_ran": "last ran {age} ago",
     "cancel": {
       "held": "Cancelling {job}",

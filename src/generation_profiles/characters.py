@@ -19,6 +19,7 @@ import json
 import re
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -376,31 +377,37 @@ class CharacterShelf:
 
     # ------------------------------------------------------------------ writing
 
-    def _copy_picture(self, character_id: str, source: Path) -> CharacterReference:
-        """Copy one picture into the character's folder under its content name."""
+    @staticmethod
+    def read_picture(source: Path) -> tuple[CharacterReference, bytes]:
+        """The bytes of one picture and the content name its copy gets. Nothing is written."""
 
         try:
             data = source.read_bytes()
             with Image.open(io.BytesIO(data)) as image:
                 suffix = _SUFFIXES.get(str(image.format))
                 image.verify()
-        except (OSError, ValueError, SyntaxError) as exc:
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
             raise ProfileStoreError(f"{source.name} could not be read as a picture.") from exc
         if suffix is None:
             raise ProfileStoreError(f"{source.name} is not a PNG, JPEG or WebP picture.")
         digest = hashlib.sha256(data).hexdigest()
-        reference = CharacterReference(f"{digest[:16]}{suffix}", digest, note=source.name)
+        return CharacterReference(f"{digest[:16]}{suffix}", digest, note=source.name), data
+
+    def _copy_picture(self, character_id: str, reference: CharacterReference, data: bytes) -> bool:
+        """Write the copy of one picture that was read; ``False`` when it was already there."""
+
         target = self.reference_path(character_id, reference)
         try:
             if not target.exists():
                 atomic_publish_bytes(target, data)
-            elif sha256_file(target) != digest:
+                return True
+            if sha256_file(target) != reference.sha256:
                 raise ProfileStoreError(
                     f"The kept copy {target.name} has changed; it was not overwritten."
                 )
         except OSError as exc:
-            raise ProfileStoreError(f"Could not copy {source.name}: {exc}") from exc
-        return reference
+            raise ProfileStoreError(f"Could not copy {reference.note}: {exc}") from exc
+        return False
 
     def _publish(
         self,
@@ -408,19 +415,34 @@ class CharacterShelf:
         kept: tuple[CharacterReference, ...],
         pictures: Iterable[str | Path],
     ) -> Character:
-        character = build(kept)  # a refused field is refused before any picture is copied
+        """Write the revision, or nothing: every picture is read before the first is copied, and the copies this call
+        made are taken away again when a later one, or the revision, cannot be written."""
+
+        character = build(kept)  # a refused field is refused before any picture is read
         character_id = character.character_id
         references = kept
+        copies: list[tuple[CharacterReference, bytes]] = []
         for source in pictures:
-            copied = self._copy_picture(character_id, Path(source))
-            if all(item.sha256 != copied.sha256 for item in references):
-                references += (copied,)
+            read, data = self.read_picture(Path(source))
+            copies.append((read, data))
+            if all(item.sha256 != read.sha256 for item in references):
+                references += (read,)
                 character = build(references)
         path = self._directory(character_id) / f"r{character.revision:04d}.json"
+        written: list[Path] = []
         try:
-            atomic_publish_json(path, character.to_dict(), indent=2, ensure_ascii=False)
-        except (OSError, TypeError, ValueError) as exc:
-            raise ProfileStoreError(f"Could not save the character: {exc}") from exc
+            for reference, data in copies:
+                if self._copy_picture(character_id, reference, data):
+                    written.append(self.reference_path(character_id, reference))
+            try:
+                atomic_publish_json(path, character.to_dict(), indent=2, ensure_ascii=False)
+            except (OSError, TypeError, ValueError) as exc:
+                raise ProfileStoreError(f"Could not save the character: {exc}") from exc
+        except ProfileStoreError:
+            for copy in written:
+                with suppress(OSError):
+                    copy.unlink()
+            raise
         return character
 
     @staticmethod

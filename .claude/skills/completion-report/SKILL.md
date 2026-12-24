@@ -12,7 +12,8 @@ only assembles the report; those files own the rules.
    known limits, sorted into AGENTS.md section 8's four categories. Keep the
    categories apart; write N/A, NOT RUN, NOT TESTED or HOLD where that is the
    truth.
-3. Usage: take the task-start timestamp and session ids recorded before
+3. Usage: for an open pull request, run `python tools/usage_report.py --pr <number>`; it fills the figures itself.
+   Otherwise take the task-start timestamp and session ids recorded before
    discovery. Your own Claude Code id is the name of the `.jsonl` this session
    writes under `~/.claude/projects/<project>/`. Run, with one `--session` per
    participating session (`claude:<id>` or `codex:<id>`):

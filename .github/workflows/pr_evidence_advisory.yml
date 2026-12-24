@@ -1,8 +1,8 @@
 name: PR evidence advisory
 
 # PR-DEVEX-EVIDENCE-870. Reports missing or contradictory completion-evidence fields in the PR body
-# (tools/ci/check_pr_evidence.py). Advisory only: it is not a branch-protection check, never blocks a merge and
-# writes nothing (no comments, labels, statuses or repository changes); a malformed event fails it visibly.
+# (tools/ci/check_pr_evidence.py). It is not a branch-protection check. Findings are advisory, except that missing
+# token figures fail the job (USAGE-LEDGER-COVERAGE); it writes nothing (no comments, labels, statuses or repository changes); a malformed event fails it visibly.
 #
 # Trust boundary (tools/ci/ci_truth.py enforces this file's shape):
 #   - Unprivileged pull_request trigger, the same trust level ci.yml already gives PR code: a read-only token,

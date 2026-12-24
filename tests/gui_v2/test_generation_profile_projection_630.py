@@ -200,11 +200,16 @@ def test_the_text_uses_the_whole_width_of_the_strip(tk_root, host: FakeHost) -> 
 
 
 def test_strip_without_a_controller_is_inert(tk_root) -> None:
-    strip = GenerationProfileStrip(tk_root, controller_getter=lambda: None)
+    asked: list[object] = []
+    strip = GenerationProfileStrip(
+        tk_root, controller_getter=lambda: None, name_prompt=lambda *args: asked.append(args) or "x"
+    )
     strip.refresh()
     strip._on_selected()
     strip.restore()
     strip.save_as_custom()
+    assert asked == []  # no name is asked for when there is nothing to save it with
+    assert strip._refs == (None,) and strip._reading is False
 
 
 def test_base_panel_applies_profile_values_without_touching_other_controls(
@@ -258,8 +263,11 @@ def test_choosing_a_checkpoint_in_the_panel_applies_the_profile_through_the_cont
 
 
 def test_a_failing_profile_controller_never_blocks_model_selection(tk_root) -> None:
+    reached: list[str] = []
+
     class Broken:
-        def on_model_chosen(self, _name: str) -> None:
+        def on_model_chosen(self, name: str) -> None:
+            reached.append(name)
             raise RuntimeError("boom")
 
         def add_listener(self, _fn: object) -> None:
@@ -269,6 +277,7 @@ def test_a_failing_profile_controller_never_blocks_model_selection(tk_root) -> N
         tk_root, controller=SimpleNamespace(generation_profiles=Broken()), include_vae=True
     )
     panel._on_model_chosen()
+    assert reached  # the failing controller was called and its error stayed inside the panel
 
 
 @pytest.mark.parametrize("available_sampler", ["DPM++ 2M", "Euler"])

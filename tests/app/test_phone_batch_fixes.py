@@ -143,13 +143,15 @@ def test_the_fix_answers_and_the_settings_section_may_carry_what_the_phone_reads
         "acknowledged_at": utc_text(datetime.now(UTC)),
         "receipt": {"result": {"fix_hands": {"runs_before": 3}}},
     }
-    Draft202012Validator({"$defs": SCHEMA["$defs"], "$ref": "#/$defs/acknowledgement"}).validate(
-        answer
+    acknowledgement = Draft202012Validator(
+        {"$defs": SCHEMA["$defs"], "$ref": "#/$defs/acknowledgement"}
     )
+    assert list(acknowledgement.iter_errors(answer)) == []
     body = {"sets": [], "batch": {"max_items": 50, "actions": sorted(protocol.BATCH_ACTIONS)}}
-    Draft202012Validator(
+    settings = Draft202012Validator(
         {"$defs": SCHEMA["$defs"], "$ref": "#/$defs/section_body_settings"}
-    ).validate(body)
+    )
+    assert list(settings.iter_errors(body)) == []
 
 
 # -- the provenance -----------------------------------------------------------------------------------------------------

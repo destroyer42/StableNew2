@@ -1,9 +1,10 @@
 // Generated from help/ by `python tools/help_wiki.py build`. Do not edit.
 
+import { PAGES as characters } from "./characters.js";
 import { PAGES as faces } from "./faces.js";
 import { PAGES as image } from "./image.js";
 import { PAGES as motion } from "./motion.js";
 import { PAGES as recipes } from "./recipes.js";
 import { PAGES as video } from "./video.js";
 
-export const HELP = { ...faces, ...image, ...motion, ...recipes, ...video };
+export const HELP = { ...characters, ...faces, ...image, ...motion, ...recipes, ...video };

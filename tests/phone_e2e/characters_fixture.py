@@ -229,3 +229,35 @@ def making_body() -> dict[str, Any]:
         4, {"id": "make_pictures", "label": "Make the next 3 pictures"}
     )
     return body
+
+
+def reference_body(*digests: str, revision: int = 3) -> dict[str, Any]:
+    """Step 2 of character B (CTW-2): the last of its pictures has a warning. Character A did not fit."""
+
+    good = [{"text": "PNG, a format that works", "ok": True}, {"text": "768 pixels", "ok": True}]
+    small = [good[0], {"text": "300 pixels: small", "ok": False}]
+    return {
+        "characters": [
+            {
+                "id": "char-b",
+                "revision": revision,
+                "name": "Character B",
+                "trigger": "chr_b",
+                "class_word": "woman",
+                "build_phrase": "",
+                "confirmed_adult": True,
+                "confirmed_ai_generated": False,
+                "pictures": [
+                    {
+                        "sha256": digest,
+                        "ok": number < len(digests),
+                        "checks": good if number < len(digests) else small,
+                    }
+                    for number, digest in enumerate(digests, start=1)
+                ],
+            }
+        ],
+        "left_out": ["char-a"],
+        "max_pictures": 8,
+        "not_checked": "The face is not checked yet.",
+    }

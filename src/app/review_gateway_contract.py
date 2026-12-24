@@ -242,6 +242,21 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "rows",
         }
     ),
+    "character_reference": frozenset(
+        {
+            "act",
+            "character",
+            "revision",
+            "name",
+            "trigger",
+            "class_word",
+            "build_phrase",
+            "confirmed_adult",
+            "confirmed_ai_generated",
+            "pictures",
+            "reference",
+        }
+    ),
     "character_plan": frozenset(
         {
             "character",
@@ -368,6 +383,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "character_reference": frozenset(
+        {
+            "",
+        }
+    ),
     "character_plan": frozenset(
         {
             "",
@@ -472,6 +492,7 @@ SECTION_NAME = re.compile(
     r"|backend_status"
     r"|character_pictures"
     r"|character_set"
+    r"|character_reference"
     r"|character_starts"
     r"|characters"
     r"|face_match"

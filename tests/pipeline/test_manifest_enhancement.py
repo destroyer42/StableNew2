@@ -8,7 +8,15 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
+from src.controller.runtime_state import CancelToken
 from src.pipeline.executor import Pipeline
+from tests.pipeline.test_pipeline_runner_cancel_token import (
+    FakeConfigManager,
+    RecordingPipeline,
+    _build_record,
+    _build_runner,
+    _minimal_config,
+)
 
 
 class TestSeedExtraction:
@@ -207,44 +215,25 @@ class TestManifestEnhancement:
 class TestJobIDTracking:
     """Tests for job ID tracking through pipeline execution."""
 
-    def test_executor_receives_job_id(self):
-        """Executor should receive job_id from pipeline runner."""
-        # This would be tested in integration tests with real pipeline execution
-        # For now, we document the expected behavior
+    def test_executor_holds_the_job_id_only_while_the_job_runs(self, monkeypatch, tmp_path):
+        seen: list[str | None] = []
 
-        # Expected flow:
-        # 1. PipelineRunner.run_njr sets self._pipeline._current_job_id = njr.job_id
-        # 2. Executor stages use getattr(self, "_current_job_id", None) in manifests
-        # 3. Finally block clears self._pipeline._current_job_id = None
+        class _Recording(RecordingPipeline):
+            def run_txt2img_stage(self, *args, **kwargs):
+                seen.append(self._current_job_id)
+                return super().run_txt2img_stage(*args, **kwargs)
 
-        pass  # Placeholder for integration test
+        pipeline = _Recording()
+        runner = _build_runner(tmp_path, FakeConfigManager(_minimal_config()), pipeline)
+        monkeypatch.setattr(
+            "src.pipeline.pipeline_runner.write_run_metadata", lambda *args, **kwargs: None
+        )
+        record = _build_record(tmp_path, "job id")
 
-    def test_job_id_cleared_after_execution(self):
-        """Job ID should be cleared after pipeline completes."""
-        # Expected: finally block in run_njr clears _current_job_id
-        pass  # Placeholder for integration test
+        assert runner.run_njr(record, CancelToken()).success is True
 
-
-class TestTimingAccuracy:
-    """Tests for stage duration timing."""
-
-    def test_timing_uses_monotonic(self):
-        """Stage timing should use time.monotonic() for accuracy."""
-        # Verify that timing is done with monotonic clock
-        # This ensures timing is not affected by system clock changes
-
-        # Expected pattern in code:
-        # stage_start = time.monotonic()
-        # response = self._generate_images(...)
-        # stage_duration_ms = int((time.monotonic() - stage_start) * 1000)
-
-        pass  # Placeholder - verified by code review
-
-    def test_duration_in_milliseconds(self):
-        """Duration should be stored in milliseconds as integer."""
-        # Expected: stage_duration_ms is int type
-        # Example: 5.234 seconds -> 5234 ms
-        pass  # Placeholder - verified by code review
+        assert seen == [record.job_id]
+        assert pipeline._current_job_id is None
 
 
 class TestBackwardCompatibility:

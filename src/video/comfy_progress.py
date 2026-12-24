@@ -1,6 +1,7 @@
 """Show what a running ComfyUI prompt is doing (phase, sampling step, ETA), read from its loopback websocket.
 
-PR-VID-UX-315.  Display only: history polling stays the authority for success, failure, cancel and completion.  No
+PR-VID-UX-315.  History polling stays the authority for success, failure, cancel and completion; besides the display,
+``comfy_stall`` uses the events to tell a slow prompt from a stuck one, so a lost socket is opened again.  No
 thread is started: the loop that already waits for the history entry drains the socket without blocking.  The reader
 accepts only a loopback ``http`` ComfyUI and bounded, unfragmented frames; text frames are parsed, binary preview
 frames are discarded.  Anything unexpected closes it, and the caller shows the plain liveness counter again.
@@ -31,6 +32,10 @@ MAX_FRAME_BYTES = 1 << 20
 _MAX_HANDSHAKE_BYTES = 8192
 _MAX_DRAIN_BYTES = 4 << 20
 _MAX_STEPS = 100_000
+#: A lost socket is opened again after the first wait (ComfyUI must have dropped the old one: it keeps one per client
+#: id and forgets the id when that one ends), then after each further one.
+_REOPEN_FIRST_SECONDS = 5.0
+_REOPEN_NEXT_SECONDS = 30.0
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _TEXT, _BINARY, _CLOSE, _PING, _PONG = 0x1, 0x2, 0x8, 0x9, 0xA
 
@@ -203,8 +208,8 @@ class ComfyPromptProgress:
     passes not started yet whose step counts the graph states as numbers.  None until two steps have been seen.
 
     It also keeps, for the stage timing record (MATRIX-M5), when each of this prompt's ``executing`` events was read
-    from the socket (``arrivals()``).  That is the only use of the socket beyond the display: no new request or
-    connection, and nothing here can stop the display or the job.  An arrival is the time of the read that brought the
+    from the socket (``arrivals()``), and for ``comfy_stall`` how many events came (``signs``) and whether the socket
+    still brings them (``hears``).  Nothing here can stop the job.  An arrival is the time of the read that brought the
     event, so it is late by at most the wait since the read before (kept as the resolution).
     """
 
@@ -244,10 +249,35 @@ class ComfyPromptProgress:
         self._previous_read = clock()
         self._widest_gap: float | None = None
         self._problem: str | None = None
+        self.signs = 0
+        self._heard = False  # on the socket open now
+        self._lost: Any = None
+        self._reopen_at = 0.0
+
+    @property
+    def hears(self) -> bool:
+        """True while the socket is open and has brought an event of this prompt since it was (re)opened."""
+
+        return self._stream is not None and self._heard
+
+    def last_activity(self) -> str:
+        """The last node ComfyUI reported, in words; empty when none was."""
+
+        kind = self._classes.get(self._node, "")
+        return self._phase.label or _phase_of(kind) or kind
+
+    def _reopen(self) -> None:
+        if self._lost is None or self._ended_at is not None or self._clock() < self._reopen_at:
+            return
+        if self._lost.reopen():
+            logger.info("The ComfyUI progress socket is open again")
+            self._stream, self._lost, self._heard = self._lost, None, False
+        self._reopen_at = self._clock() + _REOPEN_NEXT_SECONDS
 
     def poll(self) -> ComfyPhase:
         """Apply whatever has arrived and return the phase.  Never raises."""
 
+        self._reopen()  # never raises
         if self._stream is not None:
             try:
                 texts = self._stream.read_messages()
@@ -267,7 +297,10 @@ class ComfyPromptProgress:
                         f"it stopped before the prompt's end ({type(exc).__name__}: {exc})"
                     )
                 self._phase = ComfyPhase()
+                lost = self._stream if hasattr(self._stream, "reopen") else None
                 self.close()
+                self._lost = lost
+                self._reopen_at = max(self._reopen_at, self._clock() + _REOPEN_FIRST_SECONDS)
         return self._phase
 
     def sampling_step(self) -> tuple[str, int, int] | None:
@@ -287,7 +320,9 @@ class ComfyPromptProgress:
         wait covers the few milliseconds the server may take to hand it over.
         """
 
+        self._lost = None  # the prompt is done: nothing is left to hear
         self.poll()  # never raises
+        self._lost = None
         for _ in range(int(grace_seconds / step_seconds) + 1):
             if self._stream is None or self._started_at is None or self._ended_at is not None:
                 break
@@ -318,10 +353,12 @@ class ComfyPromptProgress:
         Another prompt's events never count, nor does anything before this prompt's own start or after its end.
         """
 
-        if not isinstance(message, dict) or message.get("type") not in _TIMING_EVENTS:
-            return False
-        data = message.get("data")
+        data = message.get("data") if isinstance(message, dict) else None
         if not isinstance(data, dict) or data.get("prompt_id") != self._prompt_id:
+            return False
+        self.signs += 1  # any event that names this prompt, also a kind this reader does not show
+        self._heard = True
+        if message.get("type") not in _TIMING_EVENTS:
             return False
         if self._ended_at is not None:
             return False
@@ -348,6 +385,7 @@ class ComfyPromptProgress:
         return True
 
     def close(self) -> None:
+        self._lost = None
         stream, self._stream = self._stream, None
         if stream is not None:
             stream.close()
@@ -395,6 +433,28 @@ class ComfyPromptProgress:
         self._phase = ComfyPhase(f"{prefix} {step}/{total}", step, total, eta)
 
 
+class _ReopenableStream:
+    """One client id's progress socket, which the tracker may ask for again after it was lost."""
+
+    def __init__(self, stream: Any, opener: Callable[[], Any]) -> None:
+        self._stream = stream
+        self._opener = opener
+
+    def read_messages(self) -> list[str]:
+        messages: list[str] = self._stream.read_messages()
+        return messages
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def reopen(self) -> bool:
+        stream = self._opener()  # ``None`` when ComfyUI did not take it; the client logs why
+        if stream is None:
+            return False
+        self._stream = stream
+        return True
+
+
 @contextmanager
 def progress_socket(client: Any, client_id: str | None, report: object) -> Iterator[Any]:
     """The client's progress socket for ``client_id`` while a prompt runs, else ``None``.
@@ -403,7 +463,11 @@ def progress_socket(client: Any, client_id: str | None, report: object) -> Itera
     """
 
     opener = getattr(client, "open_progress_socket", None)
-    stream = opener(client_id) if report is not None and client_id and callable(opener) else None
+    stream = None
+    if report is not None and client_id and callable(opener):
+        first = opener(client_id)
+        if first is not None:
+            stream = _ReopenableStream(first, lambda: opener(client_id))
     try:
         yield stream
     finally:
@@ -412,13 +476,17 @@ def progress_socket(client: Any, client_id: str | None, report: object) -> Itera
 
 
 def prompt_progress(
-    stream: Any, prompt_id: str, graph: Mapping[str, Any]
+    stream: Any,
+    prompt_id: str,
+    graph: Mapping[str, Any],
+    *,
+    clock: Callable[[], float] = time.monotonic,
 ) -> ComfyPromptProgress | None:
     """The tracker for one queued prompt, or ``None`` without a socket."""
 
     if stream is None:
         return None
-    return ComfyPromptProgress(stream, prompt_id=prompt_id, graph=graph)
+    return ComfyPromptProgress(stream, prompt_id=prompt_id, graph=graph, clock=clock)
 
 
 def _is_count(value: object) -> TypeGuard[int | float]:

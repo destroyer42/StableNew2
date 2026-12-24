@@ -155,7 +155,7 @@ def test_the_validator_takes_an_ltx_intent(plan: dict[str, Any]) -> None:
     build.batch["intents"] = [
         {**build.batch["intents"][0], "workflow": "ltx25_distilled_i2v_v1", "version": "1.2.0"}
     ]
-    inbox_mod.validate(build.batch)
+    assert inbox_mod.validate(build.batch).batch_id == "ltx-check"
 
 
 def test_write_is_atomic_and_job_ids_are_exact(plan: dict[str, Any], tmp_path: Path) -> None:

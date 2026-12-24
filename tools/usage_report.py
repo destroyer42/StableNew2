@@ -12,12 +12,20 @@ with the model recommendation recorded at the start of a package.
     python tools/usage_report.py --since 2026-10-17T09:00Z --until 2026-10-17T11:30Z --session codex:SESSION_ID --line
     python tools/usage_report.py --since-commit 30f96bf9 --line     # post-commit usage only
     python tools/usage_report.py --since 2026-10-17 --json
+    python tools/usage_report.py --pr 1234              # write this session's figures into the pull request
+
+``--pr`` fills the "Model / usage" section of a pull request (through ``gh``) from this session's own records
+(``CLAUDE_CODE_SESSION_ID``, or ``--session``). The window starts where the session's previous ``--pr`` run for another
+pull request ended, so a session with several pull requests is not counted twice. Work after the run is not counted
+until it is run again.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -81,11 +89,15 @@ def _json_lines(path: Path) -> Iterator[dict]:
                 yield record
 
 
-def _files(base: Path) -> list[Path]:
-    """Event timestamps are authoritative; mtime cannot safely exclude a log."""
+def _files(base: Path, only: frozenset[str] = frozenset()) -> list[Path]:
+    """Event timestamps are authoritative; mtime cannot safely exclude a log.
+
+    ``only`` keeps the logs whose path names one of these session ids (its own file and its subagents' folder).
+    """
     if not base.is_dir():
         return []
-    return sorted(base.rglob("*.jsonl"))
+    paths = sorted(base.rglob("*.jsonl"))
+    return [p for p in paths if not only or any(i in p.as_posix() for i in only)]
 
 
 def _timestamp(record: dict) -> datetime | None:
@@ -116,11 +128,16 @@ def _model_name(value: object) -> str:
 
 
 def claude_usage(
-    base: Path, since: datetime, until: datetime, match: str, sessions: set[str] | None = None
+    base: Path,
+    since: datetime,
+    until: datetime,
+    match: str,
+    sessions: set[str] | None = None,
+    only: frozenset[str] = frozenset(),
 ) -> Report:
     """Deduplicate streamed chunks within each session/log stream (largest output wins)."""
     report: Report = defaultdict(Usage)
-    for path in _files(base):
+    for path in _files(base, only):
         seen: dict[tuple[str, str], tuple[str, tuple[int, ...]]] = {}
         for record in _json_lines(path):
             message = record.get("message")
@@ -187,11 +204,16 @@ def _codex_totals(usage: dict) -> tuple[int, ...] | None:
 
 
 def codex_usage(
-    base: Path, since: datetime, until: datetime, match: str, sessions: set[str] | None = None
+    base: Path,
+    since: datetime,
+    until: datetime,
+    match: str,
+    sessions: set[str] | None = None,
+    only: frozenset[str] = frozenset(),
 ) -> Report:
     """Attribute each cumulative-counter delta to its active context, including a pre-window baseline."""
     report: Report = defaultdict(Usage)
-    for path in _files(base):
+    for path in _files(base, only):
         cwd: object = None
         model = "unknown"
         session = path.stem
@@ -339,9 +361,170 @@ def session_selector(text: str) -> str:
     return text
 
 
+USAGE_HEADING = "## Model / usage"
+NO_IDS = "UNAVAILABLE: session ids are not published"  # the repository is public
+_FOOTER = "\U0001f916"  # the "Generated with" line stays last
+
+
+def _field_span(lines: list[str], label: str) -> tuple[int, int] | None:
+    """The lines of ``- label: value``, including its indented continuation lines."""
+    for start, line in enumerate(lines):
+        if re.match(rf"\s*[-*]\s*{re.escape(label)}\s*:", line, re.IGNORECASE):
+            end = start + 1
+            while end < len(lines) and lines[end][:1] in (" ", "\t") and lines[end].strip():
+                end += 1
+            return start, end
+    return None
+
+
+def fill_body(body: str, values: dict[str, str]) -> str:
+    """Return ``body`` with the usage fields filled in. Written sessions, model and repair lines are kept."""
+    lines = body.replace("\r\n", "\n").rstrip("\n").split("\n")
+    heading = next(
+        (i for i, line in enumerate(lines) if line.strip().lower() == USAGE_HEADING.lower()), None
+    )
+    if heading is None:
+        footer = next((i for i, line in enumerate(lines) if line.startswith(_FOOTER)), len(lines))
+        lines[footer:footer] = ["", USAGE_HEADING, ""]
+        heading = footer + 1
+    end = next(
+        (
+            i
+            for i in range(heading + 1, len(lines))
+            if re.match(r"#{1,2}\s", lines[i]) or lines[i].startswith(_FOOTER)
+        ),
+        len(lines),
+    )
+    section = lines[heading + 1 : end]
+
+    def current(label: str) -> str:
+        span = _field_span(section, label)
+        if span is None:
+            return ""
+        text = " ".join(section[span[0] : span[1]]).split(":", 1)[1].strip()
+        return "" if text.startswith(("<", "`<")) else text
+
+    kept = ("Sessions", "Model and effort", "Repair passes and result")
+    wanted = {
+        label: value
+        for label, value in {"Sessions": NO_IDS, **values}.items()
+        if label not in kept or not current(label)
+    }
+    for label, value in wanted.items():
+        line = f"- {label}: {value}"
+        span = _field_span(section, label)
+        if span:
+            section[span[0] : span[1]] = [line]
+        else:
+            last = max((i + 1 for i, text in enumerate(section) if text.strip()), default=0)
+            section[last:last] = [line] if last else ["", line]
+    if end < len(lines) and section and section[-1].strip():
+        section.append("")
+    lines[heading + 1 : end] = section
+    return "\n".join(lines) + "\n"
+
+
+def _gh(arguments: list[str], payload: str | None = None) -> str:
+    result = subprocess.run(
+        ["gh", "api", *arguments],
+        input=payload,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"gh could not reach the pull request: {result.stderr.strip()[:300]}")
+    return result.stdout
+
+
+def _read_marks(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _window_start(marks: dict, sessions: set[str], pr: str) -> datetime:
+    """This pull request's earlier start, else where the sessions' last other pull request ended."""
+    own = [marks[s][pr]["since"] for s in sessions if pr in marks.get(s, {})]
+    if own:
+        return min(map(parse_time, own))
+    ends = [mark["until"] for s in sessions for mark in marks.get(s, {}).values()]
+    return max(map(parse_time, ends), default=datetime(1970, 1, 1, tzinfo=UTC))
+
+
+def _window_end(marks: dict, sessions: set[str], pr: str, since: datetime) -> datetime:
+    """Now, or where a later pull request of these sessions starts (a rerun must not take its tokens)."""
+    later = [
+        start
+        for session in sessions
+        for other, mark in marks.get(session, {}).items()
+        if other != pr and (start := parse_time(mark["since"])) > since
+    ]
+    return min(later, default=datetime.now(UTC))
+
+
+def _first_record(bases: tuple[Path, ...], only: frozenset[str], since: datetime) -> datetime:
+    stamps = (
+        when
+        for base in bases
+        for path in _files(base, only)
+        for record in _json_lines(path)
+        if (when := _timestamp(record)) and when >= since
+    )
+    return min(stamps, default=since)
+
+
+def fill_pull_request(args: argparse.Namespace) -> int:
+    sessions = set(args.session)
+    if not sessions and os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        sessions = {f"claude:{os.environ['CLAUDE_CODE_SESSION_ID']}"}
+    if not sessions:
+        raise SystemExit("no session id: pass --session claude:ID or codex:ID")
+    only = frozenset(s.partition(":")[2] for s in sessions)
+    pr = str(args.pr)
+    marks = _read_marks(args.marks)
+    since = parse_time(args.since) if args.since else _window_start(marks, sessions, pr)
+    until = _window_end(marks, sessions, pr, since)
+    match = args.match or ""
+    report = combine(
+        claude_usage(args.claude_dir, since, until, match, sessions, only),
+        codex_usage(args.codex_dir, since, until, match, sessions, only),
+    )
+    if not report:
+        raise SystemExit("no usage found for these sessions; the pull request was not changed")
+    since = _first_record((args.claude_dir, args.codex_dir), only, since)
+    host, model = max(report, key=lambda key: report[key].output)
+    effort = os.environ.get("CLAUDE_EFFORT", "") if host == "Claude Code" else ""
+    window = f"{since.isoformat(timespec='seconds')} to {until.isoformat(timespec='seconds')}"
+    values = {
+        "Model and effort": f"{model} {effort}".strip(),
+        "Repair passes and result": "not recorded",
+        "Measurement window": window,
+        "Measured tokens": render_line(report),
+    }
+    path = f"repos/{args.repo}/pulls/{pr}"
+    body = json.loads(_gh([path])).get("body") or ""
+    new_body = fill_body(body, values)
+    if args.dry_run:
+        print(new_body)
+        return 0
+    _gh(["-X", "PATCH", path, "--input", "-"], json.dumps({"body": new_body}))
+    for session in sessions:
+        marks.setdefault(session, {})[pr] = {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+        }
+    args.marks.parent.mkdir(parents=True, exist_ok=True)
+    args.marks.write_text(json.dumps(marks), encoding="utf-8")
+    print(f"pull request {pr}: {values['Measured tokens']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    start = parser.add_mutually_exclusive_group(required=True)
+    start = parser.add_mutually_exclusive_group()
     start.add_argument(
         "--since", help="window start, ISO 8601 (a value without a zone is local time)"
     )
@@ -357,10 +540,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--match",
-        default=DEFAULT_MATCH,
         help=(
             f"only sessions whose cwd contains this text (default {DEFAULT_MATCH!r}; '' for all "
-            "sessions). A window start (--since or --since-commit) is always required"
+            "sessions; --pr defaults to ''). Without --pr, --since or --since-commit is required"
         ),
     )
     parser.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude" / "projects")
@@ -378,7 +560,23 @@ def main(argv: list[str] | None = None) -> int:
         "--line", action="store_true", help="print one line for the PR 'Model / usage' section"
     )
     output.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    output.add_argument(
+        "--pr", type=int, help="write this session's figures into this pull request"
+    )
+    parser.add_argument("--repo", default="{owner}/{repo}", help="with --pr: owner/name")
+    parser.add_argument("--dry-run", action="store_true", help="with --pr: print, do not write")
+    parser.add_argument(
+        "--marks",
+        type=Path,
+        default=Path.home() / ".claude" / "usage_report_marks.json",
+        help="with --pr: local file of what each session already reported",
+    )
     args = parser.parse_args(argv)
+    if args.pr is not None:
+        return fill_pull_request(args)
+    if not (args.since or args.since_commit):
+        parser.error("--since or --since-commit is required (except with --pr)")
+    args.match = DEFAULT_MATCH if args.match is None else args.match
 
     since = parse_time(args.since) if args.since else commit_time(args.since_commit)
     until = (

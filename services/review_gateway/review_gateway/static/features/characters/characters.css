@@ -22,3 +22,18 @@
 .character-row .muted { display: block; }
 .character-lists label { display: block; margin: 0.6rem 0; }
 .character-lists textarea { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* CTW-2: the reference pictures and their picker */
+.character-lists input[type="text"], .character-lists select { width: 100%; box-sizing: border-box; }
+.character-references { margin: var(--s2) 0; padding: 0; list-style: none; }
+.character-reference { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.character-reference > div { flex: 1; }
+.character-reference > div > span { display: block; font-size: var(--text-s); }
+.character-reference .ok { color: var(--muted); }
+.character-reference .warn { font-weight: 700; }
+.character-thumb img { display: block; width: 5rem; height: 5rem; object-fit: cover; }
+.character-picker .clip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.character-picker .clip-pick { padding: 0; aspect-ratio: 1; overflow: hidden; }
+.character-picker .clip-pick[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+.character-picker .clip-pick img { width: 100%; height: 100%; object-fit: cover; }
+.character-picker.only-kept [data-kept="false"][aria-pressed="false"] { display: none; }
