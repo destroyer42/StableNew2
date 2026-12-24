@@ -36,7 +36,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from src.app.phone_control import clips
+from src.app.phone_control import clip_ltx_lora, clips
 from src.app.phone_control.item_files import HASH_LIMIT
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext, ControlHandler
 from src.app.review_gateway_protocol import ControlRequest
@@ -44,6 +44,7 @@ from src.app.site_library_reconcile import key_for
 from src.app.site_media_files import SiteOutputError, checked_digest
 from src.review.clip_frames import FRAMES_FOLDER, STILLS_FOLDER
 from src.utils import shared_ranges as ranges
+from src.video.ltx25_loras import LTX_LORAS_KEY
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ MAX_LORAS = 8
 MAX_STAGES = 8
 NAME_MAX = 120
 SOURCE_MAX = 200
+NOTE_MAX = 500
 CODES = frozenset({"no_job", "no_settings"})
 
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
@@ -249,6 +251,8 @@ def clip_settings(job: Mapping[str, Any]) -> dict[str, Any]:
     )
     _put(found, "seconds", seconds)
     _put(found, "helpers", _helpers(extra.get("helper_loras") or video.get("helper_loras")))
+    frozen_lora = _listed(extra.get(LTX_LORAS_KEY) or video.get(LTX_LORAS_KEY))
+    _put(found, "ltx_lora", _ltx_lora(frozen_lora))
     preparation = _mapping(extra.get("source_preparation"))
     inputs = _listed(job.get("input_image_paths"))
     _put(
@@ -264,12 +268,26 @@ def clip_settings(job: Mapping[str, Any]) -> dict[str, Any]:
     _put(
         found,
         "recipe",
-        _clip_recipe(found, preset, bool(_mapping(extra.get("interpolation")).get("enabled"))),
+        _clip_recipe(
+            found, preset, bool(_mapping(extra.get("interpolation")).get("enabled")), frozen_lora
+        ),
     )
     return found
 
 
-def _clip_recipe(found: Mapping[str, Any], preset: str, smooth: bool) -> dict[str, Any] | None:
+def _ltx_lora(frozen: Sequence[Any]) -> dict[str, Any]:
+    slot = _mapping(frozen[0]) if frozen else {}
+    name = _text(slot.get("name"), NAME_MAX)
+    if not name:
+        return {}
+    entry: dict[str, Any] = {"name": name}
+    _put(entry, "strength", _number(slot.get("strength"), -10.0, 10.0))
+    return entry
+
+
+def _clip_recipe(
+    found: dict[str, Any], preset: str, smooth: bool, frozen_lora: Sequence[Any]
+) -> dict[str, Any] | None:
     """A Make a clip recipe of this clip's own choices, checked as ``recipe_save`` checks one; ``None`` if it fails."""
 
     from src.app.clip_recipe_library import check_against
@@ -296,6 +314,12 @@ def _clip_recipe(found: Mapping[str, Any], preset: str, smooth: bool) -> dict[st
         if form is None:
             return None
         keys = {setting["key"] for setting in form["settings"]}
+        if "ltx_lora" in found:
+            lora, note = recipe_forms.clip_ltx_lora_values(frozen_lora, str(found["workflow"]))
+            lora.pop(clip_ltx_lora.HASH_KEY, None)  # the PC's own, never the phone's
+            values.update(lora)
+            if note:
+                found["ltx_lora"]["note"] = note[:NOTE_MAX]
         if set(values) - keys:
             return None
         check_against(form, values)
