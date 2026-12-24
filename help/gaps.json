@@ -25,6 +25,11 @@
    "phone input inputs: choices 20 [a18a37cc]",
    "phone select How: choices 6 [3ce4af10]"
   ],
+  "services/review_gateway/review_gateway/static/features/characters/pictures.js": [
+   "phone checkbox rowList",
+   "phone select characters.pictures.made",
+   "phone textarea characters.pictures"
+  ],
   "services/review_gateway/review_gateway/static/features/characters/walk.js": [
    "phone input characters"
   ],
@@ -377,6 +382,13 @@
    "Entry traits_var",
    "Entry trigger_var",
    "Listbox picture_list"
+  ],
+  "src/gui/character_pictures_panel.py": [
+   "Combobox made_var",
+   "Listbox shown",
+   "Radiobutton reason_var: choices bad_hands, blurry, duplicate, face_off, odd_body",
+   "Text outfits",
+   "Text settings"
   ],
   "src/gui/engine_settings_dialog.py": [
    "Checkbutton Chunk warning threshold:",
