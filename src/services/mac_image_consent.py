@@ -39,7 +39,8 @@ WARNING = PolicyWarning(
     IMAGE_TARGET,
     "Mac picture, not yet tested on the Mac.",
     "Queue sends this one picture to the Mac once. The PC does not render it if the Mac fails.",
-    "The queue waits until the Mac's result is known. Close or Cancel cannot recall a sent picture.",
+    "The queue waits until the Mac's result is known. Close or Cancel cannot recall a sent picture. "
+    "StableNew cannot see the Mac's free memory or its other AI programs: close those first.",
 )
 _FIELDS = frozenset(
     {

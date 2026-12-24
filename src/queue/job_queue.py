@@ -47,7 +47,7 @@ from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict
-from src.queue.serial_attempt_runtime import refresh_serial_projection
+from src.queue.serial_attempt_runtime import mac_picture_words, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -576,6 +576,7 @@ class JobQueue(DispatchSlot):
                 "held_gpu_loss": sum(1 for job in queued if self._held_by_gpu_loss_locked(job)),
                 "held_serial": len(queued) if self._serial_attempt_ids else 0,
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
+                "serial_hold": mac_picture_words(self),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
                 **self._admission.summary([self._assessment_locked(job) for job in queued]),

@@ -1,7 +1,6 @@
 """One authenticated channel to the Mac's picture helper: one send, or read-only questions about it.
 
-Lifecycle writes go through ``SerialAttemptService`` only. The connector itself (SSH) is supplied by the
-owner's approved setup; none is built here.
+Lifecycle writes go through ``SerialAttemptService`` only. The connector itself is ``mac_image_ssh``.
 """
 
 from __future__ import annotations
@@ -40,14 +39,19 @@ _TRANSPORT = (OSError, ValueError, TypeError, EOFError, LookupError)
 
 @dataclass(frozen=True, slots=True)
 class MacImageObservation:
-    """Connector evidence for one channel. ``started_at`` is this PC's clock before the oldest check."""
+    """Connector evidence for one channel. ``started_at`` is this PC's clock before the oldest check.
+
+    ``None`` means "this helper does not report it", never "it is fine". The picture helper opens no tunnel
+    and reports neither memory nor other AI programs; the owner reads that before every send. A value
+    that is reported must pass.
+    """
 
     started_at: float
     channel_id: str
     target_id: str
     peer_sha256: str
     strict_host_check: bool
-    listener: tuple[str, int]
+    listener: tuple[str, int] | None
     destination: tuple[str, int]
     runtime_sha256: str
     device: str
@@ -55,10 +59,10 @@ class MacImageObservation:
     helper_sha256: str
     checkpoint_file: str
     checkpoint_sha256: str
-    pressure: str
-    available_bytes: int
+    pressure: str | None
+    available_bytes: int | None
     render_idle: bool
-    inference_idle: bool
+    inference_idle: bool | None
 
     def verify(
         self, approval: MacImageApproval, start: float, now: float, *, reading: bool = False
@@ -78,7 +82,7 @@ class MacImageObservation:
             or self.peer_sha256 != pins.peer_sha256
             or not isinstance(self.channel_id, str)
             or not _CHANNEL.fullmatch(self.channel_id)
-            or self.listener != ("127.0.0.1", pins.listener_port)
+            or self.listener not in (None, ("127.0.0.1", pins.listener_port))
             or self.destination != ("127.0.0.1", pins.destination_port)
         ):
             raise MacLinkHold("Mac forward identity mismatch")
@@ -92,12 +96,16 @@ class MacImageObservation:
         if reading:
             return  # the receipt proves the checkpoint that made the picture
         approval.checkpoint.verify(self.checkpoint_file, self.checkpoint_sha256)
+        memory_reported = self.pressure is not None or self.available_bytes is not None
         if (
-            self.pressure != "normal"
-            or type(self.available_bytes) is not int
-            or self.available_bytes < pins.minimum_available_bytes
+            memory_reported
+            and (
+                self.pressure != "normal"
+                or type(self.available_bytes) is not int
+                or self.available_bytes < pins.minimum_available_bytes
+            )
             or self.render_idle is not True
-            or self.inference_idle is not True
+            or self.inference_idle not in (None, True)
         ):
             raise MacLinkHold("Mac busy or unified memory headroom unproven")
 

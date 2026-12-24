@@ -69,7 +69,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt
+from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt, mac_picture_words
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
 JOB_OPS = frozenset({"cancel", "run_next", "retry", "move_up", "move_down", "move_back"})
@@ -207,7 +207,7 @@ def _try_again(service: Any) -> CompiledAction:
     return _change("try_again", f"Try {held['engine']} again", lines, ("video",), apply)
 
 
-def _mac_cancel(job: Job) -> CompiledAction:
+def _mac_cancel(job: Job, words: str) -> CompiledAction:
     """Cancel cannot stop a job on the Mac: say so and what to press, and change nothing."""
 
     def refuse() -> None:
@@ -216,6 +216,7 @@ def _mac_cancel(job: Job) -> CompiledAction:
     lines = (
         _label(job),
         "It was handed to the Mac, and the PC cannot stop it there.",
+        *((words,) if words else ()),
         f"To end it, on the PC: {MAC_JOB_WAY_OUT}.",
     )
     return _change(
@@ -234,7 +235,7 @@ def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
         if stopping:
             raise ActionRefused("no_change")  # already cancelled; the backend is still stopping
         if is_mac_attempt(service.job_queue, job_id):
-            return _mac_cancel(running)
+            return _mac_cancel(running, mac_picture_words(service.job_queue, job_id))
 
         def stop() -> None:
             current, held = running_job(service, service.job_queue.list_active_jobs_ordered())

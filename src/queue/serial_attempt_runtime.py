@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
-from src.queue.serial_attempt import AttemptConflict
+from src.queue.serial_attempt import IMAGE_TARGET, AttemptConflict
 from src.queue.serial_attempt_repository import pending_attempt_ids
 from src.services.serial_attempt_service import (
     PublicationReader,
@@ -39,6 +39,20 @@ def is_mac_attempt(queue: object, job_id: str | None) -> bool:
     """Projection only (no database read): may this job's render be on the Mac right now?"""
     held = getattr(queue, "_serial_attempt_ids", None)
     return isinstance(held, frozenset) and job_id in held
+
+
+def mac_picture_words(queue: object, job_id: str | None = None) -> str:
+    """Our own words for why a picture on the Mac is still open, or nothing. Projection only.
+
+    The video pilot shows its reasons in its own window, so its texts do not change.
+    """
+    route = getattr(queue, "serial_pilot", None)
+    if getattr(route, "target_id", "") != IMAGE_TARGET:
+        return ""
+    held = getattr(queue, "_serial_attempt_ids", frozenset())
+    wanted = sorted(held) if job_id is None else [job_id]
+    holds = dict(route.holds) if isinstance(route, SerialRoute) else {}
+    return next((holds[found] for found in wanted if found in held and found in holds), "")
 
 
 @dataclass(frozen=True)

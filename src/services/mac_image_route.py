@@ -1,7 +1,7 @@
-"""The picture route in the queue's one serial slot (MAC-PROMPTPACK-IMAGE, packages 3 and 4).
+"""The picture route in the queue's one serial slot (MAC-PROMPTPACK-IMAGE).
 
 It shares the worker, the slot, the attempt record and the owner's release with the video pilot, and the
-two are never on together. Nothing in the app builds it yet: there is no setting and no SSH connector.
+two are never on together. ``mac_image_desk`` builds it, and only while the setting ``mac_image`` is on.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from src.queue.serial_attempt import (
     ReceiptOutcome,
     SerialAttempt,
 )
-from src.queue.serial_attempt_repository import read_binding_snapshot
+from src.queue.serial_attempt_repository import read_binding_snapshot, release_attempt
 from src.queue.serial_attempt_runtime import (
     SerialRecoveryAdapters,
     SerialRoute,
@@ -56,6 +56,11 @@ _NOT_FOUND = (
     "The Mac does not know this picture. That does not prove it was never sent, so StableNew does not send "
     "it again. Look at ComfyUI on the Mac before you release the job."
 )
+_NO_ANSWER = (
+    "StableNew sent this picture to the Mac but got no clear answer, so it does not know yet whether the Mac "
+    "has it. It asks the Mac about it and never sends it again."
+)
+_NOT_SENT = "Mac picture: {reason}. Nothing was sent to the Mac. You can queue the picture again."
 _NOT_SAVED = (
     "The picture could not be saved on this PC. Check the free space and that StableNew may write in the "
     "output folder, then press 'Check again'."
@@ -143,11 +148,17 @@ class MacImageRoute(SerialRoute):
             service.begin(request.identity)
             with queue._transition_lock:
                 refresh_serial_projection(queue)
-            link.dispatch(stopping=stopping)
+            try:
+                link.dispatch(stopping=stopping)
+            except AttemptConflict as exc:
+                if not self._end_unsent(queue, job.job_id, str(exc).rstrip(".")):
+                    self.holds[job.job_id] = _NO_ANSWER
+                    raise
+                return PipelineRunResult(job.job_id, False, _NOT_SENT.format(reason=exc), [], [])
             self._read(queue, job.job_id, stopping, link, collector)
             row = queue.repository.get_job_model(job.job_id)
             if row is None or row.status == JobStatus.RUNNING:
-                raise MacLinkHold("Awaiting exact Mac evidence")
+                raise MacLinkHold("The Mac is still working on it")
             return PipelineRunResult(
                 row.job_id,
                 row.status == JobStatus.COMPLETED,
@@ -176,6 +187,10 @@ class MacImageRoute(SerialRoute):
         self.refused.discard(job_id)
         service = self._service(queue)
         attempt = service.recovery(job_id).attempt
+        if self._end_unsent(queue, job_id, "StableNew stopped before the send"):
+            return
+        if attempt.state == AttemptState.DISPATCH_UNKNOWN:
+            self.holds[job_id] = _NO_ANSWER
         if attempt.state not in (
             AttemptState.DISPATCH_UNKNOWN,
             AttemptState.ACKNOWLEDGED,
@@ -206,7 +221,21 @@ class MacImageRoute(SerialRoute):
             if attempt.state == AttemptState.DISPATCH_UNKNOWN and not link.find_lost_send():
                 self.holds[job_id] = _NOT_FOUND
                 return
+            self.holds.pop(job_id, None)
             self._read(queue, job_id, stopping, link, collector)
+
+    def _end_unsent(self, queue: JobQueue, job_id: str, reason: str) -> bool:
+        """End a prepared attempt as a plain failure. The durable send mark always comes before the send, so
+        an attempt without it was never sent. The revision fence refuses if it changed meanwhile."""
+        attempt = self._service(queue).recovery(job_id).attempt
+        if attempt.state != AttemptState.PREPARED:
+            return False
+        with queue.repository.defer_emissions(), queue._transition_lock:
+            release_attempt(
+                queue.repository, attempt, error_message=_NOT_SENT.format(reason=reason)
+            )
+            refresh_serial_projection(queue)
+        return True
 
     def _collector(self, queue: JobQueue, request: MacImageRequest) -> MacPictureCollector:
         row = queue.repository.get_job_model(request.identity.job_id)

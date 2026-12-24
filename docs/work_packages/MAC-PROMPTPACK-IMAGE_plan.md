@@ -2,8 +2,8 @@
 
 Status: open
 
-**Today no picture can be sent to the Mac.** Packages 1 to 4 are code that nothing calls yet. Package 5 and the owner's
-approval of the Mac helper are left.
+**Today no picture can be sent to the Mac.** All five packages are code, and the setting `mac_image` is off. The owner's
+approval of the Mac helper, its setup and the live test (section 6) are left.
 
 ## 1. Goal
 
@@ -57,21 +57,26 @@ Approved: one queue, one slot, one attempt record, existing code widened by targ
 
 A second slot or worker would be a second queue authority.
 
-## 5. Packages left
+## 5. The other packages
 
-2. **Mac helper for pictures.** New file `tools/mac_node/stablenew_mac_image.py`, LF, standard library only. It hashes the
+2. **Mac helper for pictures** (done, not deployed): `tools/mac_node/stablenew_mac_image.py`, LF, standard library only. It hashes the
    checkpoint, reports the nodes in `NODE_CLASSES`, and answers in the formats of section 3. Own key line, own approval.
    Tested with a fake ComfyUI.
-3. **Ownership and dispatch** (done, not wired): `src/services/mac_image_{consent,link,route}.py`. The Mac's checkpoint
+3. **Ownership and dispatch** (done): `src/services/mac_image_{consent,link,route}.py`. The Mac's checkpoint
    hash is read just before the durable send mark. The send carries our own `prompt_id`. A lost answer becomes a read-only
    lookup of that id. "Not found" keeps the job held for the owner: it does not prove that the send never arrived. Nothing
-   is sent twice. The SSH connector follows package 2.
-4. **Collection** (done, not wired): `src/services/mac_image_collector.py`. The picture is read once, bounded, and checked
+   is sent twice.
+4. **Collection** (done): `src/services/mac_image_collector.py`. The picture is read once, bounded, and checked
    against the receipt. It goes to the PC's own run folder and file name, computed from the job's stored start. Staging is
    beside the output folder. The manifest is written first; the picture then appears in one step that never replaces a
    file. A picture that is already there is verified and completes without the Mac. A refusal is not retried by itself.
-5. **Switch.** One setting, `mac_image`, absent means off. A test that with it off the runner, queue and settings behave as
-   before. The setup section in `tools/mac_node/SETUP.md` is completed.
+5. **Switch** (done): `src/services/mac_image_{ssh,desk}.py`. One setting, `mac_image`, absent means off: no route is built
+   and no key is written. It is refused while the video pilot is on, and the other way round. The owner sees the frozen
+   consent text and confirms in the Mac pilot window's Picture tab. Setup: `tools/mac_node/SETUP.md`.
+
+The helper reports no free memory, memory pressure or other AI programs. The send check of package 3 demanded them, so
+no send could ever pass. They now count as "not reported" (a reported value must still pass), and the consent text says
+that StableNew cannot see them. A later helper version could report them.
 
 ## 6. What the live test must check
 
