@@ -25,7 +25,7 @@ from tests.controller.test_pack_model_batch_n5 import Harness
 OWN = {"flux2_klein": {"txt2img": {"width": 768, "height": 640, "steps": 17}}}
 
 
-def _settings(harness: Harness, model_settings: dict[str, Any]) -> None:
+def _settings(harness: Harness, model_settings: dict[str, Any]) -> None:  # noqa: F811
     _write(harness, loras={})
     path = harness.packs["castles"].path
     document = json.loads(path.read_text("utf-8"))

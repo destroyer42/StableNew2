@@ -31,8 +31,8 @@ from src.controller.app_controller_services.pack_draft_service import (
 from src.controller.app_controller_services.pack_model_batch_recipes import (
     ModelRecipe,
     capture_recipe_context,
-    model_facts,
     known_family,
+    model_facts,
     resolve_recipes,
     with_recipe,
 )
@@ -40,7 +40,6 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     SOURCE_PACK,
     SOURCE_PIPELINE,
     SOURCE_RECIPE,
-    ModelFacts,
     ModelSettings,
     decide_settings,
     with_model_settings,
