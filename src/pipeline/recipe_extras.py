@@ -18,7 +18,8 @@ from src.prompting.prompt_adaptation import KIND_RECIPE, LoraContribution
 from src.utils.negative_helpers_v2 import new_global_terms
 
 METADATA_KEY = "model_recipe_extras"
-_LORA_TAG = re.compile(r"<lora:([^:>]+)", re.IGNORECASE)
+#: A tag typed into the pack's text: its name, its strength (may be missing) and anything after it.
+_LORA_TAG = re.compile(r"<lora:([^:>]+)(?::([^:>]*))?((?::[^>]*)?)>", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -34,12 +35,61 @@ class AppliedRecipe:
 RecipeExtrasLookup = Callable[[str], AppliedRecipe | None]
 
 
+def _names_in(*texts: str) -> set[str]:
+    return {tag[1].strip().lower() for text in texts for tag in _LORA_TAG.finditer(text)}
+
+
+def _with_recipe_strengths(
+    intent: PackPromptIntent, extras: RecipeExtras
+) -> tuple[PackPromptIntent, list[dict[str, Any]]]:
+    """The recipe's strength on every LoRA the pack already has, in the pack's place, and what that changed."""
+
+    wanted = dict((name.lower(), weight) for name, weight in extras.loras)
+    replaced: dict[str, dict[str, Any]] = {}
+
+    def note(name: str, before: Any, weight: float) -> None:
+        try:
+            old = float(before) if before not in (None, "") else 1.0
+        except ValueError:
+            old = None
+        if old != weight:
+            row = {"name": name, "strength": weight, "pack_strength": old}
+            replaced.setdefault(name.lower(), row)
+
+    def retag(tag: re.Match[str]) -> str:
+        name = tag[1].strip()
+        if name.lower() not in wanted:
+            return tag[0]
+        weight = wanted[name.lower()]
+        note(name, tag[2], weight)
+        return f"<lora:{name}:{weight}{tag[3]}>"
+
+    loras = []
+    for lora in intent.loras:
+        weight = wanted.get(lora.name.lower())
+        if weight is not None:
+            note(lora.name, lora.weight, weight)
+            lora = replace(lora, weight=weight)
+        loras.append(lora)
+    changed = replace(
+        intent,
+        quality=_LORA_TAG.sub(retag, intent.quality),
+        subject=_LORA_TAG.sub(retag, intent.subject),
+        loras=tuple(loras),
+    )
+    return changed, list(replaced.values())
+
+
 def add_recipe_extras(
     intent: PackPromptIntent, recipe: AppliedRecipe, *, global_positive: str = ""
 ) -> tuple[PackPromptIntent, dict[str, Any]]:
-    """The intent with the extras added, and what was added (frozen in the job for Preview and Plan)."""
+    """The intent with the extras added, and what was added (frozen in the job for Preview and Plan).
+
+    A LoRA the pack already has stays where the pack put it and runs at the recipe's strength.
+    """
 
     extras = recipe.extras
+    intent, replaced = _with_recipe_strengths(intent, extras)
     pack_text = ", ".join(part for part in (intent.quality, intent.subject) if part)
     positive = new_global_terms(
         extras.positive, ", ".join(filter(None, (pack_text, global_positive)))
@@ -59,10 +109,8 @@ def add_recipe_extras(
             )
         ),
     )
-    used = {lora.name.lower() for lora in intent.loras}
-    used.update(name.strip().lower() for name in _LORA_TAG.findall(pack_text))
+    used = {lora.name.lower() for lora in intent.loras} | _names_in(pack_text)
     added = [(name, weight) for name, weight in extras.loras if name.lower() not in used]
-    kept = [name for name, _weight in extras.loras if name.lower() in used]
     changed = replace(
         intent,
         subject=", ".join(part for part in (intent.subject, positive) if part),
@@ -78,17 +126,18 @@ def add_recipe_extras(
         "positive": positive,
         "negative": negative,
         "loras": [{"name": name, "strength": weight} for name, weight in added],
-        "pack_loras_kept": kept,
+        "loras_replaced": replaced,
     }
 
 
 def without_dropped(note: Mapping[str, Any], intent: PackPromptIntent) -> dict[str, Any]:
     """The note corrected for what target adaptation left out (a LoRA or the whole negative channel)."""
 
-    alive = {lora.name.lower() for lora in intent.loras}
+    alive = {lora.name.lower() for lora in intent.loras} | _names_in(intent.quality, intent.subject)
     loras = [item for item in note["loras"] if item["name"].lower() in alive]
     dropped = [item["name"] for item in note["loras"] if item["name"].lower() not in alive]
-    result = {**note, "loras": loras}
+    replaced = [i for i in note.get("loras_replaced") or () if i["name"].lower() in alive]
+    result = {**note, "loras": loras, "loras_replaced": replaced}
     if dropped:
         result["loras_left_out"] = dropped
     if note["negative"] and not intent.negative_channel:
@@ -141,7 +190,11 @@ def describe_extras(note: Any) -> list[str]:
     parts.extend(f"LoRA {i['name']} at {i['strength']:g}" for i in note.get("loras") or ())
     name = note.get("recipe") or "recipe"
     lines = [f"Recipe '{name}' added: " + ("; ".join(parts) if parts else "nothing new") + "."]
-    lines.extend(
+    for item in note.get("loras_replaced") or ():
+        before = item.get("pack_strength")
+        was = f" instead of the PromptPack's {before:g}" if before is not None else ""
+        lines.append(f"LoRA {item['name']} runs at the recipe's {item['strength']:g}{was}.")
+    lines.extend(  # jobs made before the recipe's strength won
         f"LoRA {lora}: the PromptPack already uses it, so the pack's strength is kept."
         for lora in note.get("pack_loras_kept") or ()
     )
