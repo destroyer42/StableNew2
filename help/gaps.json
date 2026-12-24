@@ -1595,6 +1595,11 @@
   "src/gui/batch_model_picker.py": {
    "Entry search_var": "A search box; its list shows at once what it does"
   },
+  "src/gui/help_window_v2.py": {
+   "Checkbutton guidance_var": "The help switch itself; its label says what it shows",
+   "Entry search_var": "A search box; its list shows at once what it does",
+   "Text text": "Shows the help page; nothing is set there"
+  },
   "src/gui/views/analytics_tab_v2.py": {
    "Entry Find": "A search box; its list shows at once what it does"
   },
