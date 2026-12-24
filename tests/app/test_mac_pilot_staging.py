@@ -20,7 +20,7 @@ from src.queue.serial_attempt import (
     AttemptState,
 )
 from src.services import mac_pilot_desk as module
-from src.services import serial_pilot
+from src.services import serial_attempt_service, serial_pilot
 from src.services.mac_pilot_desk import (
     STAGING_NAME,
     LazyPipeline,
@@ -30,7 +30,8 @@ from src.services.mac_pilot_desk import (
     start_mac_pilot,
 )
 from src.video import mac_ssh_forward as ssh
-from src.video.serial_result_collector import SerialResultCollector
+from src.video import serial_result_collector
+from src.video.serial_result_collector import SerialResultCollector, verify_encoded_video
 from src.video.serial_result_contract import PilotResultContract
 from tests.app.test_mac_pilot_desk import (
     desk,  # noqa: F401 - pytest fixture
@@ -304,3 +305,33 @@ def test_a_job_sent_by_the_old_composition_is_explained_then_collected(composed)
         look(composed, lambda: completed(composed))
     assert completed(composed) and prompts(composed) == 1
     assert sorted((composed.output / "mac_pilot_staging").rglob("*")) == old
+
+
+def test_reopening_publication_without_ffprobe_explains_hold(composed, monkeypatch):
+    turn_on(composed)
+    send(composed)
+    render(composed)
+
+    def defer_history(*_):
+        raise AttemptConflict("Simulated interruption before History commit")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(serial_attempt_service, "finish_attempt", defer_history)
+        look(composed, lambda: any(composed.output.glob("serial-*/clip.mp4")))
+    assert len(list(composed.output.glob("serial-*/clip.mp4"))) == 1
+    assert state(composed) == AttemptState.RECEIPT_READY
+    connections = len(composed.env.spawned)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(serial_result_collector, "verify_encoded_video", verify_encoded_video)
+        patch.setattr(serial_result_collector, "resolve_ffprobe_executable", lambda: None)
+        composed.desk.check_again()
+        join(composed)
+        assert "FFprobe" in composed.desk.open_job()
+        assert state(composed) == AttemptState.RECEIPT_READY
+        assert len(composed.env.spawned) == connections
+
+    look(composed, lambda: completed(composed))
+    assert completed(composed) and prompts(composed) == 1
+    assert len(list(composed.output.glob("serial-*/clip.mp4"))) == 1
+    assert len(composed.env.spawned) == connections
