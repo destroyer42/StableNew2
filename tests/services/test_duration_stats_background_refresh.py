@@ -85,7 +85,9 @@ def test_the_coordinator_runs_the_refresh_through_the_background_tasks() -> None
 
 
 def test_a_missing_service_is_ignored() -> None:
-    _coordinator().publish_duration_stats_refresh(None)
+    errors: list[Exception] = []
+    _coordinator().publish_duration_stats_refresh(None, on_error=errors.append)
+    assert errors == []  # nothing was submitted that could fail
 
 
 def test_a_failing_refresh_is_reported_not_raised() -> None:

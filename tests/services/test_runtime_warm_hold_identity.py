@@ -230,4 +230,6 @@ def test_a_non_daemon_watcher_over_a_never_exiting_process_does_not_hold_interpr
         m.start()
         """
     )
-    subprocess.run([sys.executable, "-c", code], check=True, timeout=30)
+    # A held exit raises TimeoutExpired.
+    child = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert child.returncode == 0, child.stderr

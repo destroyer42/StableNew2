@@ -545,4 +545,7 @@ def test_importing_the_modules_pulls_in_no_tk():
         "assert 'tkinter' not in sys.modules;"
         "assert not [m for m in sys.modules if m == 'src.gui' or m.startswith('src.gui.')]"
     )
-    subprocess.run([sys.executable, "-c", code], check=True, timeout=120)
+    child = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
+    )
+    assert child.returncode == 0, child.stderr

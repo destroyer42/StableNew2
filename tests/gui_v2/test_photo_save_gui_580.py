@@ -168,7 +168,11 @@ def test_closing_with_an_unsaved_edit_still_writes_it(env):
     assert env.stored_prompt(env.ids[0]) == "typed just before closing"
 
 
-def test_late_worker_results_after_close_touch_nothing(env):
+def test_late_worker_results_after_close_touch_nothing(env, monkeypatch):
+    applied: list[object] = []
+    monkeypatch.setattr(env.tab, "_apply_asset_list", lambda *args: applied.append(args))
     env.tab._refresh_assets()
+    assert env.registry.queued  # the list read is still waiting
     env.tab.destroy()
     env.registry.run_all()  # must not raise on the destroyed widget
+    assert applied == []

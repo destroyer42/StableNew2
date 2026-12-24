@@ -31,9 +31,11 @@ class TestStructuredLoggerRegistry:
     def test_multiple_instances_tracked(self):
         """Multiple StructuredLogger instances should all be tracked."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            StructuredLogger(output_dir=tmpdir)
-            StructuredLogger(output_dir=tmpdir)
-            StructuredLogger(output_dir=tmpdir)
+            initial_count = get_structured_logger_registry_count()
+            loggers = [StructuredLogger(output_dir=tmpdir) for _ in range(3)]
+
+            assert len(loggers) == 3  # held here: the registry keeps weak references only
+            assert get_structured_logger_registry_count() == initial_count + 3
 
     def test_weakref_cleanup_on_deletion(self):
         """WeakSet should remove logger when it's deleted."""
@@ -61,6 +63,8 @@ class TestStructuredLoggerClose:
         """Calling close() multiple times should not raise exceptions."""
         with tempfile.TemporaryDirectory() as tmpdir:
             logger = StructuredLogger(output_dir=tmpdir)
+            handler = MagicMock(spec=logging.Handler)
+            logger._handlers_added.append(handler)
 
             # First close should succeed
             logger.close()
@@ -70,6 +74,8 @@ class TestStructuredLoggerClose:
 
             # Multiple closes should be safe
             logger.close()
+
+            handler.close.assert_called_once()  # only the first close did anything
 
     def test_close_sets_closed_flag(self):
         """After close(), the _closed flag should be True."""

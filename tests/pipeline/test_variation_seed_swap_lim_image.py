@@ -168,8 +168,11 @@ def test_a_swapped_draft_passes_each_familys_own_validator() -> None:
     )  # apply_qwen_image_compile_policy ran inside and validated the result
     prepare_image_config(_ideogram())
     prepared, _evidence = prepare_image_config(_sdxl_comfy())
-    validate_sdxl_comfy_config(prepared)  # the ComfyUI SDXL admission rule
-    validate_sdxl_comfy_config(prepared["txt2img"] | {"txt2img": prepared["txt2img"]})
+    # The ComfyUI SDXL admission rule returns nothing and raises on a refusal.
+    assert validate_sdxl_comfy_config(prepared) is None
+    assert (
+        validate_sdxl_comfy_config(prepared["txt2img"] | {"txt2img": prepared["txt2img"]}) is None
+    )
 
 
 @pytest.mark.parametrize("family", FAMILIES)

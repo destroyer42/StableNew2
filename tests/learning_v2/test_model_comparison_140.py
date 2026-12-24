@@ -486,7 +486,8 @@ def test_disabled_negative_intent_is_retained_without_execution(tmp_path):
 def test_baseline_inactive_features_do_not_become_requested(tmp_path):
     config = baseline()
     config["txt2img"]["controlnet"] = {"enabled": False}
-    plan(tmp_path, config=config)
+    _, snapshot, _ = plan(tmp_path, config=config)  # an enabled one is refused above
+    assert len(snapshot["model_comparison"]["arms"]) == 2
 
 
 def test_serializer_preserves_owned_triggers_and_inline_tokens(tmp_path):

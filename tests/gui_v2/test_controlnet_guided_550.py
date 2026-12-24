@@ -383,6 +383,8 @@ def test_a_preview_finishing_after_the_editor_closed_is_a_no_op(tk_root, webui, 
     result = work()
     browser.destroy()
     done(result, None)  # must not raise or touch a destroyed widget
+    assert browser._photo is None and browser._shown == ""
+    assert browser.facts_var.get() == ""
 
 
 def test_nothing_is_scanned_or_read_until_the_editor_is_shown(

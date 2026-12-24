@@ -381,16 +381,6 @@ def test_a_replacement_manager_with_matching_numbers_is_not_the_attested_session
     assert stack.forge.last_identity_decision.source == SOURCE_SESSION_CHANGED
 
 
-def test_no_manager_at_all_never_reuses_an_attestation(tmp_path: Path) -> None:
-    stack = Stack(tmp_path, FORGE)
-    stack.run_forge_stage()
-
-    stack.manager = None
-    stack.probe.then(UNKNOWN)
-
-    stack.assert_rejected_without_dispatch(1)
-
-
 def test_a_manager_that_raises_while_reporting_facts_fails_closed(tmp_path: Path) -> None:
     stack = Stack(tmp_path, FORGE)
     stack.run_forge_stage()

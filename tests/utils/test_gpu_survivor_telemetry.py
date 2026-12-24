@@ -135,6 +135,9 @@ def test_survivor_telemetry_is_best_effort_when_snapshot_or_output_fails(tmp_pat
     recorder.enter_stage("txt2img")
     recorder.close(outcome="failed")
 
+    assert not recorder.path.exists()
+    assert blocked_path.read_text(encoding="utf-8") == "file"
+
 
 def test_survivor_telemetry_rotates_without_discarding_the_previous_segment(tmp_path) -> None:
     recorder = GpuSurvivorTelemetry(

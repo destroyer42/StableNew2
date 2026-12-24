@@ -171,7 +171,9 @@ def test_the_adetailer_stage_is_judged_with_the_jobs_chain(chain):
 
 def test_the_backend_accepts_the_adetailer_stage_of_a_re_work_that_has_no_txt2img():
     request = _dispatched(_record(), "adetailer")
-    ForgeWebUIImageBackend()._validate_request(replace(request, stage_chain=("adetailer",)))
+    backend = ForgeWebUIImageBackend()
+    # Returns nothing and raises on a refusal.
+    assert backend._validate_request(replace(request, stage_chain=("adetailer",))) is None
 
 
 def test_the_options_are_read_back_before_an_adetailer_pass_is_sent():
@@ -211,7 +213,8 @@ def test_what_stays_refused_in_the_adetailer_stage(change, match):
 
 
 def test_the_owners_weighted_adetailer_wording_is_not_refused():
-    validate_zimage_njr(_record({"adetailer_prompt": "(detailed eyes:1.2)"}))
+    # Returns nothing and raises on a refusal.
+    assert validate_zimage_njr(_record({"adetailer_prompt": "(detailed eyes:1.2)"})) is None
 
 
 def test_a_txt2img_only_job_still_works_and_a_stored_v1_job_replays_as_v1():
