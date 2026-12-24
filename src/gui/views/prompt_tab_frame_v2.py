@@ -15,6 +15,7 @@ import logging
 import tkinter as tk
 import tkinter.simpledialog
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -42,6 +43,7 @@ from src.gui.view_contracts.prompt_editor_contract import (
     get_prompt_tab_column_specs,
 )
 from src.gui.views.model_section_editor_dialog import ModelWordsButton
+from src.gui.views.prompt_tab_controlnet_v2 import remove_legacy_openpose, store_units
 from src.gui.widgets.controlnet_units_panel import ControlNetUnitsPanel
 from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
 from src.gui.widgets.flow_row_v2 import FlowRow
@@ -557,7 +559,7 @@ class PromptTabFrame(ttk.Frame):
         self.controlnet_picker = ControlNetUnitsPanel(
             self.conditioning_scroll.inner,
             on_change_callback=self._on_controlnet_changed,
-            on_remove_legacy=self._on_legacy_openpose_removed,
+            on_remove_legacy=partial(remove_legacy_openpose, self),
         )
         self.controlnet_picker.pack(fill="x", pady=(6, 0))
 
@@ -1366,16 +1368,7 @@ class PromptTabFrame(ttk.Frame):
         self._refresh_metadata(scan_style=False)
 
     def _on_controlnet_changed(self) -> None:
-        if self._suppress_editor_change:
-            return
-        self.workspace_state.set_slot_controlnet_units(self.workspace_state.get_current_slot_index(), self.controlnet_picker.get_declaration())
-        self._mark_pack_modified()
-        self._refresh_metadata()
-
-    def _on_legacy_openpose_removed(self) -> None:
-        self.workspace_state.set_slot_openpose(self.workspace_state.get_current_slot_index(), None)
-        self._mark_pack_modified()
-        self._refresh_metadata()
+        store_units(self)
 
     def _on_embeddings_changed(self) -> None:
         """Handle changes to embedding picker."""
