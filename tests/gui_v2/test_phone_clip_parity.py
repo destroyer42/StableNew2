@@ -18,6 +18,7 @@ from src.app.phone_control import clip_end, clips
 from src.app.phone_control.plan import ControlContext
 from src.app.review_gateway_protocol import ActionInput
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.video.wan_helper_loras import MAX_HELPER_SLOTS, WAN_HELPER_LORAS
 from src.video.workflow_tasks import TASK_BETWEEN
 from tests.app.test_v1_6_phone_continue import _setup
 from tests.helpers.make_video_313 import make_app, make_image
@@ -25,6 +26,12 @@ from tests.helpers.video_tab_driver import drive
 
 STANDARD_ID = "wan22_i2v_a14b_4step_full_picture_standard_v1"
 SCENE = "a lighthouse keeper on the stairs"
+#: What the phone's form sends for a new clip left as it starts: the default helper pair the desktop form shows.
+DEFAULT_HELPERS = {
+    f"helper_{number}{half}": item.default_strength if half else item.helper_id
+    for number, item in enumerate(WAN_HELPER_LORAS[:MAX_HELPER_SLOTS], start=1)
+    for half in ("", "_high", "_low")
+}
 
 
 def comparable(njr: Any) -> dict[str, Any]:
@@ -52,10 +59,14 @@ def _no_rife(monkeypatch):
     monkeypatch.setattr(clips, "find_rife_executable", lambda *_args: None)
 
 
-def _desktop(tk_root, tmp_path: Path, image: str, digest: str):
+def _desktop(tk_root, tmp_path: Path, image: str, digest: str, *, helpers: bool = False):
+    """``helpers``: keep the default helper pair a new clip starts with; the phone side then sends it too."""
+
     app, controller, service = make_app(tmp_path)
     controller.rife_available = lambda: False
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
+    if not helpers:
+        tab.helper_loras_panel.restore(None)
     tab.set_source_image_path(image, lineage={"source_artifact_id": f"sha256:{digest}"})
     tab.prompt_text.insert("1.0", SCENE)
     return tab, service
@@ -77,6 +88,7 @@ def _phone(root: Path, image: str, digest: str, settings: dict[str, Any]):
 
 CASES = {
     "the recommended engine, untouched but for a seed": ({"seed": 1234}, lambda tab: None),
+    "a new clip with its default helpers": ({"seed": 5, **DEFAULT_HELPERS}, lambda tab: None),
     "a preset, as the preset sets it": (
         {"seed": 7, "preset": "gesture"},
         lambda tab: drive(tab).on_preset_chosen("Gesture"),
@@ -109,7 +121,7 @@ def test_a_phone_clip_is_the_desktop_video_workflow_job(tk_root, tmp_path, case)
     image = make_image(root / "run" / "portrait.png", size=(832, 1216))
     digest = hashlib.sha256(Path(image).read_bytes()).hexdigest()
 
-    tab, service = _desktop(tk_root, tmp_path, image, digest)
+    tab, service = _desktop(tk_root, tmp_path, image, digest, helpers="helper_1" in settings)
     edit(tab)
     tab.seed_var.set(str(settings["seed"]))
     drive(tab).submit()
@@ -214,6 +226,7 @@ def test_a_continued_clip_that_ends_on_a_picture_is_the_desktop_job(
     app, controller, service = make_app(tmp_path)
     controller.rife_available = lambda: False
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
+    tab.helper_loras_panel.restore(None)  # the continued clip ran none
     tab.source_image_var.set(frame)
     drive(tab).continue_to_picture()
     # The one difference kept: the phone also records the frame's digest as the clip's parent, which the PC leaves out.

@@ -94,11 +94,32 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   };
   for (const each of rows) {
     each.select.addEventListener("change", () => {
+      // A helper is used once: picking one the other row holds moves it here.
+      for (const other of rows) {
+        if (other !== each && each.held() && other.select.value === each.select.value) {
+          other.select.value = NONE;
+          other.reset();
+        }
+      }
       each.reset();
       draw();
     });
   }
   draw();
+  // A new clip's rows start at the PC's default helpers until something else says what they hold.
+  let fresh = !keep;
+  // ``engines``: the ones that would run; every one must start a new clip with helpers.
+  const show = (visible, engines) => {
+    node.hidden = !visible;
+    if (!fresh || !engines) return;
+    const defaults = visible && engines.every((engine) => engine?.supports?.includes("default_helpers"));
+    rows.forEach((each, position) => {
+      const helper = defaults ? catalog.helpers[position] : null;
+      each.select.value = helper ? helper.id : NONE;
+      each.reset();
+    });
+    draw();
+  };
 
   const value = () => (unknown && rows[0].select.value === AS_IT_WAS ? null : rows.filter((r) => r.held()).map((r) => r.read()));
   const start = JSON.stringify(value());
@@ -110,6 +131,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
       text: `Strength ${catalog.minimum}–${catalog.maximum} or Off; two together at most ${catalog.combined_maximum} each for high and low.`,
     }),
   );
+  node.addEventListener("change", () => (fresh = false));
   const keys = (now) => {
     if (!now.length) return { helper_1: NONE };
     return Object.fromEntries(
@@ -147,6 +169,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const given = Object.keys(wanted).filter(isHelperKey);
     if (!given.length || !Object.hasOwn(wanted, "helper_1")) return { filled: false, skipped: [] }; // says nothing
     if (node.hidden) return { filled: false, skipped: [{ key: "helpers", label: "Helper LoRAs", reason: "this engine takes no helper LoRAs" }] };
+    fresh = false;
     const skipped = [];
     let applied = 0;
     rows.forEach((each, position) => {
@@ -181,5 +204,5 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const only = loose.length === given.length;
     return { filled: found.filled && !only, skipped: [...found.skipped, ...loose.map((key) => lost(key, t("clips.no_helper")))] };
   };
-  return { node, show: (visible) => (node.hidden = !visible), settings, all, slots, set, suggest };
+  return { node, show, settings, all, slots, set, suggest };
 }
