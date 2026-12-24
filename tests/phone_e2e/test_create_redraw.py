@@ -23,7 +23,7 @@ def drawn_without_grants(phone: Any, gateway: Any, scopes: tuple[str, ...]) -> l
     expect(hook(phone, "create.item")).to_be_visible()
     held: list[Any] = []
     phone.route("**/api/start*", lambda route: route.fulfill(status=404, json={"error": "none"}))
-    phone.route("**/api/session", held.append)
+    phone.route("**/api/session", lambda route: held.append(route))
     phone.evaluate("localStorage.removeItem('rg.start')")  # the last start's grants
     phone.reload()
     expect(hook(phone, "create.item")).to_have_attribute("aria-disabled", "true")
