@@ -39,7 +39,7 @@ class WorkerChoiceBar(ttk.Frame):
         self._desk = desk
         self._runner = runner
         self._ask = ask or (lambda title, text: messagebox.askyesno(title, text, parent=self))
-        self.busy = False
+        self.working = False
         self.choice = tk.StringVar(self, THIS_PC)
         self.status = tk.StringVar(self)
         ttk.Label(self, text="Run this job on", style=label_style).grid(row=0, column=0, sticky="w")
@@ -54,7 +54,7 @@ class WorkerChoiceBar(ttk.Frame):
 
     def take(self) -> bool:
         """Add to Queue was pressed. ``True``: the choice was not this PC, so this PC must not queue the job."""
-        if self.busy:
+        if self.working:
             return True
         if self.choice.get() == THIS_PC:
             self.status.set("")
@@ -63,7 +63,7 @@ class WorkerChoiceBar(ttk.Frame):
         if desk is None:
             self.status.set(NO_MAC)
             return True
-        self.busy = True
+        self.working = True
         self.box.configure(state=tk.DISABLED)
         self.status.set("Checking the job for the Mac…")
         if self._runner is None:
@@ -79,7 +79,7 @@ class WorkerChoiceBar(ttk.Frame):
         return True
 
     def _done(self, outcome: WorkOutcome) -> None:
-        self.busy = False
+        self.working = False
         if not self.winfo_exists():
             return
         self.box.configure(state="readonly")
