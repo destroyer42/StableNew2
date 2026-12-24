@@ -124,6 +124,7 @@ from src.controller.process_auto_scanner_service import (
 )
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.review_batch_service import ReviewBatchPreview, prepare_review_batch
+from src.controller.running_rows import jobs_in_runner, pc_row, pc_stage_labels, shows_running
 from src.controller.runtime_state import GUIState
 from src.controller.webui_connection_controller import (
     WebUIConnectionController,
@@ -394,9 +395,12 @@ class AppController:
             logger=logger,
         )
         self._stopping_display = StoppingDisplay(
-            current_runner_job=lambda: getattr(getattr(self.job_service, "runner", None), "current_job", None),
+            running_jobs=lambda: jobs_in_runner(getattr(self.job_service, "runner", None)),
             publish_running_job=self._runtime_projection_coordinator.publish_running_job,
-            schedule_later=lambda ms, fn: defer_on_ui_loop(getattr(self, "main_window", None), ms, fn, self._dispatch_via_root_after),
+            publish_running_jobs=self._runtime_projection_coordinator.publish_running_jobs,
+            schedule_later=lambda ms, fn: defer_on_ui_loop(
+                getattr(self, "main_window", None), ms, fn, self._dispatch_via_root_after
+            ),
         )
         self._diagnostics_coordinator = DiagnosticsCoordinator()
         self._application_runtime_coordinator: ApplicationRuntimeCoordinator | None = None
@@ -864,7 +868,7 @@ class AppController:
                 from src.pipeline.job_models_v2 import RuntimeJobStatus
 
                 previous_status = self._get_latest_runtime_status()
-                running_job = getattr(getattr(self, "app_state", None), "running_job", None)
+                running_job = pc_row(self)
                 fallback_job_id = getattr(running_job, "job_id", None)
                 current_stage = str(
                     status_data.get("current_stage")
@@ -897,15 +901,13 @@ class AppController:
                     stage_index=int(
                         status_data.get("stage_index")
                         if "stage_index" in status_data
-                        else getattr(previous_status, "stage_index", default_stage_index)
-                        or 0
+                        else getattr(previous_status, "stage_index", default_stage_index) or 0
                     ),
                     total_stages=total_stages,
                     progress=float(
                         status_data.get("progress")
                         if "progress" in status_data
-                        else getattr(previous_status, "progress", 0.0)
-                        or 0.0
+                        else getattr(previous_status, "progress", 0.0) or 0.0
                     ),
                     eta_seconds=(
                         status_data.get("eta_seconds")
@@ -926,14 +928,12 @@ class AppController:
                     current_step=int(
                         status_data.get("current_step")
                         if "current_step" in status_data
-                        else getattr(previous_status, "current_step", 0)
-                        or 0
+                        else getattr(previous_status, "current_step", 0) or 0
                     ),
                     total_steps=int(
                         status_data.get("total_steps")
                         if "total_steps" in status_data
-                        else getattr(previous_status, "total_steps", 0)
-                        or 0
+                        else getattr(previous_status, "total_steps", 0) or 0
                     ),
                 )
                 self._queue_runtime_status_update(runtime_status)
@@ -980,27 +980,14 @@ class AppController:
         return datetime.utcnow()
 
     def _infer_runtime_stage_name(self) -> str:
-        running_job = getattr(getattr(self, "app_state", None), "running_job", None)
-        stage_chain_value = getattr(running_job, "stage_chain_labels", None)
-        if not isinstance(stage_chain_value, (list, tuple)):
-            return ""
-        stage_chain = list(stage_chain_value)
+        stage_chain = pc_stage_labels(self)
         return str(stage_chain[0] if stage_chain else "")
 
     def _infer_runtime_stage_count(self) -> int:
-        running_job = getattr(getattr(self, "app_state", None), "running_job", None)
-        stage_chain_value = getattr(running_job, "stage_chain_labels", None)
-        if not isinstance(stage_chain_value, (list, tuple)):
-            return 1
-        stage_chain = list(stage_chain_value)
-        return len(stage_chain) or 1
+        return len(pc_stage_labels(self)) or 1
 
     def _infer_runtime_stage_index(self, current_stage: str) -> int:
-        running_job = getattr(getattr(self, "app_state", None), "running_job", None)
-        stage_chain_value = getattr(running_job, "stage_chain_labels", None)
-        if not isinstance(stage_chain_value, (list, tuple)):
-            return 0
-        stage_chain = list(stage_chain_value)
+        stage_chain = pc_stage_labels(self)
         if not stage_chain or not current_stage:
             return 0
         target = str(current_stage).strip().lower()
@@ -2142,9 +2129,9 @@ class AppController:
     def _on_job_status_for_panels(self, job: Job, status: JobStatus | str) -> None:
         status_value = status.value if hasattr(status, "value") else str(status)
         self._runtime_projection_coordinator.publish_queue_refresh()
-        shown = getattr(self.app_state, "running_job", None)  # back in the queue: no longer running
-        if status_value.lower() == "queued" and getattr(shown, "job_id", None) == job.job_id:
-            self._clear_running_row(job)
+        if status_value.lower() == "queued":  # back in the queue: no longer running
+            if shows_running(self, job.job_id):
+                self._clear_running_row(job)
         if status_value.lower() in {"completed", "failed", "cancelled"}:
             self._runtime_projection_coordinator.publish_history_refresh()
 
@@ -2157,19 +2144,23 @@ class AppController:
         self._runtime_projection_coordinator.publish_queue_status(status)
 
     def _on_job_started(self, job: Job) -> None:
-        self._clear_runtime_status_cache()
+        if self._runtime_projection_coordinator.owns_progress(job):
+            self._clear_runtime_status_cache()
         self._runtime_projection_coordinator.publish_running_job(job)
         self._runtime_projection_coordinator.publish_queue_refresh()
 
-    def _begin_stopping_row(self) -> None:
+    def _begin_stopping_row(self, job_id: str | None = None) -> None:
         if self._stopping_display is not None:
-            self._stopping_display.begin()
+            self._stopping_display.begin(job_id)
 
     def _clear_running_row(self, job: Job) -> None:  # a cancelled job's row waits for the runner to release it
-        self._clear_runtime_status_cache()
+        owns_progress = self._runtime_projection_coordinator.owns_progress(job)
+        if owns_progress:
+            self._clear_runtime_status_cache()
         if not (self._stopping_display and self._stopping_display.keeps_row(job)):
-            self._runtime_projection_coordinator.publish_running_job(None)
-        self._runtime_projection_coordinator.publish_runtime_status(None)
+            self._runtime_projection_coordinator.publish_running_job(None, ended=job)
+        if owns_progress:
+            self._runtime_projection_coordinator.publish_runtime_status(None)
 
     def _on_job_finished(self, job: Job) -> None:
         self._clear_running_row(job)
@@ -2910,7 +2901,7 @@ class AppController:
     def on_stop_clicked(self) -> None:
         """Top-bar Stop: cancel the running job through the running-job panel's own cancel path."""
         runner = getattr(getattr(self, "job_service", None), "runner", None)
-        if getattr(runner, "current_job", None) is None and not self.has_running_jobs():
+        if not jobs_in_runner(runner) and not self.has_running_jobs():
             self._append_log("[controller] Stop requested, but no job is running.")
             return
         self.on_cancel_current_job()
@@ -3650,10 +3641,10 @@ class AppController:
         self.generation_profiles.clear_draft_record()
         self._append_log("[controller] Job draft cleared")
 
-    def on_cancel_current_job(self) -> None:
-        """Cancel the currently running job (running-job panel Cancel, top-bar Stop, phone)."""
-        self._begin_stopping_row()
-        self.pipeline_controller.on_cancel_job_v2()
+    def on_cancel_current_job(self, job_id: str | None = None) -> None:
+        """Cancel the running job, or only ``job_id`` (running-job panel Cancel, top-bar Stop, phone)."""
+        self._begin_stopping_row(job_id)
+        self.pipeline_controller.on_cancel_job_v2(*([job_id] if job_id else []))
         self._append_log("[controller] Cancel requested for the current job")
 
     def on_pause_current_job(self) -> None:

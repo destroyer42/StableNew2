@@ -21,6 +21,7 @@ from src.contracts import (
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
+from src.controller.running_rows import RunningRows
 from src.pipeline.job_models_v2 import NormalizedJobRecord, RuntimeJobStatus, UnifiedJobSummary
 from src.queue.job_history_store import JobHistoryEntry
 
@@ -44,6 +45,8 @@ class RuntimeProjectionCoordinator:
         self._build_queue_projection = build_queue_projection
         self._load_history_entries = load_history_entries
         self._summarize_running_job = summarize_running_job
+        #: Every running job. The screens still show one, the PC's first.
+        self.rows = RunningRows()
         self._describe_dispatch_hold = describe_dispatch_hold
         self._logger = logger or logging.getLogger(__name__)
         self._lock = threading.RLock()
@@ -167,9 +170,22 @@ class RuntimeProjectionCoordinator:
         self.publish_preview_refresh(request, build_preview_jobs=build_jobs,
                                      get_build_error=get_error, on_complete=on_complete)
 
-    def publish_running_job(self, job: Any | None) -> int:
+    def owns_progress(self, job: Any) -> bool:
+        return self.rows.owns_progress(job)
+
+    def publish_running_job(self, job: Any | None, *, ended: Any | None = None) -> int:
+        """Show a job that started, or (``None``) take away the one that ``ended``; without one, all of them."""
+        self.rows.update(job, ended)
+        return self._publish_running_rows()
+
+    def publish_running_jobs(self, jobs: list[Any]) -> int:
+        """These and no others run now."""
+        self.rows.replace(jobs)
+        return self._publish_running_rows()
+
+    def _publish_running_rows(self) -> int:
         revision = self._next_revision("runtime")
-        summary = self._summarize_running_job(job)
+        summary = self._summarize_running_job(self.rows.shown())
         self._sink.apply_runtime_projection(
             RuntimeProjection(revision=revision, running_job=summary)
         )

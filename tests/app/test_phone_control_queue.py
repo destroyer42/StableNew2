@@ -75,7 +75,7 @@ class Host:
     def _ui_dispatch(self, fn) -> None:
         self.dispatch(fn)
 
-    def _begin_stopping_row(self) -> None:
+    def _begin_stopping_row(self, job_id: str | None = None) -> None:
         self.calls.append("stopping_row")
 
     def _append_log(self, text: str) -> None:

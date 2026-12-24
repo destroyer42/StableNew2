@@ -17,6 +17,7 @@ from src.controller import job_service_queue_batch as queue_batch
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
 from src.controller.job_service_dispatch import dispatch_next_now
+from src.controller.running_rows import running_id_facts
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.execution_admission import require_execution_admission, require_readable_sources
 from src.pipeline.job_models_v2 import (
@@ -31,7 +32,7 @@ from src.queue.job_history_store import JobHistoryStore
 from src.queue.job_model import Job, JobExecutionMetadata, JobStatus, RetryAttempt
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
-from src.queue.serial_attempt import pc_first
+from src.queue.serial_attempt import pc_first, worker_of_job
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope, serialize_envelope
@@ -904,7 +905,6 @@ class JobService:
         containers = {
             job_id: container.inspect() for job_id, container in self._process_containers.items()
         }
-        current_job = getattr(self.runner, "current_job", None)
         paused_getter = getattr(self.job_queue, "is_paused", None)
         queue_paused = bool(paused_getter()) if callable(paused_getter) else False
         queued_jobs = self.job_queue.list_jobs(status_filter=JobStatus.QUEUED)
@@ -914,7 +914,7 @@ class JobService:
                 "auto_run_enabled": bool(self.auto_run_enabled),
                 "paused": queue_paused,
                 "runner_running": bool(self.runner.is_running()),
-                "current_job_id": getattr(current_job, "job_id", None),
+                **running_id_facts(self),
                 "queued_job_ids": [job.job_id for job in queued_jobs],
                 "job_count": len(jobs),
             },
@@ -995,8 +995,8 @@ class JobService:
 
         queue_batch.publish_queue_update(self)
 
-        # PR-CORE1-D21B: Activity hook for runner
-        if hasattr(self, "_on_runner_activity") and self._on_runner_activity:
+        # PR-CORE1-D21B: Activity hook for runner. The clock is this PC's, so a Mac job does not tick it.
+        if worker_of_job(job) == "local" and getattr(self, "_on_runner_activity", None):
             self._on_runner_activity()
 
     def _start_watchdog(self, job: Job) -> None:

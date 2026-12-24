@@ -103,7 +103,7 @@ class _Harness:
                 total_steps=0,
             ),
             job_service=SimpleNamespace(
-                runner=SimpleNamespace(current_job=SimpleNamespace(job_id=OWNER_JOB))
+                runner=SimpleNamespace(running_jobs=lambda: [SimpleNamespace(job_id=OWNER_JOB)])
             ),
             app_state=SimpleNamespace(running_job=None),
             has_running_jobs=lambda: True,

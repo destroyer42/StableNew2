@@ -29,7 +29,7 @@ def _watchdog(
         last_runner_activity_ts=MONO0,
         _last_runtime_status=status,
         job_service=SimpleNamespace(
-            runner=SimpleNamespace(current_job=SimpleNamespace(job_id=OWNER))
+            runner=SimpleNamespace(running_jobs=lambda: [SimpleNamespace(job_id=OWNER)])
         ),
         has_running_jobs=lambda: True,
     )

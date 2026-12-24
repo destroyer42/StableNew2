@@ -30,6 +30,7 @@ class JobFacts:
     steps: int = 0
     frames: int = 0
     fps: float = 0.0
+    worker: str = "local"  # the computer it runs on: its past times count for that one only
 
     @property
     def seconds(self) -> float:
@@ -93,17 +94,22 @@ def _video_facts(record: Any) -> dict[str, Any]:
 def job_facts(record: Any) -> JobFacts:
     """The facts of a ``NormalizedJobRecord`` (anything else gives empty facts; never raises)."""
 
+    from src.queue.serial_attempt import worker_of  # the queue package imports this module
+
+    worker = "local"
     try:
+        worker = worker_of(record)
         chain = tuple(str(label) for label in (getattr(record, "stage_chain_labels", None) or ()))
         kind_value = getattr(getattr(record, "workload_kind", None), "value", "image")
         if kind_value == KIND_VIDEO:
             video = _video_facts(record)
-            return JobFacts(kind=KIND_VIDEO, chain=chain, **video)
+            return JobFacts(kind=KIND_VIDEO, chain=chain, worker=worker, **video)
         if kind_value == KIND_TRAINING:
             return JobFacts(
                 kind=KIND_TRAINING,
                 chain=chain,
                 engine=model_label(getattr(record, "base_model", "")),
+                worker=worker,
             )
         kind = KIND_UPSCALE if chain and set(chain) == {"upscale"} else KIND_IMAGE
         return JobFacts(
@@ -114,6 +120,7 @@ def job_facts(record: Any) -> JobFacts:
             height=_int(getattr(record, "height", 0)),
             images=max(1, _int(record.estimated_image_count())),
             steps=_int(getattr(record, "steps", 0)),
+            worker=worker,
         )
     except (
         AttributeError,
@@ -121,7 +128,7 @@ def job_facts(record: Any) -> JobFacts:
         ValueError,
         KeyError,
     ):  # a record that cannot be read gives empty facts
-        return JobFacts()
+        return JobFacts(worker=worker)
 
 
 def facts_of(job: Any) -> JobFacts:

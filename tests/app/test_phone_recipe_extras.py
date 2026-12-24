@@ -10,11 +10,11 @@ import pytest
 
 from src.app.phone_control import run_pack
 from src.app.phone_control.plan import ActionRefused, ControlContext
-from src.app.phone_control.recipe_extras import RecipeExtrasHandler
+from src.app.phone_control.recipe_extras import RecipeExtrasHandler, section_body
 from src.app.phone_control.sections import SectionPublisher
 from src.app.phone_control.sections_recipes import MAX_SECTION_BYTES
 from src.app.review_gateway_protocol import ControlRequest, encode_json
-from src.controller.recipe_extras_service import RecipeFit, build_lookup
+from src.controller.recipe_extras_service import ModelSupport, RecipeFit, build_lookup
 from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
 from src.generation_profiles.extras import RecipeExtras
 from src.utils.lora_scanner import LoRAResource
@@ -175,6 +175,50 @@ def test_the_section_keeps_its_size(world):
         )
     section = _section(world)
     assert section.truncated and len(encode_json(section.body)) <= MAX_SECTION_BYTES
+
+
+def test_every_model_of_many_is_offered_every_lora_that_fits_it(world):
+    """45 models shared the room for 99 names, one copy each, so every recipe offered only the first 21."""
+
+    names = [f"A name as long as downloaded LoRAs have, version {n:03}" for n in range(300)]
+    lists = {"sdxl": (names[:260], 40), "klein": (names[200:], 200)}
+    fit = SimpleNamespace(
+        support=lambda model: ModelSupport(True, "klein" not in model, ""),
+        fitting=lambda model: lists["klein" if "klein" in model else "sdxl"],
+    )
+    saved = {world.saved.profile_id: "sdxl"}
+    for number in range(44):
+        family = "klein" if number % 9 == 0 else "sdxl"
+        model = f"{family}-{number}.safetensors"
+        profile = world.service.save_custom(f"Recipe {number}", model, {"steps": 20}, extras=EXTRAS)
+        saved[profile.profile_id] = family
+
+    section = section_body(world.service, fit, True)
+
+    validate_def(section.body, "section_body_recipe_extras")
+    assert not section.truncated and len(encode_json(section.body)) <= MAX_SECTION_BYTES
+    assert len(section.body["models"]) == 2 and len(section.body["recipes"]) == 45
+    for recipe, family in saved.items():
+        model = section.body["models"][section.body["recipes"][recipe]["model"]]
+        assert (model["loras"], model["not_listed"]) == lists[family]
+        assert model["takes_negative"] is (family == "sdxl")
+
+
+def test_what_has_no_room_is_counted_and_shared_fairly(world):
+    names = [f"{'n' * 150} {number:04}" for number in range(900)]
+    fit = SimpleNamespace(
+        support=lambda _model: ModelSupport(True, True, ""),
+        fitting=lambda model: (names, 1 if model == MODEL else 2),
+    )
+    world.service.save_custom("Other", "other.safetensors", {"steps": 20}, extras=EXTRAS)
+
+    section = section_body(world.service, fit, True)
+
+    assert section.truncated and len(encode_json(section.body)) <= MAX_SECTION_BYTES
+    first, second = (len(model["loras"]) for model in section.body["models"])
+    assert first > 100 and abs(first - second) <= 1
+    left = [model["not_listed"] + len(model["loras"]) for model in section.body["models"]]
+    assert sorted(left) == [901, 902]
 
 
 def test_a_save_over_the_wire_and_a_refusal_reach_the_phone(tmp_path, world):

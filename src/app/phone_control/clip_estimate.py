@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import worker_of_snapshot
 
 #: Fewer completed jobs than this and the median says nothing.
 MIN_SAMPLES = 3
@@ -61,7 +62,10 @@ def median_seconds(repository: Any, workflow_id: str, frames: int) -> float | No
     seconds = [
         entry.duration_ms / 1000
         for entry in entries
-        if entry.duration_ms and clip_facts(entry.snapshot) == (workflow_id, frames)
+        if entry.duration_ms
+        and clip_facts(entry.snapshot) == (workflow_id, frames)
+        and worker_of_snapshot(entry.snapshot, entry.job_id)
+        == "local"  # these clips run on this PC
     ]
     return statistics.median(seconds) if len(seconds) >= MIN_SAMPLES else None
 

@@ -1609,6 +1609,9 @@
   "src/gui/views/experiment_design_panel.py": {
    "Entry search_var": "A search box; its list shows at once what it does"
   },
+  "src/gui/views/image_recipes_tab_v2.py": {
+   "Entry find_var": "A search box; its list shows at once what it does"
+  },
   "src/gui/views/lora_composition_design_frame.py": {
    "Entry query_var": "A search box; its list shows at once what it does"
   },

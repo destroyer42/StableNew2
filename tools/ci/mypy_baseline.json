@@ -19,7 +19,7 @@
     "src/controller/job_service_outage.py": 2,
     "src/controller/job_service_shutdown.py": 1,
     "src/controller/photo_optimize_submission.py": 2,
-    "src/controller/pipeline_controller.py": 18,
+    "src/controller/pipeline_controller.py": 17,
     "src/controller/pipeline_controller_services/history_handoff_service.py": 1,
     "src/controller/process_auto_scanner_service.py": 2,
     "src/controller/review_batch_service.py": 3,

@@ -500,10 +500,20 @@ class GenerationProfileService:
         }
         return dict(previous.phone_values), carried or None
 
-    def delete_custom(self, profile_id: str, *, surface: str = "", receipt: str = "") -> bool:
-        """Move the profile to the recipe archive (RC-0); it is restorable and never purged."""
+    def delete_custom(
+        self,
+        profile_id: str,
+        *,
+        surface: str = "",
+        receipt: str = "",
+        expected_revision: int | None = None,
+    ) -> bool:
+        """Move the profile to the recipe archive (RC-0); it is restorable and never purged. ``RecipeChanged`` when
+        its newest revision is not ``expected_revision``."""
 
-        removed = self._store.delete_custom(profile_id, surface=surface, receipt=receipt)
+        removed = self._store.delete_custom(
+            profile_id, surface=surface, receipt=receipt, expected_revision=expected_revision
+        )
         self._selected = {
             k: v
             for k, v in self._selected.items()

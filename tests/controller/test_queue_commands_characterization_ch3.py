@@ -234,7 +234,7 @@ def test_running_job_panel_commands(
 
 def test_the_running_job_panel_cancel_shows_stopping(rig: _Rig) -> None:
     started: list[bool] = []
-    rig.controller._begin_stopping_row = lambda: started.append(True)
+    rig.controller._begin_stopping_row = lambda job_id=None: started.append(True)
     service = Mock()
     rig.controller.job_service = service
     rig.controller.pipeline_controller._job_service = service
