@@ -222,12 +222,13 @@ def _record(
 #: FLUX.2 [klein] base 9B, FP8 (black-forest-labs/FLUX.2-klein-base-9b-fp8), keyed by the file's SHA-256.
 KLEIN_BASE_9B_FP8_SHA256 = "a9f5028c24a7a96f4f45beb883aad287d9bccc246227a6803edc898ddda42cf4"
 KLEIN_BASE_9B_SOURCE = HF + "black-forest-labs/FLUX.2-klein-base-9B"
-#: The publisher's reference (50 steps, guidance 4.0, 1024x1024, Euler on the FLUX.2 schedule), in the names the
-#: managed Forge uses: its ``Flux2`` scheduler is that schedule.
+#: The publisher's reference (guidance 4.0, 1024x1024, Euler on the FLUX.2 schedule), in the names the managed
+#: Forge uses: its ``Flux2`` scheduler is that schedule. Steps alone are ours: the publisher's reference is 50,
+#: and 28 comes from StableNew's own comparison.
 KLEIN_BASE_9B_SETTINGS = {
     "sampler_name": "Euler",
     "scheduler": "Flux2",
-    "steps": 50,
+    "steps": 28,
     "cfg_scale": 4.0,
     "width": 1024,
     "height": 1024,
@@ -251,6 +252,17 @@ def _klein_base_9b_fp8() -> EvidenceRecord:
                 "2026-12-22",
                 "Model card and the publisher's reference code: 50 steps, guidance 4.0 (real CFG; the base model is "
                 "not distilled), 1024x1024, an Euler step on the FLUX.2 timestep schedule.",
+                "high",
+            )
+            if field != "steps"
+            else Claim(
+                field,
+                value,
+                "exact_stablenew",
+                "local:KLEIN9B-STEPS-28",
+                "2026-12-24",
+                "StableNew's own comparison: 28 steps looked better than 50 in 5 of 6 pairs and took 58 s against "
+                "94 s a picture. The publisher's reference is 50 steps.",
                 "high",
             )
             for field, value in KLEIN_BASE_9B_SETTINGS.items()
