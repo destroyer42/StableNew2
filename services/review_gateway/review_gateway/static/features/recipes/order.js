@@ -74,9 +74,10 @@ function movable(row, handle, moved) {
   });
 }
 
-// The lists of ``groups`` ([[recipes], …]) as rows that can be moved within their group, and the bar that saves the
-// order. ``card(recipe)`` draws one.
-export function ordering(card) {
+// Lists of recipes as rows that can be moved within their list, and the bar that saves the order. ``card(recipe)``
+// draws one. ``everything`` is every recipe id in the PC's order: a list's recipes keep the places they held among
+// them, so a move in one list never moves a recipe of another.
+export function ordering(card, everything) {
   const lists = [];
   const status = el("p", { class: "muted", role: "status" });
   const save = el("button", { type: "button", class: "primary", text: "Save order" });
@@ -102,7 +103,11 @@ export function ordering(card) {
     lists.push(node);
     return node;
   };
-  const order = () => lists.flatMap((node) => [...node.children].map((row) => row.getAttribute("data-recipe")));
+  const order = () => {
+    const queues = lists.map((node) => [...node.children].map((row) => row.getAttribute("data-recipe")));
+    const owner = new Map(queues.flatMap((ids, at) => ids.map((id) => [id, at])));
+    return everything.map((id) => queues[owner.get(id)].shift());
+  };
 
   save.addEventListener("click", async () => {
     save.disabled = true;

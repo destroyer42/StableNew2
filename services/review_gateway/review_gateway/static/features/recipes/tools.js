@@ -81,7 +81,7 @@ function saver(target, item, descriptors, read) {
   const saves = (what) => (what ? `Saves: ${what}` : "Saves this picture's settings used.");
   const draw = () => {
     editing = true;
-    const name = el("input", { type: "text", "aria-label": "Recipe name", maxlength: String(MAX_NAME), placeholder: "Name, such as Soft skin", autocomplete: "off" });
+    const name = el("input", { type: "text", "data-hook": "recipes.save-name", "aria-label": "Recipe name", maxlength: String(MAX_NAME), placeholder: "Name, such as Soft skin", autocomplete: "off" });
     const source = sourceOf(target, item);
     const what = valuesLine(target, saveable(read()), descriptors);
     const line = el("p", { class: "muted", text: saves(what) });
@@ -133,6 +133,7 @@ function saver(target, item, descriptors, read) {
   };
   const open = el("button", {
     type: "button",
+    "data-hook": "recipes.save",
     text: "Save as recipe",
     onclick: () => {
       if (!place.hidden && editing) return close();

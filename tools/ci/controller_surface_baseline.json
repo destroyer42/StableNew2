@@ -76,7 +76,6 @@
     "src/gui/widgets/controlnet_units_panel.py",
     "src/gui/widgets/media_inspector.py",
     "src/image_backends/comfy_image_backend.py",
-    "src/image_backends/model_policy.py",
     "src/learning/baseline_authoring.py",
     "src/learning/decision_rates.py",
     "src/learning/embedding_experiment.py",

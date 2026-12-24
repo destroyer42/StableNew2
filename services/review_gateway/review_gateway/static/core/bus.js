@@ -8,6 +8,7 @@ const TOPICS = Object.freeze([
   "live:changed", // (topics) the gateway says these changed: "lists", "run/<list id>", "catalog/<section>", ...
   "live:state", // (on) live updates started or stopped
   "session:lost", // the gateway no longer knows this phone
+  "session:grants", // () what this phone may do became known, or changed
   "items:changed", // item rows changed under the screen
   "item:restored", // Undo put the triage back on an item
   "grid:wanted", // (runId) there is nothing to triage: show the run's grid
