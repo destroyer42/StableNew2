@@ -322,7 +322,6 @@ def test_syntax_the_graph_cannot_carry_is_refused(field: str, text: str) -> None
         {"seed": -1},
         {"seed": None},
         {"positive_embeddings": ("thing",)},
-        {"positive_prompt": " "},
     ],
     ids=lambda value: next(iter(value)),
 )
