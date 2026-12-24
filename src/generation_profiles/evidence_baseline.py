@@ -268,8 +268,12 @@ KLEIN_BASE_9B_Q8_0_GGUF_SHA256 = "0f625ee27883d25379e897ea7b4328ec13376455bf6c21
 def _klein_base_9b_gguf() -> list[EvidenceRecord]:
     fp8 = _klein_base_9b_fp8()
     return [
-        replace(fp8, record_id="flux2_klein_base_9b_q6_k_gguf", sha256=KLEIN_BASE_9B_Q6_K_GGUF_SHA256),
-        replace(fp8, record_id="flux2_klein_base_9b_q8_0_gguf", sha256=KLEIN_BASE_9B_Q8_0_GGUF_SHA256),
+        replace(
+            fp8, record_id="flux2_klein_base_9b_q6_k_gguf", sha256=KLEIN_BASE_9B_Q6_K_GGUF_SHA256
+        ),
+        replace(
+            fp8, record_id="flux2_klein_base_9b_q8_0_gguf", sha256=KLEIN_BASE_9B_Q8_0_GGUF_SHA256
+        ),
     ]
 
 
