@@ -8,6 +8,7 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from src.gui.view_contracts.running_jobs import computer_name
 from src.utils.system_info_v2 import collect_system_snapshot
 
 
@@ -258,6 +259,17 @@ class DiagnosticsDashboardV2(ttk.Frame):
             self._runtime_var.set(f"Running Job: {display_label} | {stage}{progress_text} | {eta}")
         else:
             self._runtime_var.set(f"Running Job: {display_label}")
+        listed = app_state.get("running_jobs")
+        rows = [row for row in listed if isinstance(row, dict)] if isinstance(listed, list) else []
+        if len(rows) > 1:
+            # The stage and progress above are the first job's; the others only have their computer and name.
+            others = "".join(
+                f" | {computer_name(row.get('worker'))}: {row.get('display_label') or row.get('job_id')}"
+                for row in rows[1:]
+            )
+            first = f"{computer_name(rows[0].get('worker'))}: "
+            text = self._runtime_var.get().removeprefix("Running Job: ")
+            self._runtime_var.set(f"Running Jobs ({len(rows)}): {first}{text}{others}")
 
         runner_running = "on" if queue.get("runner_running") else "off"
         paused = "yes" if queue.get("paused") else "no"
@@ -268,6 +280,9 @@ class DiagnosticsDashboardV2(ttk.Frame):
         )
         total_count = int(queue.get("job_count", 0) or 0)
         current_job = queue.get("current_job_id") or "none"
+        running_ids = queue.get("running_job_ids")
+        if isinstance(running_ids, list) and len(running_ids) > 1:
+            current_job = ", ".join(str(job_id) for job_id in running_ids)
         self._queue_state_var.set(
             f"Queue: runner={runner_running} | paused={paused} | queued={queued_count} | total={total_count} | current={current_job}"
         )

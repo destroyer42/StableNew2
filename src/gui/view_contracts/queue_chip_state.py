@@ -11,6 +11,7 @@ from typing import Any
 
 from src.gui.view_contracts.job_summary_contract import elapsed_since, estimate_queue
 from src.gui.view_contracts.queue_chip_contract import QueueChipView, build_queue_chip
+from src.gui.view_contracts.running_jobs import running_jobs_of
 
 
 def _status_of(job: Any) -> str:
@@ -21,7 +22,8 @@ def _status_of(job: Any) -> str:
 def queue_chip_of(state: Any, stats: Any, *, clock: bool = True) -> QueueChipView:
     """The chip for ``state``; ``clock=False`` leaves out the running job's elapsed time (the phone counts its own)."""
 
-    running = getattr(state, "running_job", None)
+    rows = running_jobs_of(state)
+    running = rows[0] if rows else None
     elapsed = elapsed_since(getattr(running, "started_at", None))
     queued = [
         job for job in (getattr(state, "queue_jobs", None) or []) if _status_of(job) == "queued"
@@ -43,6 +45,7 @@ def queue_chip_of(state: Any, stats: Any, *, clock: bool = True) -> QueueChipVie
         is_paused=bool(getattr(state, "is_queue_paused", False))
         or str(getattr(state, "queue_status", "")) == "paused",
         running=running is not None,
+        running_count=len(rows),
         elapsed=elapsed if clock else None,
         queued_count=len(queued),
         remaining=remaining,

@@ -10,6 +10,7 @@ from datetime import datetime
 from tkinter import ttk
 from typing import TYPE_CHECKING, Any
 
+from src.gui.panels_v2.running_job_rows_v2 import OtherRunningRows
 from src.gui.panels_v2.widgets.stage_timeline_widget import (
     StageTimelineWidget,
 )
@@ -25,6 +26,7 @@ from src.gui.view_contracts.job_summary_contract import (
     format_job_line,
     format_running_eta,
 )
+from src.gui.view_contracts.running_jobs import computer_of, running_jobs_of
 from src.pipeline.job_models_v2 import RuntimeJobStatus, UnifiedJobSummary
 
 if TYPE_CHECKING:
@@ -33,7 +35,7 @@ if TYPE_CHECKING:
 
 class RunningJobPanelV2(ttk.Frame):
     """
-    Panel displaying the currently running job.
+    Panel displaying the currently running job, and a line for each job another computer runs beside it.
 
     Features:
     - Job info display
@@ -57,6 +59,7 @@ class RunningJobPanelV2(ttk.Frame):
         self.controller = controller
         self.app_state = app_state
         self._current_job: Any | None = None
+        self._other_jobs: tuple[Any, ...] = ()  # the running jobs behind the first (FARM-2A-3)
         self._current_job_summary: UnifiedJobSummary | None = None  # PR-CORE-D
         self._runtime_status: RuntimeJobStatus | None = None  # Dynamic execution state
         self._queue_origin: int | None = None  # PR-GUI-F2: Original queue position (1-based)
@@ -184,6 +187,13 @@ class RunningJobPanelV2(ttk.Frame):
             width=10,
         )
         self.cancel_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
+
+        self.other_rows = OtherRunningRows(
+            self,
+            cancel=self._cancel_job,
+            can_cancel=self._can_cancel_job,
+            format_elapsed=self._format_elapsed,
+        )
 
         # Initial state
         self._update_display()
@@ -353,6 +363,8 @@ class RunningJobPanelV2(ttk.Frame):
         stats = getattr(self.controller, "duration_stats_service", None)
         estimate = estimate_job(stats, job)
         job_info_text = format_job_line(job, estimate)
+        if self._other_jobs:
+            job_info_text = f"{computer_of(job)}: {job_info_text}"
         pack_text = ""
         stage_text = ""
         seed_text = "Seed: -"
@@ -413,7 +425,7 @@ class RunningJobPanelV2(ttk.Frame):
         if runtime:
             started_at = runtime.started_at
         else:
-            started_at = getattr(job, "created_at", None)
+            started_at = getattr(job, "started_at", None) or getattr(job, "created_at", None)
         elapsed_text = self._format_elapsed(started_at)
 
         # ETA display
@@ -458,7 +470,7 @@ class RunningJobPanelV2(ttk.Frame):
         )
 
         if self._last_display_signature == display_signature and not timeline_needs_clear:
-            if can_control:
+            if can_control or self._other_jobs:
                 self._start_timer()
             else:
                 self._stop_timer()
@@ -480,7 +492,7 @@ class RunningJobPanelV2(ttk.Frame):
         self._set_button_disabled(self.cancel_button, not can_cancel)
 
         # Start timer for elapsed time updates (if job is running or paused)
-        if can_control:
+        if can_control or self._other_jobs:
             self._start_timer()
         else:
             self._stop_timer()
@@ -513,7 +525,10 @@ class RunningJobPanelV2(ttk.Frame):
             method()
 
     def _on_cancel(self) -> None:
-        """Handle cancel button click."""
+        """Cancel the job shown first. Beside another running job it is named, so only that one stops."""
+        self._cancel_job(getattr(self._current_job, "job_id", None) if self._other_jobs else None)
+
+    def _cancel_job(self, job_id: str | None) -> None:
         if not self.controller:
             return
 
@@ -522,7 +537,7 @@ class RunningJobPanelV2(ttk.Frame):
             self.controller, "on_cancel_job_v2", None
         )
         if callable(method):
-            method()
+            method(*([job_id] if job_id else []))
 
     def _on_cancel_and_return(self) -> None:
         """Handle cancel + return to queue button click.
@@ -535,7 +550,8 @@ class RunningJobPanelV2(ttk.Frame):
 
         method = getattr(self.controller, "on_cancel_job_and_return_v2", None)
         if callable(method):
-            method()
+            job_id = getattr(self._current_job, "job_id", None) if self._other_jobs else None
+            method(*([job_id] if job_id else []))
 
     def update_job(self, job: UnifiedJobSummary | None, queue_origin: int | None = None) -> None:
         """Update the panel with a new job or None.
@@ -639,6 +655,7 @@ class RunningJobPanelV2(ttk.Frame):
             if started_at:
                 elapsed_text = self._format_elapsed(started_at)
                 self.elapsed_label.configure(text=elapsed_text)
+        self.other_rows.tick()
 
         # Schedule next tick in 1 second
         self._timer_id = self.after(1000, self._tick)
@@ -652,17 +669,24 @@ class RunningJobPanelV2(ttk.Frame):
         if app_state is None:
             return
 
-        # Get running job (static NJR-derived data) from app state
-        running_job = getattr(app_state, "running_job", None)
+        # Get the running jobs (static NJR-derived data) from app state
+        rows = running_jobs_of(app_state)
+        running_job = rows[0] if rows else None
+        self._other_jobs = rows[1:]
         self._current_job = running_job
         self._current_job_summary = running_job
 
         # Get runtime status (dynamic execution state) from app state
         runtime_status = getattr(app_state, "runtime_status", None)
+        if self._other_jobs and getattr(runtime_status, "job_id", None) != running_job.job_id:
+            runtime_status = None  # another job's progress never lands on this one
         self._runtime_status = runtime_status
 
         # Update display with both static and dynamic data
         self._update_display()
+        self.other_rows.show(
+            self._other_jobs, getattr(self.controller, "duration_stats_service", None)
+        )
 
     def on_content_visibility_mode_changed(self, mode: str | None = None) -> None:
         self.visibility_banner.configure(text="")

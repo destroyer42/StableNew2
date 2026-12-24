@@ -114,6 +114,20 @@ class RunningRows:
             return "local" not in self._jobs
 
 
+def show_rows(state: Any, rows: RunningRows, job: Any | None, ended: Any | None) -> None:
+    """Note a start or an end in ``rows`` and show them in the application's ``state``."""
+    progress_over = job is None and rows.owns_progress(ended)
+    rows.update(job, ended)
+    running = rows.jobs()
+    if not running:
+        state.set_running_job(None)
+    if progress_over and hasattr(state, "set_runtime_status"):
+        state.set_runtime_status(None)
+    summaries = [row for job in running if (row := running_summary(job)) is not None]
+    if summaries:
+        state.set_running_jobs(summaries)
+
+
 def _rows(controller: Any) -> RunningRows | None:
     rows = getattr(getattr(controller, "_runtime_projection_coordinator", None), "rows", None)
     return rows if isinstance(rows, RunningRows) else None

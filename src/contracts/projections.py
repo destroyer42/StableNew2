@@ -46,6 +46,8 @@ class WebUIProjection:
 class RuntimeProjection:
     revision: int
     running_job: UnifiedJobSummary | None | object = UNSET
+    #: Every running job, at most one per computer, this PC's first; ``running_job`` is the first of them.
+    running_jobs: tuple[UnifiedJobSummary, ...] | object = UNSET
     runtime_status: RuntimeJobStatus | None | object = UNSET
     queue_status: str | object = UNSET
     webui_state: str | object = UNSET
