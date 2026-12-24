@@ -46,8 +46,8 @@ from src.gui.view_contracts.pipeline_composer_contract import (
     legacy_stage_status,
 )
 from src.gui.view_contracts.workspace_density_contract import wrap_width
-from src.gui.widgets.global_negative_rows import GlobalNegativeRows
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
+from src.gui.widgets.global_negative_rows import GlobalNegativeRows
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.zone_map_v2 import get_pipeline_stage_order
 from src.services.ui_state_store import get_ui_state_store
