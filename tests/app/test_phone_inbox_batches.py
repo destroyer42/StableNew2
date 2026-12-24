@@ -270,9 +270,7 @@ def test_cancel_names_the_batch_and_the_jobs_then_cancels_once(env, controls, st
     assert summary["lines"][-1] == "This cannot be undone."
     assert store.record(BATCH_ID).status != STATUS_CANCELLED, "a prepare changes nothing"
 
-    confirmed = env.answer(
-        env.confirm_control(prepared, summary["revision"], op="inbox_cancel")
-    )
+    confirmed = env.answer(env.confirm_control(prepared, summary["revision"], op="inbox_cancel"))
 
     assert confirmed["outcome"] == "applied", confirmed
     assert store.record(BATCH_ID).status == STATUS_CANCELLED
@@ -294,9 +292,7 @@ def test_approve_accepts_the_warnings_of_a_batch_that_needs_an_ok(env, controls,
     assert "Approving accepts its warnings: long_job." in summary["lines"]
     assert store.record(BATCH_ID).status == STATUS_NEEDS_OK
 
-    confirmed = env.answer(
-        env.confirm_control(prepared, summary["revision"], op="inbox_approve")
-    )
+    confirmed = env.answer(env.confirm_control(prepared, summary["revision"], op="inbox_approve"))
 
     assert confirmed["outcome"] == "applied", confirmed
     assert store.record(BATCH_ID).status != STATUS_NEEDS_OK

@@ -208,9 +208,7 @@ def inbox_controls(app: Any) -> Any:
     return getattr(getattr(app, "batch_inbox_panel", None), "controls", None)
 
 
-def inbox_batches(
-    controls: Any, decide: bool = False
-) -> tuple[list[dict[str, Any]], bool] | None:
+def inbox_batches(controls: Any, decide: bool = False) -> tuple[list[dict[str, Any]], bool] | None:
     """``(batches, hold_all)`` from the same snapshot the desktop Queue panel draws, or ``None`` when it cannot be read.
 
     No path, prompt or file name crosses: a batch is its id, label and reason (from the batch file's own text), its

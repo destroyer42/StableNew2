@@ -135,8 +135,10 @@ def test_hold_all_batches_is_said_and_a_pc_without_batches_shows_nothing(phone, 
 
 # -- approve and cancel (PHONE-IDLE-BATCH-OK) ----------------------------------------------------------------
 
-DECIDE = [("Approve", "inbox_approve", "Approve batch", "Batch approved"),
-          ("Cancel batch", "inbox_cancel", "Cancel batch", "Batch cancelled")]
+DECIDE = [
+    ("Approve", "inbox_approve", "Approve batch", "Batch approved"),
+    ("Cancel batch", "inbox_cancel", "Cancel batch", "Batch cancelled"),
+]
 
 
 def open_decidable(phone, gateway):
