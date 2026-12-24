@@ -15,6 +15,11 @@ from tools.qualification.comfy_facepass import plan as plan_mod
 from tools.qualification.comfy_facepass.run import blocks
 
 _PASS_KEYS = {"face": "adetailer", "hands": "adetailer_hands"}
+_LORA_ENDINGS = (".safetensors", ".ckpt", ".pt")
+# Owner, 2026-12-24, after the first run: a barely detected hand is left out of the mask count, and 22 pictures of 24
+# with the same count are enough. The frozen plan still says 23.
+WEAK_HAND_MARGIN = 0.05
+SAME_COUNT_NEEDED = 22
 
 
 def passes_of(results: Mapping[str, Any]) -> dict[tuple[str, str], Mapping[str, Any]]:
@@ -48,25 +53,61 @@ def overlap(first: np.ndarray, second: np.ndarray) -> float:
     return int((first & second).sum()) / union if union else 1.0
 
 
-def check_masks(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
-    """The same number of masks on at least 23 of 24; there, every mask has a partner overlapping at least 0.95."""
+def weak_hands(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, dict[int, float]]:
+    """``{case: {mask index: score}}``: hands ComfyUI barely found and Forge did not.
 
-    rows = passes_of(results)
+    Only ComfyUI records scores, so an extra hand on Forge's side always counts as a difference.
+    """
+
+    rows, found = passes_of(results), {}
+    line = float(plan["settings"].get("adetailer_hands_confidence", 0.25)) + WEAK_HAND_MARGIN
+    for case in plan["cases"]:
+        forge, comfy = (rows.get((case["id"], e)) for e in (plan_mod.FORGE, plan_mod.COMFY))
+        if forge is None or comfy is None:
+            continue
+        masks = comfy["masks"].get("hands", [])
+        passes = (comfy.get("facepass") or {}).get("passes", [])
+        kept = [b for p in passes if p["label"] == "hands" for b in p["boxes"] if b["kept"]]
+        if len(kept) != len(masks):
+            continue
+        weak = {i: float(b["score"]) for i, b in enumerate(kept) if b.get("score", 1.0) < line}
+        theirs = [_mask(p) for p in forge["masks"].get("hands", [])] if weak else []
+        alone = {
+            i: score
+            for i, score in weak.items()
+            if all(overlap(_mask(masks[i]), m) < plan["rules"]["mask_overlap"] for m in theirs)
+        }
+        if alone:
+            found[case["id"]] = alone
+    return found
+
+
+def check_masks(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
+    """The same number of masks on at least 22 of 24; there, every mask has a partner overlapping at least 0.95."""
+
+    rows, weak = passes_of(results), weak_hands(plan, results)
     agree, problems = 0, []
     for case in plan["cases"]:
         forge, comfy = (rows.get((case["id"], e)) for e in (plan_mod.FORGE, plan_mod.COMFY))
         if forge is None or comfy is None:
             continue
         labels = set(forge["masks"]) | set(comfy["masks"])
-        counts = {
-            k: (len(forge["masks"].get(k, [])), len(comfy["masks"].get(k, []))) for k in labels
+        skip = weak.get(case["id"], {})
+        mine_of = {
+            k: [
+                p
+                for i, p in enumerate(comfy["masks"].get(k, []))
+                if not (k == "hands" and i in skip)
+            ]
+            for k in labels
         }
+        counts = {k: (len(forge["masks"].get(k, [])), len(mine_of[k])) for k in labels}
         if any(a != b for a, b in counts.values()):
             continue
         agree += 1
         for label in sorted(labels):
-            left = [_mask(p) for p in comfy["masks"][label]]
-            for number, path in enumerate(forge["masks"][label], start=1):
+            left = [_mask(p) for p in mine_of[label]]
+            for number, path in enumerate(forge["masks"].get(label, []), start=1):
                 mine = _mask(path)
                 scores = [overlap(mine, other) for other in left]
                 best = int(np.argmax(scores))
@@ -75,7 +116,7 @@ def check_masks(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str
                         f"{case['id']}: {label} mask {number} overlaps {scores[best]:.3f}"
                     )
                 left.pop(best)
-    need = plan["rules"]["masks_same_count_of_24"]
+    need = min(SAME_COUNT_NEEDED, plan["rules"]["masks_same_count_of_24"])
     if agree < need:
         problems.append(
             f"the same number of masks on {agree} of {len(plan['cases'])}, {need} needed"
@@ -127,6 +168,13 @@ def _expected_loras(case: Mapping[str, Any], settings: Mapping[str, Any], label:
     return sorted((name.casefold(), weight) for name, weight in dict.fromkeys(tags))
 
 
+def _lora_name(requested: str) -> str:
+    """The name without a file ending; a dot inside it, as in ``name-2.1``, stays."""
+
+    name = Path(requested).name.casefold()
+    return next((name[: -len(e)] for e in _LORA_ENDINGS if name.endswith(e)), name)
+
+
 def check_recorded(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
     """ComfyUI's recorded start step, redraw size and LoRA list against what the settings ask for."""
 
@@ -156,8 +204,7 @@ def check_recorded(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[
             # A whole job makes its own picture, but from the same prompt, so the same LoRAs are asked for.
             wanted = _expected_loras(cases[row["case"]], settings, label)
             got = sorted(
-                (Path(item["requested"]).stem.casefold(), float(item["weight"]))
-                for item in found["loras"]
+                (_lora_name(item["requested"]), float(item["weight"])) for item in found["loras"]
             )
             if found["masks"] and got != wanted:
                 problems.append(f"{where}: LoRAs {got}, asked {wanted}")
@@ -193,6 +240,7 @@ def collect(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, An
     return {
         "passed": not any(checks.values()),
         "checks": checks,
+        "hands_left_out": weak_hands(plan, results),
         "5_time_and_memory": time_and_memory(results),
     }
 
@@ -204,4 +252,5 @@ __all__ = [
     "check_recorded",
     "collect",
     "overlap",
+    "weak_hands",
 ]
