@@ -141,12 +141,13 @@ const button = (text, op, job, options = {}) =>
   });
 
 // IG-5: Hold, Resume, Approve or Cancel of one idle-GPU inbox batch; ``id`` is the inbox's batch id.
-const batchButton = (text, op, id) =>
+const batchButton = (text, op, id, hook) =>
   el("button", {
     type: "button",
     text,
     ...(busy || away() ? { disabled: "" } : {}),
     onclick: () => ask(op, null, id),
+    hook,
   });
 
 const heading = (text, hook, tag = "h2") => el(tag, { class: "queue-heading", text, hook });
@@ -209,8 +210,8 @@ function batchRow(batch) {
   const buttons = [
     batch.can_hold ? batchButton("Hold", "hold", batch.id) : null,
     batch.can_resume ? batchButton("Resume", "resume", batch.id) : null,
-    batch.can_approve ? batchButton("Approve", "inbox_approve", batch.id) : null,
-    batch.can_cancel ? batchButton("Cancel batch", "inbox_cancel", batch.id) : null,
+    batch.can_approve ? batchButton("Approve", "inbox_approve", batch.id, "queue.batch-approve") : null,
+    batch.can_cancel ? batchButton("Cancel batch", "inbox_cancel", batch.id, "queue.batch-cancel") : null,
   ].filter(Boolean);
   return el("section", { class: "run queue-row queue-batch", "data-batch": batch.id }, [
     el("h2", { text: batch.label }),

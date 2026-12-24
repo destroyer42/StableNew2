@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import wait_for
+from tests.phone_e2e.harness import hook, wait_for
 from tests.phone_e2e.test_queue_tab import (
     answer,
     controls,
@@ -64,8 +64,8 @@ def test_a_batch_shows_its_reason_state_and_counts(phone, gateway) -> None:
     expect(row(phone).get_by_role("button", name="Hold")).to_be_enabled()
     expect(row(phone).get_by_role("button", name="Resume")).to_have_count(0)
     # A PC that says neither can_approve nor can_cancel is offered neither.
-    expect(row(phone).get_by_role("button", name="Cancel batch")).to_have_count(0)
-    expect(row(phone).get_by_role("button", name="Approve")).to_have_count(0)
+    expect(hook(row(phone), "queue.batch-cancel")).to_have_count(0)
+    expect(hook(row(phone), "queue.batch-approve")).to_have_count(0)
 
 
 def test_hold_is_asked_and_confirmed_with_the_batch_as_its_target(phone, gateway) -> None:
@@ -136,8 +136,8 @@ def test_hold_all_batches_is_said_and_a_pc_without_batches_shows_nothing(phone, 
 # -- approve and cancel (PHONE-IDLE-BATCH-OK) ----------------------------------------------------------------
 
 DECIDE = [
-    ("Approve", "inbox_approve", "Approve batch", "Batch approved"),
-    ("Cancel batch", "inbox_cancel", "Cancel batch", "Batch cancelled"),
+    ("queue.batch-approve", "inbox_approve", "Batch approved"),
+    ("queue.batch-cancel", "inbox_cancel", "Batch cancelled"),
 ]
 
 
@@ -153,11 +153,11 @@ def open_decidable(phone, gateway):
 
 
 def confirm_sheet(phone, gateway, button: str, op: str):
-    row(phone).get_by_role("button", name=button).click()
+    hook(row(phone), button).click()
     prepare = next_request(phone, gateway)
     assert params(prepare) == ({"batch": BATCH}, {"step": "prepare", "op": op})
     answer(gateway, prepare, "About this batch")
-    expect(phone.get_by_role("dialog")).to_contain_text("About this batch")
+    expect(hook(phone, "core.sheet")).to_contain_text("About this batch")
     return prepare
 
 
@@ -165,15 +165,15 @@ def confirms(gateway):
     return [r for r in controls(gateway) if r["control_request"]["params"]["step"] == "confirm"]
 
 
-@pytest.mark.parametrize("button, op, go, said", DECIDE)
+@pytest.mark.parametrize("button, op, said", DECIDE)
 def test_approve_and_cancel_are_sent_only_after_the_confirm(
-    phone, gateway, button, op, go, said
+    phone, gateway, button, op, said
 ) -> None:
     open_decidable(phone, gateway)
     prepare = confirm_sheet(phone, gateway, button, op)
     assert confirms(gateway) == []
 
-    phone.get_by_role("dialog").get_by_role("button", name=go).click()
+    hook(phone, "queue.batch-go").click()
 
     confirm = next_request(phone, gateway)
     assert params(confirm) == (
@@ -189,21 +189,21 @@ def test_approve_and_cancel_are_sent_only_after_the_confirm(
     expect(phone.locator("#toast")).to_have_text(said)
 
 
-@pytest.mark.parametrize("button, op, go, said", DECIDE)
-def test_backing_out_of_the_confirm_sends_nothing(phone, gateway, button, op, go, said) -> None:
+@pytest.mark.parametrize("button, op, said", DECIDE)
+def test_backing_out_of_the_confirm_sends_nothing(phone, gateway, button, op, said) -> None:
     open_decidable(phone, gateway)
     confirm_sheet(phone, gateway, button, op)
 
-    phone.get_by_role("dialog").get_by_role("button", name="Back").click()
+    hook(phone, "queue.batch-back").click()
 
-    expect(phone.get_by_role("dialog")).to_be_hidden()
-    expect(row(phone).get_by_role("button", name=button)).to_be_enabled()
+    expect(hook(phone, "core.sheet")).to_be_hidden()
+    expect(hook(row(phone), button)).to_be_enabled()
     assert confirms(gateway) == []
 
 
 def test_a_batch_that_is_no_longer_waiting_gets_a_plain_message(phone, gateway) -> None:
     open_decidable(phone, gateway)
-    row(phone).get_by_role("button", name="Approve").click()
+    hook(row(phone), "queue.batch-approve").click()
     prepare = next_request(phone, gateway)
     gateway.acknowledge(
         prepare["record_id"],

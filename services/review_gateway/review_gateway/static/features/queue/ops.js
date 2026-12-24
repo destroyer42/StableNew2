@@ -116,6 +116,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
       type: "button",
       class: "primary",
       text: cancelling ? "Cancel waiting jobs" : GO[op],
+      hook: deciding ? "queue.batch-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();
@@ -125,7 +126,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     sheet(
       ...summaryView(summary),
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", text: stops ? "Keep it running" : "Back", onclick: closeSheet }),
+        el("button", { type: "button", text: stops ? "Keep it running" : "Back", onclick: closeSheet, hook: deciding ? "queue.batch-back" : undefined }),
         go,
       ]),
     );
