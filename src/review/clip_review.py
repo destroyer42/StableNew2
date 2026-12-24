@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.learning_record import LearningRecord, LearningRecordWriter, evidence_file_lock
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ RECORD_KIND = "video_clip_review"
 REVIEW_KEY = "clip_review"
 #: The gateway feature that takes ``decision.clip_review``; also the member of the ``review_lists`` section by which
 #: this PC tells a phone that it takes them (an older PC refuses a decision carrying a member it does not know).
-FEATURE = "clip_ratings"
+FEATURE = gateway_flags.CLIP_RATINGS
 WIRE_VERSION = 1
 MAX_GROUP_SIZE = 6
 

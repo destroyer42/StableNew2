@@ -21,6 +21,7 @@ from src.app.review_gateway_protocol import encode_json
 from src.generation_profiles.contract import KIND_CUSTOM, GenerationProfile
 from src.generation_profiles.recipe_order import load_order, ordered
 from src.generation_profiles.video_recipes import VideoRecipe
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.ltx25_loras import LTX_LORA_RECIPE_SHA
 
 MAX_RECIPES = 200
@@ -28,7 +29,7 @@ MAX_SECTION_BYTES = 60 * 1024 - 512
 #: A technical bound on the documents of one list.
 MAX_PAGES = 40
 #: The gateway part that takes the order, the pages and the ``recipe_forms`` section.
-EDITOR_FEATURE = "recipe_editor"
+EDITOR_FEATURE = gateway_flags.RECIPE_EDITOR
 #: The forms that take the same settings, so a recipe saved on one fills the others. ``txt2img`` is the desktop's
 #: Base Generation (profiles saved in the model picker).
 GROUPS: tuple[tuple[str, ...], ...] = (

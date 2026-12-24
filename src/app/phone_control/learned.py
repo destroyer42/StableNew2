@@ -65,13 +65,14 @@ from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
 from src.queue.job_stamps import read_job_stamps
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
 
 CONTROL = "learned"
 #: The gateway feature the section and the control need (an older gateway's schema would refuse them).
-FEATURE = "learning_loop"
+FEATURE = gateway_flags.LEARNING_LOOP
 #: LEARN-PHONE-OPEN: the gateway feature the finish-or-close card's open-experiment block and its acts need.
 OPEN_FEATURE = learning_open.FEATURE
 #: How often the section is looked at; it is derived again only when its sources changed.

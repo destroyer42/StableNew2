@@ -1,0 +1,185 @@
+"""The PC's names for the flags a gateway lists in ``/sync/health``.
+
+Written by ``tools/phone_contract.py`` from ``docs/schemas/phone_contract/``. Do not edit: change the source and run the tool.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+ITEM_BATCH: Final = "item_batch"
+ITEM_PARENT: Final = "item_parent"
+ITEM_WITHDRAW: Final = "item_withdraw"
+ITEM_SOURCE: Final = "item_source"
+ITEM_INPUT: Final = "item_input"
+RATING_TASKS: Final = "rating_tasks"
+DEFERRED_ACTIONS: Final = "deferred_actions"
+ITEM_INFO: Final = "item_info"
+ITEM_FILE_NAME: Final = "item_file_name"
+REWORK_SETTINGS: Final = "rework_settings"
+CONTROL_REQUESTS: Final = "control_requests"
+CATALOG_SECTIONS: Final = "catalog_sections"
+REVIEW_LANES: Final = "review_lanes"
+CLIP_REFUSALS: Final = "clip_refusals"
+ITEM_STAGE_GROUP: Final = "item_stage_group"
+OUTBOX_WAIT: Final = "outbox_wait"
+LANE_ITEM_UNAVAILABLE: Final = "lane_item_unavailable"
+LEARNING_LOOP: Final = "learning_loop"
+CLIP_RATINGS: Final = "clip_ratings"
+CLIP_SOURCE: Final = "clip_source"
+LANE_HOLD: Final = "lane_hold"
+CLIP_HELPERS: Final = "clip_helpers"
+RECIPE_EDITOR: Final = "recipe_editor"
+MOTION_HARVEST: Final = "motion_harvest"
+MOTION_MEDIA: Final = "motion_media"
+FOLLOW_MOTION: Final = "follow_motion"
+CLIP_BATCH: Final = "clip_batch"
+PHONE_BATCH: Final = "phone_batch"
+BATCH_TWEAK: Final = "batch_tweak"
+BATCH_CLIPS: Final = "batch_clips"
+QUEUE_BATCH: Final = "queue_batch"
+QUEUE_RUNTIME_HOLD: Final = "queue_runtime_hold"
+QUEUE_VIDEO_HOLD: Final = "queue_video_hold"
+USE_FRAME: Final = "use_frame"
+CLIP_GROUPS: Final = "clip_groups"
+LEARNING_OPEN: Final = "learning_open"
+LEARNING_RATE_ROWS: Final = "learning_rate_rows"
+PROBE_REVIEW: Final = "probe_review"
+REPLAY_JOB: Final = "replay_job"
+ENGINE_INFO: Final = "engine_info"
+ITEM_SETTINGS: Final = "item_settings"
+POSE_SET: Final = "pose_set"
+ROW_UNITS: Final = "row_units"
+QUEUE_INBOX: Final = "queue_inbox"
+ASSIST_READY: Final = "assist_ready"
+PACK_VARIATIONS: Final = "pack_variations"
+AI_LOOKS: Final = "ai_looks"
+CLIP_MOTION: Final = "clip_motion"
+ASSIST_RETRY: Final = "assist_retry"
+ASSIST_SAY: Final = "assist_say"
+MOVEMENT_SETUP: Final = "movement_setup"
+PC_NOTICES: Final = "pc_notices"
+QUEUE_ORDER: Final = "queue_order"
+ITEM_SOUND: Final = "item_sound"
+ANALYTICS: Final = "analytics"
+CHARACTER_STARTS: Final = "character_starts"
+CHARACTERS: Final = "characters"
+CHARACTER_COACH: Final = "character_coach"
+CLIP_LTX_LORA: Final = "clip_ltx_lora"
+CLIP_END_PICTURE: Final = "clip_end_picture"
+DEVICE_GRANTS: Final = "device_grants"
+DEVICE_GRANT_QUEUE: Final = "device_grant_queue"
+FACE_MATCH: Final = "face_match"
+FACE_MODELS: Final = "face_models"
+START_PICTURE: Final = "start_picture"
+CLIP_AGAIN_ENGINE: Final = "clip_again_engine"
+LANE_ITEM_NOTE: Final = "lane_item_note"
+MODEL_PAGES: Final = "model_pages"
+MOTION_SCENE: Final = "motion_scene"
+PACK_FIT: Final = "pack_fit"
+PACK_SETTINGS: Final = "pack_settings"
+PACK_WORDS: Final = "pack_words"
+PAINT_PART: Final = "paint_part"
+PC_RUNS: Final = "pc_runs"
+PHONE_UPLOAD: Final = "phone_upload"
+PICTURE_LORAS: Final = "picture_loras"
+PUSH_SWITCH: Final = "push_switch"
+QUEUE_INBOX_DECIDE: Final = "queue_inbox_decide"
+RATING_OUTLOOK: Final = "rating_outlook"
+RATING_PARTIAL: Final = "rating_partial"
+RATING_THUMBS: Final = "rating_thumbs"
+RATING_REFERENCE_THUMBS: Final = "rating_reference_thumbs"
+RECIPE_EXTRAS: Final = "recipe_extras"
+STEP_CHOICES: Final = "step_choices"
+USE_PICTURE: Final = "use_picture"
+
+#: Every flag above.
+ALL_FLAGS: Final = frozenset(
+    {
+        ITEM_BATCH,
+        ITEM_PARENT,
+        ITEM_WITHDRAW,
+        ITEM_SOURCE,
+        ITEM_INPUT,
+        RATING_TASKS,
+        DEFERRED_ACTIONS,
+        ITEM_INFO,
+        ITEM_FILE_NAME,
+        REWORK_SETTINGS,
+        CONTROL_REQUESTS,
+        CATALOG_SECTIONS,
+        REVIEW_LANES,
+        CLIP_REFUSALS,
+        ITEM_STAGE_GROUP,
+        OUTBOX_WAIT,
+        LANE_ITEM_UNAVAILABLE,
+        LEARNING_LOOP,
+        CLIP_RATINGS,
+        CLIP_SOURCE,
+        LANE_HOLD,
+        CLIP_HELPERS,
+        RECIPE_EDITOR,
+        MOTION_HARVEST,
+        MOTION_MEDIA,
+        FOLLOW_MOTION,
+        CLIP_BATCH,
+        PHONE_BATCH,
+        BATCH_TWEAK,
+        BATCH_CLIPS,
+        QUEUE_BATCH,
+        QUEUE_RUNTIME_HOLD,
+        QUEUE_VIDEO_HOLD,
+        USE_FRAME,
+        CLIP_GROUPS,
+        LEARNING_OPEN,
+        LEARNING_RATE_ROWS,
+        PROBE_REVIEW,
+        REPLAY_JOB,
+        ENGINE_INFO,
+        ITEM_SETTINGS,
+        POSE_SET,
+        ROW_UNITS,
+        QUEUE_INBOX,
+        ASSIST_READY,
+        PACK_VARIATIONS,
+        AI_LOOKS,
+        CLIP_MOTION,
+        ASSIST_RETRY,
+        ASSIST_SAY,
+        MOVEMENT_SETUP,
+        PC_NOTICES,
+        QUEUE_ORDER,
+        ITEM_SOUND,
+        ANALYTICS,
+        CHARACTER_STARTS,
+        CHARACTERS,
+        CHARACTER_COACH,
+        CLIP_LTX_LORA,
+        CLIP_END_PICTURE,
+        DEVICE_GRANTS,
+        DEVICE_GRANT_QUEUE,
+        FACE_MATCH,
+        FACE_MODELS,
+        START_PICTURE,
+        CLIP_AGAIN_ENGINE,
+        LANE_ITEM_NOTE,
+        MODEL_PAGES,
+        MOTION_SCENE,
+        PACK_FIT,
+        PACK_SETTINGS,
+        PACK_WORDS,
+        PAINT_PART,
+        PC_RUNS,
+        PHONE_UPLOAD,
+        PICTURE_LORAS,
+        PUSH_SWITCH,
+        QUEUE_INBOX_DECIDE,
+        RATING_OUTLOOK,
+        RATING_PARTIAL,
+        RATING_THUMBS,
+        RATING_REFERENCE_THUMBS,
+        RECIPE_EXTRAS,
+        STEP_CHOICES,
+        USE_PICTURE,
+    }
+)

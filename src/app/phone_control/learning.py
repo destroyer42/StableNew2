@@ -56,6 +56,7 @@ from src.learning import lora_composition as lc
 from src.learning import phone_experiment as phone
 from src.learning.experiment_execution import thaw_snapshot
 from src.learning.probe_verdict import VerdictStore
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.video_eval_rating_task import SCHEMA, RatingSpecError, register_rating_task
 
 log = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ RATING_FOLDER = "rating_tasks"
 INDEX_FOLDER = "learning_rating"
 TASK_PREFIX = "learn-"
 #: The gateway feature for the rows' ``send``/``pc`` members, the ``closed`` state and the body's ``finish``.
-ROWS_FEATURE = "learning_rate_rows"
+ROWS_FEATURE = gateway_flags.LEARNING_RATE_ROWS
 PROBE_STUDY = "compatibility_probe"
 #: Where a row the phone cannot send is rated instead.
 NEVER_FINISHED = "Never finished and no job is left. Close it as abandoned on the Learned screen."

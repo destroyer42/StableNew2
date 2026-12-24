@@ -33,12 +33,13 @@ from src.learning import experiment_abandon as abandon
 from src.learning import phone_experiment
 from src.learning import phone_open as work
 from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.video_eval_rating_task import RatingSpecError, is_rated, validate_spec
 
 log = logging.getLogger(__name__)
 
 #: The gateway feature the open-work block, its acts and the closed list need.
-FEATURE = "learning_open"
+FEATURE = gateway_flags.LEARNING_OPEN
 ACT_RATE = "rate"
 ACT_RATE_ALL = "rate_all"
 ACT_CLOSE = "close"
