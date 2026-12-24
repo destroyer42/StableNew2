@@ -649,7 +649,7 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        global_negative_applies=False,
+        global_negative_applies=profile.supports_negative_prompt,
         negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "

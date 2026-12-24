@@ -1532,7 +1532,6 @@ class PromptTabFrame(ttk.Frame):
         else:
             preview_lines.append("neg: (none)")
 
-        # Global negative (if available from app_state)
         if self.app_state and hasattr(self.app_state, "global_negative_prompt"):
             global_neg = getattr(self.app_state, "global_negative_prompt", "")
             if global_neg and global_neg.strip():
@@ -1898,6 +1897,7 @@ class PromptTabFrame(ttk.Frame):
             dirty=dirty,
             render_text=render_prompt_slot_text,
             lora_resolver=self._target_resolver(),
+            **getattr(self, "job_negatives", dict)(),  # set by the model-target wiring
         )
 
     def apply_prompt_text(self, prompt: str) -> None:

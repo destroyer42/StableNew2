@@ -84,12 +84,13 @@ def intent(**changes: Any) -> PackPromptIntent:
 
 
 @pytest.mark.parametrize(("own", "expected"), [("", ""), ("people", "people")])
-def test_the_global_negative_stays_out_of_klein_on_comfy(own: str, expected: str) -> None:
+def test_the_global_negative_reaches_klein_on_comfy(own: str, expected: str) -> None:
     policy = resolve_model_policy(KLEIN_COMFY_MODEL_NAME)
     adapted = adapt_pack_intent(intent(pack_negative=own, apply_global_negative=True), policy)
     assert adapted.intent.pack_negative == expected
-    assert not adapted.intent.apply_global_negative
-    assert "global_negative_not_applied" in [op.code for op in adapted.plan.operations]
+    assert adapted.intent.apply_global_negative
+    assert adapted.intent.global_negative == "bad hands"
+    assert "global_negative_not_applied" not in [op.code for op in adapted.plan.operations]
 
 
 def test_the_pc_prompt_area_says_what_the_negative_costs() -> None:
@@ -99,7 +100,7 @@ def test_the_pc_prompt_area_says_what_the_negative_costs() -> None:
     )
     assert comfy.negative_prompt_supported
     assert "about a second" in comfy.negative_note
-    assert "not applied" in comfy.global_negative_note
+    assert comfy.global_negative_note == ""
     forge = project_prompt_target(resolve_model_policy(FORGE_NAME), FORGE_NAME, state)
     assert not forge.negative_prompt_supported and "about a second" not in forge.negative_note
 
@@ -111,10 +112,10 @@ def test_the_recipe_editor_says_what_the_negative_costs() -> None:
 
 
 @pytest.mark.parametrize("own_negative", ["", "people"])
-def test_a_pack_compiles_to_version_2_with_only_its_own_negative(
+def test_a_pack_compiles_to_version_2_with_the_global_words_and_its_own_negative(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_negative: str
 ) -> None:
-    """An old pack with global negative terms switched on sends what it sent before unless the pack has its own words."""
+    """A new job of a pack with the switch on sends the global words in front of the pack's own."""
 
     monkeypatch.setattr(
         "src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui"
@@ -133,5 +134,5 @@ def test_a_pack_compiles_to_version_2_with_only_its_own_negative(
         pack_id="adapt-pack", pack_name="adapt-pack", config_snapshot={}, pack_row_index=0
     )
     (record,) = builder.build_jobs([entry])
-    assert record.negative_prompt == own_negative
+    assert record.negative_prompt == ", ".join(filter(None, ["global-negative", own_negative]))
     assert record.backend_options["image"]["model_profile"] == V2.reference()
