@@ -996,9 +996,8 @@ class JobService:
         queue_batch.publish_queue_update(self)
 
         # PR-CORE1-D21B: Activity hook for runner. The clock is this PC's, so a Mac job does not tick it.
-        hook = getattr(self, "_on_runner_activity", None)
-        if hook and worker_of_job(job) == "local":
-            hook()
+        if worker_of_job(job) == "local" and getattr(self, "_on_runner_activity", None):
+            self._on_runner_activity()
 
     def _start_watchdog(self, job: Job) -> None:
         if job_service_shutdown.is_shutting_down(self) or not self._watchdog_config.enabled:
