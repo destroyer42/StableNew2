@@ -195,7 +195,9 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.hands_padding_var = tk.IntVar(value=int(ADETAILER_NUMBER["padding"].hands))
         self.hands_use_inpaint_wh_var = tk.BooleanVar(value=False)
         self.hands_inpaint_width_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_width"].hands))
-        self.hands_inpaint_height_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_height"].hands))
+        self.hands_inpaint_height_var = tk.IntVar(
+            value=int(ADETAILER_NUMBER["inpaint_height"].hands)
+        )
         self.hands_mask_filter_method_var = tk.StringVar(value="Area")
         self.hands_mask_k_largest_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_max_k"].hands))
         self.hands_mask_min_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_min_ratio"].hands)
