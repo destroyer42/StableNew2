@@ -44,6 +44,7 @@ from src.controller.video_backend_hold import NOT_HELD, VideoBackendHold
 from src.controller.webui_runtime_probe import ProbeResult, probe_webui_runtime
 from src.queue.dispatch_evidence import assess_dispatch
 from src.queue.job_queue import JobQueue
+from src.queue.memory_failure_snapshot import MemoryFailureRecorder
 from src.utils import LogContext, log_with_ctx
 
 if TYPE_CHECKING:
@@ -114,6 +115,7 @@ class WebUIOutageCoordinator:
         )
         self._video = VideoBackendHold(job_queue)
         self._brake = EngineFailureBrake(job_queue)
+        self._memory = MemoryFailureRecorder()
         self._manager_getter = manager_getter or _default_manager
         self._clock = clock
         self._release_interval_s = max(0.0, float(release_interval_s))
@@ -176,8 +178,8 @@ class WebUIOutageCoordinator:
     # -- assessment -------------------------------------------------------------------------------------------------
 
     def observe_success(self, job: Any) -> None:
-        self._video.observe_success(job)
-        self._brake.observe_success(job)
+        for observer in (self._video, self._brake, self._memory):
+            observer.observe_success(job)
 
     def close(self, timeout_s: float = 2.0) -> None:  # terminal: ends the hold's re-check timer
         self._video.close(timeout_s)
@@ -194,11 +196,12 @@ class WebUIOutageCoordinator:
     ) -> OutageDecision:
         """Outages first; a failure no outage explains then counts towards the engine's failure brake."""
 
-        decision = self._assess_outage(job, result=result, exc=exc)
-        if decision.requeue or decision.outage_confirmed or self._fenced():
-            return decision
-        returned = self._brake.assess(job, result=result, exc=exc)
-        return decision if returned is None else OutageDecision(returned, requeue=True)
+        with self._memory.recording_after(job, result=result, exc=exc):
+            decision = self._assess_outage(job, result=result, exc=exc)
+            if decision.requeue or decision.outage_confirmed or self._fenced():
+                return decision
+            returned = self._brake.assess(job, result=result, exc=exc)
+            return decision if returned is None else OutageDecision(returned, requeue=True)
 
     def _assess_outage(
         self, job: Any, *, result: dict[str, Any] | None, exc: BaseException | None

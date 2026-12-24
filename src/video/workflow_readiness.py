@@ -218,9 +218,9 @@ class WorkflowResourceReadiness:
                     vram_advisories.append(
                         f"Low GPU memory: only {available:.0f} MiB is available to ComfyUI, below the "
                         f"old {vram_floor:.0f} MiB readiness threshold ({total - available:.0f} MiB of "
-                        f"{total:.0f} MiB is in use by other processes). The job runs anyway; if it runs "
-                        "out of memory, close other GPU applications (for example A1111). StableNew will "
-                        "not stop them for you."
+                        f"{total:.0f} MiB is in use, perhaps partly by a job that just finished). "
+                        "The job runs anyway; if it runs out of memory, close other GPU applications (for "
+                        "example A1111). StableNew will not stop them for you."
                     )
 
         ram_floor = float(policy.get("min_available_ram_gb") or 0)
