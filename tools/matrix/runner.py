@@ -49,7 +49,7 @@ IMAGE_FEATURES = (
 #: ControlNet block.  A LoRA is a tag in the prompt.
 INBOX_FEATURES = ("txt2img", "img2img", "negative_prompt", "lora", *EDIT_FEATURES)
 #: What a ``video_workflow`` intent can carry from the matrix's one test picture, and what still has no intent.
-VIDEO_FEATURES = ("i2v", "lora", "smooth", "seedvr2")
+VIDEO_FEATURES = ("i2v", "lora", "smooth", "seedvr2", "continue")
 VIDEO_NO_INTENT = ("flf", "driver", "audio")
 TIERS: dict[str, tuple[str, ...]] = {
     "smoke": ("txt2img", "i2v"),
@@ -78,6 +78,18 @@ def parse_recipes(items: Iterable[str]) -> dict[str, Recipe]:
         if not match:
             raise RunError(f"recipe {item!r} must look like family=recipe@revision")
         found[match.group(1)] = Recipe(match.group(2), int(match.group(3)))
+    return found
+
+
+def parse_clips(items: Iterable[str]) -> dict[str, Path]:
+    """``family=clip`` pairs: the finished clip the family's ``continue`` cell takes further."""
+
+    found: dict[str, Path] = {}
+    for item in items:
+        family, _, path = item.partition("=")
+        if not re.fullmatch(r"[a-z0-9_]+", family.strip()) or not path.strip():
+            raise RunError(f"clip {item!r} must look like family=path")
+        found[family.strip()] = Path(path.strip()).absolute()
     return found
 
 
@@ -111,7 +123,11 @@ def check_intent(compiled: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def inbox_gap(
-    feature: str, compiled: Mapping[str, Any] | None, recipe: Recipe | None, source: Path | None
+    feature: str,
+    compiled: Mapping[str, Any] | None,
+    recipe: Recipe | None,
+    source: Path | None,
+    clip: Path | None = None,
 ) -> str:
     """Why the inbox cannot express this cell, or ``""``."""
 
@@ -120,7 +136,11 @@ def inbox_gap(
     if "refusal" in compiled:
         return ""
     if is_video(compiled):
-        return compiled.get("needs_intent") or ("" if source else "no source picture for the clip")
+        if compiled.get("needs_intent"):
+            return str(compiled["needs_intent"])
+        if compiled["intent"].get("needs_clip"):
+            return "" if clip else "no finished clip to continue (pass --clip family=path)"
+        return "" if source else "no source picture for the clip"
     if feature not in INBOX_FEATURES:
         return f"the inbox image_recipe intent carries no {feature} stage"
     if recipe is None:
@@ -135,12 +155,13 @@ def inbox_intent(
     recipe: Recipe | None,
     source: Path | None,
     pictures: Mapping[str, Path] | None = None,
+    clip: Path | None = None,
 ) -> dict[str, Any]:
     """The inbox intent of a cell for which ``inbox_gap`` found no reason against it.  ``pictures`` are the generated
     pictures of the mask, outpaint and ControlNet cells."""
 
     if is_video(compiled) and source is not None:
-        return video_inbox_intent(compiled, source)
+        return video_inbox_intent(compiled, source, clip)
     if recipe is None:
         raise RunError(f"no recipe for {compiled['intent'].get('cell')}")
     intent = compiled["intent"]
@@ -243,12 +264,14 @@ def run_plan(
     recipes: Mapping[str, Recipe],
     inbox_root: Path | None,
     source_dir: Path,
+    clips: Mapping[str, Path] | None = None,
     retry_missing: bool = False,
     dry_run: bool = False,
 ) -> RunReport:
     """Write the batches for the cells that may run now.  ``rows`` come from ``select_cells``."""
 
     digest = plan["digest"]
+    clips = dict(clips or {})
     report = RunReport(digest=digest, run_dir=run_dir, dry_run=dry_run)
     state = st.StateFile(run_dir / "state.jsonl")
     latest = state.latest()
@@ -304,7 +327,7 @@ def run_plan(
         if status in (st.PENDING, st.GAP) and retry_missing:
             continue  # --retry-missing runs failed cells only
         recipe = recipes.get(row["family"])
-        gap = inbox_gap(row["feature"], compiled, recipe, source)
+        gap = inbox_gap(row["feature"], compiled, recipe, source, clips.get(row["family"]))
         if compiled and "refusal" in compiled:
             report.refused.append({**label, "why": str(compiled["refusal"])})
             if not dry_run:
@@ -334,7 +357,8 @@ def run_plan(
         held = bool(compiled and compiled.get("warnings"))
         groups.setdefault((row["family"], row["tier"], attempt, held), []).append(row)
 
-    roots = [source_dir]
+    # The matrix's own check; the app's inbox then takes a clip only from its output folder.
+    roots = [source_dir, *(clip.parent for clip in clips.values())]
     for (family, tier, attempt, held), members in groups.items():
         batch_id = batch_id_for(digest, family, tier, attempt, held)
         # a capability needs a rating sitting, and clips have none yet (M7): their batches are plain outputs
@@ -346,7 +370,10 @@ def run_plan(
             reason=STANDING_REASON,
             created_by=CREATED_BY,
             intents=[
-                inbox_intent(m["compiled"], recipes.get(family), source, pictures) for m in members
+                inbox_intent(
+                    m["compiled"], recipes.get(family), source, pictures, clips.get(family)
+                )
+                for m in members
             ],
             review={"kind": "rating", "sitting": "scores"} if capability else {"kind": "outputs"},
             plan_digest="sha256:" + digest,
@@ -414,14 +441,17 @@ def run_plan(
                 )
         report.batches.append(entry)
     if not dry_run:
-        jsonl.write_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source))
+        jsonl.write_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source, clips))
     if scratch is not None:
         scratch.cleanup()
     return report
 
 
 def app_closed_lane(
-    rows: Sequence[Mapping[str, Any]], recipes: Mapping[str, Recipe], source: Path | None
+    rows: Sequence[Mapping[str, Any]],
+    recipes: Mapping[str, Recipe],
+    source: Path | None,
+    clips: Mapping[str, Path] | None = None,
 ) -> list[dict[str, str]]:
     """Every selected cell the inbox cannot express, with the reason (the list an operator reads)."""
 
@@ -430,7 +460,13 @@ def app_closed_lane(
         compiled = row["compiled"]
         if compiled and "refusal" in compiled:
             continue
-        gap = inbox_gap(row["feature"], compiled, recipes.get(row["family"]), source)
+        gap = inbox_gap(
+            row["feature"],
+            compiled,
+            recipes.get(row["family"]),
+            source,
+            (clips or {}).get(row["family"]),
+        )
         if gap:
             lane.append(
                 {"cell": row["cell"], "tier": row["tier"], "family": row["family"], "why": gap}

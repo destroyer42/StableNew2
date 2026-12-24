@@ -252,6 +252,10 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
               "fields": {"frames": 121}, "sources": ["C:\\Users\\<user>\\qual\\subjects\\a.png"]}]}
 ```
 
+**Continuing a clip.** `fields.continue_from` (a clip in the output folder) replaces `sources`; `workflow` and
+`version` are the clip's own, and only `prompt`, `negative_prompt`, `seed`, `frames`, `smooth`, `loras` may
+join it. It builds the PC's Continue job.
+
 **Rules.**
 
 - **Versioning.** `schema` is required and exact. An unknown major version is rejected with `schema_unsupported`; a

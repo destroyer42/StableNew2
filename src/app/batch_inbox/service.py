@@ -38,6 +38,7 @@ from src.app.batch_inbox.store import (
     BatchRecord,
     InboxStore,
 )
+from src.controller.continue_clip import ContinueRefused
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.batch_membership import BatchKey, BatchKind
@@ -368,10 +369,22 @@ class BatchInboxService:
             records = [job.record for job in group]
             ids = [job.job_id for job in group]
             try:
-                if is_reprocess(records[0]):
+                commit = group[0].commit
+                if commit is not None:
+                    commit(lambda built: self._jobs.submit_njrs(built, self._policy))
+                elif is_reprocess(records[0]):
                     self._reprocess_submit(records)
                 else:
                     self._jobs.submit_njrs(records, self._policy)
+            except (BatchRejected, ContinueRefused) as exc:
+                if self._existing(ids):
+                    raise  # never expected: a continuation is one job, admitted last
+                index = group[0].intent_index
+                if isinstance(exc, BatchRejected):
+                    raise
+                raise BatchRejected(
+                    RejectReason.PLANNING_FAILED, str(exc), intent_index=index
+                ) from exc
             except Exception:  # noqa: BLE001 - an exception can arrive after the native commit
                 found = self._existing(ids)
                 admitted.extend(job_id for job_id in ids if job_id in found)
@@ -426,7 +439,8 @@ def _groups(jobs: Sequence[PlannedJob]) -> list[list[PlannedJob]]:
 
     groups: list[list[PlannedJob]] = []
     for job in jobs:
-        if groups and is_reprocess(groups[-1][0].record) == is_reprocess(job.record):
+        alone = job.commit is not None or (bool(groups) and groups[-1][0].commit is not None)
+        if groups and not alone and is_reprocess(groups[-1][0].record) == is_reprocess(job.record):
             groups[-1].append(job)
         else:
             groups.append([job])

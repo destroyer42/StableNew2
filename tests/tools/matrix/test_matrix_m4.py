@@ -17,7 +17,7 @@ from tools.matrix.inventory import Inventory
 from tools.matrix.plan import build_plan
 from tools.matrix.probe import NEEDS_OWNER, REFUSED, RUNNABLE, run_probe
 from tools.matrix.readback import result_record
-from tools.matrix.runner import run_plan, select_cells
+from tools.matrix.runner import RunError, parse_clips, run_plan, select_cells
 from tools.matrix.spec_loader import load_spec
 
 pytestmark = pytest.mark.tool_nightly
@@ -137,7 +137,8 @@ def test_video_cells_become_one_batch_and_are_admitted_once(spec, built, tmp_pat
     assert "video_upscale_experimental" in held["warnings"]
     assert sorted(plain["cells"]) == [f"wan22_a14b.{f}" for f in ("i2v", "lora")]
     assert len({*plain["job_ids"], *held["job_ids"]}) == 4
-    assert not report.app_closed and not report.rejected
+    assert [c["cell"] for c in report.app_closed] == ["wan22_a14b.continue"]  # no --clip given
+    assert not report.rejected
     fields = {}
     for path, batch in ((Path(b["file"]), b) for b in report.batches):
         written = json.loads(path.read_text(encoding="utf-8"))
@@ -154,6 +155,38 @@ def test_video_cells_become_one_batch_and_are_admitted_once(spec, built, tmp_pat
     again = _run(spec, built, tmp_path, "settings", "wan22_a14b")
     assert not again.batches and len(again.skipped) == 4
     assert len(before) == 2 and {p: p.read_bytes() for p in _incoming(tmp_path)} == before
+
+
+def test_the_continue_cell_is_written_as_the_clip_to_continue(spec, built, tmp_path):
+    _, intents = built
+    cell = intents["wan22_a14b.continue"]
+    assert cell["job"]["continue_from"] == "<finished clip>"
+    assert "source" not in cell["intent"]
+    clip = tmp_path / "clips" / "done.mp4"
+    clip.parent.mkdir()
+    clip.write_bytes(b"a finished clip")
+    clips = parse_clips([f"wan22_a14b={clip}"])
+
+    report = _run(spec, built, tmp_path, "settings", "wan22_a14b", clips=clips)
+
+    assert not report.app_closed and not report.rejected
+    written = [json.loads(p.read_text(encoding="utf-8")) for p in _incoming(tmp_path)]
+    (entry,) = [i for w in written for i in w["intents"] if "continue_from" in i["fields"]]
+    assert entry["fields"]["continue_from"] == str(clip.absolute())
+    assert entry["fields"]["smooth"] is False and "sources" not in entry
+
+
+def test_only_families_that_can_continue_have_the_cell(built):
+    results, _ = built
+    cells = {r.cell: r for r in results if r.feature == "continue"}
+    assert {"wan22_a14b.continue", "wan22_5b.continue", "wan21.continue"} <= set(cells)
+    assert all(r.cell.split(".")[0] != "sdxl" for r in cells.values())
+    assert cells["ltx25.continue"].outcome == NEEDS_OWNER
+
+
+def test_a_clip_is_named_as_family_and_path():
+    with pytest.raises(RunError, match="family=path"):
+        parse_clips(["done.mp4"])
 
 
 def test_experimental_cells_wait_in_a_batch_of_their_own(spec, built, tmp_path):

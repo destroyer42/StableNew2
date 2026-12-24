@@ -158,7 +158,11 @@
             "mid_anchor_paths": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/path"}},
             "pose_video_path": {"$ref": "#/$defs/path"},
             "driver_length_mode": {"$ref": "#/$defs/choice"},
-            "driver_lead_in_s": {"type": "number", "minimum": 0, "maximum": 600}
+            "driver_lead_in_s": {"type": "number", "minimum": 0, "maximum": 600},
+            "continue_from": {
+              "$ref": "#/$defs/path",
+              "description": "A finished clip in the app's output folder. No sources; only prompt, negative_prompt, seed, frames, smooth (true or false) and loras may go with it."
+            }
           }
         },
         "sources": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/path"}}
