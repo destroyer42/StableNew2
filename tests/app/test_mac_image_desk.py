@@ -243,7 +243,7 @@ def test_off_builds_contacts_and_writes_nothing(app) -> None:
         app.desk.preview()
     assert not app.mac.spawned and not app.mac.comfy.sent
     summary = app.queue.dispatch_summary()
-    assert summary["serial_hold"] == "" and summary["held_serial"] == 0
+    assert summary["held_serial"] == 0 and mac_picture_words(app.queue) == ""
     assert describe_dispatch_hold(app.queue) == ""
 
 

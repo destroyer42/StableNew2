@@ -49,7 +49,7 @@ def mac_picture_words(queue: object, job_id: str | None = None) -> str:
     route = getattr(queue, "serial_pilot", None)
     if getattr(route, "target_id", "") != IMAGE_TARGET:
         return ""
-    held = getattr(queue, "_serial_attempt_ids", frozenset())
+    held: frozenset[str] = getattr(queue, "_serial_attempt_ids", frozenset())
     wanted = sorted(held) if job_id is None else [job_id]
     holds = dict(route.holds) if isinstance(route, SerialRoute) else {}
     return next((holds[found] for found in wanted if found in held and found in holds), "")

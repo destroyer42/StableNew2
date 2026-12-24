@@ -304,7 +304,7 @@ class MacPilotDesk:
             raise AttemptConflict(
                 f"There is no open Mac job to look at, or the {self.name} is off."
             )
-        thing = "picture" if queue.serial_pilot.target_id == IMAGE_TARGET else "clip"
+        thing = "picture" if self.target == IMAGE_TARGET else "clip"
         looking = f"Looking at the Mac again. The job updates by itself when the {thing} is there."
         return f"{looking}\nLast time: {last}" if last else looking
 

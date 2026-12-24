@@ -11,7 +11,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT
+from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, mac_picture_words
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def describe_dispatch_hold(queue: Any) -> str:
     if not callable(summary_of):
         return ""
     try:
-        return format_dispatch_hold(summary_of())
+        return format_dispatch_hold({**summary_of(), "serial_hold": mac_picture_words(queue)})
     except Exception:
         logger.exception("Dispatch hold summary unavailable")
         return ""
