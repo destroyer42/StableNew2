@@ -35,6 +35,7 @@ from src.services.mac_image_link import MacImageObservation
 from src.services.mac_image_request import MacCheckpoint, MacImageRefusal
 from src.services.mac_image_route import MacImageRoute
 from src.services.serial_pilot import awaiting_receipt, release_mac_job
+from src.state.output_routing import classify_njr_output_route, get_output_route_root
 from src.utils.image_metadata import extract_embedded_metadata
 from src.video.serial_mac_forward import MacApproval
 from src.video.serial_result_contract import sha256
@@ -247,7 +248,9 @@ def test_one_confirmed_picture_is_sent_once_and_lands_once(stack) -> None:
     (picture,) = pictures(s)
     (variant,) = done.result["variants"]
     manifest = picture.parent / "manifests" / f"{picture.stem}.json"
-    assert picture.parent.parent == s.route.pipeline.output_route_root(done._normalized_record)
+    assert picture.parent.parent == get_output_route_root(
+        s.tmp / "output", classify_njr_output_route(done._normalized_record)
+    )
     assert variant["path"] == str(picture) and variant["manifest_path"] == str(manifest)
     assert done.result["output_dir"] == str(picture.parent)
     assert done.result["metadata"]["replay_descriptor"]["primary_path"] == str(picture)

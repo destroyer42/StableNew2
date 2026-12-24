@@ -1259,22 +1259,13 @@ class PipelineRunner:
 
     # Remove legacy run() and _pipeline_config_from_njr from production path
 
-    def output_route_root(self, njr: NormalizedJobRecord, *, create: bool = True) -> Path:
-        """The folder that holds the run folders of jobs like this one."""
-
-        base_output_dir = getattr(njr, "path_output_dir", None) or self._runs_base_dir
-        return get_output_route_root(base_output_dir, classify_njr_output_route(njr), create=create)
-
-    def _prepare_run_dir(
-        self, njr: NormalizedJobRecord, started: datetime | None = None
-    ) -> _RunDirs:
-        """Resolve (and create) the output directory of this run: pack and model naming, learning runs share one folder.
-        ``started`` is for a run whose start is already recorded."""
+    def _prepare_run_dir(self, njr: NormalizedJobRecord, at: datetime | None = None) -> _RunDirs:
+        """Resolve (and create) the output directory of this run: pack and model naming, learning runs share one folder."""
 
         # NAME-INFO: output/{YYYYMMDD_HHMMSS}_{pack}_{model}[_{job}]/, named by src/pipeline/output_naming.py.
         # Jobs of one pack and model share a folder within the cache timeout; learning experiments always share
         # one folder (by experiment_id).
-        now = started or datetime.now()
+        now = at or datetime.now()  # a run whose start is already recorded passes it
         self._job_output_names = JobOutputNames.for_job(njr, now)
         learning_context = getattr(njr, "learning_context", None)
 
@@ -1292,7 +1283,8 @@ class PipelineRunner:
             cache_key = folder_name
 
         output_route = classify_njr_output_route(njr)
-        route_root = self.output_route_root(njr)
+        base_output_dir = getattr(njr, "path_output_dir", None) or self._runs_base_dir
+        route_root = get_output_route_root(base_output_dir, output_route, create=True)
         route_cache_key = f"{output_route}:{cache_key}"
 
         run_dir = self._resolve_run_dir(

@@ -34,6 +34,7 @@ from src.services.mac_image_request import (
     MacPicture,
     verify_picture,
 )
+from src.state.output_routing import classify_njr_output_route, get_output_route_root
 from src.utils.atomic_io import atomic_replace, atomic_write_bytes
 from src.utils.image_metadata import build_contract_kv, build_payload_from_manifest
 from src.video.serial_result_contract import sha256
@@ -85,7 +86,12 @@ class MacPictureCollector:
         self._pipeline = pipeline
         self._record = record
         self._request = request
-        self._route_root = pipeline.output_route_root(record, create=False)
+        # The folder _prepare_run_dir uses for this job; publish() makes it.
+        self._route_root = get_output_route_root(
+            getattr(record, "path_output_dir", None) or pipeline._runs_base_dir,
+            classify_njr_output_route(record),
+            create=False,
+        )
         # The output folder itself may be a link that the owner made. Nothing below it may be one.
         self._real_root = self._route_root.resolve()
         names = JobOutputNames.for_job(record, self._started)
