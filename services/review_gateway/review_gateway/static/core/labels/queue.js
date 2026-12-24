@@ -6,6 +6,7 @@ export const queue =
     "chip": { "needs": "Needs you ({n})", "saved": "Saved on this phone ({n})", "sent": "Sent ({n})" },
     "section": {
       "pc": "The PC",
+      "engines": "Forge and ComfyUI",
       "needs": "Needs you ({n})",
       "phone": "From this phone",
       "next": "Up next on the PC",
@@ -13,6 +14,7 @@ export const queue =
       "done": "Done today",
       "earlier": "Earlier"
     },
+    "engine_last_ran": "last ran {age} ago",
     "cancel": {
       "held": "Cancelling {job}",
       "row": "Being cancelled"

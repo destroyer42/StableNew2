@@ -5,6 +5,7 @@
 
 import { idempotencyKey } from "../../core/api.js";
 import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
+import { savedListNote } from "../../core/backends.js";
 import { bus } from "../../core/bus.js";
 import { refusalText, section } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
@@ -91,7 +92,7 @@ function modelField(state) {
   ]);
   select.value = state.model ?? spec?.default ?? "";
   select.addEventListener("change", () => (state.model = select.value));
-  return el("label", { class: "usepicture-field" }, [el("span", { text: t("usepicture.model") }), select]);
+  return el("label", { class: "usepicture-field" }, [el("span", { text: t("usepicture.model") }), select, savedListNote()]);
 }
 
 // The last drawing stays with its picture, so a tap beside the sheet loses nothing and other words can be tried on it.

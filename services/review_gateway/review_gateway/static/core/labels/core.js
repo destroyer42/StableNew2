@@ -5,7 +5,7 @@ export const core =
   {
     "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
     "review": "Review", "cancel": "Close", "close": "Close", "try_again": "Try again", "batch": "Batch",
-    "and": " and ", "show_more": "Show more",
+    "and": " and ", "show_more": "Show more", "saved_list": "saved list", "saved_list_age": "saved list, {age}",
     "help": {
       "about": "About {name}", "read_more": "Read more", "settings": "Settings", "measured": "Measured", "where": "Where it is",
       "related": "Related", "links": "Outside pages", "checked": "Checked {date}"

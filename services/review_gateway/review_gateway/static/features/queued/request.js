@@ -1,6 +1,7 @@
 // RG-160: making a request wait for the PC: the sheet, the saved entry, and what happens when it is sent.
 
 import { api, idempotencyKey } from "../../core/api.js";
+import { savedListNote } from "../../core/backends.js";
 import { bus } from "../../core/bus.js";
 import { PICKERS, REWORK, WORDS, actionLabel, settingsFor, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
@@ -150,6 +151,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     el("p", { class: "muted", text: `${presence()}${picker ? asOf : ""}` }),
     note ? el("p", { text: note }) : null,
     picker ? el("p", { class: "muted", text: PICKERS[action] }) : null,
+    action === "another_model" ? savedListNote() : null,
     words ? el("p", { class: "muted", text: words.hint }) : null,
     action === "more_like_this" ? el("p", { class: "muted", text: "4 new pictures, each with a new seed." }) : null,
     picker && !choices.length ? el("p", { text: "The PC has not listed any checkpoints yet." }) : null,
