@@ -5,9 +5,10 @@
 import { helped } from "../../core/controls.js";
 import { el, show } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
+import { segmented } from "../../core/kit/segmented.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, saveable, sync, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, forLine, formFor, keepTab, keptTab, recipeById, saveable, sync, tabOf, valuesLine } from "./book.js";
 import { editRecipe } from "./editor.js";
 import { extrasPart } from "./extras.js";
 import { ordering } from "./order.js";
@@ -33,31 +34,49 @@ const row = (recipe) =>
     el("p", { class: "recipe-values", text: valuesLine(recipe.target, recipe.values) || "No settings" }),
   ]);
 
+const TABS = { images: "Images", clips: "Clips" };
+
+// What an empty tab says: how such a recipe is made. ``may``: this phone makes new clip recipes itself.
+const emptyText = (tab, may) =>
+  tab === "images"
+    ? "No image recipes yet. Under a picture's request form, Save as recipe keeps those options on the PC."
+    : may
+      ? "No clip recipes yet. Tap New recipe, or use Save as recipe under a clip's request form."
+      : "No clip recipes yet. Under a clip's request form, Save as recipe keeps those options on the PC.";
+
 export async function showList(params, view) {
   await loadScopes();
   await sync();
   if (!view.alive()) return;
   const found = allRecipes();
-  const images = found.filter((recipe) => recipe.kind !== "clip");
-  const clips = found.filter((recipe) => recipe.kind === "clip");
+  const of = Object.fromEntries(Object.keys(TABS).map((tab) => [tab, found.filter((recipe) => tabOf(recipe) === tab)]));
+  const kept = keptTab();
+  const first = Object.hasOwn(TABS, kept) ? kept : of.images.length ? "images" : "clips";
+  if (found.length) keepTab(first); // an empty list may be one the PC has not sent yet: nothing to remember
   const may = canQueue() && editable();
-  const order = may ? ordering(row) : null;
-  const group = (title, list) =>
-    list.length ? [el("h2", { class: "recipe-heading", text: title }), ...(order ? [order.list(list)] : list.map(row))] : [];
-  show(
-    "Recipes",
-    true,
-    found.length
-      ? el("p", { class: "muted", text: "Use one from a request form: open Adjust options, then Recipes." })
-      : el("p", {
-          class: "muted",
-          text: "No recipes yet. Under any request form, Save as recipe keeps those options on the PC.",
-        }),
-    may ? starter() : null,
-    order?.bar,
-    ...group("Pictures", images),
-    ...group("Clips", clips),
-  );
+  const order = may ? ordering(row, found.map((recipe) => recipe.id)) : null;
+  // Both lists are built once and swapped, so that moves not yet saved are still there after a look at the other tab.
+  const lists = Object.fromEntries(Object.entries(of).map(([tab, list]) => [tab, order ? [order.list(list)] : list.map(row)]));
+  const hint = el("p", { class: "muted", hook: "recipes.hint" });
+  const make = may ? starter() : null;
+  const panel = el("div", { hook: "recipes.list" });
+  const open = (tab) => {
+    hint.textContent = of[tab].length ? "Use one from a request form: open Adjust options, then Recipes." : emptyText(tab, may);
+    if (make) make.hidden = tab !== "clips"; // a new recipe made here is a clip's
+    panel.replaceChildren(...lists[tab]);
+  };
+  const tabs = segmented({
+    label: "Kind of recipe",
+    options: Object.entries(TABS).map(([id, text]) => ({ id, text: `${text} (${of[id].length})` })),
+    chosen: first,
+    onPick: (tab) => {
+      keepTab(tab);
+      open(tab);
+    },
+    hook: "recipes.tabs",
+  });
+  open(first);
+  show("Recipes", true, helped(tabs, "recipes.tabs"), hint, make, order?.bar, panel);
 }
 
 // "New recipe" asks which clip form, then opens its empty editor.
@@ -122,6 +141,7 @@ export async function showNew(params, view) {
   if (!view.alive()) return;
   const descriptors = canQueue() && editable() && NEW_FORMS.includes(params.target) ? formFor(params.target) : null;
   if (!descriptors) return gone(NO_FORM);
+  keepTab("clips");
   editRecipe({ recipe: null, target: params.target, title: `New recipe · ${FORMS[params.target]}`, descriptors, remove: deleter });
 }
 
@@ -133,6 +153,7 @@ export async function showCopy(params, view) {
   if (!recipe) return gone("This recipe is no longer on the PC.");
   const descriptors = formOf(recipe);
   if (!descriptors) return gone(NO_FORM);
+  keepTab(tabOf(recipe));
   editRecipe({ recipe, target: recipe.target, title: "Copy recipe", descriptors, copy: true, remove: deleter });
 }
 
@@ -142,6 +163,7 @@ export async function showRecipe(params, view) {
   if (!view.alive()) return;
   const recipe = recipeById(params.id);
   if (!recipe) return gone("This recipe is no longer on the PC.");
+  keepTab(tabOf(recipe)); // back, and after a delete, the list shows this recipe's tab
   const descriptors = formOf(recipe);
   if (descriptors) return editRecipe({ recipe, target: recipe.target, title: recipe.name, descriptors, remove: deleter });
   const place = el("div", { class: "recipe-ask" });

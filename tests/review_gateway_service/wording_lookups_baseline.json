@@ -55,7 +55,7 @@
   "test_recipe_conflicts.py": 21,
   "test_recipe_editor.py": 19,
   "test_recipe_save_again.py": 34,
-  "test_recipes.py": 49,
+  "test_recipes.py": 47,
   "test_rendition_cache.py": 8,
   "test_resilience_and_tabs.py": 10,
   "test_review_lanes_triage.py": 28,
