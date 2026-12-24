@@ -13,6 +13,7 @@ from typing import Any, Final
 
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import Section
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.driver_intent import DEFAULT_DRIVER_PROMPT
 from src.video.follow_clip import (
     ALIGN_FIT,
@@ -28,7 +29,7 @@ from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
 
 ACTION: Final = "follow_motion"
 #: The gateway feature the section and the action need.
-FEATURE: Final = "follow_motion"
+FEATURE: Final = gateway_flags.FOLLOW_MOTION
 #: Raise only when a key below is removed or changes meaning.
 SETTINGS_VERSION: Final = 1
 MAX_ID: Final = 120

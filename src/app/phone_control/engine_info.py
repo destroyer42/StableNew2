@@ -34,6 +34,7 @@ from src.learning.decision_rates import job_facts
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.review.clip_review import SavedClipRating, read_clip_reviews
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.file_cache import FileCache
 from src.video.follow_clip import FollowEngine
 from src.video.make_modes import mode_engine
@@ -42,7 +43,7 @@ from src.video.motion_alignment_support import alignment_support
 log = logging.getLogger(__name__)
 
 #: The gateway feature the section needs: nothing is published to a gateway that does not list it.
-FEATURE: Final = "engine_info"
+FEATURE: Final = gateway_flags.ENGINE_INFO
 #: How many of an engine's latest results are counted.
 RECENT: Final = 10
 #: How many of the newest finished jobs are looked through to find them (a section bound, not a quota).

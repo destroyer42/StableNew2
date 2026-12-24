@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import affected_tests  # noqa: E402
 import harness_policy  # noqa: E402
+import nightly_policy  # noqa: E402
 
 
 def _may_name_a_new_module(graph, path: str, known: frozenset[str]) -> bool:
@@ -33,6 +34,14 @@ def shared_parses() -> Iterator[None]:
     imported_names, parse = affected_tests.imported_names, harness_policy._Graph._parse
     imports: dict[tuple, frozenset[str]] = {}
     lookups: dict[str, tuple[list[tuple[frozenset[str], str]], frozenset[str], bool]] = {}
+    has_mark, marks = nightly_policy._has_mark, dict[Path, bool]()
+
+    def cached_mark(path: Path) -> bool:
+        if not path.is_relative_to(ROOT):
+            return has_mark(path)
+        if path not in marks:
+            marks[path] = has_mark(path)
+        return marks[path]
 
     def cached_names(path: Path, module: str, *, strict: bool = False) -> set[str]:
         if not path.is_relative_to(ROOT):
@@ -72,4 +81,5 @@ def shared_parses() -> Iterator[None]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(affected_tests, "imported_names", cached_names)
         patch.setattr(harness_policy._Graph, "_parse", cached_parse)
+        patch.setattr(nightly_policy, "_has_mark", cached_mark)
         yield
