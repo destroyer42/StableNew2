@@ -23,10 +23,12 @@ from src.learning import decision_rates as rates
 from src.learning import proposal_decisions as acts
 from src.learning.baseline_authoring import without_hash
 from src.learning.clip_pair_tables import ClipPairReport
+from src.learning.decision_rates import JobFacts
 from src.learning.evidence_intelligence import IntelligenceSources, assess, load_sources
 from src.learning.experiment_store import LearningExperimentStore
 from src.learning.intelligence_contracts import NextActionSet
 from src.learning.intelligence_sources import read_rating_log
+from src.learning.job_memo import JobMemo
 from src.learning.learning_digest import (
     KIND_TEST_THIS,
     Digest,
@@ -34,7 +36,7 @@ from src.learning.learning_digest import (
     Proposal,
     load_digest,
 )
-from src.learning.learning_journal import JournalEntry, load_journal
+from src.learning.learning_journal import JobRecipe, JournalEntry, load_journal
 from src.learning.learning_record import LearningRecordWriter
 from src.learning.phone_experiment import planning_context
 from src.learning.profile_publication import ProfilePublicationService
@@ -95,7 +97,10 @@ class LearningLoop:
         catalogs: Callable[[], Mapping[str, Any]] | None = None,
         app_root: Path | None = None,
         learning: Any = None,
+        job_memo: JobMemo | None = None,
     ) -> None:
+        #: PC-LEARNED-SLOW-LEFT: what earlier loads derived from the rated jobs' snapshots (``None``: read them all).
+        self._memo = job_memo
         self._records = Path(records_path)
         self._repository = repository_path
         self._profiles = profiles
@@ -208,7 +213,21 @@ class LearningLoop:
             catalogs=self._captured,
             snapshot_lookup=self._snapshot_lookup,
             clip_pair_report=self._clip_pairs if self._app_root is not None else None,
+            read_facts=self._facts if self._memo else None,
+            read_profiles=self._stage_profiles if self._memo else None,
         )
+
+    def _facts(self, job_ids: Sequence[str]) -> Mapping[str, JobFacts]:
+        assert self._memo is not None
+        return self._memo.facts(job_ids, self._snapshots)
+
+    def _stage_profiles(self, job_ids: Sequence[str]) -> Mapping[str, str]:
+        assert self._memo is not None
+        return self._memo.profiles(job_ids, self._snapshots)
+
+    def _recipes(self, job_ids: Sequence[str]) -> Mapping[str, JobRecipe]:
+        assert self._memo is not None
+        return self._memo.recipes(job_ids, self._snapshots, self._created)
 
     def _clip_pairs(self) -> ClipPairReport:
         return load_clip_pair_report(self._records, self._repository, self._app_root)  # type: ignore[arg-type]
@@ -381,6 +400,7 @@ class LearningLoop:
             read_images=lambda: rates.read_current_decisions(self._records),
             read_snapshots=self._snapshots,
             read_created=self._created,
+            read_recipes=self._recipes if self._memo else None,
         )
         aside = acts.put_aside(digest.proposals, decisions)
         return LoopView(

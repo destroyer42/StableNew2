@@ -60,6 +60,7 @@ from src.learning.learning_digest import (
     MAX_TEST_IMAGES,
     Proposal,
 )
+from src.learning.job_memo import JobMemo
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
@@ -79,6 +80,15 @@ BUILD_EVERY = 60.0
 GONE = "This card is no longer offered: the evidence changed or it was already answered. Nothing was changed."
 CHANGED = "The evidence or the favourite changed since this card was shown. Nothing was changed; look at the new card."
 NOT_UNDOABLE = "That change cannot be undone: it was already undone, or a later one replaced it."
+
+
+def _job_memo(repository: Any) -> JobMemo:
+    """One for each History repository, shared by the section's builds and the card actions."""
+
+    memo = getattr(repository, "_learned_job_memo", None)
+    if memo is None:
+        memo = repository._learned_job_memo = JobMemo()
+    return memo
 
 
 def loop_for(context: ControlContext) -> LearningLoop:
@@ -104,6 +114,7 @@ def loop_for(context: ControlContext) -> LearningLoop:
         snapshot_lookup=getattr(controller, "lookup_experiment_snapshot", None),
         catalogs=getattr(profiles, "catalogs", None),
         learning=controller,
+        job_memo=_job_memo(context.repository),
     )
     on_ui(app, loop.capture)
     # LEARNED-3: a model-level test card is not offered while the PC has no proven start picture for its model.

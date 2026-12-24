@@ -295,6 +295,7 @@ def load_journal(
     read_images: Callable[[], Sequence[rates.Decision]],
     read_snapshots: Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]],
     read_created: Callable[[Sequence[str]], Mapping[str, str]],
+    read_recipes: Callable[[Sequence[str]], Mapping[str, JobRecipe]] | None = None,
 ) -> tuple[JournalEntry, ...]:
     """Read only what a recorded change needs (nothing at all without one). Blocking; call from a worker."""
 
@@ -302,9 +303,12 @@ def load_journal(
         return ()
     images = read_images()
     ids = sorted({d.job_id for d in images if d.job_id})
-    created = read_created(ids)
-    jobs = {
-        job_id: job_recipe(snapshot, created.get(job_id, ""))
-        for job_id, snapshot in read_snapshots(ids).items()
-    }
+    if read_recipes is not None:
+        jobs = read_recipes(ids)
+    else:
+        created = read_created(ids)
+        jobs = {
+            job_id: job_recipe(snapshot, created.get(job_id, ""))
+            for job_id, snapshot in read_snapshots(ids).items()
+        }
     return build_journal(decisions, load_profile=load_profile, images=images, jobs=jobs)
