@@ -177,7 +177,7 @@ def test_smoothing_off_and_seedvr2_disabled_add_nothing(inbox, tmp_path) -> None
         ({"smooth": {"factor": 3}}, "smooth.factor must be 2 or 4"),
         ({"smooth": {"method": "optical"}}, "smooth.method must be one of"),
         ({"smooth": {"speed": 2}}, "unknown key 'speed'"),
-        ({"continue_from": {"job_id": "x", "frame": 1}}, "unknown key 'continue_from'"),
+        ({"continue_from": {"job_id": "x", "frame": 1}}, "continue_from must be a string"),
     ],
 )
 def test_the_file_is_refused_in_plain_words(inbox, fields, words) -> None:

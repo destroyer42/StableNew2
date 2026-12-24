@@ -205,7 +205,7 @@ def _video_fields(value: Any, roots: _Roots) -> dict[str, Any]:
             checked[name] = _loras(item)
         elif name == "seedvr2":
             checked[name] = _seedvr2(item)
-        elif name in ("end_anchor_path", "pose_video_path"):
+        elif name in (s.CONTINUE_FIELD, "end_anchor_path", "pose_video_path"):
             checked[name] = _path(item, name, roots)
         elif name == "mid_anchor_paths":
             checked[name] = tuple(
@@ -218,7 +218,7 @@ def _video_fields(value: Any, roots: _Roots) -> dict[str, Any]:
 
 def _video_workflow(value: dict[str, Any], roots: _Roots) -> s.VideoWorkflowIntent:
     workflow = _matching(value["workflow"], "workflow", s.CATALOG_ID_PATTERN)
-    return s.VideoWorkflowIntent(
+    intent = s.VideoWorkflowIntent(
         workflow=workflow,
         version=_matching(value["version"], "version", s.VERSION_PATTERN),
         fields=_video_fields(value.get("fields", {}), roots),
@@ -227,6 +227,21 @@ def _video_workflow(value: dict[str, Any], roots: _Roots) -> s.VideoWorkflowInte
             for entry in _list(value.get("sources", []), "sources", s.MAX_SOURCES)
         ),
     )
+    if s.CONTINUE_FIELD in intent.fields:
+        _check_continuation(intent)
+    return intent
+
+
+def _check_continuation(intent: s.VideoWorkflowIntent) -> None:
+    """Continue starts from the clip's own frame and settings: no picture, and nothing it could not apply."""
+
+    if intent.sources:
+        raise _invalid("continue_from takes no sources: it starts from the clip's own frame")
+    extra = sorted(set(intent.fields) - set(s.CONTINUE_FIELD_KEYS))
+    if extra:
+        raise _invalid(f"continue_from cannot go with {extra[0]!r}")
+    if isinstance(intent.fields.get("smooth"), Mapping):
+        raise _invalid("continue_from takes smooth as true or false only")
 
 
 def _mask(value: Any, roots: _Roots) -> s.MaskEdit:

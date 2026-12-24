@@ -32,6 +32,7 @@ from src.app.batch_inbox.image_edits import (
 )
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
 from src.app.batch_inbox.schema import (
+    CONTINUE_FIELD,
     OWNER_PLAN,
     BatchFile,
     EvalSuiteRunIntent,
@@ -76,6 +77,10 @@ class PlannedJob:
     job_id: str
     intent_index: int
     record: NormalizedJobRecord = field(repr=False, compare=False)
+    #: A continuation: ``record`` is its preview, and this builds and admits the real job through the submit it gets.
+    commit: Callable[[Callable[[list[NormalizedJobRecord]], Any]], None] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True)
@@ -211,7 +216,12 @@ def plan_batch(
             raise BatchRejected(
                 RejectReason.PLANNING_FAILED, "the intent planned no job", intent_index=index
             )
-        jobs.extend(stamp_records(batch, index, records))
+        stamped = stamp_records(batch, index, records)
+        commit_for = getattr(planner, "commit_for", None)
+        commit = None if commit_for is None else commit_for(batch, index, intent, stamped)
+        if commit is not None:
+            stamped = tuple(replace(job, commit=commit) for job in stamped)
+        jobs.extend(stamped)
     raised = sorted({code for job in jobs for code in _warning_codes(job.record)})
     allowed = declared_warnings(batch) | frozenset(approved)
     return BatchPlan(
@@ -339,24 +349,62 @@ class VideoWorkflowPlanner:
         builder: Any,
         *,
         model_folders: Callable[[Any], Mapping[str, Sequence[Path]] | None] | None = None,
+        continuer: Any = None,
     ) -> None:
         self._builder = builder
         self._model_folders = model_folders
+        self._continuer = continuer
 
     def plan(
         self, batch: BatchFile, index: int, intent: VideoWorkflowIntent
     ) -> list[NormalizedJobRecord]:
-        if not intent.sources:
+        continued = CONTINUE_FIELD in intent.fields
+        if not intent.sources and not continued:
             raise ValueError("a video_workflow intent names at least one source")
+        if continued and self._continuer is None:
+            raise ValueError("continuing a clip is not available here")
         form = video_form(intent)
+        form.pop(CONTINUE_FIELD, None)
         spec = self._builder.spec_for(form)
         self._require_models(spec, index)
+        if continued:
+            return [self._continuer.preview(self._builder, intent, form)]
         records: list[NormalizedJobRecord] = []
         for source in intent.sources:
             frozen = self._builder.freeze_inputs(Path(source), form)
             built = self._builder.build_job(form, frozen)
             records.append(built.njr)
         return records
+
+    def commit_for(
+        self,
+        batch: BatchFile,
+        index: int,
+        intent: VideoWorkflowIntent,
+        previewed: Sequence[PlannedJob],
+    ) -> Callable[[Callable[[list[NormalizedJobRecord]], Any]], None] | None:
+        """A continuation is built at admission, under the previewed job id and with no warning the plan lacked."""
+
+        if CONTINUE_FIELD not in intent.fields:
+            return None
+        accepted = {code for job in previewed for code in _warning_codes(job.record)}
+
+        def commit(submit: Callable[[list[NormalizedJobRecord]], Any]) -> None:
+            def admit(records: list[NormalizedJobRecord]) -> list[str]:
+                stamped = stamp_records(batch, index, records)
+                unseen = {c for job in stamped for c in _warning_codes(job.record)} - accepted
+                if unseen:
+                    raise BatchRejected(
+                        RejectReason.PLANNING_FAILED,
+                        f"the continuation raises {', '.join(sorted(unseen))}, which was not planned",
+                        intent_index=index,
+                    )
+                submit([job.record for job in stamped])
+                return [job.job_id for job in stamped]
+
+            self._continuer.queue(intent, admit)
+
+        return commit
 
     def _require_models(self, spec: Any, index: int) -> None:
         if self._model_folders is None:
