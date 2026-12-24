@@ -1,0 +1,6 @@
+/* MOTION-SCENE: the name field, the saved movements and the box for an experimental run. */
+
+.motionscene-field { display: grid; gap: 4px; }
+.motionscene-list { display: grid; gap: 8px; }
+.motionscene-consent { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.motionscene-consent input { flex: none; width: 24px; height: 24px; }

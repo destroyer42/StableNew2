@@ -345,7 +345,9 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
     if repository is None or catalog is None:
         return None
     host = PhonePreviewHost(app, repository, records)
-    context = ControlContext(app, host, repository, root, records, ledger)
+    context = ControlContext(
+        app, host, repository, root, records, ledger, video=_gateway_video_controller(app)
+    )
     try:  # LEARNED-2: the PC's Suggestions pane shows the same proven start pictures as the phone
         from src.app.phone_control import learning_start
 
