@@ -265,7 +265,14 @@ HELPER = {"helper": "dr34ml4y-i2v-v2", "high": 0.9, "low": 0.6}
 def _own_engine_clip(env: Env) -> str:
     """Add a finished clip whose engine cannot make Storyboard takes."""
 
-    source, job_id = refused_job(env.root / "d", "own_controls")
+    form = {
+        "workflow_id": "wan_animate2_prompt_i2v_v1",
+        "workflow_version": "1.3.0",
+        "prompt": "the person dances",
+        "frame_count": 17,
+        "experimental_opt_in": True,
+    }
+    source, job_id, _frames = frames_out_job(env.root / "d", count=17, form=form)
     env.jobs.update(source.jobs)
     env.files.update(source.files)
     return job_id

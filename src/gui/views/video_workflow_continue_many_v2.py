@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable, Mapping, Sequence
-from types import SimpleNamespace
 from tkinter import ttk
+from types import SimpleNamespace
 from typing import Any
 
 from src.app.clip_recipe_library import library_of
@@ -264,7 +264,11 @@ class ContinueManyDialog(tk.Toplevel):
             ApplyContext(records=self._records),
         )
         unused = [f"{item.label.lower()} ({item.reason})" for item in applying.skipped]
-        words = {"motion": self.motion_var, "prompt": self.prompt_var, "negative": self.negative_var}
+        words = {
+            "motion": self.motion_var,
+            "prompt": self.prompt_var,
+            "negative": self.negative_var,
+        }
         for write in applying.sets:
             if write.key in words:
                 words[write.key].set(str(write.value))
