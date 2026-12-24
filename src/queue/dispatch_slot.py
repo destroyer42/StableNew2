@@ -36,6 +36,25 @@ class DispatchSlot:
 
         return self._dispatch_fenced.is_set() or self._dispatch_reserved
 
+    def hold_model_dispatch(
+        self, *, reason: str, model_key: str, model: str, owner: str, comfy_only: bool
+    ) -> None:
+        """Stop new claims of one model's jobs on one engine (BRAKE-PER-MODEL); every other job still runs.
+
+        ``release_admission_dispatch(owner)`` releases it. In memory only, like every admission hold.
+        """
+
+        with self._transition_lock, self._lock:
+            changed = self._admission.place_model(reason, model_key, model, owner, comfy_only)
+        if changed:
+            self._notify_state_listeners()
+
+    def admission_hold_infos(self, owner: str = "") -> list[dict[str, Any]]:
+        """Every admission hold in force (or those ``owner`` placed), in ``admission_hold_info`` order."""
+
+        with self._lock:
+            return self._admission.infos(owner)
+
     def try_reserve_dispatch(self) -> bool:
         """Take the one dispatch slot for work that must not run beside a job (a held backend's re-check).
 

@@ -160,7 +160,7 @@ def test_the_forge_burst_holds_forge_returns_the_third_job_and_lets_video_run(ma
     assert stack.queued_order() == [f"f{n}" for n in range(2, 18)]
     shown = brake.engine_hold_info(stack.queue)
     assert shown["engine"] == "Forge" and "You do not have CLIP state dict!" in shown["reason"]
-    assert "Forge keeps failing" in format_dispatch_hold(stack.queue.dispatch_summary())
+    assert "one model keeps failing" in format_dispatch_hold(stack.queue.dispatch_summary())
 
     # A trial that fails the same way puts the hold straight back; one that works drains the queue.
     assert stack.coordinator.try_video_backend_again() == TRIED
