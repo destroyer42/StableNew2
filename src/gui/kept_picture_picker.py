@@ -90,13 +90,14 @@ class KeptPicturePicker(tk.Toplevel):
         known, start, results = self._paths, self._shown, self._results
 
         def work() -> None:
+            found = None
             try:
                 paths = kept_pictures(self._records_path) if known is None else known
-                page = [(path, thumbnail(path)) for path in paths[start : start + PAGE]]
-                results.put((paths, page))
-            except Exception:  # noqa: BLE001 - the window says it, whatever it was
+                found = (paths, [(path, thumbnail(path)) for path in paths[start : start + PAGE]])
+            except (OSError, ValueError):
                 log.warning("The kept pictures could not be read", exc_info=True)
-                results.put(None)
+            finally:
+                results.put(found)  # whatever went wrong, the window says it and does not wait on
 
         get_thread_registry().spawn(
             target=work, name="kept-pictures", purpose="kept pictures to choose from"
