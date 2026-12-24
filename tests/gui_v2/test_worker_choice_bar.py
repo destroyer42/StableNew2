@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.gui.app_state_v2 import AppStateV2
 from src.gui.preview_panel_v2 import PreviewPanelV2
 from src.gui.view_contracts.background_work import BackgroundWorkRunner
 from src.gui.worker_choice_bar import THE_MAC, THIS_PC, WorkerChoiceBar
@@ -68,4 +69,30 @@ def test_a_refused_mac_job_is_not_queued_on_this_pc(tk_root, desk) -> None:
     panel.worker_bar.choice.set(THIS_PC)
     panel._on_add_to_queue()
     assert local == [1] and panel.worker_bar.status.get() == ""
+    panel.destroy()
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_job_queued_for_the_mac_leaves_preview_unless_it_changed(tk_root, changed) -> None:
+    cleared: list[int] = []
+    state = AppStateV2()
+    controller = SimpleNamespace(
+        on_clear_draft=lambda: cleared.append(1), mac_pilot_desk=SimpleNamespace(picture=Desk())
+    )
+    panel = PreviewPanelV2(tk_root, controller=controller, app_state=state)
+    panel._can_add_to_queue = lambda *_: True
+    panel._on_preview_jobs_changed = lambda *_: None
+    shown = ["job"]
+    panel._shown_job_ids = lambda: list(shown)
+
+    def yes(*_):
+        if changed:
+            shown.append("newer")
+        return True
+
+    panel.worker_bar._runner, panel.worker_bar._ask = _work(), yes
+    panel.worker_bar.choice.set(THE_MAC)
+    panel._on_add_to_queue()
+    assert cleared == ([] if changed else [1])
     panel.destroy()

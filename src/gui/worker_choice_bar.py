@@ -31,12 +31,14 @@ class WorkerChoiceBar(ttk.Frame):
         master: tk.Misc,
         desk: Callable[[], Any],
         *,
+        queued: Callable[[], None] = lambda: None,
         runner: BackgroundWorkRunner | None = None,
         ask: Callable[[str, str], bool] | None = None,
         label_style: str = "",
     ) -> None:
         super().__init__(master)
         self._desk = desk
+        self._queued = queued
         self._runner = runner
         self._ask = ask or (lambda title, text: messagebox.askyesno(title, text, parent=self))
         self.working = False
@@ -89,6 +91,7 @@ class WorkerChoiceBar(ttk.Frame):
         elif outcome.value:
             self.choice.set(THIS_PC)
             self.status.set(QUEUED)
+            self._queued()
         else:
             self.status.set("Nothing was queued.")
 
