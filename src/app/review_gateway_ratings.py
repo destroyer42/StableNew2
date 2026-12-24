@@ -80,6 +80,7 @@ ENCODE_SECONDS_PER_CYCLE = 20.0
 MOBILE_EDGE = 1280
 #: The ranking grid's tiles: three to a phone's width.
 THUMB_EDGE = 400
+MANY_CLIPS = 6  # task.js shows a choice item with more two to a row: a large probe sitting
 #: Near lossless: the owner is judging these clips, so the phone copy must not add artifacts of its own.
 RATING_CRF = 18
 DESK_NOTE = "Rated on the PC."
@@ -199,7 +200,7 @@ def encode_rating_image(source: Path, target: Path) -> bool:
 
 
 def encode_rating_thumb(source: Path, target: Path) -> bool:
-    """A small WebP of a phone copy, for the ranking grid."""
+    """A small WebP of a phone copy, for the pictures the phone shows small."""
 
     try:
         with Image.open(source) as image:
@@ -505,9 +506,11 @@ class RatingTaskSync:
         log.warning("A cached phone copy does not decode and was removed to be made again")
         target.unlink(missing_ok=True)
 
-    def _thumbnail(self, rendition: Path) -> tuple[Path, dict[str, Any]] | None:
-        """The grid's small copy of a picture's phone copy; ``None`` leaves the grid showing the phone copy."""
-
+    def _small_copy(self, files: dict[str, Path], variant: dict[str, Any] | None) -> Any:
+        """A picture's small copy, added to ``files``; ``None`` leaves the phone showing the phone copy."""
+        if not variant or variant["content_type"] != "image/webp":
+            return None
+        rendition = files[variant["sha256"]]
         target = rendition.with_name(f"{rendition.stem}-thumb.webp")
         if not target.is_file() or not verify_rating_image(target):
             partial = target.with_name(f"part-{os.getpid()}-{secrets.token_hex(6)}-{target.name}")
@@ -517,13 +520,14 @@ class RatingTaskSync:
                 self._install(partial, target)
             finally:
                 partial.unlink(missing_ok=True)
-        variant = {
+        small: dict[str, Any] = {
             "sha256": file_digest(target),
             "bytes": target.stat().st_size,
             "content_type": "image/webp",
         }
         self._made.add(target.name)
-        return target, variant
+        files[small["sha256"]] = target
+        return small
 
     def _manifest(
         self,
@@ -533,6 +537,7 @@ class RatingTaskSync:
         *,
         mark_sound: bool = False,
         thumbs: bool = False,
+        reference_thumbs: bool = False,
     ) -> tuple[dict[str, Any], dict[str, Path]]:
         """The ``rating_task`` for a set and ``{digest: cached file}``. Only ids, text and media leave."""
 
@@ -568,16 +573,18 @@ class RatingTaskSync:
                 entry["checklist"] = list(item["checklist"])
             if item.get("reference"):
                 entry["reference"] = media(item["reference"])
+                if reference_thumbs and spec.kind == "ranking":
+                    if small := self._small_copy(files, entry["reference"]):
+                        entry["reference_thumb"] = small
             entry["clips"] = []
+            many = spec.kind == "choice" and len(item.get("clips", [])) > MANY_CLIPS
             for c in item.get("clips", []):
                 clip = {"clip_id": c["clip_id"], "label": c["label"], "media": media(c["path"])}
                 variant = clip["media"]
                 if mark_sound and variant and clip_has_sound(files[variant["sha256"]]):
                     clip["has_sound"] = True
-                if thumbs and grid and variant and variant["content_type"] == "image/webp":
-                    small = self._thumbnail(files[variant["sha256"]])
-                    if small:
-                        files[small[1]["sha256"]], clip["thumb"] = small
+                if thumbs and (grid or many) and (small := self._small_copy(files, variant)):
+                    clip["thumb"] = small
                 entry["clips"].append(clip)
             items.append(entry)
         if waiting:
@@ -635,6 +642,7 @@ class RatingTaskSync:
             cancel,
             mark_sound="item_sound" in client.features,
             thumbs="rating_thumbs" in client.features,
+            reference_thumbs="rating_reference_thumbs" in client.features,
         )
         if spec.partial and PARTIAL_FEATURE in client.features:
             # An older gateway is not told: it then wants every item answered.

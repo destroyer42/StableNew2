@@ -318,6 +318,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "rating_outlook",
             "rating_partial",
             "rating_thumbs",
+            "rating_reference_thumbs",
             "recipe_extras",
             "step_choices",
             "use_picture",

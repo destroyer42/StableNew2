@@ -233,6 +233,7 @@ FEATURES = (
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",
+    "rating_reference_thumbs",
     "recipe_extras",
     "step_choices",
     "use_picture",

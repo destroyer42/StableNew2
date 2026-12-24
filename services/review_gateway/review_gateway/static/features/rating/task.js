@@ -9,7 +9,7 @@ import { slots } from "../../core/slots.js";
 import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "./setup.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
-import { gridComplete, gridNodes, isGrid } from "./grid.js";
+import { gridComplete, gridNodes, isGrid, zoom } from "./grid.js";
 
 const LAYOUT_KEY = "rg.rating.layout"; // "side" or "stacked", once the owner has chosen
 
@@ -77,9 +77,17 @@ function keepSetup(task, itemId, answer) {
 
 const ratingMedia = (media) => `/rating-media/${encodeURIComponent(current.task_id)}/${media.sha256}`;
 
+// PHONE-GRID-FULL-PICTURES: the small copy, with a tap for the full picture; without one the full picture, as before.
+function smallPicture(small, full, open, attrs) {
+  if (!small) return el("img", { ...attrs, src: ratingMedia(full) });
+  const source = ratingMedia(full);
+  return el("img", { ...attrs, src: ratingMedia(small), onclick: () => zoom(...open, source) });
+}
+
 function player(clip) {
   if (clip.media.content_type.startsWith("image/")) {
-    return el("img", { src: ratingMedia(clip.media), alt: clip.label });
+    const open = [`Picture ${clip.label}, full size`, `Close ${clip.label}`];
+    return smallPicture(clip.thumb, clip.media, open, { alt: clip.label });
   }
   const video = el("video", { src: ratingMedia(clip.media), loop: "", playsinline: "", controls: "", preload: "metadata" });
   video.muted = true;
@@ -149,7 +157,10 @@ function itemNodes(item) {
     nodes.push(
       el("details", { open: "" }, [
         el("summary", { text: "Source picture" }),
-        el("img", { class: "rt-reference", src: ratingMedia(item.reference), alt: "Source picture" }),
+        smallPicture(item.reference_thumb, item.reference, ["Source picture, full size", "Close"], {
+          class: "rt-reference",
+          alt: "Source picture",
+        }),
       ]),
     );
   }

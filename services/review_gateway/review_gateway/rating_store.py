@@ -91,8 +91,7 @@ def _shape(manifest: dict[str, Any]) -> str:
 def _media_of(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     entries = []
     for item in manifest["items"]:
-        if "reference" in item:
-            entries.append(item["reference"])
+        entries.extend(item[name] for name in ("reference", "reference_thumb") if name in item)
         for clip in item.get("clips", []):
             entries.extend(clip[name] for name in ("media", "thumb") if name in clip)
     return entries
