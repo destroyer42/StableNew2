@@ -191,7 +191,7 @@ A refusal by runtime admission (`recovery_classification = runtime_admission_ref
 - Device fault, silent probe (`gpu_probe_hold.py`): an in-memory admission hold on GPU work; re-probe every 30 s: healthy releases, lost quarantines. No hold without `nvidia-smi`.
 - Surfaces: `OperatorReadinessService` lists the `gpu_device` record first while quarantined; the WebUI outage message says when GPU jobs are held.
 - ComfyUI video or picture: a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job with no ComfyUI start is requeued unless it has output.
-- No proof: the first failed start returns its job (once), the next holds ComfyUI work (`video_backend_hold.py`). Try again: `try_video_backend_again`. Auto re-check: 3 trial starts (2, 5, 8 min) in the slot (`dispatch_slot.py`); none if autostart is off. Quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
+- No proof: a first failed start returns its job (saved, once), the next holds ComfyUI (`video_backend_hold.py`). Try again: `try_video_backend_again`. Auto re-check: 3 trial starts (2, 5, 8 min) in the slot (`dispatch_slot.py`); none if autostart is off. Quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
 
 ### 9.1 Survivor telemetry (observation only)
 

@@ -5,8 +5,8 @@
 
 With the GPU quarantine in force (the GPU coordinator runs first), the job goes back to QUEUED and is held by it.
 Without that proof (the host probe was unavailable, or called the GPU healthy), the first failed start returns its
-job to the queue too, once per job; a failed start straight after another ComfyUI backend failure also holds the queue's
-ComfyUI jobs. A job refused because automatic start is off places it at once: every other one would be refused too.
+job to the queue too, once per job, also across a restart; a failed start straight after another ComfyUI backend
+failure also holds the queue's ComfyUI jobs. A job refused because automatic start is off places it at once: every other one would be refused too.
 Forge and other work keeps running. That hold is one of the queue's admission holds, and the WebUI admission re-check
 says nothing about it. Two things release it: the operator's "Try again" on the PC and the phone (``try_again``) or a
 restart, and an automatic re-check that really starts ComfyUI, sees it answer and stops it again. The re-check runs only
@@ -144,7 +144,6 @@ class VideoBackendHold:
         self._checking: CancelToken | None = None  # the re-check that is starting ComfyUI now
         # Released by a re-check, and since then no ComfyUI job succeeded and the operator did not try again.
         self._auto_released = False
-        self._returned: set[str] = set()  # jobs whose one free return (first failed start) is used
 
     def close(self, timeout_s: float = 2.0) -> None:
         """Terminal: cancel the re-check, pending or running, and wait for a pending one's thread.
@@ -284,7 +283,7 @@ class VideoBackendHold:
     def observe_success(self, job: Any) -> None:
         if runs_on_comfy(job):
             self._backend_failed = False
-            self._returned.discard(str(job.job_id))
+            job.execution_metadata.free_start_return_used = False
             with self._lock:
                 self._auto_released = False
 
@@ -302,7 +301,7 @@ class VideoBackendHold:
             return None
         quarantined = self._queue.is_gpu_quarantined() is True
         first_failure = not failed_before and not quarantined and not may_not_start
-        if first_failure and str(job.job_id) in self._returned:
+        if first_failure and job.execution_metadata.free_start_return_used:
             return None  # its one free return is used: this start is the job's own failure
         if not first_failure and not quarantined:
             autostart_off = may_not_start or _autostart_is_off()
@@ -335,7 +334,8 @@ class VideoBackendHold:
         if not assessment.safe_to_requeue:
             return None
         if first_failure:
-            self._returned.add(str(job.job_id))
+            # Saved with the job by the return itself, so a restart gives no second one.
+            job.execution_metadata.free_start_return_used = True
             log_with_ctx(
                 logger,
                 logging.WARNING,

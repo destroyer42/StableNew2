@@ -67,6 +67,8 @@ class JobExecutionMetadata:
     return_to_queue_count: int = 0
     serial_attempt: SerialAttempt | None = None
     interrupt: InterruptMarks | None = None
+    #: The job's one free return after a failed ComfyUI start is used (``video_backend_hold``).
+    free_start_return_used: bool = False
 
 
 def _utcnow() -> datetime:
