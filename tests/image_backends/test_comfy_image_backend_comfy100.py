@@ -401,12 +401,12 @@ def test_a_status_poll_that_times_out_twice_is_retried_and_the_job_completes(
     assert result is not None and client.history_calls == 3 and len(client.payloads) == 1
 
 
-def test_a_status_poll_that_never_answers_fails_at_the_history_timeout(tmp_path: Path) -> None:
+def test_a_status_poll_that_never_answers_fails_at_half_the_history_timeout(tmp_path: Path) -> None:
     client = FakeComfyClient(history=[_unanswered_poll], queue_state="running")
     backend, client, manager, _ = make_backend(tmp_path, client, timeout_after=100)
-    with pytest.raises(ComfyImageExecutionError, match="took longer") as caught:
+    with pytest.raises(ComfyImageExecutionError, match="said nothing at all for 45") as caught:
         backend.execute(Pipeline(), request(tmp_path))
-    assert caught.value.code == "timeout" and "got no answer" in str(caught.value)
+    assert caught.value.code == "timeout"
     assert client.history_calls > 2 and client.interrupted == [client.prompt_id]
 
 

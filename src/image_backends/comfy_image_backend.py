@@ -480,13 +480,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
-        response = client.queue_prompt(payload)
-        returned_id = str((response or {}).get("prompt_id") or "").strip()
-        if not returned_id:
-            raise ComfyImageExecutionError(
-                "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
-            )
-        entry = self._wait_for_history(pipeline, request, client, returned_id, profile)
+        returned_id, entry = self._run_prompt(pipeline, request, client, payload, profile)
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))
         try:
             source = self._fetch_output(client, entry, job_dir)
@@ -841,13 +835,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
         with timings.part("generate"):
-            response = client.queue_prompt(payload)
-            returned_id = str((response or {}).get("prompt_id") or "").strip()
-            if not returned_id:
-                raise ComfyImageExecutionError(
-                    "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
-                )
-            entry = self._wait_for_history(pipeline, request, client, returned_id, profile)
+            returned_id, entry = self._run_prompt(pipeline, request, client, payload, profile)
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))
         try:
             with timings.part("download"):
@@ -1065,6 +1053,30 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
 
     # -- observation and cancellation ------------------------------------------------------------------------------
 
+    def _run_prompt(
+        self,
+        pipeline: Any,
+        request: ImageExecutionRequest,
+        client: Any,
+        payload: Mapping[str, Any],
+        profile: Any,
+    ) -> tuple[str, dict[str, Any]]:
+        """Queue one prompt and wait for it; its id and its history entry.  The progress socket only feeds
+        ``comfy_stall``; it is open before the prompt is queued, so no event is missed."""
+
+        from src.video.comfy_progress import progress_socket, prompt_progress
+
+        with progress_socket(client, str(payload["client_id"]), pipeline) as stream:
+            response = client.queue_prompt(payload)
+            prompt_id = str((response or {}).get("prompt_id") or "").strip()
+            if not prompt_id:
+                raise ComfyImageExecutionError(
+                    "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
+                )
+            progress = prompt_progress(stream, prompt_id, payload["prompt"], clock=self._clock)
+            entry = self._wait_for_history(pipeline, request, client, prompt_id, profile, progress)
+        return prompt_id, entry
+
     def _wait_for_history(
         self,
         pipeline: Any,
@@ -1072,8 +1084,10 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         client: Any,
         prompt_id: str,
         profile: Any,
+        progress: Any = None,
     ) -> dict[str, Any]:
         from src.api.http_transport import DispatchOutcomeUnknown
+        from src.video.comfy_stall import PICTURE_MOST_OF_LIMIT, PromptStallWatch, prompt_state
         from src.video.comfy_workflow_backend import (
             HistoryPollRetry,
             _history_entry_from_payload,
@@ -1086,7 +1100,19 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         )
 
         started = self._clock()
-        deadline = started + profile.resources.history_timeout_seconds
+        limit = profile.resources.history_timeout_seconds
+        deadline = started + limit
+        stall = PromptStallWatch(limit, most_of_limit=PICTURE_MOST_OF_LIMIT)
+
+        def fail_if_stuck(reason: str | None) -> None:
+            if reason is not None:
+                self._cancel_prompt(client, prompt_id)
+                raise ComfyImageExecutionError(
+                    "timeout",
+                    f"Gave up on {profile.display_name} (prompt_id '{prompt_id}') after "
+                    f"{self._clock() - started:.0f} s: {reason}",
+                )
+
         last_report: float | None = None
         retry = HistoryPollRetry(profile.display_name, prompt_id)
         while self._clock() < deadline:
@@ -1102,6 +1128,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
                         "runtime_exited",
                         f"ComfyUI exited while running {profile.display_name} (prompt_id '{prompt_id}')",
                     ) from exc
+                fail_if_stuck(stall.unanswered(progress, self._clock()))
                 backoff = retry.record(exc, self._clock())
                 self._sleep(max(0.0, min(backoff, deadline - self._clock())))
                 continue
@@ -1116,23 +1143,29 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
                 )
             if entry is not None and _history_ready(entry):
                 return entry
+            if progress is not None:
+                progress.poll()
             now = self._clock()
             if last_report is None or now - last_report >= LIVENESS_REPORT_SECONDS:
-                live = entry is not None and _history_nonterminal(entry)
-                if not live:
-                    try:
-                        live = _queue_membership(client.get_queue(), prompt_id) is not None
-                    except Exception:  # noqa: BLE001 - an unreadable queue is not evidence of liveness
-                        live = False
-                if live:
+                state = (
+                    "running"
+                    if entry is not None and _history_nonterminal(entry)
+                    else prompt_state(
+                        client, prompt_id, _queue_membership, in_history=entry is not None
+                    )
+                )
+                if state in ("running", "pending"):
                     last_report = now
                     self._emit_liveness(pipeline, request, profile, now - started)
+                fail_if_stuck(stall.saw_state(state, now))
+            fail_if_stuck(stall.saw_progress(progress, now))
             self._sleep(self._poll_seconds)
         self._cancel_prompt(client, prompt_id)
         raise ComfyImageExecutionError(
             "timeout",
-            f"{profile.display_name} took longer than {profile.resources.history_timeout_seconds:.0f} s; its prompt "
-            "was stopped" + retry.timeout_detail(),
+            f"{profile.display_name} took longer than {limit:.0f} s; its prompt was stopped"
+            + stall.last_known()
+            + retry.timeout_detail(),
         )
 
     @staticmethod
