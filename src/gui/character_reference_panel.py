@@ -97,7 +97,9 @@ class CharacterReferencePanel(ttk.LabelFrame):
             self._photos.append(photo)
             ttk.Label(row, image=photo).pack(side="left", padx=(0, 8))
         if editable:
-            button = ttk.Button(row, text="Remove", command=lambda: act("remove", {"sha256": sha256}))
+            button = ttk.Button(
+                row, text="Remove", command=lambda: act("remove", {"sha256": sha256})
+            )
             button.pack(side="right")
             self.buttons[f"remove:{sha256}"] = button
         words = ttk.Frame(row)

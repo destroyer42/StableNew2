@@ -40,9 +40,9 @@ from src.generation_profiles.characters import (
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.character_dialog import CharacterDialog
-from src.gui.character_reference_panel import CharacterReferencePanel
-from src.gui.character_reference_actions import ReferenceActions
 from src.gui.character_pictures_panel import CharacterPicturesPanel, PictureRatingDialog
+from src.gui.character_reference_actions import ReferenceActions
+from src.gui.character_reference_panel import CharacterReferencePanel
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, PRIMARY_BUTTON_STYLE, SUBHEADING_LABEL_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame

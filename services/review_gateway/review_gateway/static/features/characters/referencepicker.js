@@ -2,6 +2,7 @@
 // PC finds and checks each again. Pictures that are not kept yet are shown when "Only kept pictures" is switched off.
 
 import { el } from "../../core/dom.js";
+import { withInfo } from "../../core/helpinfo.js";
 import { mediaUrl } from "../../core/media.js";
 import { firstStartPage, startGrid } from "../../core/startpictures.js";
 
@@ -45,18 +46,24 @@ export function picturePicker(room, use) {
   };
   const node = el("div", { class: "character-picker" }, [
     note,
-    el("label", { class: "character-row" }, [only, el("span", { text: "Only kept pictures" })]),
+    withInfo(el("label", { class: "character-row" }, [only, el("span", { text: "Only kept pictures" })]), "characters.reference.only_kept"),
     grid,
     add,
   ]);
-  const filter = () => node.classList.toggle("only-kept", only.checked); // also for the older pages added later
+  const filter = () => {
+    node.classList.toggle("only-kept", only.checked); // also for the older pages added later
+    if (only.checked && node.querySelector(".clip-pick") && !node.querySelector('[data-kept="true"]'))
+      say('None of these is kept yet. "Show older", or switch "Only kept pictures" off.');
+    else say();
+  };
   only.addEventListener("change", filter);
   filter();
   say("Loading pictures…");
   firstStartPage("image").then(
     (page) => {
       grid.replaceChildren(...startGrid("image", page, tile));
-      say(page.items.length ? "" : "No pictures here yet.");
+      if (page.items.length) filter();
+      else say("No pictures here yet.");
     },
     () => say("The pictures could not be loaded. Close this and try again."),
   );

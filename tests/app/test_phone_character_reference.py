@@ -163,13 +163,9 @@ def test_a_request_made_twice_changes_nothing_twice(phone: Any) -> None:
     (made,) = phone.shelf.list_latest()
 
     cid, items = made.character_id, [phone.publish()]
-    first, second = (
-        phone.ask("add", character=cid, revision=1, pictures=items) for _ in range(2)
-    )
+    first, second = (phone.ask("add", character=cid, revision=1, pictures=items) for _ in range(2))
     summaries = [_summary(phone.env.answer(one)) for one in (first, second)]
-    assert "receipt" in phone.env.answer(
-        phone.env.confirm_control(first, summaries[0]["revision"])
-    )
+    assert "receipt" in phone.env.answer(phone.env.confirm_control(first, summaries[0]["revision"]))
     again = phone.env.answer(phone.env.confirm_control(second, summaries[1]["revision"]))
     assert refused(again)[0] == "settings_stale"
     assert phone.shelf.latest(cid).revision == 2
@@ -186,9 +182,7 @@ def test_a_lost_answer_is_given_again_and_writes_nothing(phone: Any) -> None:
 
 def test_a_revision_that_changed_meanwhile_is_reported_not_overwritten(phone: Any) -> None:
     made = phone.shelf.create("Character A")
-    action = compile_now(
-        phone, act="details", character=made.character_id, revision=1, **DETAILS
-    )
+    action = compile_now(phone, act="details", character=made.character_id, revision=1, **DETAILS)
     phone.shelf.save(made.character_id, expected_revision=1, notes="on the PC")
 
     with pytest.raises(ActionRefused) as late:

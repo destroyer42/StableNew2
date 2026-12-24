@@ -39,9 +39,7 @@ def test_a_small_picture_is_warned_about_with_its_size() -> None:
     (check,) = check_pictures([facts_of(data(size=(300, 900)))])
 
     assert not check.ok
-    assert check.problems == (
-        "300 × 900 pixels: small. 512 or more on the short side is better.",
-    )
+    assert check.problems == ("300 × 900 pixels: small. 512 or more on the short side is better.",)
 
 
 def test_a_wrong_format_a_damaged_file_and_no_picture_are_told_apart() -> None:
@@ -87,14 +85,19 @@ def test_a_file_that_changed_is_read_again(tmp_path: Path) -> None:
     assert not check_files([path])[0].ok
 
 
-@pytest.mark.parametrize("count, blocks, enough", [(0, True, False), (1, False, False), (3, False, True)])
-def test_the_gate_needs_one_picture_and_advises_three(count: int, blocks: bool, enough: bool) -> None:
+@pytest.mark.parametrize(
+    "count, blocks, enough", [(0, True, False), (1, False, False), (3, False, True)]
+)
+def test_the_gate_needs_one_picture_and_advises_three(
+    count: int, blocks: bool, enough: bool
+) -> None:
     references = tuple(
         CharacterReference(f"{number:064x}"[:16] + ".png", f"{number:064x}")
         for number in range(16**48, 16**48 + count)
     )
     lines = {
-        line.label: line for line in gate(Character("a", 1, "A", references=references), "reference")
+        line.label: line
+        for line in gate(Character("a", 1, "A", references=references), "reference")
     }
     assert (not lines["At least 1 reference picture"].ok) is blocks
     advised = lines["Reference pictures advised"]

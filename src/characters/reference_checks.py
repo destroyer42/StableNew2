@@ -21,7 +21,9 @@ FORMATS = ("PNG", "JPEG", "WEBP")
 _FORMAT_NAMES = {"WEBP": "WebP"}
 #: Under this shorter side a face of 300 pixels, which the coach asks for, fills the whole picture or does not fit.
 MIN_SIDE = 512
-NOT_CHECKED = "Look yourself: one person, how wide the face is and where it looks are not checked yet."
+NOT_CHECKED = (
+    "Look yourself: one person, how wide the face is and where it looks are not checked yet."
+)
 
 
 @dataclass(frozen=True)
@@ -72,7 +74,9 @@ def check_pictures(facts: Sequence[PictureFacts]) -> tuple[PictureCheck, ...]:
         else:
             name = _FORMAT_NAMES.get(fact.format, fact.format) or "Unknown format"
             known = fact.format in FORMATS
-            lines.append(CheckLine(f"{name}." if known else f"{name}: use PNG, JPEG or WebP.", known))
+            lines.append(
+                CheckLine(f"{name}." if known else f"{name}: use PNG, JPEG or WebP.", known)
+            )
             size = f"{fact.width} × {fact.height} pixels"
             large = min(fact.width, fact.height) >= MIN_SIDE
             small = f"{size}: small. {MIN_SIDE} or more on the short side is better."

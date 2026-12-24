@@ -8,6 +8,7 @@ import { refusalText, section } from "../../core/catalog.js";
 import { characterPicture } from "../../core/characterstarts.js";
 import { closeSheet, el } from "../../core/dom.js";
 import { checkButton, checkWithPc } from "../../core/flow.js";
+import { withInfo } from "../../core/helpinfo.js";
 import { mediaUrl } from "../../core/media.js";
 import { uploadSpot } from "../../core/uploads.js";
 import { picturePicker } from "./referencepicker.js";
@@ -47,19 +48,19 @@ function ask({ title, params, close, back, saved, text }) {
 
 // The words and the two confirmations. ``send(values)`` gets them all; the PC says what it cannot use.
 function detailsForm(one, send) {
-  const field = (name, label, about = "") => {
+  const field = (name, label, help) => {
     const input = el("input", { type: "text", hook: `characters.reference.${name}`, autocomplete: "off", autocapitalize: "none" });
     input.value = one?.[name] || "";
-    return [input, el("label", {}, [el("span", { text: label }), about ? muted(about) : null, input])];
+    return [input, withInfo(el("label", {}, [el("span", { text: label }), input]), help)];
   };
   const tick = (name, label) => {
     const input = el("input", { type: "checkbox", hook: `characters.reference.${name}` });
     input.checked = Boolean(one?.[name]);
-    return [input, el("label", { class: "character-row" }, [input, el("span", { text: label })])];
+    return [input, withInfo(el("label", { class: "character-row" }, [input, el("span", { text: label })]), "characters.reference.confirmed")];
   };
-  const [name, nameRow] = field("name", "Name");
-  const [trigger, triggerRow] = field("trigger", "Trigger word", "One made-up word, for example chr_anna. No spaces.");
-  const [build, buildRow] = field("build_phrase", "Build phrase", "The body in a few neutral words, for example average build.");
+  const [name, nameRow] = field("name", "Name", "characters.reference");
+  const [trigger, triggerRow] = field("trigger", "Trigger word", "characters.reference.trigger");
+  const [build, buildRow] = field("build_phrase", "Build phrase", "characters.reference.build_phrase");
   const [adult, adultRow] = tick("confirmed_adult", "I confirm this character is an adult");
   const [made, madeRow] = tick("confirmed_ai_generated", "I confirm this character is AI-generated, not a real person");
   const word = el("select", { hook: "characters.reference.class_word" }, WORDS.map(([value, text]) => el("option", { value, text })));
@@ -83,7 +84,7 @@ function detailsForm(one, send) {
   const node = el("div", { class: "character-lists", hook: "characters.reference.form", oninput: drawn, onchange: drawn }, [
     nameRow,
     triggerRow,
-    el("label", {}, [el("span", { text: "Woman or man" }), word]),
+    withInfo(el("label", {}, [el("span", { text: "Woman or man" }), word]), "characters.reference.class_word"),
     buildRow,
     adultRow,
     madeRow,
