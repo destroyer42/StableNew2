@@ -32,13 +32,62 @@ VIDEO_TARGET = "mac_pilot"
 IMAGE_TARGET = "mac_image"
 
 
+#: The operator's worker for this job, frozen beside the consent (FARM-1A). A job without it runs on this PC.
+CHOICE_KEY = "worker_choice"
+MAC_TARGETS = (VIDEO_TARGET, IMAGE_TARGET)
+#: Not a target: the job names another worker, but nobody can read which. It runs nowhere.
+UNREADABLE = "unreadable"
+
+
+def worker_choice(target: str, job_id: str) -> dict[str, Any]:
+    """The frozen choice of one Mac route for one job. "This PC" is the default and writes nothing."""
+    if target not in MAC_TARGETS:
+        raise AttemptConflict("Unknown worker")
+    return {"version": 1, "worker": "mac", "target": target, "job_id": job_id}
+
+
+def read_choice(metadata: Any, job_id: str) -> str:
+    """``""`` for this PC, else the Mac target, else ``UNREADABLE``. Never a guess in favour of this PC.
+
+    A consent without a choice is a Mac job from before the choice existed. The job id is part of both, so a
+    copy under a new id reads as ``UNREADABLE`` instead of inheriting the worker.
+    """
+    if not isinstance(metadata, Mapping) or not (CHOICE_KEY in metadata or CONSENT_KEY in metadata):
+        return ""
+    consent = metadata.get(CONSENT_KEY)
+    if not isinstance(consent, Mapping) or consent.get("job_id") != job_id:
+        return UNREADABLE
+    target = consent.get("target")
+    if target not in MAC_TARGETS:
+        return UNREADABLE
+    if CHOICE_KEY in metadata:
+        choice = metadata[CHOICE_KEY]
+        if (
+            not isinstance(choice, Mapping)
+            or type(choice.get("version")) is not int
+            or dict(choice) != worker_choice(target, job_id)
+        ):
+            return UNREADABLE
+    return str(target)
+
+
+def chosen_worker(record: Any) -> str:
+    """``read_choice`` for a job record."""
+    return read_choice(
+        getattr(record, "extra_metadata", None), str(getattr(record, "job_id", "") or "")
+    )
+
+
+def worker_words(chosen: str) -> str:
+    """What a queue or History row adds to a job's name. Nothing for a job of this PC."""
+    if chosen == UNREADABLE:
+        return "unreadable worker choice"
+    return "on the Mac" if chosen else ""
+
+
 def picture_bound(record: Any) -> bool:
-    """A job with a Mac consent that is not the video pilot's. An unreadable one counts, so it never runs here."""
-    metadata = getattr(record, "extra_metadata", None)
-    if not isinstance(metadata, Mapping) or CONSENT_KEY not in metadata:
-        return False
-    consent = metadata[CONSENT_KEY]
-    return not isinstance(consent, Mapping) or consent.get("target") != VIDEO_TARGET
+    """A Mac job that is not the video pilot's. An unreadable one counts, so it never runs here."""
+    return chosen_worker(record) not in ("", VIDEO_TARGET)
 
 
 def serial_stages(record: Any) -> list[str]:
@@ -48,7 +97,7 @@ def serial_stages(record: Any) -> list[str]:
 
 def targeted(record: Any) -> bool:
     """Detect either mirror before any local runtime work. Validation still requires both."""
-    if picture_bound(record):
+    if chosen_worker(record):
         return True
 
     def external(stage: Any) -> bool:

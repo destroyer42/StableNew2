@@ -264,11 +264,44 @@ offline, idempotent, and conflict-reporting. There is no live JSON fallback afte
 cutover. Legacy files remain untouched until import validation succeeds, then
 are retained as recoverable backups according to the migration runbook.
 
-### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–F)
+### 5.1 Named worker per job: this PC, or the approved Mac (off by default)
 
-Rob approved a serial Windows + explicitly targeted Mac pilot on 2026-12-19:
-Windows remains sole queue, SQLite, History and final media owner; one render
-total. Only a prepared synthetic image and registered request may eventually
+**Worker (FARM-1A; owner approved, 24 December 2026).** Each job runs on one
+named worker. A job that names none is this PC's: same claim, same NJR
+fingerprint. A Mac job freezes a versioned `worker_choice` beside its consent;
+both hold the job id. A Mac job from before it has the consent only and still
+counts. The video pilot and the picture route may both be registered
+(`JobQueue.serial_routes`, a lookup and no scheduler); each needs its own switch
+and approval, and registering contacts nothing. The job's choice picks the route
+for the send, the stored attempt picks it for every read. Windows stays sole
+owner of queue, SQLite, History and final media, with one serial slot: **one job
+in total**, on either worker. No automatic choice, second slot or new machine.
+
+A Mac job never falls back to this PC. Off, unapproved or unsuitable: refused at
+Queue with the reason. Route off or approval changed after Queue or a restart:
+held before the claim. An unreadable choice runs nowhere. A copy or replay is
+refused and must be confirmed again. A Mac that cannot be reached or is not ready
+is found after the claim, before any attempt exists: the job fails, with nothing
+sent.
+
+**Recovery and cancel contract.** The parts marked *not built* are rules for
+FARM-6 and MAC-HOLD-LEFT, not behaviour of today.
+
+- Built: intent is durable before the one send. An unknown outcome stays unknown
+  and holds the slot over close and restart; only reads follow. The owner's
+  confirmed release ends the attempt as `released` with a failed job, and a
+  released attempt can never publish. Cancel removes a waiting Mac job; it cannot
+  recall a sent one.
+- *Not built*, cancel of a sent job: the cancel is stored first, then one
+  interrupt goes to this attempt's prompt only. Until the Mac confirms, the job
+  reads "cancel not confirmed" and holds the slot.
+- *Not built*, age limit: an unknown or unreachable attempt older than a shown
+  limit offers "keep waiting" or "release and replay as a new job", with a warning
+  that the Mac may make the result twice.
+- *Not built*, forced release: an attempt record that cannot be read gets its own
+  confirmed release. Until then it holds the slot.
+
+The first serial Mac pilot was approved on 2026-12-19. Only a prepared synthetic image and registered request may eventually
 leave Windows; only the exact receipt and frames return as results. On
 2026-12-21 Rob approved the offline design for an operator-managed private
 SSH forward to Mac loopback. Configuration, live access, qualification and
@@ -288,7 +321,8 @@ result and History together; repeated completion does not rewrite History.
 No new table, job status, scheduler, endpoint, credential or process authority.
 
 `SerialAttemptService` and `SerialMacLink` require explicit construction and
-opt-in. Only an injected PC preview can admit the fixed synthetic job.
+opt-in. Only a confirmed PC summary can admit a Mac job: the fixed synthetic clip,
+or one picture whose exact request can be built.
 Queue accepts the displayed warnings and freezes the target and approval digest.
 The existing worker enters `run_njr` before local runtime preparation. Only
 the winner of the durable intent transition can send the verified graph and

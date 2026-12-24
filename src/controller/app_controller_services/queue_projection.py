@@ -16,6 +16,7 @@ from typing import Any
 
 from src.pipeline.job_models_v2 import JobStatusV2, UnifiedJobSummary
 from src.queue.interrupt_marks import crash_note
+from src.queue.serial_attempt import chosen_worker, worker_words
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,8 @@ class QueueSummaryProjector:
     def _entry(job: Any, record: Any, cached: _Cached | None) -> _Cached:
         status = getattr(job, "status", None)
         status_text = str(getattr(status, "value", status) or "").strip().upper()
-        note = crash_note(job)
+        # The job's worker first; a job of this PC adds nothing.
+        note = " · ".join(filter(None, (worker_words(chosen_worker(record)), crash_note(job))))
         if cached is not None and cached.record is record:
             if cached.status_text == status_text and cached.summary.queue_note == note:
                 return cached

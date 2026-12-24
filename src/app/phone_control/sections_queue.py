@@ -27,6 +27,7 @@ from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.interrupt_marks import crash_note
 from src.queue.job_model import Job, JobPriority, JobStatus
+from src.queue.serial_attempt import chosen_worker, worker_words
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.after_clip import step_warnings_of
@@ -115,7 +116,14 @@ def describe(record: NormalizedJobRecord | None) -> tuple[str, str]:
     model = PureWindowsPath(str(record.base_model or "")).name
     # QUEUE-JOB-DETAILS: the same size and amount words as the PC Queue row (a clip's checkpoint is empty)
     detail = " · ".join(
-        part for part in (" → ".join(stages), model, size_and_amount(record)) if part
+        part
+        for part in (
+            worker_words(chosen_worker(record)),
+            " → ".join(stages),
+            model,
+            size_and_amount(record),
+        )
+        if part
     )
     return _words(label, _LABEL_LIMIT) or "A job", _words(detail, _DETAIL_LIMIT)
 

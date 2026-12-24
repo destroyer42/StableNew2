@@ -8,6 +8,7 @@ import pytest
 
 from src.gui.mac_pilot_dialog import MacPilotPanel
 from src.gui.view_contracts.background_work import BackgroundWorkRunner
+from src.queue.serial_attempt_runtime import SerialRoutes
 
 
 @pytest.mark.gui
@@ -23,7 +24,7 @@ def test_panel_saves_shows_errors_and_confirms_release(tk_root):
         open_job=lambda: "",
         save=save,
         release=lambda *, confirmed: calls.append(("release", confirmed)) or "Released.",
-        service=SimpleNamespace(job_queue=SimpleNamespace(serial_pilot=None)),
+        service=SimpleNamespace(job_queue=SimpleNamespace(serial_routes=SerialRoutes())),
     )
     answers = [False, True]
     panel = MacPilotPanel(

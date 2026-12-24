@@ -39,6 +39,7 @@ from src.gui.view_contracts.workspace_density_contract import (
     preview_panel_stacked,
 )
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
+from src.gui.worker_choice_bar import WorkerChoiceBar, queue_on_this_pc
 from src.gui_v2.effective_settings import EffectiveContext, project_effective_settings
 from src.gui_v2.prompt_optimizer_view import compiled_prompt_lines
 from src.pipeline.job_models_v2 import JobUiSummary, NormalizedJobRecord, UnifiedJobSummary
@@ -306,6 +307,8 @@ class PreviewPanelV2(ttk.Frame):
         )
         self.learning_metadata_label.pack(anchor=tk.W)
 
+        self.worker_bar = WorkerChoiceBar(left_frame, self)
+        self.worker_bar.pack(fill=tk.X, pady=(12, 0))
         self.actions_frame = ttk.Frame(
             left_frame, style=SURFACE_FRAME_STYLE
         )  # PR-GUI-FIX: parent is left_frame
@@ -1072,16 +1075,8 @@ class PreviewPanelV2(ttk.Frame):
             self.app_state.preview_jobs,
         ):
             return
-        try:
-            add_to_queue_v2 = getattr(self.controller, "on_add_job_to_queue_v2", None)
-            if callable(add_to_queue_v2):
-                add_to_queue_v2()
-            else:
-                self.controller.on_add_to_queue()
-        except ValueError as exc:
-            logger.debug(f"[PreviewPanel] _on_add_to_queue validation error: {exc}")
-        except Exception as exc:
-            logger.debug(f"[PreviewPanel] _on_add_to_queue unexpected error: {exc}")
+        if not self.worker_bar.take():
+            queue_on_this_pc(self.controller)
 
     def _on_thumbnail_source_changed(self, path: str | None) -> None:
         button = getattr(self, "make_video_button", None)

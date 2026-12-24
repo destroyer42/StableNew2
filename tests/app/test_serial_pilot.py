@@ -114,7 +114,7 @@ def stack(tmp_path, monkeypatch):
             run_callable=lambda job: local.append(job.job_id) or {"success": True},
             on_status_change=lambda *_: None,
             poll_interval=0.02,
-            serial_pilot=config,
+            serial_routes=tuple(filter(None, (config,))),
         )
         service = JobService(queue, runner, repo, require_normalized_records=True)
         opened.append((repo, runner))
@@ -183,7 +183,7 @@ def test_explicit_preview_only(stack):
         replace(s.pilot, enabled=False).preview()
     with pytest.raises(AttemptConflict):
         s.pilot.queue_preview(s.service, s.preview, confirmed=False)
-    with pytest.raises(ValueError, match="target policy"):
+    with pytest.raises(ValueError, match="does not keep that choice"):
         s.service.submit_njrs([s.preview.record])
     with pytest.raises(ValueError, match="PC pilot"):
         s.service.submit_njrs([replace(s.preview.record, job_id="other")], serial_preview=s.preview)
