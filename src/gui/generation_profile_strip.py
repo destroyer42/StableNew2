@@ -31,6 +31,9 @@ STRIP_TIP = (
     "editable settings; it never turns a stage on and never changes jobs already in the draft or queue."
 )
 _REFRESH_DELAY_MS = 120
+#: Until the strip has a width of its own; small, so the text never widens the panel.
+_FIRST_WRAP = 90
+_WRAP_MARGIN = 8
 
 
 def _default_name_prompt(parent: tk.Misc, suggestion: str) -> str | None:
@@ -49,7 +52,6 @@ class GenerationProfileStrip(ttk.Frame):
         *,
         controller_getter: Callable[[], Any],
         name_prompt: Callable[[tk.Misc, str], str | None] = _default_name_prompt,
-        wraplength: int = 420,
     ) -> None:
         super().__init__(parent)
         self._controller_getter = controller_getter
@@ -75,7 +77,11 @@ class GenerationProfileStrip(ttk.Frame):
         attach_tooltip(self.combo, STRIP_TIP)
 
         self.status_label = ttk.Label(
-            self, text=NO_MODEL_TEXT, style=MUTED_LABEL_STYLE, justify="left", wraplength=wraplength
+            self,
+            text=NO_MODEL_TEXT,
+            style=MUTED_LABEL_STYLE,
+            justify="left",
+            wraplength=_FIRST_WRAP,
         )
         self.status_label.grid(row=1, column=0, columnspan=3, sticky="ew")
 
@@ -114,7 +120,7 @@ class GenerationProfileStrip(ttk.Frame):
             text="",
             style=MUTED_LABEL_STYLE,
             justify="left",
-            wraplength=wraplength,
+            wraplength=_FIRST_WRAP,
         )
         self.evidence_label.grid(row=1, column=0, sticky="ew")
         self.message_label = ttk.Label(
@@ -122,9 +128,10 @@ class GenerationProfileStrip(ttk.Frame):
             text="",
             style=MUTED_LABEL_STYLE,
             justify="left",
-            wraplength=wraplength,
+            wraplength=_FIRST_WRAP,
         )
         self.message_label.grid(row=2, column=0, sticky="ew", pady=(2, 0))
+        self.bind("<Configure>", self._fit_text, add="+")
         self.bind("<Destroy>", self._on_destroy, add="+")
 
         controller = self._controller()
@@ -150,6 +157,16 @@ class GenerationProfileStrip(ttk.Frame):
             except Exception:  # noqa: BLE001
                 logger.debug("generation profile refresh already cancelled", exc_info=True)
             self._pending = None
+
+    def _fit_text(self, event: tk.Event) -> None:
+        """Let the text run across the whole strip, whatever width the panel has."""
+
+        if event.widget is not self:
+            return
+        width = max(_FIRST_WRAP, event.width - _WRAP_MARGIN)
+        if str(self.status_label.cget("wraplength")) != str(width):
+            for label in (self.status_label, self.evidence_label, self.message_label):
+                label.configure(wraplength=width)
 
     def schedule_refresh(self) -> None:
         """Coalesce bursts of working-value edits into one redraw."""

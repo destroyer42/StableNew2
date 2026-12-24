@@ -63,9 +63,9 @@ def test_evidence_text_names_the_source_class_citation_and_missing_values(host: 
     text = evidence_text(profile)
 
     assert "Width: 1024" in text and SOURCE_LABELS[SOURCE_OFFICIAL] in text
-    assert (
-        "Sampler: no recommendation" in text
-    )  # an unsourced value is stated as missing, never invented
+    # An unsourced value is stated as missing, never invented; all of them share one short line.
+    assert "No recommendation, yours stay: Sampler, Scheduler, Steps, CFG, VAE." in text
+    assert len(text.splitlines()) == 4 and "standalone-base" not in text
     assert "Sources reviewed" in text
 
 
@@ -184,6 +184,19 @@ def test_strip_details_toggle_and_actions(tk_root, host: FakeHost) -> None:
     pump_until(tk_root, lambda: strip.favorite_button.cget("text") == "Remove favorite")
     strip.toggle_details()
     assert not strip.detail_frame.winfo_manager()
+
+
+def test_the_text_uses_the_whole_width_of_the_strip(tk_root, host: FakeHost) -> None:
+    host.profiles.on_model_chosen(SDXL_MODEL)
+    strip = GenerationProfileStrip(tk_root, controller_getter=lambda: host.profiles)
+    strip.toggle_details()
+    labels = (strip.status_label, strip.evidence_label, strip.message_label)
+    for width in (640, 400):  # wider, and narrower again
+        strip._fit_text(SimpleNamespace(widget=strip, width=width))
+        assert {int(str(label.cget("wraplength"))) for label in labels} == {width - 8}
+    strip._fit_text(SimpleNamespace(widget=strip.combo, width=50))  # a child's own resize
+    assert int(str(strip.evidence_label.cget("wraplength"))) == 392
+    assert strip.bind("<Configure>")
 
 
 def test_strip_without_a_controller_is_inert(tk_root) -> None:

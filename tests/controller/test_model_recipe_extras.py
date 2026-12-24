@@ -16,8 +16,16 @@ from src.controller.recipe_extras_service import RecipeFit, build_lookup, recipe
 from src.generation_profiles.contract import GenerationProfile, ProfileError
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.gui_v2.adaptation_notice import job_notice
-from src.pipeline.recipe_extras import add_to_entry, record_extras_lines
+from src.pipeline.recipe_extras import (
+    AppliedRecipe,
+    add_recipe_extras,
+    add_to_entry,
+    describe_extras,
+    record_extras_lines,
+)
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+from src.pipeline.resolution_layer import PackPromptIntent
+from src.prompting.prompt_adaptation import LoraContribution
 from src.utils.lora_scanner import LoRAResource
 from tests.controller.test_generation_profile_controller_630 import FakeHost, FakePanel
 from tests.controller.test_pack_model_batch_n5 import Harness, _write_native_pack
@@ -145,13 +153,44 @@ def test_app_wide_text_stays_and_a_repeat_is_not_added_twice(tmp_path: Path):
     assert "golden light" not in record.positive_prompt  # the app-wide text brings it at run time
 
 
-def test_the_packs_own_lora_strength_wins_and_preview_says_so(tmp_path: Path):
+def test_the_recipes_lora_strength_wins_and_preview_says_so(tmp_path: Path):
     harness = Harness(tmp_path)
     _write_native_pack(harness.packs["castles"].path, text="a castle on a hill\n<lora:Detail:0.3>")
     record = _compile(harness, lookup=build_lookup(_saved(tmp_path), _fit("detail")))
     assert record.positive_prompt.lower().count("<lora:detail") == 1
-    assert "<lora:Detail:0.3>" in record.positive_prompt
-    assert any("the pack's strength is kept" in line for line in record_extras_lines(record))
+    assert "<lora:Detail:0.6>" in record.positive_prompt
+    (line,) = [line for line in record_extras_lines(record) if "instead of" in line]
+    assert line == "LoRA Detail runs at the recipe's 0.6 instead of the PromptPack's 0.3."
+
+
+@pytest.mark.parametrize("tag", ["<lora:Detail>", "<lora:Detail:0.3>", "<lora:DETAIL:0.3:0.2>"])
+def test_a_lora_typed_into_the_packs_words_gets_the_recipes_strength(tag: str):
+    recipe = AppliedRecipe("Mine", {}, RecipeExtras(loras=(("detail", 0.6),)))
+    typed = PackPromptIntent(quality="", subject=f"a hill {tag} <lora:other:0.4>")
+    changed, note = add_recipe_extras(typed, recipe)
+    assert ":0.6" in changed.subject and "<lora:other:0.4>" in changed.subject
+    assert changed.loras == () and note["loras"] == [] and len(note["loras_replaced"]) == 1
+
+
+def test_a_lora_in_the_packs_list_keeps_its_place_and_takes_the_recipes_strength():
+    recipe = AppliedRecipe("Mine", {}, RecipeExtras(loras=(("detail", 0.6),)))
+    listed = PackPromptIntent(
+        quality="",
+        subject="a hill",
+        loras=(LoraContribution("Detail", 0.3, "pack"), LoraContribution("other", 0.4, "pack")),
+    )
+    changed, _note = add_recipe_extras(listed, recipe)
+    assert [(lora.name, lora.weight, lora.kind) for lora in changed.loras] == [
+        ("Detail", 0.6, "pack"),
+        ("other", 0.4, "pack"),
+    ]
+    same, note = add_recipe_extras(changed, recipe)
+    assert same == changed and note["loras_replaced"] == []
+
+
+def test_a_job_made_before_the_rule_changed_still_says_what_it_did():
+    lines = describe_extras({"recipe": "R", "pack_loras_kept": ["a"]})
+    assert any("the pack's strength is kept" in line for line in lines)
 
 
 def test_without_extras_the_job_is_exactly_the_same(tmp_path: Path):
