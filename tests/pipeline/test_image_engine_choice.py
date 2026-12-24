@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
@@ -20,7 +21,13 @@ from src.gui_v2.history_compare_model import recipe_differences
 from src.image_backends import comfy_klein_graphs, model_policy
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
-from src.image_backends.operation_compatibility import OperationNotSupportedError
+from src.controller.recipe_extras_service import preview_failed
+from src.image_backends.operation_compatibility import (
+    STAGE_UNSUPPORTED,
+    OperationAssessment,
+    OperationNotSupportedError,
+    OperationProblem,
+)
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
@@ -512,3 +519,19 @@ def test_comfyui_fixed_still_reworks_a_forge_klein_picture_on_forge(
         [str(picture)], [stage], config={"model": KLEIN}
     )
     assert engine(reworked) == "forge_webui" and reworked.base_model == KLEIN
+
+
+@pytest.mark.parametrize("from_phone", [True, False])
+def test_the_refusal_reaches_a_phone_pack_run_and_leaves_the_pc_preview_empty(
+    from_phone: bool,
+) -> None:
+    error = OperationNotSupportedError(
+        OperationAssessment("x", False, (OperationProblem(STAGE_UNSUPPORTED, "why not"),))
+    )
+    policy = (("recipe_extras", None),) if from_phone else ()
+    request = SimpleNamespace(global_policy=policy)
+    if not from_phone:
+        assert preview_failed(request, error) == []  # the PC shows the build record's error
+        return
+    with pytest.raises(OperationNotSupportedError, match="why not"):
+        preview_failed(request, error)

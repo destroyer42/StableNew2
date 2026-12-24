@@ -14,6 +14,7 @@ from typing import Any
 
 from src.controller.global_prompt_policy_service import overlay_current_policy
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
+from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.recipe_extras import AppliedRecipe, RecipeExtrasLookup
 
 #: One scan serves a whole batch or a burst of Previews; a file that goes missing is noticed on the next one.
@@ -185,9 +186,10 @@ def build_with_recipes(
 
 def preview_failed(request: Any, error: Exception) -> list[Any]:
     """A preview that could not be built has no jobs. A request that names ``recipe_extras`` (a phone pack run) is
-    told why a recipe's extras were refused; the desktop reads it from the build's timing record."""
+    told why a recipe's extras or the chosen picture engine refused; the desktop reads it from the build's timing
+    record."""
 
-    if isinstance(error, RecipeExtrasError) and "recipe_extras" in dict(request.global_policy):
+    if isinstance(error, (RecipeExtrasError, OperationNotSupportedError)) and "recipe_extras" in dict(request.global_policy):
         raise error
     return []
 
