@@ -403,6 +403,7 @@ def test_confirmed_outage_does_not_cascade_through_twenty_five_image_jobs(make_s
     stack.start()
     wait_for(lambda: stack.status("img-00") is JobStatus.COMPLETED)
     wait_for(lambda: stack.queue.is_webui_held())
+    wait_for(lambda: stack.status("img-01") is JobStatus.QUEUED)
     settle()
 
     statuses = stack.statuses()
@@ -426,6 +427,7 @@ def test_structured_and_raised_failures_are_both_classified(make_stack, shape):
     stack.submit(image("a"), image("b"))
     stack.start()
     wait_for(lambda: stack.queue.is_webui_held())
+    wait_for(lambda: stack.status("a") is JobStatus.QUEUED)  # the hold comes first, the job goes back after it
     settle()
 
     assert stack.status("a") is JobStatus.QUEUED  # not dispatched: restored with its identity
@@ -618,6 +620,7 @@ def test_external_runtime_is_never_stopped_started_restarted_or_adopted(make_sta
     stack.submit(image("img-1"), image("img-2"))
     stack.start()
     wait_for(lambda: stack.queue.is_webui_held())
+    wait_for(lambda: stack.status("img-1") is JobStatus.QUEUED)
     settle()
 
     assert (manager.restarts, manager.stops, manager.starts) == (0, 0, 0)
@@ -927,6 +930,7 @@ def test_requeue_preserves_identity_lineage_order_and_snapshot(make_stack):
     fingerprint = [stack.repository.get_job_model(j).snapshot for j in ("img-1", "img-2")]
     stack.start()
     wait_for(lambda: stack.queue.is_webui_held())
+    wait_for(lambda: stack.status("img-1") is JobStatus.QUEUED)
     settle()
 
     job = stack.queue.get_job("img-1")
