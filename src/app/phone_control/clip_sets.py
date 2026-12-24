@@ -228,11 +228,7 @@ def published_sets() -> list[dict[str, Any]]:
     "Show experimental" is chosen only in the clip lab, which reads the ``engines`` section."""
 
     catalog = engine_catalog()
-    offline = [
-        item
-        for item in catalog.engines
-        if not item.entry["needs_show_experimental"]
-    ]
+    offline = [item for item in catalog.engines if not item.entry["needs_show_experimental"]]
     found = [
         setting_set("rerun_clip", rerun_set(), version=SETTINGS_VERSION, action="rerun_clip"),
         continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION),

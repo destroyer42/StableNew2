@@ -116,9 +116,7 @@ def test_advanced_settings_wait_under_more(phone) -> None:
     expect(more.locator("summary")).to_have_text("More")
     upscale = more.get_by_label("Upscale", exact=True)
     expect(upscale).to_be_hidden()
-    expect(phone.locator("#holder .adjust > .setting")).to_have_count(
-        7
-    )  # the basic ones
+    expect(phone.locator("#holder .adjust > .setting")).to_have_count(7)  # the basic ones
     more.locator("summary").click()
     more.get_by_text("Upscale", exact=True).click()  # the words tick the box too: a bigger target
     expect(upscale).to_be_checked()

@@ -384,9 +384,7 @@ def _run(
     )
 
 
-def test_direct_runs_each_arm_once(
-    plan: dict[str, Any], tmp_path: Path
-) -> None:
+def test_direct_runs_each_arm_once(plan: dict[str, Any], tmp_path: Path) -> None:
     fake = FakeExecutor()
     out = _run(plan, tmp_path, fake)
     assert not out.skipped
