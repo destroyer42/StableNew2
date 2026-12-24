@@ -94,6 +94,11 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         parts.append(f"{held_webui} waiting for Forge - {FORGE_WAIT_HINT}")
     elif held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
+    if (
+        int(summary.get("eligible_mac") or 0) > 0
+        and max(held_gpu, held_probe, held_admission, held_webui) > 0
+    ):
+        parts.append("this problem is on this PC only, so jobs for the Mac go on")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"
     return f"{lead}: " + "; ".join(parts)
 

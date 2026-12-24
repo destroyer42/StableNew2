@@ -46,7 +46,7 @@ from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
-from src.queue.serial_attempt import AttemptConflict, pc_first
+from src.queue.serial_attempt import AttemptConflict, pc_first, worker_of_job
 from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
@@ -591,6 +591,12 @@ class JobQueue(DispatchSlot):
                 "deferred_low_reason": deferral if deferred else None,
                 "held": len(held),
                 "eligible": len(queued) - len(held) - deferred,
+                # Jobs of the Mac that no hold keeps back, whatever is wrong with this PC.
+                "eligible_mac": sum(
+                    1
+                    for job in queued
+                    if worker_of_job(job) == "mac" and not self._is_held_locked(job)
+                ),
                 "independent": sum(
                     1
                     for job in queued
@@ -641,6 +647,10 @@ class JobQueue(DispatchSlot):
                     defer_low = True
                 skipped.append(item)
                 continue
+            if self._lent_from_locked(job):
+                defer_low = True  # it waits a moment only, so no LOW job overtakes it
+                skipped.append(item)
+                continue
             if defer_low and is_low(job):
                 skipped.append(item)
                 continue
@@ -648,37 +658,6 @@ class JobQueue(DispatchSlot):
         for item in skipped:
             heapq.heappush(self._queue, item)
         return None
-
-    def peek_next_dispatch_candidate(self) -> Job | None:
-        """The QUEUED job the next claim would take if no WebUI hold were in force (read-only; nothing is popped).
-
-        Pause, the shutdown fence and the GPU quarantine still apply exactly as in ``claim_next_job``; only the
-        WebUI hold is ignored, so the runtime layer can learn which workload is next in priority/FIFO order and
-        prepare its runtime before the claim. It is an observation, never a claim: the atomic claim re-decides.
-        """
-
-        with self._lock:
-            if (
-                self._paused
-                or self._claims_closed()
-                or self._update_hold is not None
-                or self._serial_attempt_ids
-            ):
-                return None
-            gated = self._priority_admission.live()
-            for item in sorted(self._queue):
-                job = self._jobs.get(item[2])
-                if (
-                    job is None
-                    or job.status != JobStatus.QUEUED
-                    or self._held_by_admission_locked(job)
-                    or self._held_by_gpu_loss_locked(job)
-                    or self._held_by_batch_locked(job)
-                    or (gated and is_low(job))
-                ):
-                    continue
-                return job
-            return None
 
     def get_next_job(self) -> Job | None:
         """Pop the next eligible job (held jobs are skipped without losing their place)."""
@@ -1044,7 +1023,11 @@ class JobQueue(DispatchSlot):
                 if require_queued and job.status != JobStatus.QUEUED:
                     return None
                 if status is JobStatus.RUNNING and job.status is JobStatus.QUEUED:
-                    if self._claims_closed() or self._is_held_locked(job):
+                    if (
+                        self._claims_closed()
+                        or self._lent_from_locked(job)
+                        or self._is_held_locked(job)
+                    ):
                         return None
                 candidate = self._candidate(job)
             if stage_checkpoints is not None:

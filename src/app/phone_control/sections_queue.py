@@ -209,7 +209,9 @@ def _held(queue: Any, *, runtime: bool = False, video: bool = False) -> str:
     if queue.is_dispatch_fenced():
         return "closing"
     if queue.is_gpu_quarantined():
-        return "gpu"
+        summary = queue.dispatch_summary()
+        if summary.get("held_gpu_loss", 0) > 0 or not summary.get("queued", 0):
+            return "gpu"  # not while every waiting job is the Mac's
     # Only while a waiting job is held by it: a WebUI-only runtime hold lets video run, as the WebUI hold does.
     if queue.is_admission_held() and queue.dispatch_summary().get("held_admission", 0) > 0:
         # An older gateway knows no runtime hold; "stopped after a fault, look at it there" is its nearest line.
