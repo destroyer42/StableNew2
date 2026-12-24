@@ -307,7 +307,7 @@ class PreviewPanelV2(ttk.Frame):
         )
         self.learning_metadata_label.pack(anchor=tk.W)
 
-        self.worker_bar = WorkerChoiceBar(left_frame, self, label_style=STATUS_LABEL_STYLE)
+        self.worker_bar = WorkerChoiceBar(left_frame, self)
         self.worker_bar.pack(fill=tk.X, pady=(12, 0))
         self.actions_frame = ttk.Frame(
             left_frame, style=SURFACE_FRAME_STYLE

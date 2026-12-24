@@ -8,6 +8,7 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src.gui.theme_v2 import STATUS_LABEL_STYLE, SURFACE_FRAME_STYLE
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import (
     BackgroundWorkRunner,
@@ -36,9 +37,8 @@ class WorkerChoiceBar(ttk.Frame):
         *,
         runner: BackgroundWorkRunner | None = None,
         ask: Callable[[str, str], bool] | None = None,
-        label_style: str = "",
     ) -> None:
-        super().__init__(master)
+        super().__init__(master, style=SURFACE_FRAME_STYLE)
         self._panel = panel  # the Preview panel: its controller and the jobs it shows
         self._sent: list[str] = []
         self._runner = runner
@@ -46,13 +46,15 @@ class WorkerChoiceBar(ttk.Frame):
         self.working = False
         self.choice = tk.StringVar(self, THIS_PC)
         self.status = tk.StringVar(self)
-        ttk.Label(self, text="Run this job on", style=label_style).grid(row=0, column=0, sticky="w")
+        ttk.Label(self, text="Run this job on", style=STATUS_LABEL_STYLE).grid(
+            row=0, column=0, sticky="w"
+        )
         self.box = ttk.Combobox(
             self, textvariable=self.choice, values=(THIS_PC, THE_MAC), state="readonly", width=12
         )
         self.box.grid(row=0, column=1, sticky="w", padx=(6, 0))
         self.box.bind("<<ComboboxSelected>>", lambda _event: self.status.set(""))
-        ttk.Label(self, textvariable=self.status, wraplength=440, style=label_style).grid(
+        ttk.Label(self, textvariable=self.status, wraplength=440, style=STATUS_LABEL_STYLE).grid(
             row=1, column=0, columnspan=2, sticky="w"
         )
 
