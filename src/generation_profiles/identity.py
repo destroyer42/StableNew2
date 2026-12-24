@@ -27,6 +27,7 @@ from src.image_backends.model_policy import (
     RegistryFamilyLookup,
     resolve_model_policy,
 )
+from src.image_backends.zimage_base import ZIMAGE_BASE_POLICY_ID
 from src.utils.checkpoint_identity import checkpoint_key
 
 #: model name -> SHA-256 already recorded by the registry snapshot, or ``None`` (unknown or ambiguous).
@@ -216,6 +217,8 @@ class ModelIdentityResolver:
             policy.evidence,
             "No registry evidence for this checkpoint yet; refresh resources to classify it.",
         )
+        if policy.policy_id == ZIMAGE_BASE_POLICY_ID:
+            reason = policy.refusal
         return ResolvedModel(_unverified(key, name, sha), policy, reason)
 
     def verifies_turbo(

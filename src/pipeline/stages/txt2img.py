@@ -12,6 +12,7 @@ from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.conditioning.openpose import ConditioningError
 from src.controller.runtime_state import CancellationError
+from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
 from src.pipeline.backend_setting_evidence import setting_values
 from src.pipeline.global_prompt_policy import txt2img_global_switches
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason
@@ -296,6 +297,8 @@ def run_txt2img_stage(
             "sd_model": requested_model,
             "sd_vae": requested_vae,
         }
+        if (shift := txt2img_config.get(RECIPE_FLOW_SHIFT)) is not None:
+            payload["distilled_cfg_scale"] = float(shift)
 
         enable_hr = bool(txt2img_config.get("enable_hr", False))
         payload["enable_hr"] = enable_hr

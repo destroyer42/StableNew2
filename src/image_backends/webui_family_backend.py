@@ -23,6 +23,7 @@ from src.api.webui_identity_attestation import (
     verify_backend_runtime_identity,
 )
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_FIELD
+from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
 from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.forge_controlnet import declared as openpose_declared
 from src.image_backends.forge_controlnet import validate_openpose_intent
@@ -131,6 +132,9 @@ class WebUIFamilyImageBackend:
         }
         if request.scheduler:
             config["scheduler"] = request.scheduler
+        shift = (request.stage_config.get("extra") or {}).get(RECIPE_FLOW_SHIFT)
+        if shift is not None:
+            config[RECIPE_FLOW_SHIFT] = shift
 
         if execution.get("enable_hr"):
             config["enable_hr"] = execution["enable_hr"]
