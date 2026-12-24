@@ -442,8 +442,8 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
 
     stored = {view.step.step_id: view for view in views}
     pictures = stored["training_stills"].run
-    planned = pictures is not None and bool(pictures.rows)
-    kept = picture_rows.count(pictures.rows).kept if planned else _outputs(pictures)
+    planned = pictures if pictures is not None and pictures.rows else None
+    kept = picture_rows.count(planned.rows).kept if planned else _outputs(pictures)
     missing = shelf.missing_pictures(character)
     steps = []
     for number, step in enumerate(STEPS, start=1):
@@ -451,7 +451,7 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
         state = _state(step.step_id, view, character)
         label, note = STATE_LABELS[state], view.detail if state == view.state else ""
         if planned and step.stored == "training_stills":
-            state, label, note = _from_rows(step.step_id, pictures)
+            state, label, note = _from_rows(step.step_id, planned)
         elif step.step_id == "type":
             note = ""
         elif state == NOT_STARTED and view.step.unavailable:

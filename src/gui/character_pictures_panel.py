@@ -100,7 +100,7 @@ class CharacterPicturesPanel(ttk.LabelFrame):
         self.lists[name] = shown
 
         def switch() -> None:
-            chosen = [rows[index]["id"] for index in shown.curselection()]
+            chosen = [rows[index]["id"] for index in shown.curselection()]  # type: ignore[no-untyped-call]
             if chosen:
                 self._act("on" if name == "on" else "off", {"rows": chosen})
 

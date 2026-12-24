@@ -25,11 +25,14 @@ log = logging.getLogger(__name__)
 _WORKING = threading.Lock()
 
 
-def _entries(history: Any) -> Callable[[Sequence[str]], Mapping[str, Any]] | None:
+ReadEntries = Callable[[Sequence[str]], Mapping[str, Any]]
+
+
+def _entries(history: Any) -> ReadEntries | None:
     """Job history's reader; the phone holds the repository itself, the window its history store."""
 
     for holder in (history, getattr(history, "history_store", None)):
-        read = getattr(holder, "get_job_entries", None)
+        read: ReadEntries | None = getattr(holder, "get_job_entries", None)
         if callable(read):
             return read
     return None

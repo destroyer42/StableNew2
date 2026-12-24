@@ -425,7 +425,7 @@ class CharacterTrainingFrame(ttk.Frame):
         action = self.walk.next.action_id if self.walk is not None else ""
         if action == EDIT:
             self._on_edit()
-        elif action in (PLAN, MAKE, RETRY):
+        elif action in (PLAN, MAKE, RETRY) and self.walk is not None:
             if self.pictures_panel is None:
                 self.show_step(self.walk.current)
             elif action != PLAN or "plan" in self.pictures_panel.buttons:

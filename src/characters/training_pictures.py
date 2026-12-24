@@ -20,8 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from src.characters.dataset.cull import NO_CUT_BUCKETS
-from src.characters.dataset.faces import MAX_REFERENCES
+from src.characters.dataset.faces import MAX_REFERENCES, NO_CUT_BUCKETS
 from src.characters.dataset.plan import PlanRefused, build_plan
 from src.characters.picture_rows import (
     BATCH,
@@ -363,7 +362,8 @@ class TrainingPictures:
             raise StepRefused(f"This app cannot make pictures with '{tool}'.")
         named = {"character": character.character_id, "run": run.run_id, "row": item["id"]}
         try:
-            plan = ReprocessJobBuilder().build_grouped_reprocess_jobs(
+            builder = ReprocessJobBuilder()  # type: ignore[no-untyped-call]  # existing unannotated constructor
+            plan = builder.build_grouped_reprocess_jobs(
                 items=[BUILDERS[tool](Path(item["reference"]["path"]), item["prompt"])],
                 stages=["img2img"],
                 pack_name="CharacterTraining",
