@@ -61,6 +61,7 @@ from src.controller.job_service_queue_batch import remove_queued_jobs
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
+from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.controller.video_backend_hold import TRIED
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_models_v2 import WorkloadKind
@@ -523,7 +524,7 @@ def _move(app: Any, service: Any, op: str, job_id: str) -> CompiledAction:
     )
 
 
-def _retry(service: Any, job_id: str) -> CompiledAction:
+def _retry(service: Any, job_id: str, app_state: Any) -> CompiledAction:
     entry = service.job_queue.repository.get_job(job_id)
     if entry is None:
         raise ActionRefused("choice_unavailable")
@@ -533,6 +534,8 @@ def _retry(service: Any, job_id: str) -> CompiledAction:
     if source is None:
         raise ActionRefused("provenance_unverified")
     replay = compile_replay_intent(ReplayIntent(source))
+    if missing_upscaler_message((replay,), app_state):
+        raise ActionRefused("choice_unavailable")  # a queue_op receipt has no field for words
     return CompiledAction(
         (replay,),
         (describe(source)[0], "Queues a fresh copy of the failed job. The failed one stays."),
@@ -586,7 +589,7 @@ class QueueOpHandler(ControlHandler):
             return _run_next(app, service, str(job_id))
         if op in MOVES:
             return _move(app, service, op, str(job_id))
-        return _retry(service, str(job_id))
+        return _retry(service, str(job_id), getattr(app, "app_state", None))
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         if context.app is None:

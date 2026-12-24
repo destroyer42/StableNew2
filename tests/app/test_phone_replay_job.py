@@ -452,3 +452,80 @@ def test_a_refusal_answers_with_its_code_and_reason_at_prepare_and_at_queue(phon
         assert outcome.receipt["detail"] == "not_registered"
         assert "no longer registered" in outcome.receipt["result"]["replay_job"]["why"]
     assert phone.admitted == []
+
+
+# -- a missing upscaler ----------------------------------------------------------------------------------------------
+
+
+def _with_upscalers(tmp_path, *names) -> AppActionCompiler:
+    entries = [SimpleNamespace(name=name, raw={"name": name}) for name in names]
+    app = SimpleNamespace(
+        _is_shutting_down=False,
+        _ui_dispatch=lambda callback: callback(),
+        app_state=SimpleNamespace(resources={"upscalers": entries}),
+    )
+    host = PhonePreviewHost(app, Mock(), tmp_path / "records.jsonl")
+    context = ControlContext(app=app, host=host, repository=Mock(), output_root=tmp_path)
+    return AppActionCompiler(host, Mock(), tmp_path, context=context)
+
+
+def _upscaled_record(*extra_stages):
+    first = make_stage_config(
+        steps=30, cfg_scale=6.5, model="sdxl", extra={"hr_upscaler": "Missing"}
+    )
+    return _record(stage_chain=(first, *extra_stages))
+
+
+@pytest.fixture
+def _forge(monkeypatch):
+    monkeypatch.setattr(
+        "src.controller.pipeline_controller_services.upscaler_admission.classify_record",
+        lambda _record: SimpleNamespace(held_by_webui_outage=True),
+    )
+
+
+@pytest.mark.parametrize("settings", [(), (("steps", 45),)])
+def test_a_missing_upscaler_is_refused_with_the_desktop_words(
+    tmp_path, image, monkeypatch, _forge, settings
+):
+    _source(monkeypatch, _upscaled_record())
+
+    with pytest.raises(ActionRefused) as refused:
+        _with_upscalers(tmp_path, "Lanczos").compile(
+            "replay_job", image, _digest(image), (99,), ActionInput(settings=settings)
+        )
+
+    assert refused.value.detail == "model_unavailable"
+    assert "'Missing' is not installed" in refused.value.result["why"]
+
+
+@pytest.mark.parametrize("names", [("Lanczos", "Missing"), ()])
+def test_an_installed_or_unknown_upscaler_does_not_block(
+    tmp_path, image, monkeypatch, _forge, names
+):
+    _source(monkeypatch, _upscaled_record())
+
+    compiled = _with_upscalers(tmp_path, *names).compile(
+        "replay_job", image, _digest(image), (99,), ActionInput()
+    )
+
+    assert len(compiled.records) == 1
+
+
+def test_more_like_this_of_a_whole_recipe_is_refused_too(tmp_path, image, monkeypatch, _forge):
+    record = _upscaled_record(make_stage_config(stage_type="adetailer", model="sdxl"))
+
+    def not_variable(*_args):
+        raise SiteOutputError("followup_provenance_unverified")
+
+    monkeypatch.setattr(site_phone_followup, "verified_history_source", not_variable)
+    monkeypatch.setattr(
+        site_phone_followup, "verified_recipe_source", lambda *_args: (record, "fp-1")
+    )
+
+    with pytest.raises(ActionRefused) as refused:
+        _with_upscalers(tmp_path, "Lanczos").compile(
+            "more_like_this", image, _digest(image), (99,), ActionInput()
+        )
+
+    assert refused.value.detail == "choice_unavailable"

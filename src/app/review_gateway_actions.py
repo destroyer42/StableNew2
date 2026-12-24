@@ -56,6 +56,7 @@ from src.app.phone_control.plan import (
     closed_detail,
 )
 from src.app.phone_control.queue_depth import queued_jobs
+from src.app.phone_control.replay_job import missing_upscaler
 from src.app.review_gateway_protocol import (
     ACTION_UNAVAILABLE,
     ADMISSION_REFUSED,
@@ -1158,6 +1159,9 @@ class AppActionCompiler:
                 )
         except (HistoryVariationRefused, ValueError, RuntimeError) as error:
             raise ActionRefused("recipe_not_variable") from error
+
+        if missing_upscaler(self._context, jobs):
+            raise ActionRefused("choice_unavailable")  # this receipt has no field for words
 
         def require_current() -> None:
             if source()[1] != snapshot:

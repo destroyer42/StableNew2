@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from src.controller.batch_output_resolution import OutputResolution, resolve_job_outputs
+from src.controller.batch_service_sources import LiveHold, app_state_of
+from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.controller.ports import DefaultWorkflowRegistryPort
 from src.controller.ports.runtime_ports import WorkflowRegistryPort
 from src.controller.submission_policy_v26 import SubmissionPolicy
@@ -154,24 +156,6 @@ class RetrySubmission:
         return text + (" " + " ".join(self.notes) if self.notes else "")
 
 
-class _LiveHold:
-    """Membership test answered by the live ``JobQueue`` at the moment a row is projected (never cached).
-
-    ``source`` selects which hold is asked about, so a GPU quarantine is never presented as a WebUI outage.
-    """
-
-    def __init__(self, queue: Any, source: str = "webui") -> None:
-        self._queue = queue
-        self._source = source
-
-    def __contains__(self, job_id: object) -> bool:
-        if self._source == "gpu":
-            ask = getattr(self._queue, "is_job_held_by_gpu_loss", None)
-            return bool(ask(str(job_id))) if callable(ask) else False
-        ask = getattr(self._queue, "is_job_held_by_webui", None) or self._queue.is_job_held
-        return bool(ask(str(job_id)))
-
-
 def build_batch_operations_service(controller: Any) -> BatchOperationsService | None:
     """The batch service over the controller's real ``JobService``; ``None`` when none is attached."""
 
@@ -183,7 +167,9 @@ def build_batch_operations_service(controller: Any) -> BatchOperationsService | 
         if isinstance(
             getattr(getattr(job_service, "job_queue", None), "repository", None), JobRepository
         ):
-            return BatchOperationsService(job_service=job_service)
+            return BatchOperationsService(
+                job_service=job_service, app_state_provider=lambda: app_state_of(controller)
+            )
     return None
 
 
@@ -197,8 +183,10 @@ class BatchOperationsService:
         replay_id_fn: Callable[[], str] | None = None,
         batch_id_fn: Callable[[], str] | None = None,
         workflow_registry: WorkflowRegistryPort | None = None,
+        app_state_provider: Callable[[], Any] | None = None,
     ) -> None:
         self._job_service = job_service
+        self._app_state_provider = app_state_provider
         self._scan_window = max(1, int(scan_window))
         self._max_candidates = max(1, int(max_candidates))
         self._workflow_registry = workflow_registry
@@ -249,8 +237,8 @@ class BatchOperationsService:
         # The holds are the live queue's current annotations, read now - never remembered from an incident.
         catalog = build_catalog(
             rows(),
-            held_job_ids=_LiveHold(self._queue),
-            gpu_held_job_ids=_LiveHold(self._queue, "gpu"),
+            held_job_ids=LiveHold(self._queue),
+            gpu_held_job_ids=LiveHold(self._queue, "gpu"),
         )
         return replace(catalog, truncated=True) if state["truncated"] else catalog
 
@@ -521,6 +509,9 @@ class BatchOperationsService:
             )
             for index, source in enumerate(sources)
         ]
+        app_state = self._app_state_provider() if self._app_state_provider else None
+        if refusal := missing_upscaler_message(replays, app_state):
+            raise BatchOperationRefused(refusal)  # nothing queued, and the plan stays usable
         with self._lock:
             self._consumed_tokens.add(plan.token)
         pairs = tuple(

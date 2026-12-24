@@ -9,7 +9,8 @@ is more than one plain text-to-image stage can only be replayed.
 A job that cannot be admitted today is refused at the prepare, with the reason in the PC's words (``receipt.result.
 replay_job.why``): the check is the queue's own (``require_execution_admission``), so a recorded model, backend or
 workflow version that is no longer registered is told before anything is queued. There is no fallback to the current
-version; that is the owner's decision. Nothing here admits a job: ``GatewayActions`` does, through the phone's one
+version; that is the owner's decision. An upscaler Forge does not list is refused too (``model_unavailable``, in the
+desktop's words). Nothing here admits a job: ``GatewayActions`` does, through the phone's one
 admission.
 """
 
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -36,6 +37,7 @@ from src.app.phone_control.validate import SEED_MAX, SettingError, validate_sett
 from src.app.review_gateway_protocol import ActionInput
 from src.app.review_gateway_settings import change_line
 from src.app.site_media_files import SiteOutputError, open_scoped
+from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_CHANGES_KEY,
@@ -132,6 +134,12 @@ def _model(record: NormalizedJobRecord) -> str:
     return PureWindowsPath(str(record.base_model or "")).name or "the recorded checkpoint"
 
 
+def missing_upscaler(context: ControlContext, jobs: Sequence[NormalizedJobRecord]) -> str | None:
+    """Why these jobs name an upscaler Forge does not list, in the desktop's words, or ``None``."""
+
+    return missing_upscaler_message(jobs, getattr(context.app, "app_state", None))
+
+
 class ReplayJobHandler(ControlHandler):
     def setting_sets(self, context: ControlContext) -> list[dict[str, Any]]:
         """The form a phone draws while the PC is away: no values, which only a picture can give."""
@@ -208,6 +216,14 @@ class ReplayJobHandler(ControlHandler):
             log.info("A phone replay was refused at the queue's check (%s)", type(error).__name__)
             raise ActionRefused("not_registered", result={"why": _words(error)}) from error
 
+    @staticmethod
+    def _installed(context: ControlContext, job: NormalizedJobRecord) -> None:
+        """The desktop's missing-upscaler refusal, in its words; an unknown list never refuses."""
+
+        if refusal := missing_upscaler(context, (job,)):
+            why = shown_words(refusal, _WHY_BYTES).replace("/", " ").replace("\\", " ")
+            raise ActionRefused("model_unavailable", result={"why": why})
+
     def _current(self, context: ControlContext, path: Path, digest: str, snapshot: str) -> Any:
         def require_current() -> None:
             if self._source(context, path, digest).snapshot != snapshot:
@@ -234,6 +250,7 @@ class ReplayJobHandler(ControlHandler):
         except (ValueError, RuntimeError) as error:
             raise ActionRefused("not_registered", result={"why": _words(error)}) from error
         self._admissible(job)
+        self._installed(context, job)
         variable, form, current = self._form(record)
         return CompiledAction(
             (job,),
@@ -345,6 +362,7 @@ class ReplayJobHandler(ControlHandler):
         except (ValueError, RuntimeError) as error:  # HistoryVariationRefused is a ValueError
             raise ActionRefused("recipe_not_variable") from error
         self._admissible(job)
+        self._installed(context, job)
         if seed == -1:
             seed_line = "A new random seed."
         elif seed == current["seed"]:
