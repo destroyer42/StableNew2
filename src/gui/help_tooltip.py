@@ -6,13 +6,26 @@ import textwrap
 import tkinter as tk
 
 from src.gui.tooltip import Tooltip, attach_tooltip
-from src.help_wiki import get, page_of
+from src.help_wiki import HelpEntry, HelpPage, get, page_of
 
 _WIDTH = 80
+MORE = "F1: more"
+
+
+def _has_more(entry: HelpEntry, page: HelpPage) -> bool:
+    """Whether the page says something the hover does not; a setting's page always does."""
+
+    extra = ("measured", "related", "links")
+    return bool(
+        entry.id != page.id
+        or page.blocks
+        or page.settings
+        or any(page.header.get(key) for key in extra)
+    )
 
 
 def hover_text(help_id: str) -> str:
-    """The page's short text, wrapped, and where the longer page is; empty for an id no page has.
+    """The page's short text, wrapped, and "F1: more" when its page says more; empty for an id no page has.
 
     A draft shows its old text as it was, without a wrap or the last line.
     """
@@ -23,15 +36,30 @@ def hover_text(help_id: str) -> str:
     if page.header.get("draft"):
         return "\n\n".join(entry.lines)
     parts = [textwrap.fill(line, _WIDTH) for line in entry.lines]
-    parts.append(f"Longer page: help/{page.path.parent.name}/{page.path.name}")
+    if _has_more(entry, page):
+        parts.append(MORE)
     return "\n\n".join(parts)
 
 
 def attach_help(widget: tk.Widget, help_id: str) -> Tooltip | None:
-    """Show the help on hover; an unknown id leaves the control as it was."""
+    """Show the help on hover and its page on F1; an unknown id leaves the control as it was."""
 
     text = hover_text(help_id)
-    return attach_tooltip(widget, text) if text else None
+    if not text:
+        return None
+    widget._help_id = help_id  # type: ignore[attr-defined]
+    return attach_tooltip(widget, text)
+
+
+def help_id_of(widget: tk.Misc | None) -> str | None:
+    """The help id of a control, or of the nearest one around it that has one."""
+
+    while widget is not None:
+        found = getattr(widget, "_help_id", None)
+        if found:
+            return str(found)
+        widget = widget.master
+    return None
 
 
 def attach_setting_help(

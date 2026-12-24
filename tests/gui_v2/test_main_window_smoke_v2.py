@@ -21,20 +21,25 @@ def test_main_window_v2_smoke(tk_root: tk.Tk) -> None:
         assert "Photo Optimize - Adv" in tab_texts
         assert "SVD Img2Vid" in tab_texts
         assert all(not text.endswith("(disabled)") for text in tab_texts)
-        assert harness.window.header_zone.help_button.cget("text") == "Help Mode: Off"
+        assert harness.window.header_zone.help_button.cget("text") == "Help"
     finally:
         harness.cleanup()
 
 
 @pytest.mark.gui
-def test_main_window_help_button_toggles_help_mode(tk_root: tk.Tk) -> None:
+def test_main_window_help_button_opens_the_help_window(tk_root: tk.Tk) -> None:
     harness = GuiV2Harness(tk_root)
     try:
-        assert harness.controller.app_state.help_mode_enabled is False
+        state = harness.controller.app_state
+        assert state.help_mode_enabled is False
         harness.window.header_zone.help_button.invoke()
         tk_root.update()
-        assert harness.controller.app_state.help_mode_enabled is True
-        assert harness.window.header_zone.help_button.cget("text") == "Help Mode: On"
+        window = harness.window.help_host.window
+        assert window is not None and window.winfo_exists()
+        assert state.help_mode_enabled is False
+        window.guidance_tick.invoke()
+        assert state.help_mode_enabled is True
+        assert harness.window.header_zone.help_button.cget("text") == "Help"
     finally:
         harness.cleanup()
 

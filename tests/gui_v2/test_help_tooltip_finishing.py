@@ -28,7 +28,7 @@ def test_hovering_deflicker_shows_the_page(panel) -> None:
 
     entry = get("video.deflicker")
     assert entry
-    assert flat(shown) == " ".join([*entry.lines, "Longer page: help/video/deflicker.md"])
+    assert flat(shown) == " ".join([*entry.lines, "F1: more"])
     assert max(map(len, shown.splitlines())) <= 80
 
 

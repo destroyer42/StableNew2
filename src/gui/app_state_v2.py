@@ -349,11 +349,6 @@ class AppStateV2:
             self.help_mode_enabled = enabled
             self._notify("help_mode")
 
-    def toggle_help_mode(self) -> bool:
-        enabled = not bool(self.help_mode_enabled)
-        self.set_help_mode_enabled(enabled)
-        return enabled
-
     def set_content_visibility_mode(
         self, mode: str | ContentVisibilityMode
     ) -> ContentVisibilityMode:

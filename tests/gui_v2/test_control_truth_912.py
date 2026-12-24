@@ -44,7 +44,7 @@ def test_header_has_no_preview_control_and_the_controller_has_no_stub_for_it(
             "Stop",
             "Settings",
             "Refresh",
-            "Help Mode: Off",
+            "Help",
             "Debug",
             "Readiness",
             "About",

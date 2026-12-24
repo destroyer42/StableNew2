@@ -552,7 +552,7 @@ def test_overview_panel_help_mode_is_labelled_not_color_only(
     panel.pack(fill="x")
     try:
         app_state.set_help_mode_enabled(True)
-        assert panel.toggle_button.cget("text") == "Help Mode On"
+        assert panel.toggle_button.cget("text") == "Kept open by Help"
         assert panel.toggle_button.instate(["disabled"])
         assert panel.toggle_button.instate(["selected"])
     finally:
