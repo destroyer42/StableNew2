@@ -11,7 +11,6 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.assets.hidden_checkpoints import visible_checkpoints
-from src.gui.help_text.stage_setting_help_v2 import ADETAILER_STAGE_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.theme_v2 import (
@@ -59,8 +58,20 @@ _MODE_LABELS = {
     "auto": "Auto (Prompt-Aware)",
     "legacy": "Inherited settings",
 }
+#: Settings whose help is another page's, by their key on this card; the others are ``faces.adetailer.<key>``.
+_SHARED_HELP = {
+    "sampler": "image.sampler",
+    "scheduler": "image.sampler.scheduler",
+    "steps": "image.steps",
+    "cfg": "image.cfg",
+    "denoising": "faces.adetailer.denoise",
+}
 _DRAFT_KEY = "adetailer_working_draft"
 _DRAFT_DELAY_MS = 450
+
+
+def _help_id(key: str) -> str:
+    return _SHARED_HELP.get(key, f"faces.adetailer.{key}")
 
 
 class ADetailerStageCardV2(BaseStageCardV2):
@@ -263,7 +274,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         )
         self._attach_setting_help(
             "stage_model_override",
-            ADETAILER_STAGE_HELP["stage_model_override"],
+            "faces.adetailer.checkpoint",
             stage_model_label,
             self._stage_model_combo,
         )
@@ -280,7 +291,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         face_pass_check.grid(row=1, column=1, sticky="w", pady=2)
         self._attach_setting_help(
             "face_pass_enabled",
-            ADETAILER_STAGE_HELP["face_pass_enabled"],
+            "faces.adetailer",
             face_pass_label,
             face_pass_check,
         )
@@ -299,7 +310,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._hand_pass_check = hand_pass_check
         self._attach_setting_help(
             "hand_pass_enabled",
-            ADETAILER_STAGE_HELP["hand_pass_enabled"],
+            "faces.adetailer.hand_pass",
             hand_pass_label,
             hand_pass_check,
         )
@@ -316,7 +327,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         keep_lora_check.grid(row=2, column=1, columnspan=3, sticky="w", pady=2)
         self._attach_setting_help(
             "keep_character_lora",
-            ADETAILER_STAGE_HELP["keep_character_lora"],
+            "faces.adetailer.character_lora",
             keep_lora_label,
             keep_lora_check,
         )
@@ -335,9 +346,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._mode_combo.bind("<<ComboboxSelected>>", self._select_mode)
         self._attach_setting_help(
             "face_mode",
-            "Single Face retains one eligible region without identifying the intended subject. "
-            "Multiple Faces keeps eligible regions separate and may still introduce identity drift. "
-            "Auto selects a profile for each compiled prompt and falls back to Multiple Faces when the subject count is uncertain.",
+            "faces.adetailer.face_mode",
             mode_label,
             self._mode_combo,
         )
@@ -508,7 +517,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             style=DARK_CHECKBUTTON_STYLE,
         )
         masked.pack(side="left", padx=(0, 8))
-        self._attach_setting_help("only_masked", ADETAILER_STAGE_HELP["only_masked"], masked)
+        self._attach_setting_help("only_masked", "faces.adetailer.only_masked", masked)
         inpaint_wh = ttk.Checkbutton(
             inpaint_frame,
             text="Use inpaint width/height",
@@ -517,9 +526,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             command=self._sync_pass_states,
         )
         inpaint_wh.pack(side="left")
-        self._attach_setting_help(
-            "use_inpaint_wh", ADETAILER_STAGE_HELP["use_inpaint_wh"], inpaint_wh
-        )
+        self._attach_setting_help("use_inpaint_wh", "faces.adetailer.use_inpaint_wh", inpaint_wh)
         self._face_widgets.extend([masked, inpaint_wh])
 
     def _build_hand_tab(self, parent: ttk.Frame) -> None:
@@ -612,7 +619,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             style=DARK_CHECKBUTTON_STYLE,
         )
         hand_masked.pack(side="left", padx=(0, 8))
-        self._attach_setting_help("only_masked", ADETAILER_STAGE_HELP["only_masked"], hand_masked)
+        self._attach_setting_help("only_masked", "faces.adetailer.only_masked", hand_masked)
         inpaint_wh = ttk.Checkbutton(
             inpaint_frame,
             text="Use inpaint width/height",
@@ -621,9 +628,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             command=self._sync_pass_states,
         )
         inpaint_wh.pack(side="left")
-        self._attach_setting_help(
-            "use_inpaint_wh", ADETAILER_STAGE_HELP["use_inpaint_wh"], inpaint_wh
-        )
+        self._attach_setting_help("use_inpaint_wh", "faces.adetailer.use_inpaint_wh", inpaint_wh)
         self._hand_widgets.extend([hand_masked, inpaint_wh])
 
     def _build_prompt_tab(self, parent: ttk.Frame) -> None:
@@ -664,9 +669,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
                 editor_label.grid(row=2 * index, column=0, sticky="w", pady=(4, 0))
                 editor = self._build_prompt_editor(frame, 2 * index + 1, variable)
                 editor_label.bind("<Button-1>", partial(self._focus_prompt_editor, editor))
-                self._attach_setting_help(
-                    help_key, ADETAILER_STAGE_HELP[help_key], editor_label, editor
-                )
+                self._attach_setting_help(help_key, _help_id(help_key), editor_label, editor)
                 widgets.append(editor)
             if row == 1:
                 self._face_prompt_frame = frame
@@ -757,7 +760,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         combo = self._build_combo(parent, variable, options)
         combo.grid(row=row, column=1, sticky="ew", pady=2, padx=(8, 0))
         if help_key:
-            self._attach_setting_help(help_key, ADETAILER_STAGE_HELP[help_key], label_widget, combo)
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, combo)
         return combo
 
     def _add_spin_row(
@@ -785,7 +788,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         )
         spin.grid(row=row, column=1, sticky="ew", pady=2, padx=(8, 0))
         if help_key:
-            self._attach_setting_help(help_key, ADETAILER_STAGE_HELP[help_key], label_widget, spin)
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, spin)
         return spin
 
     def _build_combo(

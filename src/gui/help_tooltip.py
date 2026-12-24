@@ -12,11 +12,16 @@ _WIDTH = 80
 
 
 def hover_text(help_id: str) -> str:
-    """The page's short text, wrapped, and where the longer page is; empty for an id no page has."""
+    """The page's short text, wrapped, and where the longer page is; empty for an id no page has.
+
+    A draft shows its old text as it was, without a wrap or the last line.
+    """
 
     entry, page = get(help_id), page_of(help_id)
     if entry is None or page is None:
         return ""
+    if page.header.get("draft"):
+        return "\n\n".join(entry.lines)
     parts = [textwrap.fill(line, _WIDTH) for line in entry.lines]
     parts.append(f"Longer page: help/{page.path.parent.name}/{page.path.name}")
     return "\n\n".join(parts)

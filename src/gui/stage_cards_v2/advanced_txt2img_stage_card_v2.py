@@ -8,7 +8,6 @@ from typing import Any
 
 from src.assets.hidden_checkpoints import visible_checkpoints
 from src.gui.app_state_v2 import CurrentConfig
-from src.gui.help_text.stage_setting_help_v2 import TXT2IMG_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.stage_cards_v2.components import LabeledSlider, SamplerSection, SeedSection
@@ -122,7 +121,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.sampler_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8))
             self._attach_setting_help(
                 "sampler",
-                TXT2IMG_SETTING_HELP["sampler"],
+                "image.sampler",
                 sampler_label,
                 self.sampler_combo,
             )
@@ -140,7 +139,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.steps_spinbox.grid(row=0, column=3, sticky="ew")
             self._attach_setting_help(
                 "steps",
-                TXT2IMG_SETTING_HELP["steps"],
+                "image.steps",
                 steps_label,
                 self.steps_spinbox,
             )
@@ -161,7 +160,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.cfg_slider.grid(row=1, column=1, sticky="ew", pady=(6, 0), padx=(0, 8))
             self._attach_setting_help(
                 "cfg",
-                TXT2IMG_SETTING_HELP["cfg"],
+                "image.cfg",
                 cfg_label,
                 self.cfg_slider,
             )
@@ -204,7 +203,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.model_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8))
             self._attach_setting_help(
                 "model",
-                TXT2IMG_SETTING_HELP["model"],
+                "image.model",
                 model_label,
                 self.model_combo,
             )
@@ -221,7 +220,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             self.vae_combo.grid(row=0, column=3, sticky="ew")
             self._attach_setting_help(
                 "vae",
-                TXT2IMG_SETTING_HELP["vae"],
+                "image.model.vae",
                 vae_label,
                 self.vae_combo,
             )
@@ -299,7 +298,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.clip_skip_spin.grid(row=0, column=1, sticky="ew")
         self._attach_setting_help(
             "clip_skip",
-            TXT2IMG_SETTING_HELP["clip_skip"],
+            "image.model.clip_skip",
             clip_skip_label,
             self.clip_skip_spin,
         )
@@ -311,7 +310,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.final_size_label.grid(row=1, column=1, columnspan=3, sticky="w", pady=(6, 2))
         self._attach_setting_help(
             "final_size",
-            TXT2IMG_SETTING_HELP["final_size"],
+            "image.size.final",
             final_size_label,
             self.final_size_label,
         )
@@ -413,7 +412,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         refiner_toggle.grid(row=0, column=0, columnspan=2, sticky="w")
         self._attach_setting_help(
             "refiner_enabled",
-            TXT2IMG_SETTING_HELP["refiner_enabled"],
+            "image.refiner",
             refiner_toggle,
         )
 
@@ -439,7 +438,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._set_combo_values(self.refiner_model_combo, self.refiner_model_var, refiner_values)
         self._attach_setting_help(
             "refiner_model",
-            TXT2IMG_SETTING_HELP["refiner_model"],
+            "image.refiner.model",
             refiner_model_label,
             self.refiner_model_combo,
         )
@@ -461,7 +460,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._refiner_slider.grid(row=1, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "refiner_start",
-            TXT2IMG_SETTING_HELP["refiner_start"],
+            "image.refiner.start",
             refiner_start_label,
             self._refiner_slider,
         )
@@ -484,7 +483,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         hires_toggle.grid(row=0, column=0, columnspan=2, sticky="w")
         self._attach_setting_help(
             "hires_enabled",
-            TXT2IMG_SETTING_HELP["hires_enabled"],
+            "image.hires",
             hires_toggle,
         )
 
@@ -510,7 +509,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.hires_upscaler_combo.grid(row=0, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "hires_upscaler",
-            TXT2IMG_SETTING_HELP["hires_upscaler"],
+            "image.hires.upscaler",
             hires_upscaler_label,
             self.hires_upscaler_combo,
         )
@@ -533,7 +532,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._hires_model_combo.grid(row=1, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "hires_model",
-            TXT2IMG_SETTING_HELP["hires_model"],
+            "image.hires.model",
             hires_model_label,
             self._hires_model_combo,
         )
@@ -557,7 +556,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.hires_factor_spin.grid(row=2, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "hires_factor",
-            TXT2IMG_SETTING_HELP["hires_factor"],
+            "image.hires.factor",
             hires_factor_label,
             self.hires_factor_spin,
         )
@@ -580,7 +579,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self.hires_steps_spin.grid(row=3, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "hires_steps",
-            TXT2IMG_SETTING_HELP["hires_steps"],
+            "image.hires.steps",
             hires_steps_label,
             self.hires_steps_spin,
         )
@@ -602,7 +601,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._hires_denoise_slider.grid(row=4, column=1, sticky="ew", pady=(4, 0))
         self._attach_setting_help(
             "hires_denoise",
-            TXT2IMG_SETTING_HELP["hires_denoise"],
+            "image.hires.denoise",
             hires_denoise_label,
             self._hires_denoise_slider,
         )
@@ -616,7 +615,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         hires_use_base_model.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self._attach_setting_help(
             "hires_use_base_model",
-            TXT2IMG_SETTING_HELP["hires_use_base_model"],
+            "image.hires.use_base_model",
             hires_use_base_model,
         )
 

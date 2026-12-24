@@ -6,7 +6,6 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
-from src.gui.help_text.stage_setting_help_v2 import UPSCALE_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.stage_cards_v2.validation_result import ValidationResult
@@ -55,7 +54,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.upscaler_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "upscaler",
-            UPSCALE_SETTING_HELP["upscaler"],
+            "image.upscale",
             upscaler_label,
             self.upscaler_combo,
         )
@@ -73,7 +72,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.mode_combo.grid(row=0, column=3, sticky="ew")
         self._attach_setting_help(
             "mode",
-            UPSCALE_SETTING_HELP["mode"],
+            "image.upscale.mode",
             mode_label,
             self.mode_combo,
         )
@@ -92,7 +91,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.steps_spin.grid(row=1, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "steps",
-            UPSCALE_SETTING_HELP["steps"],
+            "image.upscale.steps",
             steps_label,
             self.steps_spin,
         )
@@ -110,7 +109,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.denoise_spin.grid(row=1, column=3, sticky="ew")
         self._attach_setting_help(
             "denoise",
-            UPSCALE_SETTING_HELP["denoise"],
+            "image.upscale.denoise",
             denoise_label,
             self.denoise_spin,
         )
@@ -129,7 +128,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self._scale_spinbox.grid(row=2, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "scale",
-            UPSCALE_SETTING_HELP["scale"],
+            "image.upscale.scale",
             scale_label,
             self._scale_spinbox,
         )
@@ -147,7 +146,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.tile_size_spin.grid(row=2, column=3, sticky="ew")
         self._attach_setting_help(
             "tile_size",
-            UPSCALE_SETTING_HELP["tile_size"],
+            "image.upscale.tile_size",
             tile_size_label,
             self.tile_size_spin,
         )
@@ -176,7 +175,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.sampler_combo.grid(row=3, column=1, sticky="ew", padx=(0, 8))
         self._attach_setting_help(
             "sampler",
-            UPSCALE_SETTING_HELP["sampler"],
+            "image.sampler",
             sampler_label,
             self.sampler_combo,
         )
@@ -194,7 +193,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.scheduler_combo.grid(row=3, column=3, sticky="ew")
         self._attach_setting_help(
             "scheduler",
-            UPSCALE_SETTING_HELP["scheduler"],
+            "image.sampler.scheduler",
             scheduler_label,
             self.scheduler_combo,
         )
@@ -213,7 +212,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         face_restore_check.pack(side="left")
         self._attach_setting_help(
             "face_restore",
-            UPSCALE_SETTING_HELP["face_restore"],
+            "image.upscale.face_restore",
             face_restore_check,
         )
 
@@ -228,7 +227,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.face_restore_method_combo.pack(side="left", padx=(8, 0))
         self._attach_setting_help(
             "face_restore_method",
-            UPSCALE_SETTING_HELP["face_restore_method"],
+            "image.upscale.face_restore_method",
             self.face_restore_method_combo,
         )
 
@@ -243,7 +242,7 @@ class AdvancedUpscaleStageCardV2(BaseStageCardV2):
         self.final_dimensions_label.grid(row=5, column=1, columnspan=3, sticky="w", pady=(6, 2))
         self._attach_setting_help(
             "final_size",
-            UPSCALE_SETTING_HELP["final_size"],
+            "image.upscale.final_size",
             final_size_label,
             self.final_dimensions_label,
         )

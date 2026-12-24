@@ -14,8 +14,8 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Any
 
-from src.gui.help_text.stage_setting_help_v2 import MOVIE_CLIPS_SETTING_HELP
 from src.gui.help_text.workflow_guidance_v2 import build_movie_clips_guidance
+from src.gui.help_tooltip import attach_help
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_listbox_widget
 from src.gui.tooltip import attach_tooltip
@@ -336,7 +336,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.apply_duration_btn.pack(side="left")
         self._attach_setting_help(
             "still_seconds",
-            MOVIE_CLIPS_SETTING_HELP["still_seconds"],
+            "motion.movie_clips.still_seconds",
             still_label,
             self.still_seconds_spin,
             self.apply_duration_btn,
@@ -380,7 +380,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
             style="Dark.TSpinbox",
         )
         self.fps_spin.grid(row=1, column=1, sticky="ew", pady=(0, 6))
-        self._attach_setting_help("fps", MOVIE_CLIPS_SETTING_HELP["fps"], fps_label, self.fps_spin)
+        self._attach_setting_help("fps", "motion.movie_clips.fps", fps_label, self.fps_spin)
 
         codec_label = ttk.Label(settings_frame, text="Codec", style="Dark.TLabel", anchor="w")
         codec_label.grid(row=2, column=0, sticky="w", padx=(0, 8), pady=(0, 6))
@@ -395,7 +395,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.codec_combo.grid(row=2, column=1, sticky="ew", pady=(0, 6))
         self._attach_setting_help(
             "codec",
-            MOVIE_CLIPS_SETTING_HELP["codec"],
+            "motion.movie_clips.codec",
             codec_label,
             self.codec_combo,
         )
@@ -413,7 +413,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.quality_combo.grid(row=3, column=1, sticky="ew", pady=(0, 6))
         self._attach_setting_help(
             "quality",
-            MOVIE_CLIPS_SETTING_HELP["quality"],
+            "motion.movie_clips.quality",
             quality_label,
             self.quality_combo,
         )
@@ -431,7 +431,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.mode_combo.grid(row=4, column=1, sticky="ew", pady=(0, 6))
         self._attach_setting_help(
             "mode",
-            MOVIE_CLIPS_SETTING_HELP["mode"],
+            "motion.movie_clips",
             mode_label,
             self.mode_combo,
         )
@@ -538,16 +538,16 @@ class MovieClipsTabFrameV2(ttk.Frame):
         label = ttk.Label(self._settings_frame, text=text, style="Dark.TLabel", anchor="w")
         label.grid(row=row, column=0, sticky="w", padx=(0, 8), pady=(0, bottom))
         widget.grid(row=row, column=1, sticky="ew", pady=(0, bottom))
-        self._attach_setting_help(help_key, MOVIE_CLIPS_SETTING_HELP[help_key], label, widget)
+        self._attach_setting_help(help_key, f"motion.movie_clips.{help_key}", label, widget)
 
-    def _attach_setting_help(self, key: str, text: str, *widgets: tk.Widget | None) -> None:
+    def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
         live_widgets = [widget for widget in widgets if widget is not None]
         if not live_widgets:
             return
         primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_tooltip(primary, text)
+        self._setting_tooltips[key] = attach_help(primary, help_id)
         for widget in live_widgets[1:]:
-            attach_tooltip(widget, text)
+            attach_help(widget, help_id)
 
     # ------------------------------------------------------------------
     # Event handlers

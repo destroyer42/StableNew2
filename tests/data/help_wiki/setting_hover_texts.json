@@ -213,7 +213,7 @@
    "text": "Adds the picture's character LoRA tag(s) to the face pass prompt, with the same weight, so the face pass keeps the character's face; the face denoise is 0.3 unless you set your own. Off by default. It has no effect on Z-Image checkpoints, whose face prompt cannot carry LoRA tags."
   },
   "detector_model": {
-   "id": "faces.adetailer.detector",
+   "id": "faces.adetailer.detector_model",
    "text": "Chooses the detector used to find faces or hands before inpaint cleanup. Face and hand passes list only detectors of their own kind. A saved choice that is not installed is kept and flagged, never replaced."
   },
   "sampler": {

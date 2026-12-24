@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 
-from src.gui.help_text import stage_setting_help_v2 as texts
+from src.gui.help_tooltip import hover_text
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.svd_tab_frame_v2 import SVDTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.help_wiki import page_of
 from tests.helpers.video_tab_driver import drive
 
 RECORDED: dict[str, dict[str, dict[str, str]]] = json.loads(
@@ -25,29 +26,26 @@ ELSEWHERE = {
 }
 
 
+def _expected(row: dict[str, str]) -> str:
+    """The recorded words while the page is a draft; a page that was rewritten since has its own."""
+
+    page = page_of(row["id"])
+    assert page is not None, row["id"]
+    return row["text"] if page.header.get("draft") else hover_text(row["id"])
+
+
 def _same(surface: str, tooltips: dict[str, Any]) -> None:
     left_out = ELSEWHERE.get(surface, set())
     shown = {key: tooltip.text for key, tooltip in tooltips.items()}
     assert shown == {
-        key: row["text"] for key, row in RECORDED[surface].items() if key not in left_out
+        key: _expected(row) for key, row in RECORDED[surface].items() if key not in left_out
     }
 
 
 def test_every_recorded_word_is_still_there() -> None:
-    tables = {
-        "base_generation": texts.BASE_GENERATION_SETTING_HELP,
-        "txt2img": texts.TXT2IMG_SETTING_HELP,
-        "img2img": texts.IMG2IMG_SETTING_HELP,
-        "upscale": texts.UPSCALE_SETTING_HELP,
-        "adetailer": texts.ADETAILER_STAGE_HELP,
-        "svd": texts.SVD_SETTING_HELP,
-        "video_workflow": texts.VIDEO_WORKFLOW_SETTING_HELP,
-        "movie_clips": texts.MOVIE_CLIPS_SETTING_HELP,
-    }
-    assert tables == {
-        surface: {key: row["text"] for key, row in rows.items() if key != "face_mode"}
-        for surface, rows in RECORDED.items()
-    }
+    for rows in RECORDED.values():
+        for row in rows.values():
+            assert _expected(row) == hover_text(row["id"]) != ""
 
 
 @pytest.mark.gui

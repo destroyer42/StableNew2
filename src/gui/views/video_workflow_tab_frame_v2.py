@@ -20,9 +20,8 @@ from typing import Any
 
 from src.app.clip_recipe_library import library_of
 from src.app.motion_prompts import source_for as motion_prompt_source_for
-from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
+from src.gui.help_tooltip import attach_help
 from src.gui.layout_v2 import configure_grid_columns
-from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import (
     MotionLibraryPorts,
     motion_library_ports,
@@ -271,6 +270,10 @@ _VIDEO_FILETYPES = [
 ]
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
+
+
+def _help_id(key: str) -> str:
+    return "video.workflow" if key == "workflow" else f"video.workflow.{key}"
 
 
 class VideoWorkflowTabFrameV2(ttk.Frame):
@@ -912,23 +915,21 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             widget = ttk.Entry(parent, textvariable=variable, style="Dark.TEntry", width=width)
         widget.grid(row=row, column=1, sticky="ew", pady=(0, 6))
         if help_key:
-            self._attach_setting_help(
-                help_key, VIDEO_WORKFLOW_SETTING_HELP[help_key], label_widget, widget
-            )
+            self._attach_setting_help(help_key, _help_id(help_key), label_widget, widget)
         if helper:
             ttk.Label(parent, text=helper, style="Muted.TLabel").grid(
                 row=row, column=3, sticky="w", padx=(8, 0), pady=(0, 6)
             )
         return widget
 
-    def _attach_setting_help(self, key: str, text: str, *widgets: tk.Widget | None) -> None:
+    def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
         live_widgets = [widget for widget in widgets if widget is not None]
         if not live_widgets:
             return
         primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_tooltip(primary, text)
+        self._setting_tooltips[key] = attach_help(primary, help_id)
         for widget in live_widgets[1:]:
-            attach_tooltip(widget, text)
+            attach_help(widget, help_id)
 
     def _refresh_workflow_choices(self) -> None:
         controller = getattr(self, "app_controller", None)
