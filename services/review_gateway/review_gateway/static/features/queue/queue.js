@@ -297,7 +297,7 @@ function queueNodes(kept, line, rows) {
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
     queue.held === "video" ? button("Try again", "try_again", null, { class: "wide primary" }) : null,
     queue.stray ? el("p", { class: "muted", hook: "queue.stray", text: `${queue.stray}.` }) : null,
-    queue.stray ? button("Stop it", "stop_stray", null, { class: "wide" }) : null,
+    queue.stray ? button("Stop it", "stop_stray", null, { class: "wide", hook: "queue.stray-stop" }) : null,
     runningRow(queue.running),
     pause,
     ...rows,

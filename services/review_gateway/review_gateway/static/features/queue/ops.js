@@ -123,7 +123,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
       type: "button",
       class: "primary",
       text: cancelling ? "Cancel waiting jobs" : GO[op],
-      hook: deciding ? "queue.batch-go" : undefined,
+      hook: deciding ? "queue.batch-go" : op === "stop_stray" ? "queue.stray-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();

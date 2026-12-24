@@ -445,9 +445,9 @@ def test_a_leftover_engine_is_named_and_stopped_only_after_a_look(phone, gateway
     left = "Forge left over from an earlier StableNew (12 min old, 2.0 GB PC memory)"
     why = "Forge keeps running out of graphics card memory. In use: Forge 9.0 GB"
     open_queue(phone, gateway, snapshot(held="video", held_reason=why, stray=left))
-    expect(phone.get_by_text(f"{left}.")).to_be_visible()
+    expect(hook(phone, "queue.stray")).to_have_text(f"{left}.")
 
-    phone.get_by_role("button", name="Stop it", exact=True).click()
+    hook(phone, "queue.stray-stop").click()
     prepared = next_request(phone, gateway)
     target, asked = params(prepared)
     assert target == {} and (asked["step"], asked["op"]) == ("prepare", "stop_stray")
@@ -455,6 +455,6 @@ def test_a_leftover_engine_is_named_and_stopped_only_after_a_look(phone, gateway
     expect(sheet(phone).get_by_role("heading")).to_have_text("Stop the leftover engine")
     assert controls(gateway) == []  # nothing is confirmed until the button in the sheet
 
-    sheet(phone).get_by_role("button", name="Stop it", exact=True).click()
+    hook(sheet(phone), "queue.stray-go").click()
     _target, confirmed = params(next_request(phone, gateway))
     assert (confirmed["step"], confirmed["op"]) == ("confirm", "stop_stray")
