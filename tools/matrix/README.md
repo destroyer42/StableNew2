@@ -39,8 +39,9 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
 * **Video batches.** `run` writes the compiled video cells as `video_workflow` intents, the test picture as the one source; no
   recipe is needed. Without `--family` it takes every family, and a clip costs minutes of GPU. Cells whose job raises a warning
   (an experimental workflow, or SeedVR2) go in a batch of their own (`...-ok`), which the inbox holds until Rob approves it; `run` says
-  so. Video batches ask for no rating and name no ledger capability. Continuing a clip is not possible: the inbox has no such
-  field.
+  so. Video batches ask for no rating and name no ledger capability. The `continue` cell takes a finished clip further:
+  `--clip family=path` names it (in the app's output folder, made by the cell's workflow, which the inbox checks); without
+  it the cell is app-closed. Its `plan` digest is the engine's own job, as the continuation is built from the clip.
 * **Recipes.** The inbox image intent names the owner's recipe (Custom profile) at a revision; that recipe supplies the model,
   sampler and steps. `--recipe family=name@revision` binds one per family; without it a family's cells are app-closed.
 * **Run folder** `<runs-dir>/<digest12>/`: `plan.json`, `probe_results.json`, `cells.json`, `batches/`, `state.jsonl`

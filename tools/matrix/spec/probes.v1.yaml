@@ -1,6 +1,6 @@
 # MATRIX-M0 spec v1. Edit by hand; bump `version` when a rule changes. Schema: probes.schema.json
 spec: matrix.probes
-version: 3
+version: 4
 owner_decisions:
 - id: ltx25_owner_decision
   status: open
@@ -1188,6 +1188,21 @@ probes:
   - workflow_files_absent
   needs_owner_when:
   - ledger_hold
+- id: wan22_a14b.continue
+  family: wan22_a14b
+  feature: continue
+  intent:
+    task: continue_clip
+  checks:
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
 - id: wan22_5b.i2v
   family: wan22_5b
   feature: i2v
@@ -1268,6 +1283,21 @@ probes:
   feature: seedvr2
   intent: *id027
   checks: *id028
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.continue
+  family: wan22_5b
+  feature: continue
+  intent:
+    task: continue_clip
+  checks:
+  - output_exists
+  - metadata_matches_intent
   refused_when:
   - no_workflow_supports
   - ledger_no_go
@@ -1362,6 +1392,21 @@ probes:
   - workflow_files_absent
   needs_owner_when:
   - ledger_hold
+- id: wan_animate2.continue
+  family: wan_animate2
+  feature: continue
+  intent:
+    task: continue_clip
+  checks:
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
 - id: wan21.i2v
   family: wan21
   feature: i2v
@@ -1440,6 +1485,21 @@ probes:
   feature: seedvr2
   intent: *id027
   checks: *id028
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.continue
+  family: wan21
+  feature: continue
+  intent:
+    task: continue_clip
+  checks:
+  - output_exists
+  - metadata_matches_intent
   refused_when:
   - no_workflow_supports
   - ledger_no_go
@@ -1531,6 +1591,22 @@ probes:
   feature: seedvr2
   intent: *id027
   checks: *id028
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.continue
+  family: ltx25
+  feature: continue
+  intent:
+    task: continue_clip
+  checks:
+  - output_exists
+  - metadata_matches_intent
   refused_when:
   - no_workflow_supports
   - ledger_no_go
