@@ -121,3 +121,28 @@ def test_a_process_that_will_not_end_is_reported(host) -> None:
     host.survives = True
     assert strays.stop(strays.find()) == strays.FAILED
     assert host.stops == [("terminate", 10), ("kill", 10)]
+
+
+@pytest.mark.parametrize("inherited", ["", "999999-old", f"{os.getpid()}-mine"])
+def test_every_contained_launch_carries_this_applications_own_token(monkeypatch, inherited) -> None:
+    from src.utils import managed_process
+
+    seen: list[dict[str, str]] = []
+
+    def popen(_command, **options):
+        seen.append(options["env"])
+        raise OSError("not started")
+
+    monkeypatch.setattr(managed_process.subprocess, "Popen", popen)
+    env = {"A": "1", **({OWNER_TOKEN_ENV: inherited} if inherited else {})}
+    with pytest.raises(OSError, match="not started"):
+        managed_process.launch_contained(
+            ["x"],
+            label="test",
+            required=False,
+            container=managed_process.NullProcessContainer(),
+            env=env,
+        )
+    assert seen[0]["A"] == "1" and seen[0][OWNER_TOKEN_ENV].startswith(f"{os.getpid()}-")
+    assert env.get(OWNER_TOKEN_ENV, "") == inherited  # the caller's mapping is not changed
+    assert (seen[0][OWNER_TOKEN_ENV] == inherited) is inherited.endswith("mine")

@@ -513,8 +513,7 @@ class WebUIOutageCoordinator:
     def prepare_next_dispatch(self, *, force: bool = False, allow_launch: bool = True) -> str:
         """Ready the runtime the next queued workload needs (or hold WebUI work) before the worker claims it."""
 
-        due, gate = self.first_aid.prepare_next(allow_launch=allow_launch), self._gate
-        return due or (gate.prepare(force=force, allow_launch=allow_launch) if gate else "not_applicable")
+        return self.first_aid.prepare_dispatch(self._gate, force=force, allow_launch=allow_launch)
 
     def _set_handoff_status(self, health: str, incident_id: str | None, last_recovery: str | None) -> None:
         with self._lock:

@@ -195,6 +195,15 @@ class MemoryFirstAid:
             self._used_up.add(engine)
         return None
 
+    def prepare_dispatch(self, gate: Any | None, *, force: bool, allow_launch: bool) -> str:
+        """The due restart first, then what the runtime handoff's ``gate`` (if there is one) does for the next job."""
+
+        if due := self.prepare_next(allow_launch=allow_launch):
+            return due
+        if gate is None:
+            return "not_applicable"
+        return str(gate.prepare(force=force, allow_launch=allow_launch))
+
     def prepare_next(self, *, allow_launch: bool = True) -> str | None:
         """Restart the owned engine the next job needs, if that is due. Runs on the worker, before the claim.
 

@@ -426,7 +426,9 @@ def test_ordinary_failures_never_establish_a_confirmed_loss(incident_factory, fa
     ids = incident.submit(2)  # below three in a row, where the engine failure brake holds the rest
     incident.drain_until_quiet()
     assert not incident.queue.is_gpu_quarantined()
-    second = "queued" if failure[1] is OOM_500 else "failed"  # OOM-FIRST-AID: the next job after one is held
+    second = (
+        "queued" if failure[1] is OOM_500 else "failed"
+    )  # OOM-FIRST-AID: the next job after one is held
     assert len(incident.posts) == 2 and incident.statuses(ids) == ["failed", second]
     assert incident.host.probes == probes * 2
     assert incident.gpu.snapshot()["status"] == "clear"

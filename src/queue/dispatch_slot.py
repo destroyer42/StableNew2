@@ -55,6 +55,14 @@ class DispatchSlot:
         with self._lock:
             return self._admission.infos(owner)
 
+    def hold_kind_dispatch(self, *, reason: str, kind: str, owner: str) -> None:
+        """OOM-FIRST-AID: stop new claims of one kind of in-app work (SVD, Diffusers) until ``owner`` releases it."""
+
+        with self._transition_lock, self._lock:
+            changed = self._admission.place_kind(reason, kind, owner)
+        if changed:
+            self._notify_state_listeners()
+
     def try_reserve_dispatch(self) -> bool:
         """Take the one dispatch slot for work that must not run beside a job (a held backend's re-check).
 

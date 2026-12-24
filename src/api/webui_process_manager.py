@@ -29,7 +29,6 @@ from src.utils import LogContext, get_logger, log_with_ctx
 from src.utils.atomic_io import atomic_write_json
 from src.utils.logging_helpers_v2 import build_run_session_id, format_launch_message
 from src.utils.managed_process import (
-    OWNER_TOKEN_ENV,
     ContainmentError,
     RotatingTextLog,
     launch_contained,
@@ -740,8 +739,7 @@ class WebUIProcessManager:
                     # interrupt anywhere up to and including adoption kills and releases them there, exactly once.
                     adopt=lambda process, owned: self._adopt_launch(process, owned, run_session_id, ctx),
                     cwd=self._config.working_dir or None,
-                    # The proof, once this StableNew is gone, that the process is one of ours (stray_engine_process).
-                    env={**self._config.build_env(), OWNER_TOKEN_ENV: f"{os.getpid()}-{run_session_id}"},
+                    env=self._config.build_env(),
                     stdout=popen_stdout,
                     stderr=popen_stderr,
                     shell=False,
