@@ -107,6 +107,8 @@ PAGE_LIMIT = 500
 #: not start, the GPU looks fine) and ``queue_op`` ``try_again`` (no target) lets the PC release that hold.
 #: ``queue_order`` (PHONE-QUEUE-REORDER): the ``queue`` section's ``moves``, ``chip`` and ``queued[].time``, and
 #: ``queue_op`` ``move_up``, ``move_down`` and ``move_back`` with a ``{job}`` target.
+#: ``queue_inbox_decide`` (PHONE-IDLE-BATCH-OK): a batch's ``can_approve`` and ``can_cancel`` in that section, and
+#: ``queue_op`` ``inbox_approve`` and ``inbox_cancel`` with a ``{batch}`` target (an inbox batch id).
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new

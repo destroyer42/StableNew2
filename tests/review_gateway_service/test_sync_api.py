@@ -313,6 +313,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "phone_upload",
             "picture_loras",
             "push_switch",
+            "queue_inbox_decide",
             "rating_outlook",
             "rating_partial",
             "rating_thumbs",
