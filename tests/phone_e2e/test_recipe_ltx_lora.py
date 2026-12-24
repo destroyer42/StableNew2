@@ -69,7 +69,7 @@ def sheet(phone, gateway) -> None:
     publish_editor(
         gateway,
         [
-            clip(1, "Look", workflow_id=TAKES, ltx_lora=FITS, ltx_lora_strength=0.6),
+            clip(1, "Filmic", workflow_id=TAKES, ltx_lora=FITS, ltx_lora_strength=0.6),
             clip(2, "Bare", workflow_id=TAKES, motion="waves"),
             clip(3, "Gone", workflow_id=TAKES, ltx_lora="gone.safetensors"),
             clip(4, "Wrong engine", workflow_id=PLAIN, ltx_lora=FITS),
@@ -91,7 +91,7 @@ def states(lines: list[list[str]]) -> dict[str, str]:
 def test_a_recipe_fills_the_lora_and_one_without_empties_it(phone, gateway) -> None:
     sheet(phone, gateway)
 
-    assert states(use(phone, "Look"))["ltx_lora"] == "filled"
+    assert states(use(phone, "Filmic"))["ltx_lora"] == "filled"
     expect(lora(phone)).to_have_value(FITS)
     expect(phone.get_by_label("LTX LoRA strength", exact=True)).to_have_value("0.6")
     settings = asked(phone, gateway)["settings"]
@@ -101,11 +101,11 @@ def test_a_recipe_fills_the_lora_and_one_without_empties_it(phone, gateway) -> N
 def test_the_field_is_emptied_and_an_unusable_lora_is_said(phone, gateway) -> None:
     sheet(phone, gateway)
 
-    use(phone, "Look")
+    use(phone, "Filmic")
     use(phone, "Bare")
     expect(lora(phone)).to_have_value("none")
 
-    use(phone, "Look")
+    use(phone, "Filmic")
     gone = use(phone, "Gone")
     assert states(gone)["ltx_lora"] == "skipped"
     assert any("gone.safetensors" in text for _key, _state, text in gone)
@@ -118,7 +118,7 @@ def test_the_field_is_emptied_and_an_unusable_lora_is_said(phone, gateway) -> No
 
 def test_save_as_recipe_keeps_the_sheets_lora(phone, gateway) -> None:
     sheet(phone, gateway)
-    use(phone, "Look")
+    use(phone, "Filmic")
 
     phone.get_by_role("button", name="Save as recipe").click()
     tool = phone.locator(".recipe-save")
