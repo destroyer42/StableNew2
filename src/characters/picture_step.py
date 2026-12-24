@@ -147,6 +147,19 @@ class PictureStep:
 
     # ------------------------------------------------------------------ a batch
 
+    @staticmethod
+    def _check_sources(due: Sequence[Mapping[str, Any]]) -> None:
+        """The pictures the jobs start from must still be the ones the plan was made with."""
+
+        hashes = {item["reference"]["path"]: item["reference"]["sha256"] for item in due}
+        for name, digest in hashes.items():
+            try:
+                same = sha256_file(Path(name)) == digest
+            except OSError:
+                same = False
+            if not same:
+                raise StepRefused(f"The reference picture {Path(name).name} is gone or changed.")
+
     def queue(self, batch: Batch, submit: Submit, records: Sequence[Any] | None = None) -> StepRun:
         """Give each row its job, then submit the jobs. ``records`` are the same jobs with a phone request's own ids."""
 

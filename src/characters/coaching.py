@@ -13,7 +13,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.characters import picture_rows
+from src.characters import angle_rows, picture_rows
+from src.characters.angle_rows import ANGLES_NEEDED
 from src.characters.picture_rows import KEEPS_EARLY, KEEPS_NEEDED
 from src.characters.picture_set import PictureSet, may_fill, picture_set
 from src.characters.step_runs import (
@@ -43,7 +44,6 @@ STATE_LABELS = {
 NOT_BUILT = "Not available yet"
 
 REFERENCES_ADVISED = 3
-ANGLES_NEEDED = 6
 CHECKPOINTS_NEEDED = 2
 
 
@@ -213,6 +213,8 @@ class NextAction:
 
 
 EDIT = "edit_character"
+#: The buttons of the angles step (CTW-3) are in its own part of the screen; this one brings the owner there.
+ANGLES = "make_angles"
 RATE = "rate"
 #: The three actions of the training pictures (CHAR-TRAIN-3B1).
 PLAN = "plan_pictures"
@@ -267,6 +269,10 @@ def _outputs(run: StepRun | None) -> int:
     return len(run.outputs) if run is not None and run.state == DONE else 0
 
 
+def _has_rows(run: StepRun | None) -> bool:
+    return run is not None and bool(run.rows)
+
+
 def gate(
     character: Character,
     step_id: str,
@@ -295,7 +301,13 @@ def gate(
             lines.append(_counted("Picture files still there", there, have, blocks=True))
         return tuple(lines)
     if step_id == "angles":
-        return (_counted("Approved angles", _outputs(run), ANGLES_NEEDED),)
+        if _outputs(run) and not _has_rows(run):  # a run of before CTW-3 names no angle
+            return (_counted("Approved angles", _outputs(run), ANGLES_NEEDED),)
+        angles = angle_rows.approved(run, character)
+        return (
+            _counted("Approved angles", len(angles), ANGLES_NEEDED),
+            *(GateLine(label, ok) for label, ok in angle_rows.views_needed(angles)),
+        )
     if step_id == "pictures":
         ended = run is not None and run.state in (WAITING, DONE)
         if run is not None and run.rows:
@@ -362,6 +374,31 @@ def _from_rows(step_id: str, run: StepRun) -> tuple[str, str, str]:
     return DONE, STATE_LABELS[DONE], ""
 
 
+def _from_angles(run: StepRun, character: Character) -> tuple[str, str, str]:
+    """State, label and note of the angles step from its newest set. Too few angles warn and never hold anything."""
+
+    counts = picture_rows.count(run.rows)
+    if counts.queued or counts.sorting:
+        return RUNNING, STATE_LABELS[RUNNING], run.reason
+    if counts.unrated:
+        note = f"{counts.unrated} pictures wait for your answer."
+        return WAITING, STATE_LABELS[WAITING], note
+    angles = angle_rows.approved(run, character)
+    if angle_rows.gate_met(angles):
+        return DONE, STATE_LABELS[DONE], f"{len(angles)} angles are approved."
+    if angles:
+        note = (
+            f"{len(angles)} of {ANGLES_NEEDED} angles are approved. "
+            "You may go on with step 4, but the missing angles make a better LoRA."
+        )
+        return NOT_STARTED, "Partly approved", note
+    if counts.failed:
+        return FAILED, STATE_LABELS[FAILED], f"{counts.failed} pictures were not made."
+    if counts.left:
+        return NOT_STARTED, STATE_LABELS[NOT_STARTED], f"{counts.left} pictures are not made yet."
+    return NOT_STARTED, "None approved", "No angle picture was approved."
+
+
 def _state(step_id: str, view: StepView, character: Character) -> str:
     """The state of one shown step. The two that share the training pictures split its one stored state."""
 
@@ -380,10 +417,11 @@ def _state(step_id: str, view: StepView, character: Character) -> str:
     return view.state
 
 
-def _current(steps: Sequence[WalkStep]) -> WalkStep:
+def _current(steps: Sequence[WalkStep], pictures_planned: bool = False) -> WalkStep:
     """Set-up first, then what waits for the owner, then what runs, then the first step that is not done.
 
-    A step that is not built is passed over when a later one can be done."""
+    A step that is not built is passed over when a later one can be done, and so are the angles once the training
+    pictures are planned."""
 
     if steps[1].state != DONE:
         return steps[1]
@@ -393,7 +431,8 @@ def _current(steps: Sequence[WalkStep]) -> WalkStep:
                 return step
     left = [step for step in steps if step.state not in (DONE, NOT_NEEDED)]
     # "Rate" opens by itself when a batch is made; before that there is nothing to do in it.
-    can = [step for step in left if step.label != NOT_BUILT and step.step.step_id != "rate"]
+    passed = ("rate", "angles") if pictures_planned else ("rate",)
+    can = [step for step in left if step.label != NOT_BUILT and step.step.step_id not in passed]
     # What follows the last finished step is where the work is, also when an earlier step was not built then.
     last = max(step.number for step in steps if step.state == DONE)
     return next(iter([*can, *(step for step in left if step.number > last), *left]), steps[-1])
@@ -430,6 +469,7 @@ def next_action(
     current: WalkStep,
     missing_pictures: int = 0,
     pictures: StepRun | None = None,
+    angles: StepRun | None = None,
 ) -> NextAction:
     """The one thing to do now, for the main button of both screens."""
 
@@ -447,6 +487,15 @@ def next_action(
         return NextAction(RATE, "Rate in To Rate", "The results wait for your answer.", True)
     if current.state == RUNNING:
         return NextAction("wait", "Wait for the queue", current.note or "The jobs are running.")
+    if (
+        current.step.step_id == "angles"
+        and current.state != DONE
+        and (angles is None or _has_rows(angles))
+    ):
+        offered = angle_rows.actions(angles, character)
+        if offered:
+            first = offered[0]
+            return NextAction(ANGLES, first.label, f"{current.note} {first.text}".strip(), True)
     if current.step.step_id == "pictures" and (
         current.state == NOT_STARTED or (pictures and pictures.rows)
     ):
@@ -484,6 +533,8 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
         label, note = STATE_LABELS[state], view.detail if state == view.state else ""
         if planned and step.stored == "training_stills":
             state, label, note = _from_rows(step.step_id, planned)
+        elif step.step_id == "angles" and view.run is not None and view.run.rows:
+            state, label, note = _from_angles(view.run, character)
         elif step.step_id == "type":
             note = ""
         elif state == NOT_STARTED and view.step.unavailable:
@@ -495,8 +546,10 @@ def walkthrough(shelf: CharacterShelf, character: Character, views: Sequence[Ste
             note = f"{note} {early}".strip()
         lines = gate(character, step.step_id, view.run, kept=kept, missing_pictures=missing)
         steps.append(WalkStep(number, step, state, label, note, lines))
-    current = _current(steps)
-    return Walk(tuple(steps), current.number, next_action(character, current, missing, pictures))
+    current = _current(steps, planned is not None)
+    angles = stored[angle_rows.STEP].run
+    following = next_action(character, current, missing, pictures, angles)
+    return Walk(tuple(steps), current.number, following)
 
 
 def plan_line(character: Character) -> str:
@@ -508,6 +561,7 @@ def plan_line(character: Character) -> str:
 
 
 __all__ = [
+    "ANGLES",
     "EDIT",
     "FILL",
     "FOCUS",

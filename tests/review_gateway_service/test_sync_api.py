@@ -293,6 +293,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "item_sound",
             "analytics",
             "backend_status",
+            "character_angles",
             "character_pictures",
             "character_set",
             "character_reference",

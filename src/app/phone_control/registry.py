@@ -9,6 +9,7 @@ from types import MappingProxyType
 
 from src.app.phone_control import (
     assist,
+    character_angles,
     character_pictures,
     character_reference,
     characters,
@@ -60,6 +61,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "character_plan": characters.HANDLER,  # CTW-1
         "character_pictures": character_pictures.HANDLER,  # CHAR-TRAIN-3B1
         "character_reference": character_reference.HANDLER,  # CTW-2
+        "character_angles": character_angles.HANDLER,  # CTW-3
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

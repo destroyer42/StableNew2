@@ -49,7 +49,7 @@ from src.characters.picture_step import (
 )
 from src.characters.step_runs import DONE as RUN_DONE
 from src.characters.step_runs import NOT_STARTED, StepRefused, StepRun
-from src.generation_profiles.characters import Character, sha256_file
+from src.generation_profiles.characters import Character
 
 STEP = "training_stills"
 MADE_CHOICES = (50, 100, 150)
@@ -95,6 +95,15 @@ class TrainingPictures(PictureStep):
         """The approved angles when there are any, else the reference pictures."""
 
         home = self.shelf.home(character.character_id)
+        first: dict[str, Path] = {}
+        more = []
+        for view in character.views:  # one of every angle before a second of any
+            path = self.shelf.view_path(character.character_id, view)
+            if path.is_file():
+                if first.setdefault(view.angle, path) != path:
+                    more.append(path)
+        if first:
+            return [*first.values(), *more][:MAX_REFERENCES], "angles"
         for run in reversed(self.runs.runs(character.character_id, "reference_sheet")):
             found = [home / name for name in run.outputs] if run.state == RUN_DONE else []
             found = [path for path in found if path.is_file()]
@@ -237,14 +246,7 @@ class TrainingPictures(PictureStep):
         due = self._due(run, act)
         if not due or [item["id"] for item in due] != list(row_ids):
             raise StepRefused(CHANGED)
-        hashes = {item["reference"]["path"]: item["reference"]["sha256"] for item in due}
-        for name, digest in hashes.items():
-            try:
-                same = sha256_file(Path(name)) == digest
-            except OSError:
-                same = False
-            if not same:
-                raise StepRefused(f"The reference picture {Path(name).name} is gone or changed.")
+        self._check_sources(due)
         records = tuple(edit_job(character, run, item, self._output_dir) for item in due)
         return Batch(character, run, tuple(due), records, act == RETRY)
 

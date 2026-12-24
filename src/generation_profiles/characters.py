@@ -5,6 +5,7 @@ the revision it read, and an archived character waits with every revision until 
 
     profiles/character/<id>/r0001.json     one immutable file per revision
     characters/<id>/refs/<sha16>.png       the character's own copies of its approved reference pictures
+    characters/<id>/views/<sha16>.png      its approved angles
     characters/<id>/steps/...              its step runs (``src.characters.step_runs``)
 
 Characters are AI-generated adults only. ``setup_missing`` says what still keeps a character in its set-up step; the two
@@ -86,6 +87,26 @@ class CharacterReference:
 
 
 @dataclass(frozen=True)
+class CharacterView:
+    """One approved angle (CTW-3): a copy in the character's own folder, and what it was made from."""
+
+    angle: str
+    file: str
+    sha256: str
+    #: The SHA-256 of the reference picture it was made from, and the step run that made it.
+    reference: str = ""
+    step_run: str = ""
+
+    def __post_init__(self) -> None:
+        if not _ID_RE.match(str(self.angle)):
+            raise ProfileError("a view needs the name of its angle")
+        if not _SHA_RE.match(str(self.sha256)) or not _FILE_RE.match(str(self.file)):
+            raise ProfileError("a view needs its content name and SHA-256")
+        if not self.file.startswith(self.sha256[:16]):
+            raise ProfileError("a view's name and SHA-256 disagree")
+
+
+@dataclass(frozen=True)
 class CharacterLora:
     """One registered LoRA and the step run that made it."""
 
@@ -125,6 +146,8 @@ class Character:
     lora_type: str = "character"
     focus: tuple[str, ...] = DEFAULT_FOCUS
     use: str = "stills"
+    #: The approved angles (CTW-3). A record without any reads as before.
+    views: tuple[CharacterView, ...] = ()
     #: The phone request that wrote this revision, so the same request is never carried out twice.
     phone_receipt: str = ""
     created_at: str = ""
@@ -181,6 +204,7 @@ class Character:
         object.__setattr__(self, "notes", _text(self.notes, "the notes"))
         object.__setattr__(self, "references", tuple(self.references))
         object.__setattr__(self, "loras", tuple(self.loras))
+        object.__setattr__(self, "views", tuple(self.views))
 
     def to_dict(self) -> dict[str, Any]:
         return {"kind": KIND_CHARACTER, **asdict(self)}
@@ -194,6 +218,7 @@ class Character:
         try:
             values["references"] = tuple(CharacterReference(**i) for i in data["references"])
             values["loras"] = tuple(CharacterLora(**i) for i in data["loras"])
+            values["views"] = tuple(CharacterView(**i) for i in data.get("views", ()))
             return cls(**values)
         except (KeyError, TypeError) as exc:
             raise ProfileError(f"not a readable character: {exc}") from exc
@@ -275,6 +300,9 @@ class CharacterShelf:
 
     def reference_path(self, character_id: str, reference: CharacterReference) -> Path:
         return self.home(character_id) / "refs" / reference.file
+
+    def view_path(self, character_id: str, view: CharacterView) -> Path:
+        return self.home(character_id) / "views" / view.file
 
     # ------------------------------------------------------------------ reading
 
@@ -392,6 +420,27 @@ class CharacterShelf:
             raise ProfileStoreError(f"{source.name} is not a PNG, JPEG or WebP picture.")
         digest = hashlib.sha256(data).hexdigest()
         return CharacterReference(f"{digest[:16]}{suffix}", digest, note=source.name), data
+
+    def keep_view(
+        self, character_id: str, source: Path, sha256: str, angle: str, reference: str, run: str
+    ) -> CharacterView | None:
+        """Copy an approved angle to the character's folder; ``None`` when it is no longer the picture approved.
+
+        The caller puts the view in the record with ``save``."""
+
+        if not source.is_file():
+            return None
+        read, data = self.read_picture(source)
+        if read.sha256 != sha256:
+            return None
+        view = CharacterView(angle, read.file, sha256, reference, run)
+        target = self.view_path(character_id, view)
+        try:
+            if not target.is_file() or sha256_file(target) != sha256:
+                atomic_publish_bytes(target, data)
+        except OSError as exc:
+            raise ProfileStoreError(f"Could not keep an approved angle: {exc}") from exc
+        return view
 
     def _copy_picture(self, character_id: str, reference: CharacterReference, data: bytes) -> bool:
         """Write the copy of one picture that was read; ``False`` when it was already there."""
@@ -538,6 +587,7 @@ __all__ = [
     "CharacterLora",
     "CharacterReference",
     "CharacterShelf",
+    "CharacterView",
     "setup_missing",
     "sha256_file",
 ]
