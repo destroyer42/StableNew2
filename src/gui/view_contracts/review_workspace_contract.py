@@ -262,8 +262,12 @@ class LastDecision:
     path: Path
     disposition: str
     reasons: tuple[str, ...]
-    #: The lane id, for a hold only.
+    #: The lane's name, for a hold only.
     lane: str = ""
+    #: The lane the decision's row names (``id``, ``action``, ``album``); empty when it named none.
+    lane_ref: Mapping[str, Any] = field(default_factory=dict)
+    #: Where the image or clip was published; a clip's manifest stays there when a Discard moves the file.
+    source: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -597,6 +601,7 @@ class ReviewWorkspaceSession:
         self._undo: list[UndoEntry] = []
         #: By key: the reasons on the image's current row, and where its last move put the file.
         self._reasons: dict[str, tuple[str, ...]] = {}
+        self._named_lanes: dict[str, Mapping[str, Any]] = {}
         self._moved_to: dict[str, Path] = {}
         self._closed = False
 
@@ -633,7 +638,7 @@ class ReviewWorkspaceSession:
         self.archive_notes, self.restore_offer = {}, None
         self._pending, self._undo, self.message = {}, [], ""
         self._pending_metadata = {}
-        self._reasons, self._moved_to = {}, {}
+        self._reasons, self._named_lanes, self._moved_to = {}, {}, {}
         self._decided, self._rated, self._inspected = {}, {}, {}
         self._cache.clear()
         self.lineage_truncated = False
@@ -1218,6 +1223,7 @@ class ReviewWorkspaceSession:
                 _decided_facts(current, disposition, extra), location=location
             )
             self._reasons[item.key] = tuple(extra.get("review_reasons") or ())
+            self._named_lanes[item.key] = dict(extra.get(REVIEW_LANE) or {})
             if outcome is not None and outcome.moved and outcome.target is not None:
                 self._moved_to[item.key] = outcome.target
             self._ordinal += 1
@@ -1330,6 +1336,8 @@ class ReviewWorkspaceSession:
             facts.disposition if facts.hold is None else DISPOSITION_HOLD,
             self._reasons.get(key, ()),
             self._lane_label(str(facts.hold.get("id") or "")) if facts.hold is not None else "",
+            self._named_lanes.get(key, {}),
+            item.path,
         )
 
     def undo(self) -> bool:
