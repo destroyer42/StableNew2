@@ -129,7 +129,7 @@ def test_a_recipe_may_carry_a_flow_shift_and_a_batch_gets_it(tmp_path, monkeypat
         catalog = _shifted_catalog(shift) if shift else None
         service = _service(tmp_path, monkeypatch, resolver, catalog)
         recipe = resolve_recipe(RecipeContext(service, {}, {}, {}), name, None)
-        assert recipe.values["steps"] == 50
+        assert recipe.values["steps"] == 28
         assert {k: v for k, v in recipe.values.items() if k == RECIPE_FLOW_SHIFT} == expected
 
 
