@@ -520,7 +520,7 @@ class RatingTaskSync:
                 self._install(partial, target)
             finally:
                 partial.unlink(missing_ok=True)
-        small = {
+        small: dict[str, Any] = {
             "sha256": file_digest(target),
             "bytes": target.stat().st_size,
             "content_type": "image/webp",
