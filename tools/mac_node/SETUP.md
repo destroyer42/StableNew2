@@ -83,12 +83,43 @@ Engine Settings > Mac pilot… (everything is off until you switch it on):
 - "No AI model running" only means none of the listed program names is running.
 - It is a snapshot: the Mac can become busy right after.
 
-## One PromptPack picture: not available yet
+## One PromptPack picture: prepared, not deployed
 
-There is no switch for this and nothing can be sent. The approved helper above knows only the
-three Wan model files, and changing it would undo its approval. Pictures will get a helper, a key
-line and an approval of their own, so the test clip keeps working as it is. The plan, how it will
-be switched on and what the live test must check are in
+**Do none of this yet.** The picture helper `tools/mac_node/stablenew_mac_image.py` is only a file in
+this repository. It is not on the Mac, its key does not exist, and the app has no switch that uses
+it. It needs Richard's review first, and then the owner's specific approval of the new access. The
+approval of the video helper above does not cover it.
+
+The two helpers are separate: another file, another key, another line in `~/.ssh/authorized_keys`,
+another approval. Nothing in the steps above changes, and the test clip works with or without this.
+
+What it can do: send one fixed SDXL picture graph with one approved checkpoint to ComfyUI on the
+Mac, say how it went, and hand back that one PNG. It has four commands: describe, submit, lookup
+and fetch. It starts no other program and writes only in its own staging folder.
+
+After both approvals:
+
+1. **The checkpoint.** `<comfy root>/models/checkpoints/` holds the file under one of these names:
+   `realvisxlV50_v50Bakedvae.safetensors` or `RealVisXL_V5.0_fp16.safetensors`. It is 6938065488 bytes, SHA-256
+   `6a35a7855770ae9820a3c931d4964c3817b6d9e3c6f9c4dabb5b3a94e5643b80`. The helper hashes the file
+   itself and refuses any other. ComfyUI must not have a second checkpoints folder
+   (`extra_model_paths.yaml`): the helper cannot see which of two files ComfyUI would load.
+2. **The helper and its staging folder.** Copy the file to a folder of its own, for example
+   `~/stablenew-image/`, and make an empty folder `staging` in it that only the Mac account can
+   open (`chmod 700`). Keep what is in there: it is how the helper knows that a picture was already
+   sent. Without it the same picture could be made twice.
+3. **A key of its own.** On the PC, a new key pair used for nothing else. Never reuse the pilot's key.
+4. **Its key line** in `~/.ssh/authorized_keys`, one line, next to the video line:
+   `restrict,command="<python> <image helper> forced --comfy-root <comfy root> --comfy-port <comfy port> --checkpoint-file <file name> --staging <staging folder>" ssh-ed25519 AAAA... stablenew-image`
+   As with the video line, `command=` means the key can start only this helper with exactly these
+   values. It has no `port-forwarding`, `permitopen` or `permitlisten`: this helper talks to
+   ComfyUI itself, so the PC needs no tunnel. No tool prints this line yet.
+5. **Its own approval.** The describe command answers the checkpoint's name and SHA-256, the
+   helper's own SHA-256, and digests of ComfyUI's version and of its nodes. The owner compares and
+   accepts these values. The Mac's answer never approves itself.
+
+To undo only this: delete the `stablenew-image` line and the `~/stablenew-image/` folder on the
+Mac, and the key pair on the PC. The plan and what the live test must check are in
 `docs/work_packages/MAC-PROMPTPACK-IMAGE_plan.md`.
 
 ## Undo everything
