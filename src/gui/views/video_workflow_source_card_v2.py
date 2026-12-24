@@ -126,6 +126,18 @@ def source_badge(
     return SourceBadge("This image will run", True)
 
 
+def run_target_size(policy: Any, size: tuple[int, int] | None) -> tuple[int, int] | None:
+    """The size a clip from a source of ``size`` is made at, or ``None`` when it cannot be told."""
+
+    if size is None or not isinstance(policy, Mapping) or not policy:
+        return size
+    try:
+        target = resolve_declared_target(policy, *size)[1]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return int(target["width"]), int(target["height"])
+
+
 def run_size_line(policy: Any, size: tuple[int, int] | None) -> str:
     """ "Runs as 624×832, no crop" for a source of ``size`` under a workflow's declared source preparation."""
 
@@ -537,6 +549,7 @@ __all__ = [
     "picture_size",
     "photo_from_png",
     "run_size_line",
+    "run_target_size",
     "source_badge",
     "source_detail_line",
 ]

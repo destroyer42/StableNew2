@@ -228,6 +228,8 @@ export function confirmation(count = 1) {
 // -- shared by the Make a clip and Again with changes sheets ---------------------------------------------------------
 
 export const MAX_VARIANTS = 4;
+// CLIP-LENGTH-COST: about how long the PC takes, when its section says so.
+export const withTime = (text, time) => (time ? `${text} · ${time}` : text);
 export const engines = () => section("engines")?.body?.engines || [];
 // PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
 export const helperCatalog = () => section("engines")?.body?.helper_loras;
