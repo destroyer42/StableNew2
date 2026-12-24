@@ -351,7 +351,7 @@ decision; nothing here queues anything or adds a store.
   default lane per media, the album list and "Used by" (current decisions naming each entry). Save writes
   `review_lists.json` atomically; the phone gets it with the next publish.
 - **Not yet.** Stage pairs on the desktop (design 6.3, waits for LANES-H); the wireframe's Media filter.
-- **Clips in the list.** Listed and decided like images (the folder limit counts both), with their own lanes and
+- **Clips.** Listed and decided like images (the folder limit counts both), with their own lanes and
   reasons. Tools that need an image are off and say why (`review_clip_rules_v2.py`).
 
 ## 4. Batch operations (Queue-side "Batches" view)
