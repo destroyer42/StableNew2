@@ -16,9 +16,10 @@ from src.image_backends.comfy_klein_profile import KLEIN_COMFY_PROFILE_V1, KLEIN
 from src.image_backends.comfy_qwen_image_profile import LATEST_QWEN_IMAGE_20B_FP8_PROFILE
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
 from src.image_backends.exact_model_profile import validate_profile_njr
+from src.image_backends.flux_refused_policy import flux_refused_policy
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
 from src.image_backends.forge_zimage_profile import latest_zimage_profile
-from src.image_backends.model_policy import _flux_refused_policy, policy_for_profile
+from src.image_backends.model_policy import policy_for_profile
 from src.learning.evidence_autopilot import EvidenceProposalPlanner, ProposalPlanningContext
 from src.learning.evidence_proposals import _same_model, evidence_gaps
 from src.learning.execution_controller import LearningExecutionController
@@ -144,7 +145,7 @@ def test_a_fully_fixed_profile_gets_the_true_reason(profile, words):
 
 
 def test_a_refused_model_says_the_app_does_not_run_it():
-    context = _context(_flux_refused_policy("flux2_klein_9b"), "nine.safetensors", FILE_SHA)
+    context = _context(flux_refused_policy("flux2_klein_9b"), "nine.safetensors", FILE_SHA)
     [action] = _actions(context)
     assert "does not run this kind of model" in action.reasons[0]
 

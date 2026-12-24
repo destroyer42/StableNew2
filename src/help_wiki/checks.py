@@ -12,7 +12,10 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from src.help_wiki import gaps
+from src.help_wiki.base import merge_base, sizes_at
 from src.help_wiki.build import area_of, stale
+from src.help_wiki.controls import ROOT
 from src.help_wiki.facts import fact
 from src.help_wiki.pages import (
     HELP_DIR,
@@ -24,8 +27,8 @@ from src.help_wiki.pages import (
 )
 
 SCHEMA = HELP_DIR.parent / "docs/schemas/stablenew.help-page.v1.json"
-#: ``help/`` is outside the documentation budget (``tools/ci/doc_budget.py`` counts ``docs/`` only) and has these two
-#: caps instead. To put it under that budget, drop them and add ``help/`` to ``doc_budget``'s ``LISTED`` and ``is_live``.
+#: ``help/`` is outside the documentation budget (``tools/ci/doc_budget.py`` counts ``docs/`` only). A page has a cap; all
+#: pages together have a budget, which is said and never fails: useful help is not turned away for its size.
 PAGE_BYTES = 4096
 TOTAL_BYTES = 250 * 1024
 
@@ -84,12 +87,10 @@ def problems(root: Path = HELP_DIR) -> list[str]:
     found: list[str] = []
     ids: Counter[str] = Counter()
     related: list[tuple[str, str]] = []
-    total = 0
     for path in page_files(root):
         name = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         size = len(text.encode("utf-8"))
-        total += size
         if size > PAGE_BYTES:
             found.append(f"{name}: {size} bytes; a page has at most {PAGE_BYTES}")
         found += [f"{name}: holds {what}" for what, form in _PRIVATE.items() if form.search(text)]
@@ -116,8 +117,6 @@ def problems(root: Path = HELP_DIR) -> list[str]:
             f"{name}: a time or percentage says {number}, which no measured row holds"
             for number in ([] if header.get("draft") else _unmeasured(header, body))
         ]
-    if total > TOTAL_BYTES:
-        found.append(f"all pages: {total} bytes; the cap is {TOTAL_BYTES}")
     found += [f"the id {one} is used {count} times" for one, count in ids.items() if count > 1]
     found += [
         f"{name}: related {other} does not exist" for name, other in related if not ids[other]
@@ -125,8 +124,27 @@ def problems(root: Path = HELP_DIR) -> list[str]:
     return found
 
 
+def size_note(root: Path = ROOT) -> str:
+    """What to say when the pages together are over their budget: the size, and what grew since the merge base."""
+
+    now = {
+        path.relative_to(root).as_posix(): len(path.read_bytes().replace(b"\r\n", b"\n"))
+        for path in page_files(root / "help")
+    }
+    total = sum(now.values())
+    if total <= TOTAL_BYTES:
+        return ""
+    commit = merge_base(root)
+    before = sizes_at(root, commit, "help") if commit else {}
+    grew = {name: size - before.get(name, 0) for name, size in now.items()} if commit else {}
+    largest = sorted(grew.items(), key=lambda one: -one[1])[:10]
+    rows = [f"{name} +{more}" for name, more in largest if more > 0]
+    said = f"note: the help pages are {total} bytes together, over their budget of {TOTAL_BYTES}; this fails nothing"
+    return f"{said}. Grown here: {', '.join(rows)}" if rows else said
+
+
 def all_problems() -> list[str]:
-    """The pages of this checkout and the files built from them."""
+    """The pages of this checkout, the files built from them, and the settings and features that need a page."""
 
     old = [f"{name} is not a fresh build: run python tools/help_wiki.py build" for name in stale()]
-    return problems() + old
+    return problems() + old + gaps.problems()

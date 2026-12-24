@@ -19,8 +19,24 @@ text behind the info button. Both read the files here, so a text is changed in o
 
 The fields are in [the schema](../docs/schemas/stablenew.help-page.v1.json). Below the header come `##` headings, paragraphs, `-`
 lists, bold and links, nothing else. `draft: true` marks an old text moved here unchanged: it stands whole in `what`, and `when`
-and `cost` may be missing. Whoever rewrites it takes the mark away. A page is at most 4 KB, all pages together 250 KB. Then run
-`python tools/help_wiki.py build`: it writes the phone's copy and the list below, and checks every page.
+and `cost` may be missing. Whoever rewrites it takes the mark away. A page is at most 4 KB. All pages together have a budget of
+250 KB: over it the check says so and still passes. Then run `python tools/help_wiki.py build`: it writes the phone's copy and the
+list below, and checks every page.
+
+## What needs a page
+
+A new or changed setting (PC or phone), tab, phone screen, finishing pass, video workflow or stage gets its help in the same pull
+request. Buttons do not need any.
+
+- **Setting:** write its text on a page and use that id beside the control: `attach_help(widget, "video.deflicker")` on
+  the PC, `withInfo` on the phone, `phone_keys` on the page for a phone setting that the PC describes.
+- **Feature:** name it on its page: `covers: ["tab:svd"]`. The kinds are `tab`, `screen`, `pass`, `workflow` and `stage`.
+- **Changed** means another kind of control, name, range, step, choices or starting value. Moving code, a label or a colour is not.
+  Limits: a renamed variable counts as a new setting, and a value the scan cannot read from the code is not compared.
+- **`gaps.json`** lists what had no help when the check began. It only gets shorter: after writing a page run
+  `python tools/help_wiki.py gaps`. Never add a line by hand.
+- **`none`** in that file is for a setting whose name says it all, such as a search box: its file, its name as the check prints it
+  before the colon, and a short reason.
 
 ## Pages
 

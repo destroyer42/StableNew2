@@ -17,9 +17,9 @@
   },
   {
    "name": "optional dependency",
-   "ceiling": 4,
+   "ceiling": 15,
    "tool_ceiling": 1,
-   "note": "hosted CI has no torch: the torch tests skip (hosted run 50969850323); cv2 is installed there since PR 945",
+   "note": "4 -> 15: +11 for tests/video/test_attention_guidance_node.py, whose tensor tests need torch; they run locally, where torch is installed. hosted CI has no torch: the torch tests skip (hosted run 50969850323); cv2 is installed there since PR 945",
    "pattern": "could not import|opencv"
   },
   {

@@ -19,7 +19,7 @@ from src.assets.component_evidence import (
     ComponentEvidence,
     is_qwen_image_20b_fp8,
 )
-from src.assets.flux_variant import classify_flux_variant
+from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B, classify_flux_variant
 from src.assets.picker_compatibility import PickerEvidence
 from src.assets.registry import AssetRegistry
 from src.image_backends.comfy_image_readiness import check_installation
@@ -161,6 +161,7 @@ class WebUIResourceService(BaseWebUIResourceService):
                 policy = resolve_model_policy(
                     entry.name, family_lookup=lambda _, compatibility=compatibility: compatibility
                 )
+                is_klein9b = variant is not None and variant.variant == VARIANT_FLUX2_KLEIN_9B
                 # The dispatch gate already owns the wording and decision for dependency-bearing transformers.
                 readiness = assess_model_readiness(
                     entry.name,
@@ -168,10 +169,17 @@ class WebUIResourceService(BaseWebUIResourceService):
                     catalog=None,
                     selected=None,
                     profile_available=policy.qualified,
+                    sha256=registry.verified_sha256(path)
+                    if is_klein9b and path is not None
+                    else None,
                 )
                 # N1: a model without a qualified profile is a warning that says why and what makes it work.
                 warning = unqualified_model_warning(readiness, webui_root=self.root_path)
                 refusal = warning.text() if warning is not None else policy.refusal
+                if (
+                    readiness.tested_note
+                ):  # a measured Klein 9B file: known, so no tag and no warning
+                    refusal = ""
                 is_warning = bool(refusal)
                 unloadable = flux3_refusal(evidence.component)
                 if unloadable:  # a real block: neither Forge nor ComfyUI can run this family

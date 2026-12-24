@@ -92,7 +92,14 @@ def _held_settings(facts: ModelFacts, distilled: str) -> tuple[Mapping[str, Any]
     if facts.profile_settings:
         return facts.profile_settings, "its own profile", ""
     if facts.flux_variant == VARIANT_FLUX2_KLEIN_9B:
-        return {}, "", "StableNew holds no tested settings for FLUX.2 Klein 9B"
+        return (
+            {},
+            "",
+            (
+                "StableNew has settings only for the FLUX.2 Klein 9B files it knows by their hash, and this file is not one "
+                "of them or its hash is not known yet"
+            ),
+        )
     if distilled:
         key = _DISTILLED[distilled] if facts.family == "sdxl" else None
         why = f"StableNew holds no settings for a {distilled} model of this family"

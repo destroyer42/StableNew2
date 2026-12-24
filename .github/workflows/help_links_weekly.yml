@@ -1,0 +1,43 @@
+name: Weekly help links
+
+# HELP-WIKI HW-2: once a week, and on demand, ask the sites the pages in help/ link to whether the address still works.
+# No pull request waits for it: a site that is down must not hold up a change. It sends plain GET requests to the public
+# addresses in the pages, and nothing about this project or its owner.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC; cadence is policy, edit it here
+
+permissions:
+  contents: read
+
+concurrency:
+  group: help-links-weekly
+  cancel-in-progress: false
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+    - name: Set up Python 3.14
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      with:
+        python-version: "3.14"
+        cache: pip
+        cache-dependency-path: |
+          requirements.txt
+          requirements-ci.txt
+
+    - name: Install pip tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt -r requirements-ci.txt
+
+    - name: Ask the outside addresses
+      run: |
+        python tools/help_wiki.py links

@@ -23,6 +23,8 @@
       "$ref": "#/$defs/entry", "unevaluatedProperties": false, "required": ["where", "checked"],
       "properties": {
         "aliases": {"$ref": "#/$defs/keys"}, "where": {"$ref": "#/$defs/text"}, "checked": {"$ref": "#/$defs/day"},
+        "covers": {"type": "array", "uniqueItems": true, "items": {
+          "type": "string", "pattern": "^(tab|screen|pass|workflow|stage):.+$"}},
         "draft": {"type": "boolean"}, "related": {"type": "array", "items": {"$ref": "#/$defs/id"}},
         "settings": {"type": "array", "items": {"$ref": "#/$defs/entry", "unevaluatedProperties": false}},
         "links": {"type": "array", "items": {

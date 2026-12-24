@@ -37,5 +37,6 @@ settings:
   - id: motion.movie_clips.clip_name
     name: Clip name
     what: "File name of the finished clip: letters, digits, dot, dash and underscore."
+covers: ["tab:movie_clips"]
 checked: "2026-12-24"
 ---

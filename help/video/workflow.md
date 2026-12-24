@@ -35,5 +35,6 @@ settings:
         how: "81 frames, from 480x832 and from 624x624 to twice that."
         date: "2026-12-23"
 related: [video.finishing, video.clip_upscale, video.smoothing]
+covers: ["tab:video_workflow"]
 checked: "2026-12-24"
 ---

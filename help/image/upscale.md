@@ -32,5 +32,6 @@ settings:
     name: Final size
     what: "Read only: the size after the scale. Check it before queueing a big job."
 related: [image.size, image.hires]
+covers: ["stage:upscale"]
 checked: "2026-12-24"
 ---

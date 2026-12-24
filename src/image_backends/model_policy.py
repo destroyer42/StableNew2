@@ -30,10 +30,7 @@ from typing import Any
 
 from src.assets.flux_variant import (
     VARIANT_FLUX1_SCHNELL,
-    VARIANT_FLUX2_KLEIN_4B,
-    VARIANT_FLUX2_KLEIN_9B,
     variant_from_architecture,
-    variant_label,
 )
 from src.assets.presence import records_with_present_file
 from src.image_backends.comfy_ideogram46_profile import (
@@ -73,7 +70,6 @@ from src.image_backends.forge_flux1_profile import (
     apply_flux1_compile_policy,
     flux1_profile_for_variant,
     flux1_selected,
-    flux_variant_refusal,
     frozen_profile_is_flux1,
 )
 from src.image_backends.forge_klein_profile import (
@@ -295,6 +291,8 @@ class ModelPolicy:
     #: Non-empty when StableNew refuses this model outright (shown as the blocking sentence; the backend refuses
     #: independently). Not part of a frozen Learning policy context.
     refusal: str = ""
+    #: What was measured for this exact file although it has no profile (the Klein 9B files); it then has no refusal.
+    tested_note: str = ""
     global_negative_applies: bool = True
     negative_prompt_note: str = ""
 
@@ -816,35 +814,6 @@ def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
     )
 
 
-def _flux_refused_policy(variant: str) -> ModelPolicy:
-    """A FLUX layout class with no executable profile: labelled precisely, every feature unsupported, refused."""
-
-    family = (
-        FAMILY_FLUX1
-        if variant == VARIANT_FLUX1_SCHNELL
-        else (
-            FAMILY_FLUX2_KLEIN
-            if variant in (VARIANT_FLUX2_KLEIN_4B, VARIANT_FLUX2_KLEIN_9B)
-            else FAMILY_FLUX
-        )
-    )
-    refusal = flux_variant_refusal(variant)
-    return ModelPolicy(
-        policy_id=f"flux_refused:{variant}",
-        family=family,
-        display_name=f"{variant_label(variant)} (refused)",
-        evidence=EVIDENCE_REGISTRY,
-        allowed_backends=(FORGE_IMAGE_BACKEND_ID,),
-        controls=_controls(),
-        features=_features(_UNSUPPORTED),
-        stages=(),
-        modes=(),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=refusal,
-        refusal=refusal,
-    )
-
-
 def _qwen_steps_policy(profile: QwenImageProfile) -> ControlPolicy:
     if profile.steps_range is None:
         return ControlPolicy(ControlMode.FIXED, profile.steps)
@@ -1073,7 +1042,9 @@ def _resolve_checkpoint_policy(
         if executable is not None:
             return policy_for_profile(executable)
         if layout is not None and not layout[1]:
-            return _flux_refused_policy(layout[0])
+            from src.image_backends.flux_refused_policy import flux_refused_policy_for
+
+            return flux_refused_policy_for(layout[0], str(model_name), family_lookup)
     return _unverified_policy(
         family_value, EVIDENCE_REGISTRY
     )  # sd1/sd2/sd3/flux: labelled, never qualified
@@ -1151,6 +1122,19 @@ class RegistryFamilyLookup:
         if len(outcomes) > 1:
             return CompatibilityProfile(CompatibilityStatus.CONFLICTING, None, ())
         return found[0]
+
+    def verified_sha256(self, model_name: str) -> str | None:
+        """The digest the registry already holds for the one unchanged file this name means; never hashes."""
+
+        from pathlib import Path
+
+        from src.generation_profiles.identity import RegistryShaLookup
+
+        registry = self._get_registry()
+        if self._model_paths is None:
+            return RegistryShaLookup(registry)(model_name)
+        exact = self._model_paths.get(model_name)
+        return None if exact is None else registry.verified_sha256(Path(exact))
 
 
 def registry_variant_lookup(
