@@ -1003,7 +1003,11 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
     def _ensure_owned_runtime(self, label: str = "Qwen-Image", *, warm: bool = False) -> str:
         """``warm``: the warm hold handed this job the process that served the last one."""
 
-        from src.video.comfy_process_manager import ComfyAutostartOff, ComfyStartupError
+        from src.video.comfy_process_manager import (
+            ComfyAutostartOff,
+            ComfyLaunchFailed,
+            ComfyStartupError,
+        )
 
         manager = self._resolve_process_manager(label)
         config = getattr(manager, "config", None)
@@ -1023,7 +1027,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
             )
         # A required flag makes ensure_running refuse to adopt an external ComfyUI on the configured endpoint.
         if not manager.ensure_running(required_flags=REQUIRED_LAUNCH_FLAGS):
-            raise ComfyStartupError("The StableNew-owned ComfyUI did not become healthy")
+            raise ComfyLaunchFailed("The StableNew-owned ComfyUI did not become healthy")
         if not getattr(manager, "owns_process", False):
             raise ComfyStartupError(
                 f"{label} runs only on a ComfyUI that StableNew launched and owns; an external ComfyUI is never used"

@@ -56,7 +56,7 @@ from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.services.runtime_transition_service import RuntimeTransitionError, RuntimeTransitionStatus
-from src.video.comfy_process_manager import ComfyStartupError
+from src.video.comfy_process_manager import ComfyLaunchFailed, ComfyStartupError
 from tests.helpers.comfy_image_fakes import (
     GIB,
     FakeComfyClient,
@@ -240,7 +240,8 @@ def test_autostart_off_refuses_and_an_unhealthy_start_is_released(tmp_path: Path
     with pytest.raises(ComfyStartupError, match="automatic ComfyUI start is off"):
         backend.execute(Pipeline(), request(tmp_path))
     backend, client, manager, _ = make_backend(tmp_path, manager=FakeManager(healthy=False))
-    with pytest.raises(ComfyStartupError, match="did not become healthy"):
+    # Typed as a failed launch, so the queue gives the job its one return, as for a clip.
+    with pytest.raises(ComfyLaunchFailed, match="did not become healthy"):
         backend.execute(Pipeline(), request(tmp_path))
     assert client.payloads == []
 
