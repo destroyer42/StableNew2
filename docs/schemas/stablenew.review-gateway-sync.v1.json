@@ -1796,6 +1796,9 @@
                 "character_pictures": {
                   "$ref": "#/$defs/control_result_character_pictures"
                 },
+                "character_reference": {
+                  "$ref": "#/$defs/control_result_character_reference"
+                },
                 "character_plan": {
                   "$ref": "#/$defs/control_result_character_plan"
                 },
@@ -3124,6 +3127,7 @@
         "item_settings",
         "pose_set",
         "character_pictures",
+        "character_reference",
         "character_plan",
         "motion_scene_save",
         "pack_words_save",
@@ -6467,6 +6471,27 @@
           "if": {
             "properties": {
               "control": {
+                "const": "character_reference"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_character_reference"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "character_plan"
               }
             }
@@ -8782,6 +8807,62 @@
               "type": "boolean"
             }
           }
+        },
+        "running_jobs": {
+          "description": "FARM-2A-4: every running job, this PC's first, with the computer it runs on; empty while nothing runs. running stays the first of them, for a page from before the list. Sent only to a gateway that lists queue_running_jobs.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "job",
+              "label",
+              "detail",
+              "phone",
+              "stopping",
+              "worker"
+            ],
+            "properties": {
+              "job": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "stopping": {
+                "type": "boolean"
+              },
+              "stage": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "started_at": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "worker": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "mac",
+                  "unreadable"
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -9147,7 +9228,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_pictures|character_set|character_starts|characters|face_match|face_models|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_pictures|character_set|character_reference|character_starts|characters|face_match|face_models|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -10676,6 +10757,504 @@
               }
             }
           }
+        }
+      }
+    },
+    "section_body_character_reference": {
+      "description": "CTW-2: the details and reference pictures of each character. checks are the PC's words, a tick or a plain reason; not_checked says what nobody looked at. left_out names the characters that did not fit. A character hidden by the PC's SFW mode is not listed. No path and no file name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "characters",
+        "left_out",
+        "max_pictures",
+        "not_checked"
+      ],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision",
+              "name",
+              "trigger",
+              "class_word",
+              "build_phrase",
+              "confirmed_adult",
+              "confirmed_ai_generated",
+              "pictures"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "trigger": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "class_word": {
+                "enum": [
+                  "",
+                  "woman",
+                  "man"
+                ]
+              },
+              "build_phrase": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "confirmed_adult": {
+                "type": "boolean"
+              },
+              "confirmed_ai_generated": {
+                "type": "boolean"
+              },
+              "pictures": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sha256",
+                    "ok",
+                    "checks"
+                  ],
+                  "properties": {
+                    "sha256": {
+                      "$ref": "#/$defs/sha256"
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "text",
+                          "ok"
+                        ],
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "left_out": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        },
+        "max_pictures": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "not_checked": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "control_params_character_reference": {
+      "description": "CTW-2: create starts a character; details changes its words and confirmations; add takes reference pictures the gateway holds, each by id and digest; remove takes one off by the digest of the section. revision is the one the phone showed: another one refuses settings_stale and nothing is written.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "create",
+            "details",
+            "add",
+            "remove"
+          ]
+        },
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "trigger": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "class_word": {
+          "enum": [
+            "",
+            "woman",
+            "man"
+          ]
+        },
+        "build_phrase": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "confirmed_adult": {
+          "type": "boolean"
+        },
+        "confirmed_ai_generated": {
+          "type": "boolean"
+        },
+        "pictures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "sha256"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "reference": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "act"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "create"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "name",
+              "trigger",
+              "class_word",
+              "build_phrase",
+              "confirmed_adult",
+              "confirmed_ai_generated"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "character"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                },
+                {
+                  "required": [
+                    "pictures"
+                  ]
+                },
+                {
+                  "required": [
+                    "reference"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "details"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "revision",
+              "name",
+              "trigger",
+              "class_word",
+              "build_phrase",
+              "confirmed_adult",
+              "confirmed_ai_generated"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "pictures"
+                  ]
+                },
+                {
+                  "required": [
+                    "reference"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "add"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "revision",
+              "pictures"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "trigger"
+                  ]
+                },
+                {
+                  "required": [
+                    "class_word"
+                  ]
+                },
+                {
+                  "required": [
+                    "build_phrase"
+                  ]
+                },
+                {
+                  "required": [
+                    "confirmed_adult"
+                  ]
+                },
+                {
+                  "required": [
+                    "confirmed_ai_generated"
+                  ]
+                },
+                {
+                  "required": [
+                    "reference"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "remove"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "revision",
+              "reference"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "trigger"
+                  ]
+                },
+                {
+                  "required": [
+                    "class_word"
+                  ]
+                },
+                {
+                  "required": [
+                    "build_phrase"
+                  ]
+                },
+                {
+                  "required": [
+                    "confirmed_adult"
+                  ]
+                },
+                {
+                  "required": [
+                    "confirmed_ai_generated"
+                  ]
+                },
+                {
+                  "required": [
+                    "pictures"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_character_reference": {
+      "description": "The revision that was written, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
         }
       }
     },

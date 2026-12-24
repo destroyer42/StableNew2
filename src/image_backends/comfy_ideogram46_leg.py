@@ -275,7 +275,6 @@ class Ideogram46LegMixin:
         job_part: str,
     ) -> tuple[str, str, dict[str, Any]]:
         from src.image_backends.comfy_image_backend import (
-            ComfyImageExecutionError,
             _cancelled,
             _raise_cancelled,
         )
@@ -290,13 +289,7 @@ class Ideogram46LegMixin:
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
-        response = client.queue_prompt(payload)
-        returned_id = str((response or {}).get("prompt_id") or "").strip()
-        if not returned_id:
-            raise ComfyImageExecutionError(
-                "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
-            )
-        entry = self._wait_for_history(pipeline, request, client, returned_id, profile)  # type: ignore[attr-defined]
+        returned_id, entry = self._run_prompt(pipeline, request, client, payload, profile)  # type: ignore[attr-defined]
         return returned_id, prompt_id, entry
 
     def _execute_ideogram46_on_runtime(

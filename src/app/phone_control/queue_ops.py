@@ -46,6 +46,7 @@ from src.app.phone_control.sections_queue import (
     INBOX_FEATURE,
     MAC_HOLD_FEATURE,
     ORDER_FEATURE,
+    RUNNING_JOBS_FEATURE,
     RUNTIME_HOLD_FEATURE,
     STRAY_FEATURE,
     VIDEO_HOLD_FEATURE,
@@ -55,6 +56,7 @@ from src.app.phone_control.sections_queue import (
     inbox_controls,
     record_of,
     running_job,
+    running_rows,
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.controller.batch_operations_service import BatchOperationsService
@@ -296,16 +298,20 @@ def _mac_cancel(job: Job, words: str) -> CompiledAction:
 
 
 def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
-    running, stopping = running_job(service, service.job_queue.list_active_jobs_ordered())
-    if running is not None and running.job_id == job_id:
+    rows = running_rows(service, service.job_queue.list_active_jobs_ordered())
+    running, stopping = next((row for row in rows if row[0].job_id == job_id), (None, False))
+    if running is not None:
         if stopping:
             raise ActionRefused("no_change")  # already cancelled; the backend is still stopping
         if is_mac_attempt(service.job_queue, job_id):
             return _mac_cancel(running, mac_picture_words(service.job_queue, job_id))
+        if running is not rows[0][0]:
+            # The PC's Cancel would stop the first running job instead.
+            raise ActionRefused("choice_unavailable")
 
         def stop() -> None:
             current, held = running_job(service, service.job_queue.list_active_jobs_ordered())
-            # Cancel stops whatever is running, so it is made only while this job still is.
+            # Cancel stops the first running job, so it is made only while this job is that one.
             if current is None or held or current.job_id != job_id:
                 raise ActionRefused("choice_unavailable")
             app.on_cancel_current_job()
@@ -749,6 +755,24 @@ class QueueOpHandler(ControlHandler):
                 ),
                 BUILD_EVERY,
                 feature=MAC_HOLD_FEATURE,
+                without=RUNNING_JOBS_FEATURE,
+            ),
+            # FARM-2A-4: ``running_jobs``, every running job with its computer, for a gateway that lists it.
+            SectionSource(
+                QueueSectionSource(
+                    context,
+                    batch=True,
+                    runtime=True,
+                    inbox=True,
+                    video=True,
+                    order=True,
+                    decide=True,
+                    stray=True,
+                    mac=True,
+                    workers=True,
+                ),
+                BUILD_EVERY,
+                feature=RUNNING_JOBS_FEATURE,
             ),
         )
 

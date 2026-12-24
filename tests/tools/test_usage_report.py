@@ -493,3 +493,75 @@ def test_empty_match_works_with_since_until_and_session_but_a_window_is_still_re
         usage.main(["--match", ""])
     assert error.value.code == 2
     assert "--since" in capsys.readouterr().err
+
+
+# --- --pr: the figures are written into the pull request (made-up records and a stand-in for gh) ----------------------
+
+
+def _fill(module, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pr: int, body: str) -> str:
+    written: dict[str, str] = {}
+
+    def gh(arguments: list[str], payload: str | None = None) -> str:
+        if payload is None:
+            return json.dumps({"body": body})
+        written.update(json.loads(payload))
+        return ""
+
+    monkeypatch.setattr(module, "_gh", gh)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_EFFORT", "medium")
+    argv = ["--pr", str(pr), "--claude-dir", str(tmp_path / "claude")]
+    argv += ["--codex-dir", str(tmp_path / "codex"), "--marks", str(tmp_path / "marks.json")]
+    assert module.main(argv) == 0
+    return written["body"]
+
+
+def test_pr_fills_the_section_from_this_session_and_skips_a_broken_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _module()
+    log = tmp_path / "claude" / "p" / "s1.jsonl"
+    _write(log, [_claude("2026-12-01T10:00:00Z", "m1", out=50, cwd=r"C:\elsewhere")])
+    log.write_text(log.read_text(encoding="utf-8") + '{"usage": broken\n', encoding="utf-8")
+    template = (
+        "## Model / usage\n\n- Sessions: <host:id>\n- Model and effort: <actual model + effort>\n"
+        "- Measured tokens: <`python tools/usage_report.py` output>\n\n\U0001f916 footer\n"
+    )
+    body = _fill(module, tmp_path, monkeypatch, 7, template)
+    assert "- Sessions: UNAVAILABLE" in body and "s1" not in body
+    assert "- Model and effort: claude-sonnet-5-5 medium" in body
+    assert "output 50," in body and "<" not in body
+    assert "- Measurement window: 2026-12-01T10:00:00+00:00 to " in body
+    assert body.rstrip().endswith("footer")
+
+
+def test_a_session_with_two_pull_requests_is_not_counted_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _module()
+    log = tmp_path / "claude" / "p" / "s1.jsonl"
+    first = _claude("2026-12-01T10:00:00Z", "m1", out=50)
+    _write(log, [first])
+    assert "output 50," in _fill(module, tmp_path, monkeypatch, 7, "Text")
+    _write(log, [first, _claude("2099-01-01T00:00:00Z", "m2", out=70)])
+
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2099, 1, 2, tzinfo=UTC)
+
+    monkeypatch.setattr(module, "datetime", Later)
+    assert "output 70," in _fill(module, tmp_path, monkeypatch, 8, "Text")
+    assert "output 50," in _fill(module, tmp_path, monkeypatch, 7, "Text")  # not the later one's
+
+
+def test_pr_without_a_matching_record_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _module()
+    _write(
+        tmp_path / "claude" / "p" / "other.jsonl", [_claude("2026-12-01T10:00:00Z", "m1", out=5)]
+    )
+    with pytest.raises(SystemExit, match="not changed"):
+        _fill(module, tmp_path, monkeypatch, 7, "Text")
+    assert not (tmp_path / "marks.json").exists()

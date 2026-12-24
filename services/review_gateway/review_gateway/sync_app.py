@@ -79,6 +79,7 @@ PAGE_LIMIT = 500
 #: control.
 #: ``character_pictures`` (CHAR-TRAIN-3B1): the ``character_pictures`` section and control.
 #: ``character_set`` (CHAR-TRAIN-3B2): the ``character_set`` section, and the control's acts ``missing`` and ``export``.
+#: ``character_reference`` (CTW-2): the ``character_reference`` section and control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
@@ -117,6 +118,7 @@ PAGE_LIMIT = 500
 #: ``queue_op`` ``stop_stray`` (no target).
 #: ``queue_mac_hold`` (FARM-6A): the ``queue`` section's ``mac_hold`` (the job open on the Mac) and ``queue_op``
 #: ``mac_check``, ``mac_release`` and ``mac_release_unreadable`` with a ``{job}`` target.
+#: ``queue_running_jobs`` (FARM-2A-4): the ``queue`` section's ``running_jobs``, every running job with its ``worker``.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new

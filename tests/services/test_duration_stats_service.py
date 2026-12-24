@@ -293,6 +293,7 @@ class TestNoneHistoryStore(unittest.TestCase):
         """Should not crash with None store."""
         service = DurationStatsService(None)
         service.refresh()  # Should not raise
+        assert service.get_estimate_for_chain(["txt2img"]) is None
 
     def test_estimates_with_none_store(self) -> None:
         """Should return None estimates with no store."""

@@ -190,9 +190,11 @@ def test_status(served):
     assert status == {
         "paused": False,
         "running": {"id": "r1", "kind": "queue", "stopping": False},
+        "running_jobs": [{"id": "r1", "kind": "queue", "stopping": False, "worker": "local"}],
         "queued_count": 2,
         "queued_ids": ["a", "b"],
         "idle": False,
+        "pc_idle": False,
     }
 
 

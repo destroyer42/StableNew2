@@ -68,7 +68,8 @@ def test_a_server_the_test_process_bound_itself_stays_reachable(
 ) -> None:
     monkeypatch.setattr(host_isolation, "_bound_ports", {live_runtime})
 
-    socket.create_connection(("127.0.0.1", live_runtime), timeout=2.0).close()
+    with socket.create_connection(("127.0.0.1", live_runtime), timeout=2.0) as connection:
+        assert connection.getpeername()[1] == live_runtime
 
 
 def test_other_ports_and_hosts_are_left_alone() -> None:

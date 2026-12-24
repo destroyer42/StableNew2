@@ -1,6 +1,7 @@
 // CHAR-TRAIN-2B and CTW-1: "Characters" under More. The PC's characters and, for each, the training walkthrough
-// (walk.js): the steps, what the coach says, what is missing and what to do next. What is trained is chosen here, the
-// training pictures are planned and queued here (pictures.js), and rating goes to To Rate; the rest is the PC's. From an older PC or gateway, and for a
+// (walk.js): the steps, what the coach says, what is missing and what to do next. A character is started and gets its
+// reference pictures here (reference.js), what is trained is chosen here, the training pictures are planned and queued
+// here (pictures.js), and rating goes to To Rate; the rest is the PC's. From an older PC or gateway, and for a
 // character without a walk, it is the six training steps, read only: a step the app cannot do yet says why. With no
 // "characters" section (an older PC, or the gateway's feature off) the row is not shown.
 
@@ -8,6 +9,7 @@ import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { PICTURES, PICTURE_SET } from "./pictures.js";
+import { REFERENCE, newCharacterNodes, referenceOf, takesReference } from "./reference.js";
 import { walkNodes } from "./walk.js";
 
 const NAME = "characters";
@@ -25,8 +27,9 @@ const said = (one) => (one.walk && coach() ? `${one.walk.place} · ${one.walk.ne
 // After a save: the list is read again until it holds what was saved, so that the character opens as it is now.
 async function untilSaved(id, revision) {
   for (let left = SAVED_TRIES; left; left -= 1) {
-    await refreshSection(NAME, 0);
-    if ((found(id)?.walk?.revision ?? 0) >= revision) return;
+    await Promise.all([NAME, REFERENCE].map((name) => refreshSection(name, 0)));
+    const seen = Math.min(found(id)?.walk?.revision ?? 0, takesReference() ? (referenceOf(id)?.revision ?? 0) : Infinity);
+    if (seen >= revision) return;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
@@ -96,6 +99,29 @@ function showCharacter(id, at = 0, message = "") {
   ]);
 }
 
+// CTW-2: start a character here. The list holds it as soon as the PC has sent its new one.
+function showNew(message = "", draft = null) {
+  let made = "";
+  render([
+    el("h2", { text: "New character" }),
+    message ? el("p", { class: "error", hook: "characters.refused", text: message }) : null,
+    ...newCharacterNodes({
+      close,
+      draft,
+      again: showNew,
+      list: () => (found(made) ? showCharacter(made) : showList()),
+      saved: ({ character, revision }) => {
+        made = character || "";
+        void untilSaved(made, revision);
+      },
+    }),
+    el("div", { class: "sheet-actions" }, [
+      el("button", { type: "button", hook: "characters.back", text: "Back", onclick: showList }),
+      el("button", { type: "button", text: "Close", onclick: close }),
+    ]),
+  ]);
+}
+
 function showList() {
   const all = list() || [];
   render([
@@ -116,7 +142,10 @@ function showList() {
             ]),
           ),
         )
-      : el("p", { class: "muted", text: "No characters yet. Make one on the PC." }),
+      : el("p", { class: "muted", text: takesReference() ? "No characters yet." : "No characters yet. Make one on the PC." }),
+    takesReference()
+      ? el("button", { type: "button", class: "wide primary", hook: "characters.new", text: "New character", onclick: () => showNew() })
+      : null,
     el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: close })]),
   ]);
 }
@@ -145,7 +174,7 @@ const row = () =>
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET].map((name) => refreshSection(name)));
+  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET, REFERENCE].map((name) => refreshSection(name)));
 }
 
 export default {

@@ -124,6 +124,17 @@ EXAMPLES = {
             "rows": ["r001", "r002"],
         },
     ),
+    # CTW-2: a character's reference pictures, each by id and digest; no target.
+    "character_reference": (
+        {},
+        {
+            "step": "prepare",
+            "act": "add",
+            "character": "char-a",
+            "revision": 2,
+            "pictures": [{"library_id": "d" * 32, "sha256": "e" * 64}],
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},

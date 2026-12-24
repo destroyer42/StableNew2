@@ -142,6 +142,7 @@ class Env:
         self.library = OutputLibrary(self.root, "review-gateway", lambda: None)
         self.repository = JobRepository(tmp_path / "jobs.sqlite3")
         self.runner = Mock(is_running=lambda: True)
+        self.runner.running_jobs = lambda: [job for job in [self.runner.current_job] if job]
         self.runner.run_njr.side_effect = AssertionError("a phone job reached the runner directly")
         self.jobs = JobService(JobQueue(repository=self.repository), runner=self.runner)
         self.submitted: list[tuple[tuple, SubmissionPolicy | None]] = []

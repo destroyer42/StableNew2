@@ -1,6 +1,6 @@
 // CTW-1: one character's walkthrough, the same the PC's Character Training tab draws (src/characters/coaching.py): the
 // step bar, what the coach says, the checklist and the one next action. The first step chooses what is trained, saved
-// after "Check with the PC"; the pictures and rate steps show the picture plan (pictures.js). A step that cannot be done yet says so in words.
+// after "Check with the PC"; step 2 holds the reference pictures (reference.js); the pictures and rate steps show the picture plan (pictures.js). A step that cannot be done yet says so in words.
 
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest } from "../../core/ask.js";
@@ -8,6 +8,7 @@ import { refusalText } from "../../core/catalog.js";
 import { closeSheet, el } from "../../core/dom.js";
 import { checkButton, checkWithPc } from "../../core/flow.js";
 import { picturesNodes, PICTURE_ACTIONS, sittingOf, viewOf } from "./pictures.js";
+import { referenceNodes, takesReference } from "./reference.js";
 
 const CONTROL = "character_plan";
 const MARKS = { done: "✓", waiting_for_owner: "!", running: "…", failed: "✕", cancelled: "✕", not_needed: "–" };
@@ -48,7 +49,7 @@ function checklist(gate) {
 }
 
 // The one thing to do now. What the phone cannot do is said, not offered as a button.
-function nextAction(one, handlers, shown) {
+function nextAction(one, handlers, shown, atReference) {
   const { walk } = one;
   const { next } = walk;
   const pictures = PICTURE_ACTIONS.includes(next.id);
@@ -74,7 +75,10 @@ function nextAction(one, handlers, shown) {
         })
       : null,
     pictures && !viewOf(one.id) ? muted("Do this on the PC: Character Training.") : null,
-    next.id === "edit_character" ? muted("Do this on the PC: Character Training, Edit character.") : null,
+    next.id === "edit_character" && takesReference() && !atReference
+      ? el("button", { type: "button", class: "wide", hook: "characters.reference.open", text: "Open this step", onclick: () => handlers.open(2) })
+      : null,
+    next.id === "edit_character" && !takesReference() ? muted("Do this on the PC: Character Training, Edit character.") : null,
   ]);
 }
 
@@ -153,7 +157,8 @@ export function walkNodes(one, coach, at, handlers) {
     step.advice ? el("div", { class: "character-coach", hook: "characters.advice" }, [heading("AI advice"), el("p", { text: step.advice })]) : null,
     step.id === "type" ? choices(one, coach, handlers) : null,
     ...checklist(here.gate),
-    nextAction(one, handlers, onPictures),
+    nextAction(one, handlers, onPictures, step.id === "reference"),
+    ...(step.id === "reference" ? referenceNodes(one, handlers) : []),
     ...(onPictures ? picturesNodes(one, handlers) : []),
   ];
 }

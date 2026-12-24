@@ -253,7 +253,8 @@ def test_the_queue_section_says_this_pc_cancels_a_batch_only_for_a_gateway_that_
         ("queue_order", "queue_inbox_decide"),
         ("queue_inbox_decide", "queue_stray_stop"),
         ("queue_stray_stop", "queue_mac_hold"),
-        ("queue_mac_hold", ""),
+        ("queue_mac_hold", "queue_running_jobs"),
+        ("queue_running_jobs", ""),
     ]
     for source in sources[1:]:
         assert [section.body.get("batch_cancel") for section in source.build()] == [True]

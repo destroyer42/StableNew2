@@ -173,7 +173,7 @@ def test_no_record_repeats_a_key(relative) -> None:
     """``json.loads`` keeps the last copy of a repeated key, so an edit to the first copy would be silently ignored."""
 
     text = (ROOT / relative).read_text(encoding="utf-8")
-    json.loads(text, object_pairs_hook=_refuse_duplicate_keys)
+    assert json.loads(text, object_pairs_hook=_refuse_duplicate_keys)  # the hook raises on a repeat
 
 
 def test_the_duplicate_key_check_catches_a_repeated_key() -> None:

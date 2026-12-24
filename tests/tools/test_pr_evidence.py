@@ -535,3 +535,26 @@ def test_narrow_still_needs_model_and_effort() -> None:
 def test_standard_and_architectural_without_numbers_still_fail() -> None:
     for cls in ("Standard", "Architectural"):
         assert "MISSING_FIELD" in codes(body(usage=_NO_NUMBERS, cls=cls)), cls
+
+
+# --- USAGE-LEDGER-COVERAGE: missing token figures fail the job -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "overrides, expected",
+    [
+        ({}, 0),
+        ({"body": body(usage={"Measured tokens": None})}, 1),
+        ({"body": body(usage={"Measured tokens": "lots"})}, 1),
+        ({"body": body(usage={"Measured tokens": "UNAVAILABLE"})}, 1),
+        ({"body": body(usage={"Measured tokens": "UNAVAILABLE: records gone"})}, 0),
+        ({"body": body(usage={"Measured tokens": None}, cls="Narrow")}, 0),
+        ({"body": "", "draft": True}, 0),
+        ({"body": "", "user": {"type": "Bot"}}, 0),
+        ({"body": "", "user": {"type": "User"}}, 1),
+    ],
+)
+def test_a_ready_pull_request_without_token_figures_fails(
+    tmp_path: Path, overrides: dict, expected: int
+) -> None:
+    assert ev.main(["--event", str(_event(tmp_path, _pull(**overrides)))]) == expected

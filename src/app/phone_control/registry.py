@@ -10,6 +10,7 @@ from types import MappingProxyType
 from src.app.phone_control import (
     assist,
     character_pictures,
+    character_reference,
     characters,
     clip_batch,
     clips,
@@ -58,6 +59,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "file_upload": file_upload.HANDLER,  # PHONE-UPLOAD
         "character_plan": characters.HANDLER,  # CTW-1
         "character_pictures": character_pictures.HANDLER,  # CHAR-TRAIN-3B1
+        "character_reference": character_reference.HANDLER,  # CTW-2
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

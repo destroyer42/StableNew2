@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from src.utils import process_inspector_v2
@@ -190,9 +192,26 @@ def test_iter_python_processes_returns_py_only(monkeypatch) -> None:
 
 
 def test_hold_process_scan_lock_is_reentrant() -> None:
+    lock = process_inspector_v2._PROCESS_SCAN_LOCK
+
+    def free_for_another_thread(timeout: float) -> bool:
+        got: list[bool] = []
+
+        def attempt() -> None:
+            got.append(lock.acquire(timeout=timeout))
+            if got[0]:
+                lock.release()
+
+        thread = threading.Thread(target=attempt)
+        thread.start()
+        thread.join(timeout + 5.0)
+        return got == [True]
+
     with process_inspector_v2.hold_process_scan_lock():
         with process_inspector_v2.hold_process_scan_lock():
-            assert True
+            assert not free_for_another_thread(0.0)
+        assert not free_for_another_thread(0.0)  # the outer hold is still in force
+    assert free_for_another_thread(5.0)
 
 
 def test_iter_stablenew_like_processes_filters(monkeypatch) -> None:

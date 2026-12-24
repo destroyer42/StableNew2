@@ -738,6 +738,7 @@ def test_t49_two_native_pdh_queries_can_coexist_in_one_process():
     for query in (first, second):
         query.add(sp.PdhProvider.PAGES)
         query.collect()
+        assert list(query._counters) == [sp.PdhProvider.PAGES]
         query.close()
 
 

@@ -42,6 +42,7 @@ request. Buttons do not need any.
 
 <!-- pages:begin (python tools/help_wiki.py build) -->
 
+- [The character and its reference pictures](characters/reference.md): Who the character is, in a few fixed words, and the pictures that show how they look.
 - [ADetailer face pass](faces/adetailer.md): Finds faces after the picture is made and redraws them for more detail.
 - [ADetailer denoise](faces/adetailer-denoise.md): How strongly ADetailer redraws the face or hand it found. Low keeps the original, high makes a new one.
 - [ADetailer mask blur](faces/adetailer-mask.md): Softens the edge of the redrawn area, so the repair blends into the picture.

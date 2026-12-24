@@ -1,22 +1,29 @@
 # Subsystem: Video
 # Role: Decide that a dispatched ComfyUI prompt is stuck, long before the workflow's full time limit.
 
-"""Two early endings for the wait on one ComfyUI prompt (COMFY-VIDEO-STALL). No I/O: the wait loop feeds what it saw.
+"""Early endings for the wait on one ComfyUI prompt, clip or picture. No request here: the wait loop feeds what it saw.
 
 - The prompt is gone: ComfyUI answered, again and again for ``PROMPT_MISSING_SECONDS``, that it is in neither its queue
   nor its history. Such a prompt can never finish.
 - Sampling is frozen: the progress socket is open, the sampler is between two of its steps, and the step has not moved
   for ``sampling_stall_seconds``.
 
-Loading models, encoding, the first step of a sampler pass, decoding and saving report no sampling step, so they are
-never judged; neither is a prompt that waits in the queue, or one whose progress socket is closed. The workflow's full
-limit still ends those. An unanswered poll proves nothing: it restarts the first clock and does not advance the second.
+- Nothing moves outside sampling (loading, the first step, decoding, saving): the socket is open and has brought no event
+  of this prompt for ``quiet_seconds``.
+- The socket was lost and opening it again brought no event of this prompt either, for ``lost_socket_seconds``.
+- ComfyUI says nothing at all, neither an answer to a status poll nor an event, for ``quiet_seconds``.
+
+A prompt that waits in the queue is not judged, nor is one that never had a socket while ComfyUI answers: the full limit
+ends those. One unanswered poll proves nothing: it restarts the first clock and does not advance the second.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from src.video.comfy_progress import ComfyPromptProgress
 
 PROMPT_MISSING_SECONDS = 60.0
 #: A healthy step may be slow (an offloaded model, a context-window clip runs the model several times per step), so the
@@ -25,8 +32,20 @@ PROMPT_MISSING_SECONDS = 60.0
 SAMPLING_STALL_FLOOR_SECONDS = 600.0
 SAMPLING_STALL_SHARE_OF_LIMIT = 0.25
 SAMPLING_STALL_SLOWEST_STEPS = 5.0
+#: One node may work this long without an event. Measured: at most 451 s for all finishing nodes of a prompt together and
+#: 71 s for a decode (139 clip records, December 2026), so twice the longest. It also reads the largest model set (39 GB,
+#: LTX-2.5) at 43 MB/s. A longer workflow gets a quarter of its full limit, like a sampling step.
+QUIET_FLOOR_SECONDS = 900.0
+#: Without a socket a slow job looks like a stuck one, so this is longer than the longest whole prompt on record (1,383 s
+#: of 1,037), or half the full limit for a longer workflow.
+LOST_SOCKET_FLOOR_SECONDS = 1800.0
+LOST_SOCKET_SHARE_OF_LIMIT = 0.5
+#: A picture's full limit is only 600 to 900 s, below the floors above, so no clock may use more than half of it. The
+#: 300 to 450 s left for one node read a 20 GB model at 45 to 70 MB/s; the slowest first step on record took 60 s.
+PICTURE_MOST_OF_LIMIT = 0.5
 #: One wait between two answered polls counts for at most this long, so a PC that slept is not a stall.
 _MAX_COUNTED_GAP_SECONDS = 30.0
+_WORTH_SAYING_SECONDS = 60.0
 
 
 def prompt_state(
@@ -64,10 +83,19 @@ def prompt_stalled(prompt_id: str, waited_seconds: float, reason: str) -> Timeou
 class PromptStallWatch:
     """What the wait loop has seen of one prompt; each method returns the reason to give up, or ``None``."""
 
-    def __init__(self, full_limit_seconds: float) -> None:
-        self._base_limit = max(
-            SAMPLING_STALL_FLOOR_SECONDS, SAMPLING_STALL_SHARE_OF_LIMIT * full_limit_seconds
+    def __init__(self, full_limit_seconds: float, *, most_of_limit: float = 1.0) -> None:
+        share = SAMPLING_STALL_SHARE_OF_LIMIT * full_limit_seconds
+        self._most = most_of_limit * full_limit_seconds
+        self._base_limit = max(SAMPLING_STALL_FLOOR_SECONDS, share)
+        self._quiet_limit = max(QUIET_FLOOR_SECONDS, share)
+        self.lost_socket_seconds = max(
+            LOST_SOCKET_FLOOR_SECONDS, LOST_SOCKET_SHARE_OF_LIMIT * full_limit_seconds
         )
+        self._progress: ComfyPromptProgress | None = None
+        self._signs = 0
+        self._quiet = 0.0
+        self._silent = 0.0
+        self._looked: float | None = None
         self._missing_since: float | None = None
         self._pending = False
         self._step: tuple[str, int, int] | None = None
@@ -77,10 +105,70 @@ class PromptStallWatch:
 
     @property
     def sampling_stall_seconds(self) -> float:
-        return max(self._base_limit, SAMPLING_STALL_SLOWEST_STEPS * self._slowest)
+        return min(self._most, max(self._base_limit, SAMPLING_STALL_SLOWEST_STEPS * self._slowest))
 
-    def unanswered(self) -> None:
+    @property
+    def quiet_seconds(self) -> float:
+        return min(self._most, self._quiet_limit)
+
+    def unanswered(self, progress: ComfyPromptProgress | None, now: float) -> str | None:
+        """A status poll got no answer; the socket may still have brought something."""
+
         self._missing_since = None
+        if progress is not None:
+            progress.poll()
+        return self._saw_signs(progress, now, answered=False)
+
+    def saw_progress(self, progress: ComfyPromptProgress | None, now: float) -> str | None:
+        """A status poll was answered and ``progress`` has been polled."""
+
+        return self._saw_signs(progress, now, answered=True) or self.saw_step(
+            progress.sampling_step() if progress is not None else None, now
+        )
+
+    def last_known(self) -> str:
+        """What the full limit's own failure adds: what this prompt was last seen doing."""
+
+        if self._silent >= _WORTH_SAYING_SECONDS:
+            return f"; {self._silent_text()}"
+        if self._pending:
+            return "; it was still waiting in ComfyUI's queue"
+        return f"; {self._quiet_text()}" if self._quiet >= _WORTH_SAYING_SECONDS else ""
+
+    def _saw_signs(
+        self, progress: ComfyPromptProgress | None, now: float, *, answered: bool
+    ) -> str | None:
+        gap = 0.0 if self._looked is None else min(now - self._looked, _MAX_COUNTED_GAP_SECONDS)
+        self._looked, self._progress = now, progress
+        signs = 0 if progress is None else progress.signs
+        news, self._signs = signs != self._signs, signs
+        self._silent = 0.0 if answered or news else self._silent + gap
+        # Between two sampling steps ``saw_step`` judges, with its own limit.
+        judged = progress is not None and not self._pending and progress.sampling_step() is None
+        self._quiet = self._quiet + gap if judged and not news else 0.0
+        if self._silent >= max(self.quiet_seconds, self.sampling_stall_seconds):
+            return self._silent_text()
+        hears = progress is not None and progress.hears
+        limit = self.quiet_seconds if hears else self.lost_socket_seconds
+        return self._quiet_text() if self._quiet >= limit else None
+
+    def _silent_text(self) -> str:
+        return (
+            f"ComfyUI said nothing at all for {self._silent:.0f} s, no answer to a status request and "
+            f"no progress{self._doing()}"
+        )
+
+    def _quiet_text(self) -> str:
+        if self._progress is not None and self._progress.hears:
+            return f"no progress for {self._quiet:.0f} s outside sampling{self._doing()}"
+        return (
+            f"the progress socket was lost and opening it again brought no news for "
+            f"{self._quiet:.0f} s{self._doing()}"
+        )
+
+    def _doing(self) -> str:
+        doing = self._progress.last_activity() if self._progress is not None else ""
+        return f" (last seen: {doing})" if doing else ""
 
     def saw_state(self, state: str, now: float) -> str | None:
         self._pending = state == "pending"
@@ -115,4 +203,10 @@ class PromptStallWatch:
         return f"sampling stopped at step {step[1]}/{step[2]}: no progress for {self._still:.0f} s"
 
 
-__all__ = ["PROMPT_MISSING_SECONDS", "PromptStallWatch", "prompt_stalled", "prompt_state"]
+__all__ = [
+    "PICTURE_MOST_OF_LIMIT",
+    "PROMPT_MISSING_SECONDS",
+    "PromptStallWatch",
+    "prompt_stalled",
+    "prompt_state",
+]
