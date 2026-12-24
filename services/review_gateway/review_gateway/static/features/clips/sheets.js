@@ -211,6 +211,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
     helpers.show(allTake);
+    helpers.startWith(allTake && (running.length ? running : [engine]).every((candidate) => candidate?.supports?.includes("default_helpers")));
     ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
     const ends = endsOnPicture(engine);

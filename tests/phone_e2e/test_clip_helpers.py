@@ -36,7 +36,9 @@ def _narrow_phone(phone) -> None:
     phone.set_viewport_size(viewport(PHONE))
 
 
-def publish_engines(gateway, *, helpers: bool = True, vary: bool = True) -> None:
+def publish_engines(
+    gateway, *, helpers: bool = True, vary: bool = True, default: bool = False
+) -> None:
     full = engine(FULL, "A14B full picture", recommended=True)
     ltx = engine(LTX, "LTX-2.5", approved=False, experimental=True, attest=TICK)
     body: dict[str, Any] = {"engines": [full, ltx]}
@@ -45,6 +47,8 @@ def publish_engines(gateway, *, helpers: bool = True, vary: bool = True) -> None
         body["helper_loras"] = CATALOG
         if vary:  # a PC that can vary them says so on the engines that take them
             full["supports"] = [*full["supports"], "vary_helpers"]
+        if default:  # a PC whose new clips start with its first helpers
+            full["supports"] = [*full["supports"], "default_helpers"]
     section = {
         "schema_version": SCHEMA_VERSION,
         "type": "catalog_section",
@@ -442,3 +446,41 @@ def test_again_offers_which_helper(phone, gateway) -> None:
         "key": "helper_1",
         "values": ["helper-b", "helper-low"],
     }
+
+
+def test_a_new_clip_starts_with_the_pcs_default_helpers_and_they_can_be_changed(
+    phone, gateway
+) -> None:
+    gateway.publish("one")
+    publish_engines(gateway, default=True)
+    reviewing(phone, gateway)
+    open_action(phone, "Make clip")
+    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("helper-a")
+    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("helper-b")
+    expect(strength(phone, 1, "high")).to_have_value("0.9")
+    expect(strength(phone, 2, "low")).to_have_value("0.6")
+    fits(phone)
+
+    strength(phone, 1, "high").select_option("0.7")
+
+    assert asked(phone, gateway)["settings"] == {
+        "helper_1": "helper-a",
+        "helper_1_high": 0.7,
+        "helper_1_low": 0.9,
+        "helper_2": "helper-b",
+        "helper_2_high": 0.6,
+        "helper_2_low": 0.6,
+    }
+
+
+def test_a_new_clips_default_helpers_can_be_taken_off(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_engines(gateway, default=True)
+    reviewing(phone, gateway)
+    open_action(phone, "Make clip")
+    pick(phone, 1, "helper-b")  # it moves up: a helper is used once
+    expect(phone.get_by_label("Helper 2", exact=True)).to_have_value("none")
+    pick(phone, 2, "none")
+    pick(phone, 1, "none")
+
+    assert "helper_1" not in asked(phone, gateway).get("settings", {})

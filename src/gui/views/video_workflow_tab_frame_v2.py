@@ -1072,7 +1072,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.finish_panel.restore(
             None
         )  # VID-FINISH: a new Make Video starts untrimmed and unlooped
-        self.helper_loras_panel.restore(None)  # WAN-LORA: and without helpers
+        self.helper_loras_panel.new_clip()  # WAN-LORA: with the workflow's default helpers
         self.ltx_lora_panel.restore(None)  # VIDEO-LORA-LTX25: and without a LoRA
 
         controller = self._experiment_controller()
@@ -1597,7 +1597,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         interpolation = state.get("interpolation")
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
         self.finish_panel.restore(state.get("finishing"), state.get("interpolation"))
-        self.helper_loras_panel.restore(state.get("helper_loras"))  # likewise: none chosen
+        # likewise: none chosen. A form saved on an engine without helpers never said anything about them.
+        if "helper_loras" in state or self.helper_loras_panel.projection:
+            self.helper_loras_panel.restore(state.get("helper_loras"))
         self.ltx_lora_panel.restore(state.get("ltx_loras"))
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))
