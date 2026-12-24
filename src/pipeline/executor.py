@@ -26,6 +26,7 @@ from src.api.types import GenerateError, GenerateErrorCode
 from src.api.webui_process_manager import get_global_webui_process_manager
 from src.config import app_config  # noqa: F401 - patched here by the ADetailer trace tests
 from src.pipeline.backend_setting_evidence import setting_values
+from src.pipeline.forge_module_record import manifest_extras
 from src.pipeline.generation_dispatcher import (
     EXTERNAL_WEBUI_STALL_ACTION_REQUIRED,  # noqa: F401 - imported from here by the stall tests
     DispatchPorts,
@@ -465,7 +466,7 @@ class Pipeline:
     def _write_manifest_file(self, **manifest: Any) -> None:
         write_manifest_file(
             write_json=atomic_write_json,
-            extra=getattr(self, "_current_phone_settings", None),
+            extra=manifest_extras(self),
             **manifest,
         )
 
@@ -781,7 +782,6 @@ class Pipeline:
                 self._record_vae_switch()
             return
 
-        # Handle VAE switching (independent of model - always execute if vae_name provided)
         self._current_modules = None
         try:
             if vae_name:

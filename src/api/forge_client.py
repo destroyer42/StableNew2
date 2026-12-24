@@ -86,6 +86,9 @@ def module_set_key(names: Sequence[str] | None) -> list[str]:
 class ForgeWebUIClient(SDWebUIClient):
     """``SDWebUIClient`` with Forge Neo's VAE/module contract."""
 
+    #: The last module read-back (file names; ``None`` = unknown), for the job manifest. Never used to decide.
+    observed_modules: list[str] | None = None
+
     @staticmethod
     def _get_default_adetailer_models() -> list[str]:
         """Detectors to advertise when the endpoint's own list is unavailable: only the managed runtime's accepted set.
@@ -303,6 +306,7 @@ class ForgeWebUIClient(SDWebUIClient):
                 logger.debug("Skipping Forge module write; reason=%s", reason)
             return False
 
+        self.observed_modules = None  # unknown until the write is read back
         with self._request_context(
             "post",
             "/sdapi/v1/options",
@@ -328,6 +332,7 @@ class ForgeWebUIClient(SDWebUIClient):
         """Effective ``forge_additional_modules`` as file basenames; ``None`` when unreadable."""
 
         endpoint = "/sdapi/v1/options"
+        self.observed_modules = None
         if self._resource_endpoint_on_cooldown(endpoint):
             return None
 
@@ -346,8 +351,10 @@ class ForgeWebUIClient(SDWebUIClient):
         self._clear_resource_endpoint_failure(endpoint)
         modules = data.get(FORGE_MODULES_OPTION) if isinstance(data, dict) else None
         if not isinstance(modules, list):
-            return []
-        return [os.path.basename(str(item).replace("\\", "/")) for item in modules if item]
+            return []  # the manifest keeps "unknown": an answer without the option is not "none"
+        names = [os.path.basename(str(item).replace("\\", "/")) for item in modules if item]
+        self.observed_modules = list(names)
+        return names
 
     def get_current_vae(self) -> str | None:
         names = self.get_additional_modules()

@@ -32,6 +32,7 @@ from src.pipeline.config_contract_v26 import (
     extract_adaptive_refinement_intent,
     validate_train_lora_execution_config,
 )
+from src.pipeline.forge_module_record import start_job_manifest_record
 from src.pipeline.image_admission import IMAGE_STAGE_NAMES, require_image_plan
 from src.pipeline.image_performance import (
     METADATA_KEY as IMAGE_PERFORMANCE_KEY,
@@ -1322,14 +1323,13 @@ class PipelineRunner:
     def _stamp_run_identity(self, njr: NormalizedJobRecord) -> None:
         """Tell the executor which job (and NJR identity) its artifacts belong to."""
 
-        # PR-PIPE-001: Set current job ID on executor for manifest tracking
         self._pipeline._current_job_id = njr.job_id
         # NAME-INFO: pack, prompt and variant travel in each image, so a later reprocess or clip can name them.
         names = self._job_output_names
         self._pipeline._current_pack_block = names.pack_block() if names is not None else None
         # PHONE-REWORK-KNOBS: what a phone changed, and any sampling lock, are written into each stage manifest.
         manifest_extra = {**phone_settings_block(njr.extra_metadata), **lock_manifest_block(njr.extra_metadata)}
-        setattr(self._pipeline, "_current_phone_settings", manifest_extra)  # noqa: B010
+        start_job_manifest_record(self._pipeline, manifest_extra)
         self._pipeline._provenance_incomplete = []
         try:
             from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
