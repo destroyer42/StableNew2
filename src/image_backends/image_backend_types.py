@@ -142,6 +142,18 @@ def configured_image_backend_id() -> str:
     return resolve_configured_webui_runtime_identity(settings)
 
 
+def new_job_image_backend_id(model_name: str | None) -> str:
+    """The engine a NEW job of this model is constructed for: the model's required one, else the configured one.
+
+    Checks that run before a job exists (the pack lists and pack validation) ask this, so they judge the same engine
+    ``normalize_image_backend_options`` will stamp.
+    """
+
+    from src.image_backends.model_backend_routing import required_backend_for_model
+
+    return required_backend_for_model(model_name) or configured_image_backend_id()
+
+
 def normalize_image_backend_options(
     existing_options: Any,
     *,
