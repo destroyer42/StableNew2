@@ -251,14 +251,19 @@ class TrainingPictures:
         outfits: Sequence[str] | None = None,
         settings: Sequence[str] | None = None,
         seen: str = "",
+        receipt: str = "",
     ) -> StepRun:
-        """A new plan, or the plan ``seen`` made again with other lists. A plan with a batch in it stays as it is."""
+        """A new plan, or the plan ``seen`` made again with other lists. A plan with a batch in it stays as it is.
+
+        ``receipt`` names a phone's request: the same request again finds the plan it made."""
 
         if made not in MADE_CHOICES:
             raise StepRefused(f"Choose one of {', '.join(map(str, MADE_CHOICES))} pictures.")
         character = self.runs.require_ready(character_id)
         old = self.newest(character_id)
         old = old if old is not None and old.rows else None
+        if old is not None and receipt and old.inputs.settings.get("receipt") == receipt:
+            return old
         if (old.run_id if old else "") != seen:
             raise StepRefused(_CHANGED)
         if old is not None and old.state != NOT_STARTED:
@@ -293,7 +298,7 @@ class TrainingPictures:
             plan=plan,
             seeds=[item["seed"] for item in plan["items"]],
             recipe=KLEIN,
-            settings={"made": made, "source": kind, **lists},
+            settings={"made": made, "source": kind, "receipt": receipt, **lists},
             rows={item["id"]: {"tool": KLEIN} for item in plan["items"]},
             replacing=old.run_id if old else "",
         )

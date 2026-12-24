@@ -65,7 +65,9 @@ def failed_words(row: Row) -> str:
 
 def _seconds_between(earlier: Any, later: str) -> float:
     try:
-        return (datetime.fromisoformat(later) - datetime.fromisoformat(str(earlier))).total_seconds()
+        return (
+            datetime.fromisoformat(later) - datetime.fromisoformat(str(earlier))
+        ).total_seconds()
     except (TypeError, ValueError):
         return float(_JUST_QUEUED_SECONDS)
 

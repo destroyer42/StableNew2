@@ -17,19 +17,24 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.characters_fixture import characters_body, coached_body
+from tests.phone_e2e.characters_fixture import (
+    characters_body,
+    coached_body,
+    making_body,
+    pictures_body,
+)
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 
 
-def publish_characters(gateway, body=None) -> None:
+def publish_characters(gateway, body=None, name: str = "characters") -> None:
     body = body or characters_body()
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     response = gateway.sync.put(
-        "/sync/v1/catalog-sections/characters",
+        f"/sync/v1/catalog-sections/{name}",
         json={
             "schema_version": SCHEMA_VERSION,
             "type": "catalog_section",
-            "name": "characters",
+            "name": name,
             "revision": hashlib.sha256(canonical.encode()).hexdigest(),
             "published_at": gateway.clock.stamp(),
             "truncated": False,
@@ -81,12 +86,12 @@ def test_the_list_and_the_steps_are_read_only(phone, gateway) -> None:
     expect(hook(phone, "characters.list")).to_be_visible()
 
 
-def controls(gateway, step: str) -> list[dict[str, Any]]:
+def controls(gateway, step: str, control: str = "character_plan") -> list[dict[str, Any]]:
     return [
         record
         for record in gateway.outbox()
         if record["kind"] == "control_request"
-        and record["control_request"]["control"] == "character_plan"
+        and record["control_request"]["control"] == control
         and record["control_request"]["params"]["step"] == step
     ]
 
@@ -207,3 +212,91 @@ def test_a_refused_plan_says_why_where_it_was_chosen(phone, gateway) -> None:
 
     expect(hook(phone, "characters.refused")).to_contain_text("settings changed on the PC")
     expect(hook(phone, "characters.choices")).to_be_visible()
+
+
+def open_pictures(phone, gateway) -> None:
+    publish_characters(gateway, pictures_body(), "character_pictures")
+    open_more(phone, gateway, body=making_body())
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.character_pictures'))"),
+        what="the picture plans on the phone",
+        page=phone,
+    )
+    hook(phone, "characters.row").click()
+
+
+def test_the_shown_rows_are_asked_for_and_a_refusal_says_why(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "characters.open.char-b").click()
+    expect(hook(phone, "characters.pictures.table")).to_contain_text("Close-up")
+    expect(phone.locator("#characters-sheet")).to_contain_text("Out of memory")
+    hook(phone, "characters.pictures.queue").click()
+
+    (asked,) = wait_for(
+        lambda: controls(gateway, "prepare", "character_pictures"), what="the batch's check"
+    )
+    assert asked["control_request"]["params"] == {
+        "step": "prepare",
+        "character": "char-b",
+        "act": "queue",
+        "run": "run-0001",
+        "rows": ["r001", "r002", "r003"],
+    }
+    gateway.acknowledge(
+        asked["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={
+            "detail": "settings_stale",
+            "result": {"character_pictures": {"why": "The last batch is still in the queue."}},
+        },
+    )
+    expect(hook(phone, "characters.refused")).to_contain_text(
+        "The last batch is still in the queue."
+    )
+
+
+def test_the_lists_of_the_plan_are_sent_as_typed(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "characters.open.char-b").click()
+    hook(phone, "characters.pictures.made").select_option("50")
+    hook(phone, "characters.pictures.settings").fill("a beach\n\n a station ")
+    hook(phone, "characters.pictures.plan").click()
+    (asked,) = wait_for(
+        lambda: controls(gateway, "prepare", "character_pictures"), what="the plan's check"
+    )
+    params = asked["control_request"]["params"]
+    assert (params["act"], params["made"]) == ("plan", 50)
+    assert params["places"] == ["a beach", "a station"]
+    assert params["outfits"] == ["a plain shirt", "a warm coat"]
+
+
+def test_only_the_ticked_rows_are_left_out(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "characters.open.char-b").click()
+    rows = hook(phone, "characters.pictures.list.off")
+    rows.locator("summary").click()
+    rows.locator("input").nth(1).check()
+    hook(phone, "characters.pictures.off").click()
+    (asked,) = wait_for(
+        lambda: controls(gateway, "prepare", "character_pictures"), what="the change's check"
+    )
+    params = asked["control_request"]["params"]
+    assert (params["act"], params["rows"]) == ("off", ["r002"])
+
+
+def test_rate_opens_the_characters_own_sitting(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "characters.open.char-a").click()
+    hook(phone, "characters.rate").click()
+
+    assert phone.evaluate("location.hash") == "#/rate/char-pictures-1"
+
+
+def test_a_pc_without_picture_plans_says_where_they_are_made(phone, gateway) -> None:
+    open_more(phone, gateway, body=making_body())
+    hook(phone, "characters.row").click()
+    hook(phone, "characters.open.char-b").click()
+
+    expect(hook(phone, "characters.next")).to_contain_text("Do this on the PC")
+    expect(hook(phone, "characters.pictures.table")).to_have_count(0)

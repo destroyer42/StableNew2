@@ -63,6 +63,7 @@ PHONE_CONTROLS = frozenset(
         "use_frame",
         "item_settings",
         "pose_set",
+        "character_pictures",
         "character_plan",
         "motion_scene_save",
         "pack_words_save",
@@ -105,6 +106,7 @@ SECTION_NAME = re.compile(
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
     r"|backend_status"
+    r"|character_pictures"
     r"|character_starts"
     r"|characters"
     r"|face_match"
@@ -143,6 +145,7 @@ CONTROL_SECTIONS = (
     "review_lists",
     "lanes",
     "backend_status",
+    "character_pictures",
     "character_starts",
     "characters",
     "face_match",
@@ -210,6 +213,7 @@ FEATURES = (
     "item_sound",
     "analytics",
     "backend_status",
+    "character_pictures",
     "character_starts",
     "characters",
     "character_coach",

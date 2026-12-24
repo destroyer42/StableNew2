@@ -415,7 +415,9 @@ def next_action(
         return NextAction(RATE, "Rate in To Rate", "The results wait for your answer.", True)
     if current.state == RUNNING:
         return NextAction("wait", "Wait for the queue", current.note or "The jobs are running.")
-    if current.step.step_id == "pictures" and (current.state == NOT_STARTED or (pictures and pictures.rows)):
+    if current.step.step_id == "pictures" and (
+        current.state == NOT_STARTED or (pictures and pictures.rows)
+    ):
         return _picture_action(character, current, pictures)
     if current.state in (FAILED, CANCELLED):
         said = current.note or "The jobs did not finish."

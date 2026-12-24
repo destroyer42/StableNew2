@@ -12,3 +12,13 @@
 .character-choice label .muted { display: block; font-size: var(--text-s); }
 .character-choice input { flex: none; width: auto; min-height: 0; margin: 0; }
 .character-choice label > span { flex: 1; }
+
+/* CHAR-TRAIN-3B1: the picture plan */
+.character-table { overflow-x: auto; }
+.character-table table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.character-table th, .character-table td { padding: 0.3rem 0.4rem; text-align: right; }
+.character-table th:first-child, .character-table td:first-child { text-align: left; }
+.character-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0; }
+.character-row .muted { display: block; }
+.character-lists label { display: block; margin: 0.6rem 0; }
+.character-lists textarea { width: 100%; box-sizing: border-box; font: inherit; }
