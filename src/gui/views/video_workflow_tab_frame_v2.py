@@ -147,6 +147,9 @@ from src.gui.views.video_workflow_source_card_v2 import (
     source_badge,
     source_detail_line,
 )
+from src.gui.views.video_workflow_tab_support_v2 import IMAGE_FILETYPES as _IMAGE_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import VIDEO_FILETYPES as _VIDEO_FILETYPES
+from src.gui.views.video_workflow_tab_support_v2 import sync_length_times
 from src.gui.views.video_workflow_tab_text_v2 import (
     _SETTINGS_FIELDS,
     _control_text,
@@ -259,15 +262,6 @@ from src.video.workflow_warnings import (
     source_size_warning_for_path,
 )
 
-_IMAGE_FILETYPES = [
-    ("PNG files", "*.png"),
-    ("Image files", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.tif"),
-    ("All files", "*.*"),
-]
-_VIDEO_FILETYPES = [
-    ("Video files", "*.mp4 *.webm *.mov *.mkv"),
-    ("All files", "*.*"),
-]
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
 
@@ -1312,6 +1306,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         policy = (meta.get("motion_readiness") or {}).get("source_preparation")
         self.source_detail_var.set(source_detail_line(path, size, self._source_origin))
         self.source_size_var.set(run_size_line(policy, size))
+        sync_length_times(self, size, resized=True)
         warning = self._card_crop_warning(meta, path, end)
         self.source_crop_warning_var.set(warning)
         if warning and not several:
@@ -2730,6 +2725,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _sync_duration(self) -> None:
         """Show the selected legal length as seconds (and its frames); writing the display is never an edit."""
 
+        sync_length_times(self)
         policy, frames = self._length_policy(), self._current_frames()
         if policy is None or frames is None:
             self._duration_shown = ""
