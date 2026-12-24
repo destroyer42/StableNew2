@@ -3,6 +3,7 @@
 // from the PC's "recipe_extras" section; an older PC or gateway has none, and then this part is not drawn.
 
 import { section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
@@ -73,7 +74,8 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
         draw();
       },
     });
-    return el("div", { class: "tools" }, [name, strength, drop]);
+    const help = (node, id) => (at ? node : helped(node, id)); // one button for the list, not one a row
+    return el("div", { class: "tools" }, [help(name, "prompts.recipe.extra_lora"), help(strength, "prompts.lora_strength"), drop]);
   }
   function draw() {
     rows.replaceChildren(...picked.map(row));
@@ -132,7 +134,7 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
           ? "This is the model's favorite recipe: what is here is added whenever the model runs."
           : "Not the model's favorite. Only the favorite recipe adds its text and LoRAs.",
       }),
-      el("div", { class: "tools" }, [favorite]),
+      el("div", { class: "tools" }, [helped(favorite, "prompts.recipe.favorite")]),
       ...model.notes.map((text) => el("p", { class: "muted", text })),
       positive.node,
       model.takes_negative || held.negative ? negative.node : null,

@@ -2,6 +2,7 @@
 // form ("Recipes" under it). RECIPES-2: with a PC that keeps their order, they are made, edited, copied, deleted and
 // moved here; with an older one, and for a profile saved on the desktop, a screen has Rename and Delete.
 
+import { helped } from "../../core/controls.js";
 import { el, show } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
@@ -154,7 +155,7 @@ export async function showRecipe(params, view) {
     ...values.map(([key]) => el("p", { class: "recipe-value", text: valuesLine(recipe.target, { [key]: recipe.values[key] }) })),
     values.length ? null : el("p", { class: "muted", text: "It holds no settings." }),
     may ? extrasPart(recipe)?.node : null,
-    el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
+    helped(el("p", { class: "muted", hook: "recipes.revision", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }), "prompts.recipe.revision"),
     may
       ? el("div", { class: "tools" }, [
           el("button", { type: "button", class: "grow", text: "Rename", onclick: () => renamer(recipe, place) }),

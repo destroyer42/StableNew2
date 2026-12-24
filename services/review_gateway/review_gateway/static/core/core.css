@@ -335,7 +335,8 @@ body:has(.triage) #undo {
 .sheet-body .setting input[type="checkbox"], .setting input[type="checkbox"] { width: 1.5rem; height: 1.5rem; display: block; }
 /* HELP-WIKI: a control with its info button beside it, and the help over the form it was opened from. */
 .help-row { display: flex; align-items: flex-start; gap: var(--s2); }
-.help-row > .setting { flex: 1; min-width: 0; }
+.help-row > :not(.help-info) { flex: 1; min-width: 0; }
+.help-row:has(> [hidden]) { display: none; }
 .help-row > .help-info { flex: none; min-width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; }
 #help-info { z-index: 40; }
 #help-info h3 { margin: var(--s3) 0 var(--s1); font-size: var(--text-m); }

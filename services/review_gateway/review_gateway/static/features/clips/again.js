@@ -2,6 +2,7 @@
 // recipe fills it (RECIPES-3 RC-4: any length, and what was not applied is said).
 
 import { recipesEditable } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
@@ -127,14 +128,14 @@ export function againSheet(item, frame) {
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and the settings used." }),
     engine?.node,
-    field("Motion preset", preset),
-    field("Motion", step.node),
-    field("Length", length.node),
+    helped(field("Motion preset", preset), "video.motion_preset"),
+    helped(field("Motion", step.node), "video.again.motion_step"),
+    helped(field("Length", length.node), "video.length"),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative, ignored ? ignored.line : negativeNote([item])),
+    negative && helped(field("Negative prompt", negative, ignored ? ignored.line : negativeNote([item])), "video.negative_prompt"),
     field("Seed", ...seed.nodes),
-    helpers.node,
+    helped(helpers.node, "video.helpers"),
     tries.node,
     attest.node,
     total,
