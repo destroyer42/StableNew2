@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -134,6 +134,12 @@ def _model(record: NormalizedJobRecord) -> str:
     return PureWindowsPath(str(record.base_model or "")).name or "the recorded checkpoint"
 
 
+def missing_upscaler(context: ControlContext, jobs: Sequence[NormalizedJobRecord]) -> str | None:
+    """Why these jobs name an upscaler Forge does not list, in the desktop's words, or ``None``."""
+
+    return missing_upscaler_message(jobs, getattr(context.app, "app_state", None))
+
+
 class ReplayJobHandler(ControlHandler):
     def setting_sets(self, context: ControlContext) -> list[dict[str, Any]]:
         """The form a phone draws while the PC is away: no values, which only a picture can give."""
@@ -214,8 +220,7 @@ class ReplayJobHandler(ControlHandler):
     def _installed(context: ControlContext, job: NormalizedJobRecord) -> None:
         """The desktop's missing-upscaler refusal, in its words; an unknown list never refuses."""
 
-        app_state = getattr(context.app, "app_state", None)
-        if refusal := missing_upscaler_message((job,), app_state):
+        if refusal := missing_upscaler(context, (job,)):
             why = shown_words(refusal, _WHY_BYTES).replace("/", " ").replace("\\", " ")
             raise ActionRefused("model_unavailable", result={"why": why})
 

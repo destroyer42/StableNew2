@@ -56,6 +56,7 @@ from src.app.phone_control.plan import (
     closed_detail,
 )
 from src.app.phone_control.queue_depth import queued_jobs
+from src.app.phone_control.replay_job import missing_upscaler
 from src.app.review_gateway_protocol import (
     ACTION_UNAVAILABLE,
     ADMISSION_REFUSED,
@@ -101,7 +102,6 @@ from src.app.review_gateway_settings import (
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
-from src.controller.pipeline_controller_services.upscaler_admission import missing_upscaler_message
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import phone_control_block
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings
@@ -1160,8 +1160,7 @@ class AppActionCompiler:
         except (HistoryVariationRefused, ValueError, RuntimeError) as error:
             raise ActionRefused("recipe_not_variable") from error
 
-        app_state = getattr(self._context.app, "app_state", None)
-        if missing_upscaler_message(jobs, app_state):
+        if missing_upscaler(self._context, jobs):
             raise ActionRefused("choice_unavailable")  # this receipt has no field for words
 
         def require_current() -> None:
