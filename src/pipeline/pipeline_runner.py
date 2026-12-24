@@ -908,9 +908,9 @@ class PipelineRunner:
         # Retired secondary motion is refused the same way, so a job queued before the retirement fails typed.
         require_secondary_motion_not_enabled(njr)
         plan = build_run_plan_from_njr(njr)
-        from src.queue.serial_attempt import targeted
+        from src.queue.serial_attempt import serial_stages, targeted
         if targeted(njr):
-            if serial_handler is None or [job.stage_name for job in plan.jobs] != ["video_workflow"]:
+            if serial_handler is None or [job.stage_name for job in plan.jobs] != serial_stages(njr):
                 raise ValueError("External target requires the serial queue handler")
             return serial_handler(njr)
         image_backend_id = self._resolve_image_backend_id(

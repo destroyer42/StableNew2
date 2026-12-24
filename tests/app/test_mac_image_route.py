@@ -1,0 +1,352 @@
+"""MAC-PROMPTPACK-IMAGE, package 3: consent, ownership and dispatch. Real queue and worker, fake Mac."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from src.app.runtime_stack import build_queue_stack
+from src.controller.job_service import JobService
+from src.pipeline.pipeline_runner import PipelineRunner
+from src.queue.job_model import JobStatus
+from src.queue.job_repository import JobRepository
+from src.queue.serial_attempt import (
+    CONSENT_KEY,
+    AttemptConflict,
+    AttemptState,
+    serial_stages,
+    targeted,
+)
+from src.queue.serial_attempt_repository import read_attempt, read_binding_snapshot
+from src.queue.serial_attempt_runtime import SerialRoute, take_slot
+from src.queue.video_backend_failure import runs_on_comfy
+from src.services.mac_image_consent import (
+    CHECKPOINT_FILES,
+    CHECKPOINT_SHA256,
+    MacImageApproval,
+    bind_mac_image,
+)
+from src.services.mac_image_link import MacImageObservation
+from src.services.mac_image_request import MacCheckpoint, MacImageRefusal
+from src.services.mac_image_route import MacImageRoute
+from src.services.serial_pilot import release_mac_job
+from src.video.serial_mac_forward import MacApproval
+from src.video.serial_result_contract import sha256
+from tests.helpers.serial_pilot import pilot_job
+from tests.services.test_mac_image_request import JOB, _record
+
+PINS = MacApproval("a" * 64, 15001, 15002, "b" * 64, "c" * 64, "d" * 64, 1024)
+CHECKPOINT = MacCheckpoint(CHECKPOINT_FILES[0], CHECKPOINT_SHA256)
+APPROVAL = MacImageApproval(PINS, CHECKPOINT)
+PROOF = MacImageObservation(
+    started_at=10.0,
+    channel_id="channel",
+    target_id="mac_image",
+    peer_sha256="a" * 64,
+    strict_host_check=True,
+    listener=("127.0.0.1", 15001),
+    destination=("127.0.0.1", 15002),
+    runtime_sha256="b" * 64,
+    device="mps",
+    node_schema_sha256="c" * 64,
+    helper_sha256="d" * 64,
+    checkpoint_file=CHECKPOINT.file,
+    checkpoint_sha256=CHECKPOINT.sha256,
+    pressure="normal",
+    available_bytes=2048,
+    render_idle=True,
+    inference_idle=True,
+)
+
+
+class FakeMac:
+    """Counts sends. It renders a request it was sent, also when its answer is lost."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.sent: list[tuple[str, bytes, AttemptState]] = []
+        self.proofs: list[MacImageObservation] = []
+        self.known: dict[str, str] = {}
+        self.lose_answer = False
+        self.receives = True
+        self.outcome = "succeeded"
+
+    def observe(self, *, deadline):
+        self.calls.append("observe")
+        return self.proofs.pop(0) if self.proofs else PROOF
+
+    def _ack(self, prompt_id):
+        return {"prompt_id": prompt_id, "request_sha256": self.known[prompt_id]}
+
+    def submit(self, channel_id, *, prompt_id, graph, deadline):
+        self.calls.append("submit")
+        self.sent.append((prompt_id, graph, read_attempt(self.repo, JOB).state))
+        if self.receives:
+            self.known[prompt_id] = sha256(graph)
+        if self.lose_answer:
+            raise ConnectionResetError("private transport details")
+        return json.dumps(self._ack(prompt_id)).encode()
+
+    def lookup(self, channel_id, prompt_id, *, deadline):
+        self.calls.append("lookup")
+        return json.dumps(self._ack(prompt_id)).encode() if prompt_id in self.known else None
+
+    def receipt(self, channel_id, prompt_id, *, deadline):
+        self.calls.append("receipt")
+        data = {
+            **self._ack(prompt_id),
+            "checkpoint": None,
+            "status": self.outcome,
+            "pictures": None,
+        }
+        if self.outcome == "succeeded":
+            prefix = json.loads(self.sent[0][1])["9"]["inputs"]["filename_prefix"]
+            data["checkpoint"] = {"file": CHECKPOINT.file, "sha256": CHECKPOINT.sha256}
+            data["pictures"] = [
+                {
+                    "node_id": "9",
+                    "type": "output",
+                    "name": f"{prefix}_00001_.png",
+                    "sha256": sha256(b"picture"),
+                }
+            ]
+        return json.dumps(data).encode()
+
+    def close(self):
+        self.calls.append("close")
+
+
+def join(runner) -> None:
+    for thread in runner.active_worker_threads():
+        thread.join(60)
+    assert runner.is_quiescent()
+
+
+@pytest.fixture
+def stack(tmp_path):
+    mac = FakeMac()
+    # No local pipeline collaborators: any local render or cleanup would fail.
+    route = MacImageRoute(
+        object.__new__(PipelineRunner),
+        APPROVAL,
+        lambda: mac,
+        enabled=True,
+        model_sha256=lambda _name: CHECKPOINT_SHA256,
+        clock=lambda: 10.0,
+        receipt_wait_seconds=0.0,
+    )
+    opened, local, history = [], [], []
+
+    def open_stack(slot=route):
+        repo = JobRepository(tmp_path / "jobs.sqlite")
+        mac.repo = repo
+        repo.register_callback(history.append)
+        _, queue, runner = build_queue_stack(
+            repository=repo,
+            run_callable=lambda job: local.append(job.job_id) or {"success": True},
+            on_status_change=lambda *_: None,
+            poll_interval=0.02,
+            serial_pilot=slot,
+        )
+        opened.append((repo, runner))
+        return JobService(queue, runner, repo, require_normalized_records=True)
+
+    def reopen(slot=route):
+        repo, runner = opened[-1]
+        runner.stop()
+        repo.close()
+        service = open_stack(slot)
+        join(service.runner)
+        return service
+
+    yield SimpleNamespace(
+        mac=mac,
+        route=route,
+        service=open_stack(),
+        reopen=reopen,
+        local=local,
+        history=history,
+        tmp=tmp_path,
+    )
+    for repo, runner in reversed(opened):
+        runner.stop()
+        repo.close()
+
+
+def run(s) -> None:
+    preview = s.route.preview(_record())
+    assert s.route.queue_preview(s.service, preview, confirmed=True) == [JOB]
+    assert s.service.run_next_now()
+    join(s.service.runner)
+
+
+def row(service):
+    return service.history_store.get_job_model(JOB)
+
+
+def test_one_confirmed_picture_is_sent_once_and_waits_for_its_collector(stack) -> None:
+    s = stack
+    run(s)
+    # The checkpoint is read again in the observation right before the one send.
+    assert s.mac.calls[:3] == ["observe", "observe", "submit"]
+    ((prompt_id, graph, state),) = s.mac.sent
+    assert state == AttemptState.DISPATCH_UNKNOWN  # the durable mark came first
+    attempt = read_attempt(s.mac.repo, JOB)
+    request = bind_mac_image(
+        read_binding_snapshot(s.mac.repo, JOB), JOB, attempt.identity.attempt_id
+    )
+    assert (request.identity, request.prompt_id, request.graph) == (
+        attempt.identity,
+        prompt_id,
+        graph,
+    )
+    assert attempt.state == AttemptState.RECEIPT_READY
+    assert row(s.service).status == JobStatus.RUNNING
+    assert "cannot bring it back yet" in s.route.holds[JOB]
+    s.service.queue.submit(pilot_job(s.tmp, "local", None))
+    assert s.service.queue.claim_next_job() is None  # one slot for the PC and the Mac
+    assert not s.local and not any(e.status == JobStatus.COMPLETED for e in s.history)
+
+
+def test_a_failed_mac_render_fails_the_job_and_frees_the_slot(stack) -> None:
+    s = stack
+    s.mac.outcome = "failed"
+    run(s)
+    assert row(s.service).status == JobStatus.FAILED
+    s.service.queue.submit(pilot_job(s.tmp, "local", None))
+    assert s.service.queue.claim_next_job().job_id == "local"
+    assert len(s.mac.sent) == 1 and not s.local
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_lost_answer_is_looked_up_and_never_sent_again(stack, restart) -> None:
+    s = stack
+    s.mac.lose_answer = True
+    run(s)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.DISPATCH_UNKNOWN
+    if restart:
+        s.reopen()
+    else:
+        assert s.service.runner.reconcile_serial()
+        join(s.service.runner)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.RECEIPT_READY
+    assert s.mac.calls.count("submit") == s.mac.calls.count("lookup") == 1
+
+
+def test_a_send_the_mac_does_not_know_stays_held_until_the_owner_releases_it(stack) -> None:
+    s = stack
+    s.mac.lose_answer, s.mac.receives = True, False
+    run(s)
+    service = s.reopen()
+    assert service.runner.reconcile_serial()
+    join(service.runner)
+    assert read_attempt(s.mac.repo, JOB).state == AttemptState.DISPATCH_UNKNOWN
+    assert "does not send it again" in s.route.holds[JOB]
+    service.queue.submit(pilot_job(s.tmp, "local", None))
+    assert service.queue.claim_next_job() is None
+    release_mac_job(service.queue, JOB, confirmed=True)
+    assert service.queue.claim_next_job().job_id == "local"
+    assert len(s.mac.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"checkpoint_sha256": "0" * 64}, "approved checkpoint"),
+        ({"render_idle": False}, "Mac busy"),
+        ({"helper_sha256": "0" * 64}, "Unverified Mac picture helper"),
+        ({"peer_sha256": "0" * 64}, "identity mismatch"),
+        ({"started_at": 1.0}, "stale"),
+    ],
+)
+def test_a_mac_that_cannot_take_the_job_fails_it_plainly_before_any_attempt(
+    stack, change, reason
+) -> None:
+    s = stack
+    s.mac.proofs = [replace(PROOF, **change)]
+    run(s)
+    found = row(s.service)
+    assert found.status == JobStatus.FAILED and reason in found.error_message
+    assert found.execution_metadata.serial_attempt is None and not s.mac.sent
+
+
+def test_a_checkpoint_that_changes_after_the_first_check_is_never_sent(stack) -> None:
+    s = stack
+    s.mac.proofs = [PROOF, replace(PROOF, checkpoint_sha256="0" * 64)]
+    run(s)
+    assert not s.mac.sent and not s.local
+
+
+def test_only_this_confirmed_job_is_admitted(stack) -> None:
+    s = stack
+    preview = s.route.preview(_record())
+    assert targeted(preview.record) and serial_stages(preview.record) == ["txt2img"]
+    with pytest.raises(AttemptConflict):
+        s.route.queue_preview(s.service, preview, confirmed=False)
+    with pytest.raises(ValueError, match="one send to the Mac"):
+        s.service.submit_njrs([preview.record])  # a replay
+    with pytest.raises(ValueError, match="consent"):
+        s.service.submit_njrs([replace(preview.record, job_id="copy")], serial_preview=preview)
+    with pytest.raises(ValueError, match="serial queue"):
+        s.route.pipeline.run_njr(preview.record, None)  # never on this PC
+    with pytest.raises(AttemptConflict, match="switched off"):
+        replace(s.route, enabled=False).preview(_record())
+    other = replace(
+        s.route, approval=MacImageApproval(replace(PINS, peer_sha256="1" * 64), CHECKPOINT)
+    )
+    assert s.route.accepts(preview.record) and not other.accepts(preview.record)
+    assert s.mac.repo.count() == 0 and not s.mac.calls
+
+
+@pytest.mark.parametrize(("found", "reason"), [(None, "no checked SHA-256"), ("0" * 64, "not the")])
+def test_the_pc_model_must_be_the_approved_file(stack, found, reason) -> None:
+    with pytest.raises(MacImageRefusal, match=reason):
+        replace(stack.route, model_sha256=lambda _name: found).preview(_record())
+
+
+def test_only_the_owners_checkpoint_can_be_approved() -> None:
+    for wrong in (
+        MacCheckpoint(CHECKPOINT.file, "0" * 64),
+        MacCheckpoint("x.safetensors", CHECKPOINT_SHA256),
+    ):
+        with pytest.raises(MacImageRefusal, match="approved for the Mac"):
+            MacImageApproval(PINS, wrong)
+
+
+def test_a_queued_picture_is_held_while_the_route_is_off(stack) -> None:
+    s = stack
+    s.route.queue_preview(s.service, s.route.preview(_record()), confirmed=True)
+    s.service.queue.hold_webui_dispatch(reason="offline")
+    assert not s.service.queue.is_job_held_by_webui(JOB)
+    assert not runs_on_comfy(s.service.queue.get_job(JOB))  # a PC outage is not the Mac's
+    service = s.reopen(None)
+    assert service.queue.is_job_held(JOB) and not service.run_next_now()
+    assert not s.mac.calls and not s.local
+
+
+def test_an_ordinary_picture_job_is_not_a_mac_job() -> None:
+    record = _record()
+    assert CONSENT_KEY not in record.extra_metadata and not targeted(record)
+    assert serial_stages(record) == ["video_workflow"]
+
+
+def test_the_two_mac_routes_are_never_on_together(stack) -> None:
+    class Video(SerialRoute):
+        target_id = "mac_pilot"
+
+    queue = stack.service.job_queue
+    with pytest.raises(AttemptConflict, match="other Mac route"):
+        take_slot(queue, "mac_pilot", Video())
+    take_slot(queue, "mac_pilot", None)  # the pilot's own Off leaves the picture route alone
+    assert queue.serial_pilot is stack.route
+    take_slot(queue, "mac_image", None)
+    video = Video()
+    take_slot(queue, "mac_pilot", video)
+    with pytest.raises(AttemptConflict, match="other Mac route"):
+        take_slot(queue, "mac_image", stack.route)
+    assert queue.serial_pilot is video
+    take_slot(queue, "mac_pilot", None)
+    assert queue.serial_pilot is None

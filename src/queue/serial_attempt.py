@@ -25,8 +25,31 @@ def fixture_policy(target_id: str) -> dict[str, Any]:
     }
 
 
+#: Frozen in the job's provenance when the owner confirms one send. Both Mac routes use this one key, so the
+#: queue hold and the database writer fence cover both.
+CONSENT_KEY = "serial_mac_consent"
+VIDEO_TARGET = "mac_pilot"
+IMAGE_TARGET = "mac_image"
+
+
+def picture_bound(record: Any) -> bool:
+    """A job with a Mac consent that is not the video pilot's. An unreadable one counts, so it never runs here."""
+    metadata = getattr(record, "extra_metadata", None)
+    if not isinstance(metadata, Mapping) or CONSENT_KEY not in metadata:
+        return False
+    consent = metadata[CONSENT_KEY]
+    return not isinstance(consent, Mapping) or consent.get("target") != VIDEO_TARGET
+
+
+def serial_stages(record: Any) -> list[str]:
+    """The only stage plan the serial handler takes for this job."""
+    return ["txt2img"] if picture_bound(record) else ["video_workflow"]
+
+
 def targeted(record: Any) -> bool:
     """Detect either mirror before any local runtime work. Validation still requires both."""
+    if picture_bound(record):
+        return True
 
     def external(stage: Any) -> bool:
         if not isinstance(stage, Mapping):
