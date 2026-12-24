@@ -7,6 +7,7 @@ Library is a fake with one movement, and cutting a driving window (FFmpeg) is fa
 from __future__ import annotations
 
 import functools
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +23,7 @@ from src.app.phone_control.continue_sets import ContinueAsk, continue_set
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_store import SyncLedger
 from src.app.runtime_stack import _gateway_actions
+from src.app import site_phone_continue
 from src.app.site_phone_continue import ContinueNeedsPrompt, compile_continuation
 from src.controller.job_service import JobService
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
@@ -517,3 +519,21 @@ def test_another_take_whose_movement_is_gone_says_so_and_queues_nothing(
     assert outcome.receipt["settings"]["hint"] == continue_motion.NOT_AGAIN[:200]
     assert phone.jobs() == []
     phone.ledger.close()
+
+
+def test_a_motion_take_of_a_clip_with_helpers_says_they_are_left_out(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = site_phone_continue.inspect_continuation
+    record = ({"helper": "dr34ml4y-i2v-v2", "high": 0.9, "low": 0.6},)
+
+    def with_helpers(service: Any, job_id: str) -> Any:
+        return replace(real(service, job_id), helper_record=record)
+
+    assert not any("helpers" in line for line in _compile(env, _ask(env)).lines)
+    monkeypatch.setattr(site_phone_continue, "inspect_continuation", with_helpers)
+
+    (line,) = [line for line in _compile(env, _ask(env)).lines if "helpers" in line]
+
+    assert line.startswith("Not carried: helpers ")
+    assert line.endswith(continue_motion.NO_HELPERS)

@@ -154,6 +154,7 @@ from src.gui.views.video_workflow_tab_text_v2 import (
     _SETTINGS_FIELDS,
     _control_text,
     _frame_count_label,
+    _help_id,
     _settings_title,
 )
 from src.gui.views.video_workflow_task_panel_v2 import (
@@ -264,10 +265,6 @@ from src.video.workflow_warnings import (
 
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
-
-
-def _help_id(key: str) -> str:
-    return "video.workflow" if key == "workflow" else f"video.workflow.{key}"
 
 
 class VideoWorkflowTabFrameV2(ttk.Frame):
