@@ -35,9 +35,7 @@ files point here instead of copying it. This is a starting heuristic, not a rout
 
 ## Selection matrix (starting heuristic)
 
-Claude Code default: Sonnet 5.6 or Opus 5.6 at Medium; Haiku 5.5 for really simple jobs; Low for docs, small fixes,
-scripts and GPU runs; High only for tricky work (queue, saved data, Mac).
-Verify model and effort availability in the chosen host. Track repair cost, rediscovery and context rereads.
+Claude Code: Sonnet 5.6 or Opus 5.6 at Medium by default, Haiku 5.5 for really simple jobs, Low for docs, small fixes, scripts and GPU runs, High only for tricky work. Verify availability; track repair cost and rereads.
 
 | StableNew work profile | Codex default | Claude Code default |
 |---|---|---|

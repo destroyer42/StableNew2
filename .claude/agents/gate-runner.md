@@ -2,7 +2,7 @@
 name: gate-runner
 description: "Runs StableNew's local PR gate (with --parity for code changes) in a given worktree and reports PASS, FAIL or BLOCKED with only the failures that are new, keeping the long gate output out of the caller's context. Read-only (never edits, commits, fixes or reruns past its limits). Give it the worktree path and whether the change touches executable code; do not edit that worktree while it runs."
 tools: Bash, PowerShell, Read, Grep, Glob
-model: claude-sonnet-5-6
+model: claude-sonnet-5-5
 effort: medium
 ---
 
