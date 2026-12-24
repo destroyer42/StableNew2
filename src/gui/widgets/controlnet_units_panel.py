@@ -116,6 +116,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         parent: Any,
         *,
         on_change_callback: Callable[[], None] | None = None,
+        on_remove_legacy: Callable[[], None] | None = None,
         registry_factory: Callable[[], Any] | None = None,
         runner: Runner | None = None,
         map_service_factory: Callable[[], Any] | None = None,
@@ -130,6 +131,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             **kwargs,
         )
         self._callback = on_change_callback
+        self._remove_legacy_callback = on_remove_legacy
         self._registry_factory = registry_factory
         self._map_service_factory = map_service_factory
         self._creator: ReferenceMapDialog | None = None
@@ -183,6 +185,10 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self.legacy_frame = ttk.Frame(self)
         self.legacy_var = tk.StringVar()
         self._label(self.legacy_frame, textvariable=self.legacy_var).pack(fill="x")
+        # Shown only while the slot still carries the old value; the only thing that clears it.
+        self.remove_legacy_button = ttk.Button(
+            self.legacy_frame, text="Remove old OpenPose reference", command=self.remove_legacy
+        )
         self.legacy_frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
     def _build_chooser(self) -> None:
@@ -483,6 +489,16 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
         self._legacy = copy.deepcopy(raw)
         self._render()
+
+    def remove_legacy(self) -> None:
+        """The button: forget the slot's old OpenPose value. The ordered units stay exactly as they are."""
+
+        if self._legacy is None:
+            return
+        self._legacy = None
+        self._render()
+        if self._remove_legacy_callback is not None:
+            self._remove_legacy_callback()
 
     def set_converted(self, converted: bool) -> None:
         """Say that this slot's unit was converted from a legacy OpenPose reference on load (display only)."""
@@ -921,6 +937,10 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         legacy = self._legacy is not None
         note = _LEFTOVER_NOTE if legacy else (CONVERTED_NOTE if self._converted else "")
         self.legacy_var.set(note)
+        if legacy:
+            self.remove_legacy_button.pack(anchor="w", pady=(4, 0))
+        else:
+            self.remove_legacy_button.pack_forget()
         if note:
             self.legacy_frame.grid()
         else:

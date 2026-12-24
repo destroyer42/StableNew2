@@ -90,7 +90,6 @@
     "src/gui/widgets/lora_keyword_dialog.py": 3,
     "src/gui/widgets/matrix_slot_picker.py": 2,
     "src/gui/widgets/matrix_tab_panel.py": 4,
-    "src/gui/widgets/openpose_picker_panel.py": 2,
     "src/gui/widgets/scrollable_frame_v2.py": 3,
     "src/gui/widgets/tab_overview_panel_v2.py": 5,
     "src/gui/zone_map_v2.py": 3,

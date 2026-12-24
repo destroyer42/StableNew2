@@ -252,3 +252,55 @@ def test_the_model_round_trip_converts_without_a_gui(tmp_path: Path) -> None:
     assert pack.slots[0].openpose is None and pack.slots[0].legacy_converted is True
     pack.save_to_file()
     assert "controlnet_openpose" not in _saved_slot(path)
+
+
+_DEPTH = {
+    **new_declaration("Depth/room.png", model="diffusers_xl_depth_full"),
+    "contract": UNIT_CONTRACT,
+    "modality": "depth",
+}
+_FULL = {"contract": CONTRACT, "units": [{**_DEPTH, "modality": "openpose"}] * 2}
+
+
+@pytest.mark.parametrize(
+    "old,units",
+    [(LEGACY, _FULL), ("garbage", None), (LEGACY, {"contract": CONTRACT, "units": "nope"})],
+    ids=["no-room", "not-a-mapping", "unreadable-units"],
+)
+def test_an_old_value_that_stayed_is_shown_and_removed_only_by_its_button(
+    tab, tmp_path: Path, old: Any, units: Any
+) -> None:
+    frame = tab
+    fields = {"controlnet_openpose": old}
+    if units is not None:
+        fields["controlnet_units"] = units
+    path = _pack_file(tmp_path, **fields)
+    frame.workspace_state.load_pack(path)
+    frame._refresh_editor()
+    picker = frame.controlnet_picker
+
+    assert "old OpenPose reference" in picker.legacy_var.get()
+    assert picker.remove_legacy_button.winfo_manager() == "pack"
+    assert frame.workspace_state.get_slot(0).openpose == old
+    assert frame.workspace_state.dirty is False  # showing it clears nothing
+
+    picker.remove_legacy_button.invoke()
+
+    slot = frame.workspace_state.get_slot(0)
+    assert slot.openpose is None and slot.controlnet_units == units
+    assert picker.get_declaration() == units
+    assert picker.legacy_frame.winfo_manager() == ""
+    assert frame.workspace_state.dirty is True
+
+    frame.workspace_state.save_current_pack()
+    saved = _saved_slot(path)
+    assert "controlnet_openpose" not in saved and saved.get("controlnet_units") == units
+
+
+def test_the_old_value_button_is_hidden_without_a_leftover(tab, tmp_path: Path) -> None:
+    frame = tab
+    frame.workspace_state.load_pack(_pack_file(tmp_path, controlnet_openpose=LEGACY))
+    frame._refresh_editor()
+
+    assert frame.controlnet_picker.legacy_var.get() == CONVERTED_NOTE
+    assert frame.controlnet_picker.remove_legacy_button.winfo_manager() == ""
