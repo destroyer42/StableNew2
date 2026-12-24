@@ -472,7 +472,7 @@ Authority: `AGENTS.md` sections 3 and 4, `docs/ARCHITECTURE_v2.6.md` section 11.
 ### 7.1 Stale parts of `docs/Subsystems/GUI/GUI_Ownership_Map_v2.6.md` [V]
 
 The map is still the right file-placement reference, with these corrections:
-- It says `src/gui_v2/` holds only `adapters/` and `validation/`. It also holds Tk-free projection modules at its top level (for example `model_policy_projection.py`, `openpose_conditioning_view.py`, `prompt_adaptation_preview.py`). `AGENTS.md` describes it as "toolkit-neutral adapters/view models", which is accurate.
+- It says `src/gui_v2/` holds only `adapters/` and `validation/`. It also holds Tk-free projection modules at its top level (for example `model_policy_projection.py`, `prompt_adaptation_preview.py`). `AGENTS.md` describes it as "toolkit-neutral adapters/view models", which is accurate.
 - Rule "controllers in `controllers/` orchestrate; they do not own prompt construction or job submission" is not true today: `LearningController` (~4,000 lines) compiles prompts and NJRs (audit D1 [A]), and `ReviewWorkflowAdapter.apply_prompt_delta` composes prompts inside `src/gui/controllers/`.
 - "Controllers must not mutate Tk widgets" is violated by `src/controller` (`AppController` reaches `main_window` and tabs directly; audit D3 [A]).
 - The Forbidden Patterns list does not mention the current accepted shape: Tk-free `view_contracts` sessions and the `BackgroundTaskCoordinator` / `BackgroundWorkRunner` pair.

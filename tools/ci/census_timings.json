@@ -620,9 +620,7 @@
   "tests/gui_v2/test_movie_clips_tab_v2.py": 1907,
   "tests/gui_v2/test_next_test_ai_pick.py": 1211,
   "tests/gui_v2/test_next_test_surface_830.py": 2085,
-  "tests/gui_v2/test_openpose_conditioning_view_210.py": 601,
   "tests/gui_v2/test_openpose_diagnostics_211.py": 757,
-  "tests/gui_v2/test_openpose_picker_panel_210.py": 1087,
   "tests/gui_v2/test_operator_log_projection_v2.py": 3485,
   "tests/gui_v2/test_operator_readiness_background_collect.py": 1140,
   "tests/gui_v2/test_operator_readiness_panel_v2.py": 635,
@@ -1998,5 +1996,5 @@
   "tests/video/test_workflow_tasks.py": 1651,
   "tests/video/test_workflow_warnings_image_size.py": 1000
  },
- "digest": "63092dc480f24dfeec3b57c47f8a7614084d7f10c0f5c673c42c0a82170b0c75"
+ "digest": "66218d30dc89172f8afb2639f481f0a7f4a35b6c81be4bb2d36246f098125b4c"
 }

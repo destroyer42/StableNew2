@@ -625,11 +625,6 @@
     "src/gui/widgets/matrix_tab_panel.py": {
       "broad_excepts": 1
     },
-    "src/gui/widgets/openpose_picker_panel.py": {
-      "daemon_threads": 2,
-      "raw_threads": 1,
-      "broad_excepts": 3
-    },
     "src/gui/widgets/reference_map_browser.py": {
       "broad_excepts": 1
     },
