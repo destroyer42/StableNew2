@@ -34,12 +34,12 @@ const row = (recipe) =>
     el("p", { class: "recipe-values", text: valuesLine(recipe.target, recipe.values) || "No settings" }),
   ]);
 
-const TABS = { images: "Images", clips: "Clips" };
+const TABS = { images: "Pictures", clips: "Clips" };
 
 // What an empty tab says: how such a recipe is made. ``may``: this phone makes new clip recipes itself.
 const emptyText = (tab, may) =>
   tab === "images"
-    ? "No image recipes yet. Under a picture's request form, Save as recipe keeps those options on the PC."
+    ? "No picture recipes yet. Under a picture's request form, Save as recipe keeps those options on the PC."
     : may
       ? "No clip recipes yet. Tap New recipe, or use Save as recipe under a clip's request form."
       : "No clip recipes yet. Under a clip's request form, Save as recipe keeps those options on the PC.";

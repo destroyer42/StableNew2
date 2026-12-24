@@ -45,9 +45,9 @@ def names(phone):
 def test_clips_are_one_tap_away_and_the_tab_is_remembered(phone, gateway) -> None:
     images = [image(number, f"Picture {number}") for number in range(1, 41)]
     publish_editor(gateway, images[:20], [*images[20:], clip(1, "Sea"), clip(2, "Two")])
-    recipes_screen(phone, gateway, 40)  # the first time: Images
+    recipes_screen(phone, gateway, 40)  # the first time: Pictures
     chosen(phone, "images")
-    expect(tab(phone, "images")).to_have_text("Images (40)")
+    expect(tab(phone, "images")).to_have_text("Pictures (40)")
     expect(tab(phone, "clips")).to_have_text("Clips (2)")
     expect(phone.locator(".recipe-new")).to_be_hidden()
 
@@ -67,7 +67,7 @@ def test_clips_are_one_tap_away_and_the_tab_is_remembered(phone, gateway) -> Non
     chosen(phone, "clips")
     expect(names(phone)).to_have_text(["Sea", "Two"])
 
-    # Coming back from an image recipe shows Images, wherever the list was before.
+    # Coming back from a picture recipe shows Pictures, wherever the list was before.
     phone.evaluate(f"location.hash = '#/recipes/{images[0]['id']}'")
     expect(hook(phone, "recipes.revision")).to_be_visible()
     phone.evaluate("location.hash = '#/recipes'")
@@ -79,7 +79,7 @@ def test_with_only_clips_the_first_tab_is_clips_and_an_empty_tab_says_how(phone,
     publish_editor(gateway, [clip(1, "Sea")])
     recipes_screen(phone, gateway, 1)
     chosen(phone, "clips")
-    expect(tab(phone, "images")).to_have_text("Images (0)")
+    expect(tab(phone, "images")).to_have_text("Pictures (0)")
 
     tab(phone, "images").click()
     expect(names(phone)).to_have_count(0)
