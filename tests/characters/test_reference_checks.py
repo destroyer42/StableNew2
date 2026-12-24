@@ -92,8 +92,7 @@ def test_the_gate_needs_one_picture_and_advises_three(
     count: int, blocks: bool, enough: bool
 ) -> None:
     references = tuple(
-        CharacterReference(f"{number:064x}"[:16] + ".png", f"{number:064x}")
-        for number in range(16**48, 16**48 + count)
+        CharacterReference(f"{number:016x}.png", f"{number:016x}" * 4) for number in range(count)
     )
     lines = {
         line.label: line
