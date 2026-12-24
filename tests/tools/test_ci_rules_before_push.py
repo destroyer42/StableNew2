@@ -66,8 +66,8 @@ def test_the_tests_that_broke_where_packages_met_are_selected(path: str, test: s
 
 BASELINE = {
     "groups": [
-        {"name": "ffmpeg", "ceiling": 3, "pattern": "ffmpeg"},
-        {"name": "optional dependency", "ceiling": 1, "pattern": "opencv"},
+        {"name": "ffmpeg", "ceiling": 3, "note": "as counted", "pattern": "ffmpeg"},
+        {"name": "optional dependency", "ceiling": 1, "note": "as counted", "pattern": "opencv"},
     ]
 }
 PLAIN = "def test_x():\n    pass\n"
@@ -87,9 +87,10 @@ def _write(root: Path, name: str, text: str) -> None:
     (root / name).write_text(text, encoding="utf-8")
 
 
-def _baseline(ffmpeg: int = 3, optional: int = 1) -> str:
+def _baseline(ffmpeg: int = 3, optional: int = 1, note: str = "") -> str:
     groups = [dict(group) for group in BASELINE["groups"]]
     groups[0]["ceiling"], groups[1]["ceiling"] = ffmpeg, optional
+    groups[1]["note"] = note or ("as counted" if optional == 1 else "one more on purpose")
     return '{"groups": [\n' + ",\n".join(json.dumps(g) for g in groups) + "\n]}\n"
 
 
@@ -145,9 +146,48 @@ def test_a_skip_in_a_tool_test_needs_its_own_ceiling_raised(
     assert _check(repo) == 1
     assert 'set "tool_ceiling": 1 on line 3 of' in capsys.readouterr().out
 
-    raised = _baseline().replace('"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1')
+    raised = _baseline(note="one tool test").replace('"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1')
     _write(repo, "tools/ci/skip_baseline.json", raised)
     assert _check(repo) == 0
+
+
+@pytest.mark.parametrize(
+    ("baseline", "sentence"),
+    [
+        (_baseline(optional=2, note="as counted"), "raises ceiling 1 -> 2 with an unchanged note"),
+        (
+            _baseline().replace('"ceiling": 1', '"ceiling": 1, "tool_ceiling": 1'),
+            "raises tool_ceiling 0 -> 1 with an unchanged note",
+        ),
+        (_baseline(note=" "), "has no note"),
+    ],
+)
+def test_a_group_must_say_why_on_its_own_line(
+    repo: Path, capsys: pytest.CaptureFixture[str], baseline: str, sentence: str
+) -> None:
+    _write(repo, "tools/ci/skip_baseline.json", baseline)
+
+    assert _check(repo, local=True) == 1
+    out = capsys.readouterr().out
+    assert f"group 'optional dependency' {sentence}" in out and "line 3 of" in out
+
+
+def test_every_checked_in_group_has_a_note_and_two_raises_do_not_clash() -> None:
+    text = (ROOT / changed_skips.BASELINE_PATH).read_text(encoding="utf-8")
+    groups = json.loads(text)["groups"]
+
+    assert changed_skips.note_problems(groups, groups, text) == []
+    # Git joins two changes only if an unchanged line lies between them.
+    lines = text.splitlines()
+    edited = [
+        [
+            i
+            for i in range(changed_skips.name_line(text, g["name"]), len(lines))
+            if lines[i].lstrip().startswith(('"ceiling"', '"tool_ceiling"', '"note"'))
+        ][:3]
+        for g in groups
+    ]
+    assert all(second[0] - first[-1] > 1 for first, second in zip(edited, edited[1:], strict=False))
 
 
 def test_on_this_pc_an_ffmpeg_skip_warns_and_does_not_fail(
