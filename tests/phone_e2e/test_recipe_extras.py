@@ -29,12 +29,14 @@ def _narrow_phone(phone) -> None:
     phone.set_viewport_size(viewport(PHONE))
 
 
-def publish_extras(gateway, on: bool = True, **changes: Any) -> None:
+def publish_extras(
+    gateway, on: bool = True, names: tuple[str, ...] = ("detail", "soft"), **changes: Any
+) -> None:
     model = {
         "takes_loras": True,
         "takes_negative": True,
         "notes": [],
-        "loras": ["detail", "soft"],
+        "loras": list(names),
         "not_listed": 2,
     }
     body = {"on": on, "models": [model], "recipes": {DESK["id"]: {**HELD, **changes}}}
@@ -72,7 +74,10 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
 
     words.fill("soft rain")
     hook(part, "recipes.extras_add").click()
-    hook(part, "recipes.extras_lora").nth(1).select_option("soft")
+    hook(part, "lora.find").fill("SOF")
+    hook(part, "lora.option").click()
+    expect(hook(part, "recipes.extras_lora").nth(1)).to_have_text("soft")
+    expect(hook(part, "lora.find")).to_have_count(0)  # a pick closes the list
     hook(part, "recipes.extras_strength").nth(1).fill("9")
     hook(part, "flow.check").click()
     problem = hook(part, "recipes.extras_problem")
@@ -121,6 +126,40 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
     hook(phone, "create.go").click()
     run = control(phone, gateway, "prepare")["control_request"]
     assert run["control"] == "run_pack" and run["params"]["recipe_extras"] is False
+
+
+def test_a_lora_is_found_among_many_changed_and_removed(phone, gateway) -> None:
+    long = "a_very_long_lora_name_" * 4 + "end"
+    names = (*(f"style {number:03}" for number in range(99)), long)
+    publish_extras(gateway, names=names)  # the recipe's "detail" is no longer offered
+    publish_editor(gateway, [DESK])
+    recipes_screen(phone, gateway, 1)
+    phone.locator(".recipe-row").click()
+    part = phone.locator(".recipe-extras")
+    chosen, find = hook(part, "recipes.extras_lora"), hook(part, "lora.find")
+    options = hook(part, "lora.option")
+    expect(chosen).to_have_text(["detail"])
+    expect(find).to_have_count(0)
+
+    chosen.click()
+    expect(options).to_have_count(40)  # the search finds the rest
+    find.fill("no such name")
+    expect(hook(part, "lora.none")).to_be_visible()
+    find.fill("NAME_END")
+    options.click()
+    expect(chosen).to_have_text([long])
+    expect(hook(part, "recipes.extras_strength")).to_have_value("0.6")  # the change keeps it
+    assert packs.fits_the_width(phone)
+
+    hook(part, "recipes.extras_add").click()
+    find.fill("style 09")
+    expect(options).to_have_count(9)
+    options.last.click()
+    hook(part, "recipes.extras_add").click()  # left without a name: not sent
+    hook(part, "recipes.extras_remove").first.click()
+    hook(part, "flow.check").click()
+    sent = control(phone, gateway, "prepare")["control_request"]["params"]
+    assert sent["loras"] == [{"name": "style 098", "strength": 1}]
 
 
 def test_an_older_pc_shows_neither_the_part_nor_the_switch(phone, gateway) -> None:

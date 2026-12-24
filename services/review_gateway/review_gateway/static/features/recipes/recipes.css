@@ -19,6 +19,7 @@
 /* RECIPES-2: the editor's boxes grow with their words (the page scrolls), and rows are dragged by their handle. */
 .setting textarea.recipe-words { min-height: 3.2rem; resize: none; overflow: hidden; }
 .recipe-editor .setting input, .recipe-editor .setting select { max-width: 100%; box-sizing: border-box; }
+.recipe-lora-name { max-width: 100%; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .recipe-new { margin-bottom: var(--s2); }
 .recipe-line { display: flex; gap: var(--s2); align-items: stretch; margin-bottom: var(--s2); }
 .recipe-line > .run.recipe-row { flex: 1 1 auto; min-width: 0; margin: 0; }
