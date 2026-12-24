@@ -4,3 +4,5 @@ snapshots/StableNew-snapshot-20251213-142301.zip filter=lfs diff=lfs merge=lfs -
 src/utils/vendor/qrcodegen.py -text
 # StableNew's own ComfyUI nodes are installed by SHA-256 of their LF bytes.
 comfy_nodes/stablenew/*.py text eol=lf
+# The Mac helper is pinned by SHA-256 of its LF bytes.
+tools/mac_node/stablenew_mac_node.py text eol=lf

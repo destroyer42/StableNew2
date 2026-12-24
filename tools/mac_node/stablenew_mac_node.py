@@ -43,6 +43,9 @@ NODE_CLASSES = (
 )
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
 _PROMPT = re.compile(r"[A-Za-z0-9-]{1,64}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+SAMPLES = 17
+SAMPLE_BYTES = 16 * 1024
 MAX_JSON = 32 * 1024 * 1024
 PRESSURE = {1: "normal", 2: "warn", 4: "critical"}
 
@@ -123,17 +126,35 @@ def _model_path(root: str, role: str, name: str) -> str:
 
 
 def _key(path: str) -> str:
-    st = os.stat(path)
-    return f"{path}|{st.st_size}|{st.st_mtime_ns}|{st.st_ino}|{st.st_dev}"
+    """Path, size, mtime, inode and a digest of small samples spread over the file.
+
+    Not st_dev: macOS numbers volumes anew at a restart. The samples take its place, so
+    another volume at the same path with equal metadata but another model still misses.
+    """
+    with open(path, "rb") as handle:
+        st = os.fstat(handle.fileno())
+        samples = hashlib.sha256()
+        last = max(0, st.st_size - SAMPLE_BYTES)
+        for i in range(SAMPLES):
+            handle.seek(last * i // (SAMPLES - 1))
+            samples.update(handle.read(SAMPLE_BYTES))
+    return f"{path}|{st.st_size}|{st.st_mtime_ns}|{st.st_ino}|{samples.hexdigest()}"
 
 
 def _load_cache(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
-        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    if not isinstance(data, dict):
+        return {}
+    # Entries of an older helper end in a device number: dropped, so hashed once more.
+    return {
+        k: v
+        for k, v in data.items()
+        if _SHA256.fullmatch(k.rpartition("|")[2]) and isinstance(v, str) and _SHA256.fullmatch(v)
+    }
 
 
 def hash_models(args: argparse.Namespace, models: list[list[str]]) -> dict:
@@ -150,7 +171,7 @@ def hash_models(args: argparse.Namespace, models: list[list[str]]) -> dict:
             if _key(path) != key:
                 raise HelperError("Model file changed while hashing")
             cache[key] = h.hexdigest()
-    cache = {k: v for k, v in cache.items() if os.path.exists(k.split("|")[0])}
+    cache = {k: v for k, v in cache.items() if os.path.exists(k.rsplit("|", 4)[0])}
     tmp = args.cache + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(cache, handle)
