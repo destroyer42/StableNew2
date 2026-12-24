@@ -110,6 +110,7 @@ class ControlEnv(Env):
                 ),
                 claim=admission_claim(compiled),
                 provenance=compiled.provenance,
+                submit=compiled.submit,
             )
 
         self.actions = GatewayActions(
@@ -406,6 +407,7 @@ LANDED = {
     "pose_set",
     "pack_words_save",
     "character_plan",
+    "character_pictures",
 }
 
 

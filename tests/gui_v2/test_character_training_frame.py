@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from src.characters.step_runs import DONE, RUNNING, WAITING, StepRunStore
+from src.app.character_pictures import face_scorer
+from src.app.review_gateway_ratings import default_rating_folder
+from src.characters.step_runs import DONE, RUNNING, WAITING, StepRefused, StepRunStore
 from src.generation_profiles.characters import CharacterShelf
 from src.gui.views.character_training_frame import HIDDEN_NAME, NONE_YET, CharacterTrainingFrame
 
@@ -21,6 +23,13 @@ READY = {
     "confirmed_adult": True,
     "confirmed_ai_generated": True,
 }
+
+
+@pytest.fixture(autouse=True)
+def app_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own data folder (To Rate, face match) is a temporary one, never this PC's."""
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
 
 
 @pytest.fixture
@@ -82,7 +91,7 @@ def test_new_character_is_created_opened_and_shows_its_steps(
     dialog.adult_var.set(True)
     dialog.ai_var.set(True)
     dialog.save_button.invoke()
-    assert listed(frame) == [("Character A", "Step 3 of 8")]
+    assert listed(frame) == [("Character A", "Step 4 of 8")]
     assert frame.walk is not None and frame.walk.steps[1].state == DONE
     (character,) = shelf.list_latest()
     assert character.revision == 2
@@ -190,7 +199,7 @@ def test_rating_opens_the_review_tab(
     assert opened == ["review"]
 
 
-def test_a_step_that_is_not_built_says_so_without_a_button(
+def test_a_step_that_is_not_built_says_so_and_is_passed_over(
     frame: CharacterTrainingFrame, shelf: CharacterShelf, tmp_path: Path
 ) -> None:
     paths = []
@@ -200,8 +209,8 @@ def test_a_step_that_is_not_built_says_so_without_a_button(
         paths.append(str(path))
     made = shelf.create("Character A", pictures=paths, **READY)
     frame.open_character(made.character_id)
-    assert frame.next_button is None
-    for number in (3, 4, 5, 7, 8):
+    assert frame.walk is not None and frame.walk.current == 4
+    for number in (3, 7, 8):
         frame.show_step(number)
         assert any("Not built yet" in text for text in frame.shown_texts())
 
@@ -230,3 +239,123 @@ def test_the_ai_advice_is_not_shown_while_it_is_empty(
     for number in range(1, 9):
         frame.show_step(number)
         assert not any("advice" in text.lower() for text in frame.shown_texts())
+
+
+# ------------------------------------------------------------------ the training pictures (CHAR-TRAIN-3B1)
+
+
+@pytest.fixture
+def studio(
+    tk_root: tk.Tk, shelf: CharacterShelf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[SimpleNamespace]:
+    """A tab with a pretend queue; results are taken in at once, without face match."""
+
+    jobs: dict[str, SimpleNamespace] = {}
+
+    def submit_njrs(records: list, _policy: object) -> list[str]:
+        for record in records:
+            jobs[record.job_id] = SimpleNamespace(
+                status=SimpleNamespace(value="queued"), result=None, error_message=None
+            )
+        return [record.job_id for record in records]
+
+    def read(ids: list[str]) -> dict[str, SimpleNamespace]:
+        return {job_id: jobs[job_id] for job_id in ids if job_id in jobs}
+
+    rating = tmp_path / "rating"
+    rating.mkdir()
+    monkeypatch.setattr("src.app.character_pictures.default_rating_folder", lambda: rating)
+    monkeypatch.setattr(
+        "src.gui.views.character_training_frame.take_results",
+        lambda pictures, ids: [pictures.sync(one) for one in ids],
+    )
+    source = tmp_path / "reference.png"
+    Image.new("RGB", (768, 1024), (80, 60, 40)).save(source)
+    character = shelf.create("Character A", pictures=[source], **READY)
+    service = SimpleNamespace(
+        submit_njrs=submit_njrs, history_store=SimpleNamespace(get_job_entries=read)
+    )
+    frame = CharacterTrainingFrame(
+        tk_root, shelf=shelf, app_controller=SimpleNamespace(job_service=service)
+    )
+    frame.open_character(character.character_id)
+    yield SimpleNamespace(frame=frame, jobs=jobs, folder=tmp_path)
+    frame.destroy()
+
+
+def test_without_a_to_rate_folder_only_the_rating_is_missing(
+    studio: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("src.app.character_pictures.default_rating_folder", default_rating_folder)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    frame = studio.frame
+    pictures = frame._pictures()
+    frame.refresh()
+    assert frame.next_button.cget("text") == "Make the picture plan"
+    frame.next_button.invoke()
+    assert "Nothing is queued" in frame.status_var.get()
+    assert face_scorer() is None
+    with pytest.raises(StepRefused, match="cannot be rated now"):
+        pictures.sitting(pictures.newest(frame._selected), "any")
+
+
+def test_the_plan_is_shown_first_and_the_batch_is_queued_once(studio: SimpleNamespace) -> None:
+    frame = studio.frame
+    assert frame.next_button.cget("text") == "Make the picture plan"
+    frame.next_button.invoke()
+    assert studio.jobs == {} and "Nothing is queued" in frame.status_var.get()
+    table = frame.pictures_panel.table
+    assert [table.item(row, "values")[:2] for row in table.get_children()] == [
+        ("Close-up", "20"),
+        ("Waist-up", "35"),
+        ("Body", "45"),
+    ]
+    panel = frame.pictures_panel
+    panel.lists["off"].selection_set(0, 1)
+    panel.buttons["off"].invoke()
+    assert "98 pictures planned" in frame.pictures_panel.winfo_children()[0].cget("text")
+
+    frame.pictures_panel.buttons["queue"].invoke()
+    assert len(studio.jobs) == 25 and "25 pictures are in the queue" in frame.status_var.get()
+    assert "queue" not in frame.pictures_panel.buttons
+    assert frame.next_button is None
+
+
+def test_an_ended_batch_is_rated_in_the_tab(studio: SimpleNamespace) -> None:
+    frame = studio.frame
+    frame.next_button.invoke()
+    frame.next_button.invoke()
+    for number, (job_id, job) in enumerate(studio.jobs.items()):
+        path = studio.folder / f"{job_id}.png"
+        Image.new("RGB", (8, 8), (number, 0, 0)).save(path)
+        job.status, job.result = SimpleNamespace(value="completed"), {"output_paths": [str(path)]}
+    frame.refresh()
+    frame.refresh()
+    assert frame.walk.current == 5
+    frame.next_button.invoke()
+    dialog = frame.rating_dialog
+    assert dialog.save_button.instate(["disabled"])
+    dialog.reason_var.set("blurry")
+    dialog.reject_button.invoke()
+    for _ in range(24):
+        dialog.keep_button.invoke()
+    dialog.save_button.invoke()
+    assert not dialog.winfo_exists()
+    assert frame.walk.current == 4
+    assert "Made 25, kept 24, rejected 1." in " ".join(frame.shown_texts())
+
+
+def test_a_refused_batch_is_said_and_can_be_queued_again(studio: SimpleNamespace) -> None:
+    frame = studio.frame
+    frame.next_button.invoke()
+
+    def refuse(_records: list, _policy: object) -> list[str]:
+        raise RuntimeError("the queue is closed")
+
+    good = frame.app_controller.job_service.submit_njrs
+    frame.app_controller.job_service.submit_njrs = refuse
+    frame.pictures_panel.buttons["queue"].invoke()
+    assert frame.status_var.get() == "Not done: the queue is closed"
+    frame.app_controller.job_service.submit_njrs = good
+    frame.pictures_panel.buttons["queue"].invoke()
+    assert len(studio.jobs) == 25

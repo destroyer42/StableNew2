@@ -155,3 +155,55 @@ def coached_body() -> dict[str, Any]:
         {"text": "Build phrase", "ok": False, "blocks": True},
     ]
     return body
+
+
+def _row(number: int) -> dict[str, Any]:
+    return {"id": f"r{number:03}", "text": f"Close-up, front, look {number}"}
+
+
+def pictures_body() -> dict[str, Any]:
+    """CHAR-TRAIN-3B1: ``char-a`` has a sitting that waits, ``char-b`` a plan of which nothing is queued yet."""
+
+    def view(**changes: Any) -> dict[str, Any]:
+        return {
+            "run": "",
+            "editable": True,
+            "made": 100,
+            "made_choices": [50, 100, 150],
+            "outfits": ["a plain shirt", "a warm coat"],
+            "settings": ["a park", "a kitchen"],
+            "lines": ["No plan yet."],
+            "table": [],
+            "next": [],
+            "off": [],
+            "failed": [],
+            "task": "",
+            **changes,
+        }
+
+    line = {"planned": 20, "front": 10, "three_quarter": 6, "side": 4}
+    table = [{"label": "Close-up", **line, "made": 0, "kept": 0, "rejected": 0}]
+    planned = view(
+        run="run-0001",
+        lines=["3 pictures planned."],
+        table=table,
+        next=[_row(1), _row(2), _row(3)],
+        off=[_row(4)],
+        failed=[{**_row(5), "reason": "Out of memory"}],
+    )
+    rating = view(run="run-0001", editable=False, table=table, task="char-pictures-1")
+    return {
+        "empty": view(),
+        "characters": [{"id": "char-a", **rating}, {"id": "char-b", **planned}],
+        "left_out": [],
+    }
+
+
+def making_body() -> dict[str, Any]:
+    """The coached characters with ``char-b`` at the training pictures."""
+
+    body = coached_body()
+    body["characters"][1]["walk"] = _walk(
+        4, {"id": "make_pictures", "label": "Make the next 3 pictures"}
+    )
+    return body

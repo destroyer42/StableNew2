@@ -1,12 +1,13 @@
 // CTW-1: one character's walkthrough, the same the PC's Character Training tab draws (src/characters/coaching.py): the
-// step bar, what the coach says, the checklist and the one next action. The first step chooses what is trained; that
-// is the only thing saved here, after "Check with the PC". A step that cannot be done yet says so in words.
+// step bar, what the coach says, the checklist and the one next action. The first step chooses what is trained, saved
+// after "Check with the PC"; the pictures and rate steps show the picture plan (pictures.js). A step that cannot be done yet says so in words.
 
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest } from "../../core/ask.js";
 import { refusalText } from "../../core/catalog.js";
 import { closeSheet, el } from "../../core/dom.js";
 import { checkButton, checkWithPc } from "../../core/flow.js";
+import { picturesNodes, PICTURE_ACTIONS, sittingOf, viewOf } from "./pictures.js";
 
 const CONTROL = "character_plan";
 const MARKS = { done: "✓", waiting_for_owner: "!", running: "…", failed: "✕", cancelled: "✕", not_needed: "–" };
@@ -47,11 +48,15 @@ function checklist(gate) {
 }
 
 // The one thing to do now. What the phone cannot do is said, not offered as a button.
-function nextAction(next, close) {
+function nextAction(one, handlers, shown) {
+  const { walk } = one;
+  const { next } = walk;
+  const pictures = PICTURE_ACTIONS.includes(next.id);
+  const task = walk.steps[4]?.state === "waiting_for_owner" ? sittingOf(one.id) : "";
   const rate = next.id === "rate" && next.button;
   const go = () => {
-    close();
-    location.hash = "#/rate";
+    handlers.close();
+    location.hash = task ? `#/rate/${task}` : "#/rate";
   };
   return el("div", { class: "character-next", hook: "characters.next" }, [
     heading("Next"),
@@ -59,6 +64,16 @@ function nextAction(next, close) {
       ? el("button", { type: "button", class: "wide primary", hook: "characters.rate", text: next.label, onclick: go })
       : el("p", {}, [el("strong", { text: next.label })]),
     next.text ? muted(next.text) : null,
+    pictures && !shown && viewOf(one.id)
+      ? el("button", {
+          type: "button",
+          class: "wide",
+          hook: "characters.pictures.open",
+          text: "Open this step",
+          onclick: () => handlers.open(walk.current),
+        })
+      : null,
+    pictures && !viewOf(one.id) ? muted("Do this on the PC: Character Training.") : null,
     next.id === "edit_character" ? muted("Do this on the PC: Character Training, Edit character.") : null,
   ]);
 }
@@ -127,6 +142,7 @@ export function walkNodes(one, coach, at, handlers) {
   const { walk } = one;
   const step = coach.steps[at - 1];
   const here = walk.steps[at - 1];
+  const onPictures = (step.id === "pictures" || step.id === "rate") && walk.steps[1].state === "done";
   return [
     muted(walk.place),
     bar(coach.steps, walk, at, handlers.open),
@@ -137,6 +153,7 @@ export function walkNodes(one, coach, at, handlers) {
     step.advice ? el("div", { class: "character-coach", hook: "characters.advice" }, [heading("AI advice"), el("p", { text: step.advice })]) : null,
     step.id === "type" ? choices(one, coach, handlers) : null,
     ...checklist(here.gate),
-    nextAction(walk.next, handlers.close),
+    nextAction(one, handlers, onPictures),
+    ...(onPictures ? picturesNodes(one, handlers) : []),
   ];
 }

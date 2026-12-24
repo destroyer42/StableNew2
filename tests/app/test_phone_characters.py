@@ -22,6 +22,13 @@ from tests.app.test_phone_control_flow import ControlEnv, _summary
 from tests.helpers.review_gateway_fakes import validate_def
 
 
+@pytest.fixture(autouse=True)
+def app_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own data folder (To Rate, face match) is a temporary one, never this PC's."""
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+
+
 @pytest.fixture
 def shelf(tmp_path: Path) -> CharacterShelf:
     return CharacterShelf(GenerationProfileStore(tmp_path / "store"))
@@ -80,8 +87,10 @@ def test_a_step_not_built_yet_says_not_available_and_why(
     [one] = characters_body(shelf)["characters"]
 
     built = [step for step in one["steps"] if step["available"]]
-    assert [step["id"] for step in built] == ["set_up"]
-    for step in one["steps"][1:]:
+    assert [step["id"] for step in built] == ["set_up", "training_stills"]
+    for step in one["steps"]:
+        if step["available"]:
+            continue
         assert step["label"] == "Not available yet"
         assert step["reason"]
 

@@ -2,7 +2,8 @@
 
 The tab reads and writes characters through ``CharacterShelf`` and shows the state ``StepRunStore`` works out from job
 history. The steps, the coach's words, the checks and the next action are ``src.characters.coaching``'s, which the
-phone reads too. It starts no jobs: a step the app cannot do yet says so, with the reason, and has no button.
+phone reads too. The training pictures are planned, queued and rated here through ``TrainingPictures`` (CHAR-TRAIN-3B1).
+A step the app cannot do yet says so, with the reason, and has no button.
 """
 
 from __future__ import annotations
@@ -12,10 +13,14 @@ from collections.abc import Mapping, Sequence
 from tkinter import ttk
 from typing import Any
 
+from src.app.character_pictures import connected, submitter, take_results
 from src.characters.coaching import (
     EDIT,
     FOCUS,
+    MAKE,
+    PLAN,
     RATE,
+    RETRY,
     TYPES,
     USES,
     Walk,
@@ -23,7 +28,8 @@ from src.characters.coaching import (
     plan_line,
     walkthrough,
 )
-from src.characters.step_runs import DONE, JobLookup, StepRunStore
+from src.characters.step_runs import DONE, RUNNING, WAITING, JobLookup, StepRunStore
+from src.characters.training_pictures import TrainingPictures
 from src.generation_profiles.characters import (
     HIDDEN_NAME,
     Character,
@@ -33,12 +39,17 @@ from src.generation_profiles.characters import (
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.character_dialog import CharacterDialog
+from src.gui.character_pictures_panel import CharacterPicturesPanel, PictureRatingDialog
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, PRIMARY_BUTTON_STYLE, SUBHEADING_LABEL_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
+from src.pipeline.policy_warnings import SURFACE_DESKTOP
 
 NONE_YET = "No characters yet. Choose New character to make the first one."
 CHOOSE_ONE = "Choose a character to see its steps."
 ERRORS = (ProfileError, ProfileStoreError, OSError)
+#: How often the open tab looks whether a batch has ended or was rated on the phone.
+LOOK_MS = 5000
 
 
 def bar_text(step: WalkStep, shown: bool) -> str:
@@ -74,6 +85,9 @@ class CharacterTrainingFrame(ttk.Frame):
         self._drawn: Any = None
         self.walk: Walk | None = None
         self.dialog: CharacterDialog | None = None
+        self.pictures_panel: CharacterPicturesPanel | None = None
+        self.rating_dialog: PictureRatingDialog | None = None
+        self._look: str | None = None
 
         self.show_archived_var = tk.BooleanVar(self, False)
         self.title_var = tk.StringVar(self)
@@ -83,12 +97,17 @@ class CharacterTrainingFrame(ttk.Frame):
         self.refresh()
         # Opening the tab works the states out again: jobs may have ended since it was last shown.
         self.bind("<Map>", lambda event: self.refresh() if event.widget is self else None, add="+")
+        self.bind("<Destroy>", self._on_destroy, add="+")
         if hasattr(app_state, "subscribe"):
             app_state.subscribe("content_visibility_mode", self.refresh)
-            self.bind("<Destroy>", self._on_destroy, add="+")
 
     def _on_destroy(self, event: tk.Event) -> None:
-        if event.widget is self:
+        if event.widget is not self:
+            return
+        if self._look is not None:
+            self.after_cancel(self._look)
+            self._look = None
+        if hasattr(self.app_state, "unsubscribe"):
             self.app_state.unsubscribe("content_visibility_mode", self.refresh)
 
     def apply_controller_defaults(self) -> None:
@@ -132,8 +151,10 @@ class CharacterTrainingFrame(ttk.Frame):
         summary = ttk.Label(right, textvariable=self.summary_var, justify="left")
         summary.grid(row=1, column=0, sticky="ew", pady=(4, 8))
         bind_wraplength(summary)
-        self.steps_frame = ttk.Frame(right, style="Panel.TFrame")
-        self.steps_frame.grid(row=2, column=0, sticky="ew")
+        right.rowconfigure(2, weight=1)
+        self.steps_scroll = ScrollableFrame(right, style="Panel.TFrame")
+        self.steps_scroll.grid(row=2, column=0, sticky="nsew")
+        self.steps_frame = self.steps_scroll.inner
         actions = ttk.Frame(right, style="Panel.TFrame")
         actions.grid(row=3, column=0, sticky="w", pady=(12, 0))
         self.edit_button = ttk.Button(actions, text="Edit character", command=self._on_edit)
@@ -247,16 +268,28 @@ class CharacterTrainingFrame(ttk.Frame):
         self.summary_var.set("   |   ".join(parts))
         views = self._runs.overview(character, self._job_lookup())
         walk = walkthrough(self._shelf, character, views)
-        drawn = (character, walk, self._picked, entry_id)
+        view = None
+        shown = walk.steps[(self._picked or walk.current) - 1].step.step_id
+        if not entry_id:
+            pictures = self._pictures()
+            run = next(v.run for v in views if v.step.step_id == "training_stills")
+            if shown in ("pictures", "rate"):
+                view = pictures.view(run)
+            if pictures.needs_sync(run):
+                take_results(pictures, [character.character_id])
+            if run is not None and run.state in (RUNNING, WAITING):
+                self._look_again()
+        drawn = (character, walk, self._picked, entry_id, view)
         if drawn != self._drawn:
             self._clear_steps()
             self._drawn, self.walk = drawn, walk
-            self._draw_walk(character, walk, editable=not entry_id)
+            self._draw_walk(character, walk, editable=not entry_id, view=view)
 
     def _clear_steps(self) -> None:
         for child in self.steps_frame.winfo_children():
             child.destroy()
         self._drawn = self.walk = self.next_button = self.save_choice_button = None
+        self.pictures_panel = None
         self.step_buttons = []
 
     @staticmethod
@@ -270,7 +303,14 @@ class CharacterTrainingFrame(ttk.Frame):
         frame.pack(fill="x", pady=(4, 8))
         return frame
 
-    def _draw_walk(self, character: Character, walk: Walk, *, editable: bool) -> None:
+    def _draw_walk(
+        self,
+        character: Character,
+        walk: Walk,
+        *,
+        editable: bool,
+        view: Mapping[str, Any] | None = None,
+    ) -> None:
         """The step bar, then the shown step: the coach's card, the checklist and the next action."""
 
         shown = walk.steps[(self._picked or walk.current) - 1]
@@ -304,6 +344,9 @@ class CharacterTrainingFrame(ttk.Frame):
                 self._line(checks, f"{'✓' if line.ok else '○'} {line.text}{needed}")
         if editable:
             self._draw_next(walk)
+        if view is not None and walk.steps[1].state == DONE:
+            self.pictures_panel = CharacterPicturesPanel(self.steps_frame, view, self._on_pictures)
+            self.pictures_panel.pack(fill="x", pady=(8, 0))
 
     def _draw_next(self, walk: Walk) -> None:
         action = walk.next
@@ -382,10 +425,79 @@ class CharacterTrainingFrame(ttk.Frame):
         action = self.walk.next.action_id if self.walk is not None else ""
         if action == EDIT:
             self._on_edit()
+        elif action in (PLAN, MAKE, RETRY) and self.walk is not None:
+            if self.pictures_panel is None:
+                self.show_step(self.walk.current)
+            elif action != PLAN or "plan" in self.pictures_panel.buttons:
+                self.pictures_panel.buttons[
+                    {PLAN: "plan", MAKE: "queue", RETRY: "retry"}[action]
+                ].invoke()
+        elif action == RATE and self._rate_pictures():
+            return
         elif action == RATE:
             window = getattr(self.app_controller, "main_window", None)
             if window is None or not window.select_tab("review"):
                 self.status_var.set("Open Review, or To Rate on the phone, to rate the results.")
+
+    # ------------------------------------------------------------------ the training pictures
+
+    def _pictures(self) -> TrainingPictures:
+        return connected(self._shelf, self.app_controller)
+
+    def _look_again(self) -> None:
+        def look() -> None:
+            self._look = None
+            if self.winfo_ismapped():
+                self.refresh()
+
+        if self._look is None and self.winfo_ismapped():
+            self._look = self.after(LOOK_MS, look)
+
+    def _on_pictures(self, act: str, values: dict[str, Any]) -> None:
+        """A press in the panel. The rows are the ones shown, so a panel that is out of date is refused."""
+
+        character_id, pictures = self._selected, self._pictures()
+        run = str(self._drawn[4]["run"]) if self._drawn else ""
+        try:
+            if act == "plan":
+                pictures.make_plan(character_id, seen=run, **values)
+                message = "The plan is made. Nothing is queued."
+            elif act in ("off", "on"):
+                pictures.switch(character_id, run, values["rows"], act == "off")
+                message = "Saved."
+            else:
+                retry = act == "retry"
+                batch = pictures.prepare(character_id, run, values["rows"], retry=retry)
+                pictures.queue(batch, submitter(self.app_controller, surface=SURFACE_DESKTOP))
+                message = f"{len(batch.records)} pictures are in the queue."
+        except (*ERRORS, RuntimeError, ValueError) as exc:
+            message = f"Not done: {exc}"
+        self.refresh()
+        self.status_var.set(message)
+
+    def _rate_pictures(self) -> bool:
+        """Open the oldest sitting of training pictures; ``False`` when it is another step that waits."""
+
+        character_id, pictures = self._selected, self._pictures()
+        run = pictures.newest(character_id)
+        tasks = pictures.open_tasks(run) if run is not None else []
+        if run is None or not tasks:
+            return False
+
+        def save(answers: dict[str, tuple[str, str]]) -> str:
+            try:
+                pictures.answer(character_id, tasks[0], answers)
+            except (*ERRORS, ValueError) as exc:
+                return f"Not saved: {exc}"
+            self.refresh()
+            self.status_var.set("Your answers are saved.")
+            return ""
+
+        try:
+            self.rating_dialog = PictureRatingDialog(self, pictures.sitting(run, tasks[0]), save)
+        except ERRORS as exc:
+            self.status_var.set(str(exc))
+        return True
 
     def _on_save_choices(self) -> None:
         character, entry_id = self._rows.get(self._selected, (None, ""))

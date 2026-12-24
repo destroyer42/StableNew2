@@ -7,7 +7,12 @@ import copy
 import pytest
 from review_gateway.contract import Contract, ContractError
 
-from tests.phone_e2e.characters_fixture import characters_body, coached_body
+from tests.phone_e2e.characters_fixture import (
+    characters_body,
+    coached_body,
+    making_body,
+    pictures_body,
+)
 from tests.review_gateway_service.conftest import SCHEMA_PATH
 
 
@@ -18,6 +23,8 @@ def check(body: dict) -> None:
 def test_the_browser_fixture_is_valid() -> None:
     check(characters_body())
     check(coached_body())
+    check(making_body())
+    Contract(SCHEMA_PATH).validate("section_body_character_pictures", pictures_body())
 
 
 @pytest.mark.parametrize(
