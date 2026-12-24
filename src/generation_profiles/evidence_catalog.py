@@ -48,6 +48,7 @@ TECHNICAL_FIELDS = (
     "dependencies",
     "compatible_families",
     "restrictions",
+    "flow_shift",
 )
 
 
@@ -115,7 +116,7 @@ class Claim:
     @property
     def recommendable(self) -> bool:
         return (
-            self.field in SETTING_KEYS
+            self.field in (*SETTING_KEYS, "flow_shift")
             and self.classification in CLASSES[:3]
             and self.confidence == "high"
             and not self.caveat
@@ -281,7 +282,10 @@ class EvidenceCatalog:
         ):
             return None
         settings, unavailable, notes = {}, {}, []
+        flow_shift = None
         for row in self.coverage(identity):
+            if row.field == "flow_shift" and row.status == "recommended":
+                flow_shift = next(c for c in row.claims if c.recommendable).value
             if row.field not in SETTING_KEYS:
                 continue
             if row.status != "recommended":
@@ -313,6 +317,7 @@ class EvidenceCatalog:
             unavailable=unavailable,
             evidence=tuple(notes),
             provenance={"catalog_revision": self.revision},
+            flow_shift=flow_shift,
         )
 
 

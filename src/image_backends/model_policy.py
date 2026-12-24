@@ -83,12 +83,15 @@ from src.image_backends.forge_klein_profile import (
 )
 from src.image_backends.forge_zimage_profile import (
     FIXED_CLIP_SKIP,
+    ZIMAGE_BASE_POLICY_ID,
+    ZIMAGE_BASE_REASON,
     ZIMAGE_TURBO_LOCK,
     SamplingLock,
     ZImageProfile,
     apply_zimage_compile_policy,
     drop_seed_variation,
     has_seed_variation,
+    is_zimage_base_name,
     is_zimage_transformer_name,
     latest_zimage_profile,
     override_locked_values,
@@ -1042,11 +1045,12 @@ def _resolve_checkpoint_policy(
     if family_value == FAMILY_QWEN_IMAGE and architecture == "qwen_image_20b_fp8":
         return policy_for_profile(LATEST_QWEN_IMAGE_20B_FP8_PROFILE)
     if family_value == "z_image":
-        refusal = z_image_variant_refusal()
+        base = is_zimage_base_name(model_name)
+        refusal = ZIMAGE_BASE_REASON if base else z_image_variant_refusal()
         return ModelPolicy(
-            policy_id="z_image_variant_unverified",
+            policy_id=ZIMAGE_BASE_POLICY_ID if base else "z_image_variant_unverified",
             family=family_value,
-            display_name="Z-Image (variant unverified)",
+            display_name="Z-Image base (no recipe)" if base else "Z-Image (variant unverified)",
             evidence=EVIDENCE_STRUCTURAL,
             allowed_backends=(FORGE_IMAGE_BACKEND_ID,),
             controls=_controls(),

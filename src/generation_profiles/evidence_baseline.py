@@ -1,5 +1,6 @@
 """Curated research seeds; subtype records never attach by filename hints."""
 
+from dataclasses import replace
 from typing import Any
 
 from src.generation_profiles.evidence_catalog import Claim, EvidenceCatalog, EvidenceRecord
@@ -258,6 +259,20 @@ def _klein_base_9b_fp8() -> EvidenceRecord:
     )
 
 
+#: The GGUF quantizations of the same base 9B weights, again by exact bytes (the registry's recorded digests).
+#: A file name or a Klein 9B tensor layout never attaches this recipe: neither can tell base from distilled.
+KLEIN_BASE_9B_Q6_K_GGUF_SHA256 = "3b8dd7d0f63d2f8ac6bfffc6b8239dcc614dd7c0344930b10779624591bdfda3"
+KLEIN_BASE_9B_Q8_0_GGUF_SHA256 = "0f625ee27883d25379e897ea7b4328ec13376455bf6c2159f3aef7a801c88f10"
+
+
+def _klein_base_9b_gguf() -> list[EvidenceRecord]:
+    fp8 = _klein_base_9b_fp8()
+    return [
+        replace(fp8, record_id="flux2_klein_base_9b_q6_k_gguf", sha256=KLEIN_BASE_9B_Q6_K_GGUF_SHA256),
+        replace(fp8, record_id="flux2_klein_base_9b_q8_0_gguf", sha256=KLEIN_BASE_9B_Q8_0_GGUF_SHA256),
+    ]
+
+
 def baseline_catalog() -> EvidenceCatalog:
     records = [
         _record(
@@ -387,4 +402,5 @@ def baseline_catalog() -> EvidenceCatalog:
             )
         )
     records.append(_klein_base_9b_fp8())
+    records.extend(_klein_base_9b_gguf())
     return EvidenceCatalog(tuple(records))

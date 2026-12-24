@@ -19,6 +19,7 @@ from src.generation_profiles.contract import (
     IDENTITY_MODEL,
     ModelIdentity,
 )
+from src.image_backends.forge_zimage_profile import ZIMAGE_BASE_POLICY_ID
 from src.image_backends.model_policy import (
     EVIDENCE_REGISTRY,
     FAMILY_UNKNOWN,
@@ -216,6 +217,8 @@ class ModelIdentityResolver:
             policy.evidence,
             "No registry evidence for this checkpoint yet; refresh resources to classify it.",
         )
+        if policy.policy_id == ZIMAGE_BASE_POLICY_ID:
+            reason = policy.refusal
         return ResolvedModel(_unverified(key, name, sha), policy, reason)
 
     def verifies_turbo(

@@ -240,6 +240,22 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
     )
 
 
+#: The publisher's repack names of the base (not distilled) transformer, separators removed.
+_ZIMAGE_BASE_KEY = re.compile(r"zimage(bf16|fp16|fp32|fp8[a-z0-9]*)?")
+ZIMAGE_BASE_POLICY_ID = "z_image_base_no_recipe"
+ZIMAGE_BASE_REASON = (
+    "This is Z-Image base, not Turbo. StableNew has no tested recipe for it, so it is refused rather than run "
+    "on Turbo settings."
+)
+
+
+def is_zimage_base_name(name: str | None) -> bool:
+    """Whether a file name says Z-Image base. Only meaningful for a file already known to be a Z-Image transformer."""
+
+    key = re.sub(r"[^a-z0-9]", "", _model_key(str(name or "")).removesuffix(".gguf"))
+    return "turbo" not in key and ("zimagebase" in key or bool(_ZIMAGE_BASE_KEY.fullmatch(key)))
+
+
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
