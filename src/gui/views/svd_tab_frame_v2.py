@@ -958,9 +958,7 @@ class SVDTabFrameV2(ttk.Frame):
         if folder:
             self.set_source_folder_path(folder)
 
-    def set_source_folder_path(
-        self, folder: str | Path, *, status_message: str | None = None
-    ) -> None:
+    def set_source_folder_path(self, folder: str | Path, *, status_message: str | None = None) -> None:
         self.source_mode_var.set("folder")
         self.source_folder_var.set(str(folder))
         self._last_folder = str(folder)
@@ -971,10 +969,7 @@ class SVDTabFrameV2(ttk.Frame):
             self._set_status(status_message)
 
     def _is_folder_mode(self) -> bool:
-        return (
-            getattr(self, "source_mode_var", None) is not None
-            and self.source_mode_var.get() == "folder"
-        )
+        return getattr(self, "source_mode_var", None) is not None and self.source_mode_var.get() == "folder"
 
     def _refresh_folder_batch_preview(self) -> None:
         self._folder_batch_preview = {}
@@ -1010,9 +1005,7 @@ class SVDTabFrameV2(ttk.Frame):
         count = int(self._folder_batch_preview.get("compatible_count") or 0)
         invalid = self._folder_batch_preview.get("invalid_candidates") or []
         text = f"Queue {count} SVD Jobs" if count else "Queue SVD Folder Jobs"
-        self.animate_btn.configure(
-            text=text, state="normal" if count and not invalid else "disabled"
-        )
+        self.animate_btn.configure(text=text, state="normal" if count and not invalid else "disabled")
 
     def _on_use_latest_output(self) -> None:
         controller = self.app_controller
@@ -1042,14 +1035,10 @@ class SVDTabFrameV2(ttk.Frame):
             count = int(self._folder_batch_preview.get("compatible_count") or 0)
             invalid = self._folder_batch_preview.get("invalid_candidates") or []
             if not folder or not count or invalid:
-                messagebox.showwarning(
-                    "Folder batch unavailable", "Select a folder with valid compatible images."
-                )
+                messagebox.showwarning("Folder batch unavailable", "Select a folder with valid compatible images.")
                 return
             if not callable(handler):
-                messagebox.showerror(
-                    "Controller missing", "SVD folder submission is not connected."
-                )
+                messagebox.showerror("Controller missing", "SVD folder submission is not connected.")
                 return
             if not messagebox.askyesno(
                 "Queue SVD folder batch",
@@ -1666,10 +1655,10 @@ class SVDTabFrameV2(ttk.Frame):
             return
         preview_path = record.get("thumbnail_path")
         open_target = (
-            record.get("video_path")
-            or record.get("gif_path")
-            or record.get("output_path")
-            or preview_path
+                record.get("video_path")
+                or record.get("gif_path")
+                or record.get("output_path")
+                or preview_path
         )
         if open_target:
             self.recent_preview.set_media(open_target, subject=record)
@@ -1881,9 +1870,7 @@ class SVDTabFrameV2(ttk.Frame):
             )
             if self._is_folder_mode():
                 self._refresh_folder_batch_preview()
-            if payload.get(
-                "preset_name"
-            ) == _LEGACY_DEFAULT_SVD_PRESET_NAME and self._preset_matches(
+            if payload.get("preset_name") == _LEGACY_DEFAULT_SVD_PRESET_NAME and self._preset_matches(
                 _LEGACY_DEFAULT_SVD_PRESET, self._generation_preset_state()
             ):
                 self._apply_preset(_DEFAULT_SVD_PRESET, update_status=False)
