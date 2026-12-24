@@ -15,6 +15,7 @@ from src.conditioning.controlnet import FrozenControlNet
 from src.conditioning.controlnet import enabled as controlnet_units_enabled
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.contracts import PackJobEntry
+from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.forge_klein_profile import klein_selected
 from src.image_backends.forge_zimage_profile import zimage_selected
@@ -1266,6 +1267,7 @@ class PromptPackNormalizedJobBuilder:
                         "refiner_model": merged_config.get("refiner", {}).get("model_name"),
                         "refiner_switch_at": data.get("refiner_switch_at"),
                         "hires_steps": data.get("hires_steps"),
+                        RECIPE_FLOW_SHIFT: data.get(RECIPE_FLOW_SHIFT),
                     }
                 )
             if stage in {"img2img", "adetailer"}:

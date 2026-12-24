@@ -56,7 +56,7 @@ from src.generation_profiles.startup import (
 )
 from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
 from src.generation_profiles.video_recipes import VideoRecipeShelf
-from src.image_backends.model_policy import FAMILY_UNKNOWN
+from src.image_backends.model_policy import FAMILY_FLUX, FAMILY_FLUX2_KLEIN, FAMILY_UNKNOWN
 from src.image_backends.model_policy_warnings import unverified_hash_warning
 
 logger = logging.getLogger(__name__)
@@ -73,10 +73,14 @@ def _profile_match(profile: GenerationProfile, identity: ModelIdentity) -> Ident
         and profile.model.sha256
         and profile.model.sha256 == identity.sha256
         and identity.kind == IDENTITY_MODEL
-        and identity.family == FAMILY_UNKNOWN
+        and (
+            identity.family == FAMILY_UNKNOWN
+            or (identity.family == FAMILY_FLUX2_KLEIN and profile.model.family == FAMILY_FLUX)
+        )
     ):
         # An exact-file recipe names the bytes, so it also applies to a file the registry could not classify (a
-        # diffusion-model-only file such as Juggernaut Z has no family label, and would otherwise run on batch defaults).
+        # diffusion-model-only file such as Juggernaut Z has no family label, and would otherwise run on batch defaults),
+        # and to a file whose recorded layout narrows the record's ``flux`` to ``flux2_klein`` (Klein base 9B).
         return IdentityMatch(MATCH_EXACT)
     return (match_learning_identity if profile.kind == KIND_LEARNING else match_identity)(
         profile.model, identity

@@ -105,7 +105,12 @@ def resolve_recipe(context: RecipeContext, model: str, previous_family: str | No
         NOTE_UNCHANGED,
         STATUS_IDENTITY_CONFLICT,
     )
-    from src.generation_profiles.contract import IDENTITY_FAMILY, KIND_RESEARCH
+    from src.generation_profiles.contract import (
+        IDENTITY_FAMILY,
+        IDENTITY_MODEL,
+        KIND_RESEARCH,
+        RECIPE_FLOW_SHIFT,
+    )
 
     service = context.service
     working = {key: value for key, value in context.working.items() if key != "model"}
@@ -131,6 +136,9 @@ def resolve_recipe(context: RecipeContext, model: str, previous_family: str | No
             for note in plan.notes
             if note.status in (NOTE_APPLIED, NOTE_UNCHANGED) and note.key in OVERRIDE_FIELD
         }
+    # A shift is a property of one model's recipe; an executable profile that fixes it keeps its own.
+    if profile.flow_shift is not None and profile.model.kind == IDENTITY_MODEL:
+        values[RECIPE_FLOW_SHIFT] = profile.flow_shift
     return ModelRecipe(model, profile.ref.to_dict(), label, changes, values=values, family=family)
 
 

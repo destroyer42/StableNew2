@@ -110,7 +110,7 @@ from src.image_backends.image_backend_types import (
     normalize_image_backend_options,
     resolve_image_backend_id,
 )
-from src.image_backends.model_readiness import z_image_variant_refusal
+from src.image_backends.zimage_base import unproven_zimage
 
 # -- broad model families (concept B) ---------------------------------------------------------------------------
 FAMILY_SDXL = "sdxl"
@@ -1042,11 +1042,11 @@ def _resolve_checkpoint_policy(
     if family_value == FAMILY_QWEN_IMAGE and architecture == "qwen_image_20b_fp8":
         return policy_for_profile(LATEST_QWEN_IMAGE_20B_FP8_PROFILE)
     if family_value == "z_image":
-        refusal = z_image_variant_refusal()
+        policy_id, display_name, refusal = unproven_zimage(model_name)
         return ModelPolicy(
-            policy_id="z_image_variant_unverified",
+            policy_id=policy_id,
             family=family_value,
-            display_name="Z-Image (variant unverified)",
+            display_name=display_name,
             evidence=EVIDENCE_STRUCTURAL,
             allowed_backends=(FORGE_IMAGE_BACKEND_ID,),
             controls=_controls(),
