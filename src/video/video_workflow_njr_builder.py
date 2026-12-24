@@ -59,6 +59,7 @@ from src.video.comfy_finishing_passes import (
     requested_passes,
 )
 from src.video.continuity_models import normalize_continuity_link
+from src.video.depth_map_resolver import local_depth_model_dir, missing_depth_model_message
 from src.video.frames_out import frames_output_fps
 from src.video.licence_attestation import ATTESTATION_KEY, standing_record
 from src.video.ltx25_loras import LTX_LORAS_KEY, resolve_ltx_loras
@@ -463,6 +464,12 @@ class VideoWorkflowNjrBuilder:
             return False, (
                 "The selected conditioned workflow requires depth_input.mode to be 'auto' or 'upload'."
             )
+        if (
+            requires_depth_input
+            and depth_input["mode"] == "auto"
+            and local_depth_model_dir() is None
+        ):
+            return False, missing_depth_model_message()
         if depth_input["mode"] == "upload":
             depth_path = Path(depth_input["path"])
             if not depth_path.exists() or not depth_path.is_file():
