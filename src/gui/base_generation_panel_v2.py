@@ -901,7 +901,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         label_widget = ttk.Label(parent, text=label, style=BODY_LABEL_STYLE)
         label_widget.grid(row=row_idx, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
         widget.grid(row=row_idx, column=1, columnspan=3, sticky="ew", pady=(0, 4))
-        if help_key:
+        if help_key and help_id:
             self._attach_setting_help(help_key, help_id, label_widget, widget)
         return (label_widget, widget)
 

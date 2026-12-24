@@ -140,11 +140,11 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.face_model_var = self.model_var
         self.confidence_var = tk.DoubleVar(value=ADETAILER_NUMBER["confidence"].face)
         self.face_confidence_var = self.confidence_var
-        self.mask_blur_var = tk.IntVar(value=ADETAILER_NUMBER["mask_blur"].face)
+        self.mask_blur_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_blur"].face))
         self.face_mask_blur_var = self.mask_blur_var
         self.merge_var = tk.StringVar(value="None")
         self.face_merge_var = self.merge_var
-        self.steps_var = tk.IntVar(value=ADETAILER_NUMBER["steps"].face)
+        self.steps_var = tk.IntVar(value=int(ADETAILER_NUMBER["steps"].face))
         self.face_steps_var = self.steps_var
         self.cfg_var = tk.DoubleVar(value=ADETAILER_NUMBER["cfg"].face)
         self.face_cfg_var = self.cfg_var
@@ -160,27 +160,27 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.face_negative_var = self.negative_var
         self.inpaint_masked_var = tk.BooleanVar(value=True)
         self.face_inpaint_masked_var = self.inpaint_masked_var
-        self.inpaint_padding_var = tk.IntVar(value=ADETAILER_NUMBER["padding"].face)
+        self.inpaint_padding_var = tk.IntVar(value=int(ADETAILER_NUMBER["padding"].face))
         self.face_padding_var = self.inpaint_padding_var
         self.use_inpaint_wh_var = tk.BooleanVar(value=False)
         self.face_use_inpaint_wh_var = self.use_inpaint_wh_var
-        self.face_inpaint_width_var = tk.IntVar(value=ADETAILER_NUMBER["inpaint_width"].face)
-        self.face_inpaint_height_var = tk.IntVar(value=ADETAILER_NUMBER["inpaint_height"].face)
+        self.face_inpaint_width_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_width"].face))
+        self.face_inpaint_height_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_height"].face))
         self.mask_filter_method_var = tk.StringVar(value="Area")
         self.face_mask_filter_method_var = self.mask_filter_method_var
-        self.mask_k_largest_var = tk.IntVar(value=ADETAILER_NUMBER["mask_max_k"].face)
+        self.mask_k_largest_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_max_k"].face))
         self.face_mask_k_largest_var = self.mask_k_largest_var
         self.mask_min_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_min_ratio"].face)
         self.face_mask_min_ratio_var = self.mask_min_ratio_var
         self.mask_max_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_max_ratio"].face)
         self.face_mask_max_ratio_var = self.mask_max_ratio_var
-        self.dilate_erode_var = tk.IntVar(value=ADETAILER_NUMBER["dilate_erode"].face)
+        self.dilate_erode_var = tk.IntVar(value=int(ADETAILER_NUMBER["dilate_erode"].face))
         self.face_dilate_erode_var = self.dilate_erode_var
 
         self.enable_hands_pass_var = tk.BooleanVar(value=FRESH_PASS_DEFAULTS["enable_hands_pass"])
         self.hands_model_var = tk.StringVar(value=self.HAND_MODEL_OPTIONS[0])
         self.hands_confidence_var = tk.DoubleVar(value=ADETAILER_NUMBER["confidence"].hands)
-        self.hands_steps_var = tk.IntVar(value=ADETAILER_NUMBER["steps"].hands)
+        self.hands_steps_var = tk.IntVar(value=int(ADETAILER_NUMBER["steps"].hands))
         self.hands_cfg_var = tk.DoubleVar(value=ADETAILER_NUMBER["cfg"].hands)
         self.hands_sampler_var = tk.StringVar(value="DPM++ 2M Karras")
         self.hands_scheduler_var = tk.StringVar(value="inherit")
@@ -192,16 +192,16 @@ class ADetailerStageCardV2(BaseStageCardV2):
             value="extra fingers, fused fingers, broken fingers, deformed hands, missing fingers"
         )
         self.hands_inpaint_masked_var = tk.BooleanVar(value=True)
-        self.hands_padding_var = tk.IntVar(value=ADETAILER_NUMBER["padding"].hands)
+        self.hands_padding_var = tk.IntVar(value=int(ADETAILER_NUMBER["padding"].hands))
         self.hands_use_inpaint_wh_var = tk.BooleanVar(value=False)
-        self.hands_inpaint_width_var = tk.IntVar(value=ADETAILER_NUMBER["inpaint_width"].hands)
-        self.hands_inpaint_height_var = tk.IntVar(value=ADETAILER_NUMBER["inpaint_height"].hands)
+        self.hands_inpaint_width_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_width"].hands))
+        self.hands_inpaint_height_var = tk.IntVar(value=int(ADETAILER_NUMBER["inpaint_height"].hands))
         self.hands_mask_filter_method_var = tk.StringVar(value="Area")
-        self.hands_mask_k_largest_var = tk.IntVar(value=ADETAILER_NUMBER["mask_max_k"].hands)
+        self.hands_mask_k_largest_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_max_k"].hands))
         self.hands_mask_min_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_min_ratio"].hands)
         self.hands_mask_max_ratio_var = tk.DoubleVar(value=ADETAILER_NUMBER["mask_max_ratio"].hands)
-        self.hands_dilate_erode_var = tk.IntVar(value=ADETAILER_NUMBER["dilate_erode"].hands)
-        self.hands_mask_blur_var = tk.IntVar(value=ADETAILER_NUMBER["mask_blur"].hands)
+        self.hands_dilate_erode_var = tk.IntVar(value=int(ADETAILER_NUMBER["dilate_erode"].hands))
+        self.hands_mask_blur_var = tk.IntVar(value=int(ADETAILER_NUMBER["mask_blur"].hands))
         self.hands_merge_var = tk.StringVar(value="None")
 
         self._model_combo: ttk.Combobox | None = None
