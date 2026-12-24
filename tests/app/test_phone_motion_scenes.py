@@ -30,8 +30,11 @@ from src.queue.job_repository import JobRepository
 from src.video.motion_library.scenes import MotionSceneStore
 from src.video.motion_source_preparation import sha256_file
 from src.video.sequence_plan import ROOT_PARENT, SequencePlan
-from tests.controller.test_motion_scene_service import WORDS, _boards
-from tests.controller.test_motion_scene_service import scene as scene  # noqa: PLC0414 - a fixture
+from tests.controller.test_motion_scene_service import (
+    WORDS,
+    _boards,
+    scene,  # noqa: F401 - a fixture
+)
 
 SCHEMA = json.loads(
     (
@@ -41,7 +44,7 @@ SCHEMA = json.loads(
 
 
 class Phone:
-    def __init__(self, scene: Any, tmp_path: Path, monkeypatch: Any) -> None:
+    def __init__(self, scene: Any, tmp_path: Path, monkeypatch: Any) -> None:  # noqa: F811
         self.scene, self.tmp = scene, tmp_path
         self.repository = JobRepository(tmp_path / "jobs.sqlite3")
         runner = Mock(is_running=lambda: True)
@@ -143,7 +146,7 @@ def _why(outcome: Any, name: str) -> str:
 
 
 @pytest.fixture
-def phone(scene: Any, tmp_path: Path, monkeypatch: Any) -> Phone:
+def phone(scene: Any, tmp_path: Path, monkeypatch: Any) -> Phone:  # noqa: F811
     return Phone(scene, tmp_path, monkeypatch)
 
 
