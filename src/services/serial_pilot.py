@@ -42,7 +42,7 @@ from src.video.serial_preview import (
     build_preview,
     consent,
 )
-from src.video.serial_result_collector import SerialResultCollector
+from src.video.serial_result_collector import PublicationProbeUnavailable, SerialResultCollector
 from src.video.serial_result_contract import PilotResultContract
 
 if TYPE_CHECKING:
@@ -228,8 +228,8 @@ class SerialPilot(SerialRoute):
         evidence = link.frame_evidence()
         try:
             collector.collect(current, current.receipt, evidence, link)
-        except MacLinkHold:
-            raise  # the connection, not this PC
+        except (MacLinkHold, PublicationProbeUnavailable):
+            raise
         except (OSError, RuntimeError, ValueError, TypeError, LookupError, AttributeError) as exc:
             self._hold(job_id, _collect_refusal(exc))
             raise
@@ -292,10 +292,19 @@ def settle_serial(
         if not isinstance(pilot, SerialRoute) or pilot.enabled is not True:
             raise AttemptConflict("Pilot disabled")
         with pilot.busy:
-            if recovery:
-                pilot.recover(queue, job.job_id, stopping)
-            else:
-                pilot.execute(queue, job, stopping)
+            try:
+                if recovery:
+                    pilot.recover(queue, job.job_id, stopping)
+                else:
+                    pilot.execute(queue, job, stopping)
+            except PublicationProbeUnavailable:
+                if not isinstance(pilot, SerialPilot):
+                    raise
+                pilot._hold(
+                    job.job_id,
+                    "StableNew needs FFprobe to check the clip on this PC. Restore FFprobe, "
+                    "then press 'Check again'.",
+                )
     except (
         OSError,
         RuntimeError,
