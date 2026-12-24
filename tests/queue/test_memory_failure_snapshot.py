@@ -90,7 +90,8 @@ def test_a_memory_failure_is_stored_with_the_job_and_logged_once(make, caplog) -
     assert stored["seconds_to_failure"] >= 0
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("OOM_SNAPSHOT")]
     assert len(lines) == 1
-    assert json.loads(lines[0].split(" | ", 1)[1]) == stored
+    # The logger adds its own context after the snapshot.
+    assert json.JSONDecoder().raw_decode(lines[0].split(" | ", 1)[1])[0] == stored
 
 
 def test_a_raised_memory_error_keeps_the_snapshot_in_its_envelope(make) -> None:
