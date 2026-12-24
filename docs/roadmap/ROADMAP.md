@@ -220,7 +220,6 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | MATRIX-M8 | First full loop on the GPU | ready |  | tools/matrix; [research](research/repo_audit.md) |
 | MATRIX-M9 | Retire the test harnesses the matrix replaces, one released family at a time | waits | Rob reads the MATRIX-M8 result | tools/matrix; [research](research/repo_audit.md) |
 | MATRIX-VIDEO-CELLS | The matrix can queue every video test, LTX included. PR 1176 queues video cells; check what LTX still needs | ready |  | Left by PR 1142; [research](research/repo_audit.md) |
-| MATRIX-ADETAILER-KIND | The matrix finds the face models; it reads the SDXL and Z-Image face pass as missing because the registry has no `adetailer` kind | ready |  | Left by PR 1176; [research](research/repo_audit.md) |
 | VIDEO-DECISION-BACKFILL | Link the 20 old clip decisions the new rule can prove (append only); then find why about 507 picture decisions carry no job id | ready |  | Left by PR 1171; [research](research/repo_audit.md) |
 | ANALYTICS-3 | Live figures from the app's own finished jobs | waits | ANALYTICS-2 | PR 1124; [research](research/repo_audit.md) |
 | ANALYTICS-1-LEFT | Hand-written aliases for the model names still unmatched after PR 1190 (short test names and quantised builds), or close it | ready |  | PR 1124; [research](research/repo_audit.md) |
@@ -238,6 +237,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | IDEOGRAM40-BLOCKED-CARD | Ideogram 4.0's grey "blocked by safety filter" card counts as a failed job with the reason; try a structured caption, since harmless scenes trigger it | ready |  | Run of 22 December; [research](research/repo_audit.md) |
 | IMG-LORA-CHECK-FINDINGS | Two test LoRAs were refused wrongly; Z-Image with a LoRA leaves almost no free RAM | ready |  | Runs of 20 and 21 December; [research](research/repo_audit.md) |
 | JOB-OVERHEAD-SDXL | An SDXL picture takes 8.7 s and its whole job 15 s: find where the rest goes | ready | ASSET-REGISTRY-LOCK first | Batch of 21 December; [research](research/repo_audit.md) |
+| MISSING-FILES-VIDEO-CHECK | One short MAGREF and one Wan-Move clip, to confirm the file check of PR 1122 (the batch inbox check is in, PR 1191; the two live clips have not run) | ready | An idle-GPU slot | PR 1122; [research](research/repo_audit.md) |
 | DEPTH-MODEL-OFFLINE | Auto depth never downloads inside a queued job | ready |  | [research](research/video_64gb.md) |
 | HELD-BATCHES-CANCEL | Cancel the nine held `eval-catrun2-*` batches on the Queue panel; they already ran directly. Answered on 23 December: cancel all nine. | ready |  | GPU runs of 22 December; [research](research/repo_audit.md) |
 | UNKNOWN-FAULTS-WATCH | What to note if the slow C: drive after a start or the hung phone tabs come back | held | A repeat | [research](research/repo_audit.md) |
@@ -528,7 +528,7 @@ A study of 23 December. None is approved.
 | KLEIN-OVERHEAD | Find the about 2.3 s per Klein picture spent outside ComfyUI's own run, and time both engines with a new prompt each picture | ready |  | [gap experiments](research/gap_experiments.md) |
 | LIMITS-V34-LTX-BASELINE | The LTX V34 limit needs a RAM baseline before a new floor | ready |  | [video pathway](research/video_pathway.md) |
 | FACE-LICENCE-RECORD | Record in the design decision table that the owner's face-model licence decision also covers the in-app face match | ready |  | [repo audit](research/repo_audit.md) |
-| POSE-PORTRAIT-SIZES | Changing this changes their pixels | rob | Whether portrait sizes other than 3:4 keep figure proportions | [repo audit](research/repo_audit.md) |
+| POSE-PORTRAIT-SIZES | Pose figures are stretched at portrait sizes other than 3:4; a fix changes the pixels of the drawn figures | rob | Whether portrait sizes other than 3:4 keep figure proportions | [repo audit](research/repo_audit.md) |
 | PC-BUTTON-LOOK | Look once at the Remove old pose reference button in the running app | ready |  | [repo audit](research/repo_audit.md) |
 
 ## Forge only, last
@@ -843,7 +843,7 @@ ComfyUI is to become the main picture engine, so work that helps only Forge star
 | TEST-GAPS-DATA | PR 1223 |
 | TEST-SLOW-B | PR 1263 |
 | CAT-RUN-2 | All 11 tests ran on 22 December (GPU line report); unrated sittings are in SITTINGS-REGISTER |
-| MISSING-FILES-VIDEO-CHECK | PR 1191; closed as done at the 24 December wave |
+| MATRIX-ADETAILER-KIND | PR 1191 |
 | SKIP-REASON-PER-GROUP | PR 1351 |
 | CENSUS-TIMINGS-PRUNE | PR 1351 |
 | CLIP-LENGTH-COST | PR 1353 |
