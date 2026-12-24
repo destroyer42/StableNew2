@@ -15,16 +15,13 @@ from src.gui.view_contracts.background_work import (
 )
 from src.gui.view_contracts.serial_pilot import preview_mac_pilot, queue_mac_picture
 from src.queue.serial_attempt_runtime import RELEASE_BUTTON
+from src.services.mac_pilot_desk import UnreadableRecord
+from src.services.serial_pilot import RELEASE_QUESTION
 
 if TYPE_CHECKING:
     from src.services.mac_image_desk import MacImageDesk
     from src.services.mac_pilot_desk import MacPilotDesk
 
-RELEASE_QUESTION = (
-    "Did you look at ComfyUI on the Mac?\n\n"
-    "Yes records this job as failed and lets the Windows queue go on. The job is not sent again. "
-    "If the Mac is still rendering it, that clip is not collected."
-)
 
 MAC_QUEUED = "The picture is in the queue for the Mac."
 
@@ -148,7 +145,25 @@ class MacPilotPanel(ttk.Frame):
 
     def release(self) -> None:
         if self._ask("Release this Mac job", self.release_question):
-            self._run("Releasing…", lambda: self._desk.release(confirmed=True))
+            self._release(unreadable=False)
+
+    def _release(self, *, unreadable: bool) -> None:
+        def work() -> WorkOutcome:
+            try:
+                return WorkOutcome(value=self._desk.release(confirmed=True, unreadable=unreadable))
+            except UnreadableRecord as question:
+                return WorkOutcome(value=question)
+
+        def done(outcome: WorkOutcome) -> None:
+            question = outcome.value
+            self._done(outcome)
+            if isinstance(question, UnreadableRecord) and self.winfo_exists():
+                if self._ask("Release a job with an unreadable record", str(question)):
+                    self._release(unreadable=True)
+
+        self._busy(True)
+        self.status.set("Releasing…")
+        self._runner.start("MacPilot", work, done)
 
 
 class MacPicturePanel(MacPilotPanel):

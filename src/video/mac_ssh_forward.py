@@ -35,7 +35,12 @@ from typing import Any
 
 from src.utils.thread_registry import get_thread_registry
 from src.video.serial_attempt_binding import FIXTURE_WORKFLOW
-from src.video.serial_mac_forward import OBSERVATION_SECONDS, MacLinkHold, MacObservation
+from src.video.serial_mac_forward import (
+    OBSERVATION_SECONDS,
+    MacLinkHold,
+    MacObservation,
+    MacUnreachable,
+)
 from src.video.video_adapter_contract import ModelAsset, reviewed_models
 
 SSH_EXE = "C:/Windows/System32/OpenSSH/ssh.exe"
@@ -298,17 +303,17 @@ class MacSshForward:
         self.last_raw: dict[str, Any] | None = None
 
     # Channel lifecycle -------------------------------------------------
-    def _fail(self, reason: str) -> MacLinkHold:
+    def _fail(self, reason: str, kind: type[MacLinkHold] = MacLinkHold) -> MacLinkHold:
         self._broken = True
         self.close()
-        return MacLinkHold(reason)
+        return kind(reason)
 
     def _ensure(self, deadline: float) -> None:
         if self._broken:
             raise MacLinkHold("Mac channel lost; no reconnection within an attempt")
         if self._opened:
             if self._proc.poll() is not None:
-                raise self._fail("Mac channel dropped")
+                raise self._fail("Mac channel dropped", MacUnreachable)
             return
         self._opened = True
         try:
@@ -316,7 +321,9 @@ class MacSshForward:
             self._pipe = _Pipe(self._proc.stdout)
             hello = json.loads(self._pipe.line(MAX_HEADER, deadline, self._clock))
         except (OSError, ValueError, EOFError, TimeoutError):
-            raise self._fail("Mac connection refused, host key mismatch or timeout") from None
+            raise self._fail(
+                "Mac connection refused, host key mismatch or timeout", MacUnreachable
+            ) from None
         if hello != {"channel": self._channel, "ok": True, "length": 0, "hello": True}:
             raise self._fail("Unexpected Mac helper greeting")
 
@@ -371,9 +378,11 @@ class MacSshForward:
             except MacLinkHold:
                 raise
             except (OSError, ValueError, EOFError, TimeoutError):
-                raise self._fail("Mac channel dropped, truncated or oversized") from None
+                raise self._fail(
+                    "Mac channel dropped, truncated or oversized", MacUnreachable
+                ) from None
             if self._clock() >= deadline:
-                raise self._fail("Mac answer arrived after its deadline")
+                raise self._fail("Mac answer arrived after its deadline", MacUnreachable)
             return body
 
     # MacForward ---------------------------------------------------------

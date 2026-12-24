@@ -45,7 +45,7 @@ from src.services.mac_image_link import MacImageConnector, MacImageLink
 from src.services.mac_image_request import MacImageRefusal, MacImageRequest
 from src.services.serial_attempt_service import ReceiptReader, SerialAttemptService
 from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
-from src.video.serial_mac_forward import MacLinkHold
+from src.video.serial_mac_forward import MacLinkHold, MacUnreachable
 
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
@@ -141,7 +141,8 @@ class MacImageRoute(SerialRoute):
             link = MacImageLink(service, request, self.approval, connector, clock=self.clock)
             # Where the picture will go is settled first, so a folder problem never follows a send.
             collector = self._collector(queue, request)
-            # A Mac that cannot take the job fails it plainly here, before any attempt exists.
+            # A Mac that cannot take the job fails it plainly here, before any attempt exists. One that
+            # cannot be reached lets it wait.
             link.preflight()
             if stopping():
                 raise MacLinkHold("Dispatch fenced")
@@ -151,6 +152,8 @@ class MacImageRoute(SerialRoute):
             try:
                 link.dispatch(stopping=stopping)
             except AttemptConflict as exc:
+                if isinstance(exc, MacUnreachable) and self._unsent(queue, job.job_id):
+                    raise  # the job goes back to waiting
                 if not self._end_unsent(queue, job.job_id, str(exc).rstrip(".")):
                     self.holds[job.job_id] = _NO_ANSWER
                     raise
@@ -223,6 +226,9 @@ class MacImageRoute(SerialRoute):
                 return
             self.holds.pop(job_id, None)
             self._read(queue, job_id, stopping, link, collector)
+
+    def _unsent(self, queue: JobQueue, job_id: str) -> bool:
+        return self._service(queue).recovery(job_id).attempt.state == AttemptState.PREPARED
 
     def _end_unsent(self, queue: JobQueue, job_id: str, reason: str) -> bool:
         """End a prepared attempt as a plain failure. The durable send mark always comes before the send, so

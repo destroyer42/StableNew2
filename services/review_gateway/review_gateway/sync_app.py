@@ -114,6 +114,8 @@ PAGE_LIMIT = 500
 #: ``queue_op`` ``inbox_approve`` and ``inbox_cancel`` with a ``{batch}`` target (an inbox batch id).
 #: ``queue_stray_stop`` (OOM-FIRST-AID): that section's ``stray`` (a leftover engine of ours, beside a memory hold) and
 #: ``queue_op`` ``stop_stray`` (no target).
+#: ``queue_mac_hold`` (FARM-6A): the ``queue`` section's ``mac_hold`` (the job open on the Mac) and ``queue_op``
+#: ``mac_check``, ``mac_release`` and ``mac_release_unreadable`` with a ``{job}`` target.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new

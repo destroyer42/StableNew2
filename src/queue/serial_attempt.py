@@ -78,6 +78,12 @@ def chosen_worker(record: Any) -> str:
     )
 
 
+def worker_of(record: Any) -> str:
+    """``local`` (this PC), ``mac`` or ``unreadable``, whichever Mac route it names."""
+    chosen = chosen_worker(record)
+    return UNREADABLE if chosen == UNREADABLE else "mac" if chosen else "local"
+
+
 def worker_words(chosen: str) -> str:
     """What a queue or History row adds to a job's name. Nothing for a job of this PC."""
     if chosen == UNREADABLE:
@@ -87,7 +93,7 @@ def worker_words(chosen: str) -> str:
 
 def picture_bound(record: Any) -> bool:
     """A Mac job that is not the video pilot's. An unreadable one counts, so it never runs here."""
-    return chosen_worker(record) not in ("", VIDEO_TARGET)
+    return worker_of(record) != "local" and chosen_worker(record) != VIDEO_TARGET
 
 
 def serial_stages(record: Any) -> list[str]:
@@ -97,7 +103,7 @@ def serial_stages(record: Any) -> list[str]:
 
 def targeted(record: Any) -> bool:
     """Detect either mirror before any local runtime work. Validation still requires both."""
-    if chosen_worker(record):
+    if worker_of(record) != "local":
         return True
 
     def external(stage: Any) -> bool:

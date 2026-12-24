@@ -112,7 +112,7 @@ function tick() {
 
 // staying: the answer is waited for only while the tab is open. A cancel that was held goes through anyway: its time may
 // be over after the owner has gone to another tab.
-function ask(op, job, batch, staying = true) {
+function ask(op, job, batch, staying = true, then = undefined) {
   const view = open;
   const mark = (value) => {
     if (open !== view) return;
@@ -123,6 +123,7 @@ function ask(op, job, batch, staying = true) {
   mark(true);
   run({
     op,
+    then,
     job,
     batch,
     alive: () => !staying || (open === view && view.alive()),
@@ -172,6 +173,25 @@ function runningRow(job) {
     el("h2", { text: `${job.stopping ? "Stopping..." : "▶ Running"} ${job.label}` }),
     el("p", { class: "muted" }, [clock, el("span", { text: `${clock && rest ? " · " : ""}${rest}` })]),
     job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job)]),
+  ]);
+}
+
+// FARM-6A: the job that is open on the Mac, in the PC's words. Absent from an older PC: nothing is drawn. Check again only
+// reads; the release asks first, and once more when the PC cannot read the job's record.
+function macHold(hold) {
+  if (!hold) return null;
+  const then = hold.unreadable ? "mac_release_unreadable" : undefined;
+  return el("section", { class: "run queue-row", hook: "queue.mac-hold" }, [
+    el("h2", { text: "Job on the Mac" }),
+    el("p", { class: hold.late ? "warning-title" : "muted", text: `${hold.reason}.` }),
+    note([`open for ${since(Math.max(0, nowAtPc() - Date.parse(hold.since)))}`]),
+    el("div", { class: "tools" }, [
+      button("Check again", "mac_check", hold.job, { hook: "queue.mac-check" }),
+      button("I checked the Mac: release this job", "mac_release", hold.job, {
+        hook: "queue.mac-release",
+        onclick: () => ask("mac_release", hold.job, undefined, true, then),
+      }),
+    ]),
   ]);
 }
 
@@ -299,6 +319,7 @@ function queueNodes(kept, line, rows) {
     queue.stray ? el("p", { class: "muted", hook: "queue.stray", text: `${queue.stray}.` }) : null,
     queue.stray ? button("Stop it", "stop_stray", null, { class: "wide", hook: "queue.stray-stop" }) : null,
     runningRow(queue.running),
+    macHold(queue.mac_hold),
     pause,
     ...rows,
     ...waiting(queue),

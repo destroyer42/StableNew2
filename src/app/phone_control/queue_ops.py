@@ -31,6 +31,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from typing import Any
 
+from src.app.phone_control import mac_hold
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -43,6 +44,7 @@ from src.app.phone_control.sections_queue import (
     BUILD_EVERY,
     INBOX_DECIDE_FEATURE,
     INBOX_FEATURE,
+    MAC_HOLD_FEATURE,
     ORDER_FEATURE,
     RUNTIME_HOLD_FEATURE,
     STRAY_FEATURE,
@@ -98,6 +100,8 @@ INBOX_OPS = frozenset({"hold", "resume", *DECIDE_OPS})
 #: VIDEO-BACKEND-HOLD-RECHECK: release the video-backend hold; the whole queue's, so no target.
 #: OOM-FIRST-AID: ``stop_stray`` stops the leftover engine named beside a memory hold.
 HOLD_OPS = frozenset({"try_again", "stop_stray"})
+#: FARM-6A: the open Mac job's two actions, and the second confirmation of its release.
+MAC_OPS = mac_hold.MAC_OPS
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
@@ -235,6 +239,38 @@ def _stop_stray(service: Any) -> CompiledAction:
     )
     state = (str(stray.pid), str(stray.created))
     return _change("stop_stray", "Stop the leftover engine", lines, state, apply)
+
+
+def _mac_op(app: Any, service: Any, op: str, job_id: str) -> CompiledAction:
+    """FARM-6A: Check again or Release, as the Mac pilot window does it. Neither cancels anything on the Mac."""
+
+    queue = service.job_queue
+    hold = mac_hold.open_hold(queue, job_id)
+    if hold is None:
+        raise ActionRefused("choice_unavailable")  # it has ended or was released
+    second = op == "mac_release_unreadable"
+    unreadable = mac_hold.is_unreadable(queue, job_id)
+    if second and not unreadable:
+        raise ActionRefused("operation_unsupported")
+
+    def apply() -> None:
+        try:
+            if op == "mac_check":
+                mac_hold.check_again(app, queue, job_id)
+            else:
+                mac_hold.release(queue, job_id, unreadable=second)
+        except mac_hold.MacHoldRefused as error:
+            gone = mac_hold.open_hold(queue, job_id) is None
+            raise ActionRefused(
+                "choice_unavailable" if gone else "operation_unsupported"
+            ) from error
+
+    lines: tuple[str, ...] = ("The PC looks at the Mac once more. Nothing is sent again.",)
+    title = "Check again"
+    if op != "mac_check":
+        title = "Release a job with an unreadable record" if second else "Release this Mac job"
+        lines = mac_hold.questions(app, queue, hold, second=second)
+    return _change(op, title, lines, (job_id, str(unreadable)), apply)
 
 
 def _mac_cancel(job: Job, words: str) -> CompiledAction:
@@ -587,7 +623,10 @@ class QueueOpHandler(ControlHandler):
         op = request.params.get("op")
         job_id = request.target.get("job", "")
         batch_id = request.target.get("batch", "")
-        if not isinstance(op, str) or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS | HOLD_OPS:
+        if (
+            not isinstance(op, str)
+            or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS | HOLD_OPS | MAC_OPS
+        ):
             raise ActionRefused("operation_unsupported")
         if op in HOLD_OPS:
             if job_id or batch_id:
@@ -599,7 +638,7 @@ class QueueOpHandler(ControlHandler):
         if batch_id:
             offered = job_id == "" and (op == "cancel" or op in INBOX_OPS)
         else:
-            offered = op != "hold" and (op in JOB_OPS) == bool(job_id)
+            offered = op != "hold" and (op in JOB_OPS | MAC_OPS) == bool(job_id)
         if not offered:
             raise ActionRefused("operation_unsupported")
         app = context.app
@@ -612,6 +651,8 @@ class QueueOpHandler(ControlHandler):
             return _pause(app, service, op)
         if batch_id:
             return _cancel_batch(service, str(batch_id))
+        if op in MAC_OPS:
+            return _mac_op(app, service, op, str(job_id))
         if op == "cancel":
             return _cancel(app, service, str(job_id))
         if op == "run_next":
@@ -691,10 +732,36 @@ class QueueOpHandler(ControlHandler):
                 ),
                 BUILD_EVERY,
                 feature=STRAY_FEATURE,
+                without=MAC_HOLD_FEATURE,
+            ),
+            # FARM-6A: ``mac_hold`` and the ops behind it, for a gateway that lists it.
+            SectionSource(
+                QueueSectionSource(
+                    context,
+                    batch=True,
+                    runtime=True,
+                    inbox=True,
+                    video=True,
+                    order=True,
+                    decide=True,
+                    stray=True,
+                    mac=True,
+                ),
+                BUILD_EVERY,
+                feature=MAC_HOLD_FEATURE,
             ),
         )
 
 
 HANDLER = QueueOpHandler()
 
-__all__ = ["HANDLER", "HOLD_OPS", "INBOX_OPS", "JOB_OPS", "MOVES", "QUEUE_OPS", "QueueOpHandler"]
+__all__ = [
+    "HANDLER",
+    "HOLD_OPS",
+    "INBOX_OPS",
+    "JOB_OPS",
+    "MAC_OPS",
+    "MOVES",
+    "QUEUE_OPS",
+    "QueueOpHandler",
+]

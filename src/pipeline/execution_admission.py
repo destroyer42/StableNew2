@@ -10,9 +10,9 @@ from src.video.workflow_admission import require_workflow_admission
 
 def require_execution_admission(record: Any, *, serial: bool = False) -> None:
     require_no_retired_execution(record)
-    from src.queue.serial_attempt import chosen_worker, picture_bound
+    from src.queue.serial_attempt import picture_bound, worker_of
 
-    if chosen_worker(record) and serial is not True:
+    if worker_of(record) != "local" and serial is not True:
         from src.services.mac_image_consent import MAC_COPY_REFUSED
 
         # ValueError, like every other admission refusal, so a replay shows it as one.
