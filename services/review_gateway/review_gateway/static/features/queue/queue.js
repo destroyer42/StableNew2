@@ -104,10 +104,9 @@ export function presenceChanged() {
   look();
 }
 
-// The running job's time moves on without the rest being redrawn.
+// The running jobs' times move on without the rest being redrawn.
 function tick() {
-  const clock = document.getElementById("queue-elapsed");
-  if (clock) clock.textContent = elapsed(clock.dataset.since);
+  for (const clock of document.querySelectorAll(".queue-clock")) clock.textContent = elapsed(clock.dataset.since);
 }
 
 // staying: the answer is waited for only while the tab is open. A cancel that was held goes through anyway: its time may
@@ -163,16 +162,28 @@ function row(job, extra, buttons) {
   ]);
 }
 
-function runningRow(job) {
-  if (!job) return el("p", { class: "muted", text: "Nothing is running." });
+// FARM-2A-4: one row per running job. An older PC sends only ``running``. The computer is named once there are two.
+function runningRows(queue) {
+  const jobs = queue.running_jobs ?? [queue.running].filter(Boolean);
+  if (!jobs.length) return [el("p", { class: "muted", text: "Nothing is running." })];
+  return jobs.map((job, at) => runningRow(job, at, jobs.length > 1));
+}
+
+function runningRow(job, at, named) {
   const clock = job.started_at
-    ? el("span", { id: "queue-elapsed", "data-since": job.started_at, text: elapsed(job.started_at) })
+    ? el("span", {
+        class: "queue-clock",
+        ...(at ? {} : { id: "queue-elapsed" }),
+        "data-since": job.started_at,
+        text: elapsed(job.started_at),
+      })
     : null;
   const rest = [job.stage, job.detail, job.phone ? "from the phone" : ""].filter(Boolean).join(" · ");
-  return el("section", { class: "run queue-row queue-running" }, [
+  return el("section", { class: "run queue-row queue-running", hook: "queue.running" }, [
     el("h2", { text: `${job.stopping ? "Stopping..." : "▶ Running"} ${job.label}` }),
+    named ? el("p", { hook: "queue.running-on", text: t(`queue.running_on.${job.worker}`) }) : null,
     el("p", { class: "muted" }, [clock, el("span", { text: `${clock && rest ? " · " : ""}${rest}` })]),
-    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job)]),
+    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job, { hook: "queue.running-cancel" })]),
   ]);
 }
 
@@ -318,7 +329,7 @@ function queueNodes(kept, line, rows) {
     queue.held === "video" ? button("Try again", "try_again", null, { class: "wide primary" }) : null,
     queue.stray ? el("p", { class: "muted", hook: "queue.stray", text: `${queue.stray}.` }) : null,
     queue.stray ? button("Stop it", "stop_stray", null, { class: "wide", hook: "queue.stray-stop" }) : null,
-    runningRow(queue.running),
+    ...runningRows(queue),
     macHold(queue.mac_hold),
     pause,
     ...rows,

@@ -8,7 +8,8 @@
     "queue_order",
     "queue_inbox_decide",
     "queue_stray_stop",
-    "queue_mac_hold"
+    "queue_mac_hold",
+    "queue_running_jobs"
   ],
   "controls": {
     "queue_op": {
@@ -553,6 +554,62 @@
             },
             "unreadable": {
               "type": "boolean"
+            }
+          }
+        },
+        "running_jobs": {
+          "description": "FARM-2A-4: every running job, this PC's first, with the computer it runs on; empty while nothing runs. running stays the first of them, for a page from before the list. Sent only to a gateway that lists queue_running_jobs.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "job",
+              "label",
+              "detail",
+              "phone",
+              "stopping",
+              "worker"
+            ],
+            "properties": {
+              "job": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "stopping": {
+                "type": "boolean"
+              },
+              "stage": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "started_at": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "worker": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "mac",
+                  "unreadable"
+                ]
+              }
             }
           }
         }

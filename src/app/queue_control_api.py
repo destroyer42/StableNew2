@@ -39,9 +39,10 @@ from typing import Any
 
 from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.queue_ops import _on_ui
-from src.app.phone_control.sections_queue import running_job
+from src.app.phone_control.sections_queue import running_rows
 from src.gui.main_window_close import close_blocker, schedule_graceful_exit
 from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import worker_of_job
 from src.utils.atomic_io import atomic_write_json
 from src.utils.thread_registry import get_thread_registry
 
@@ -82,25 +83,37 @@ def _kind(job: Any) -> str:
 
 
 def queue_status(app: Any) -> dict[str, Any]:
-    """The queue as one reader sees it; read-only."""
+    """The queue as one reader sees it; read-only.
+
+    ``running`` is the first entry of ``running_jobs`` without its worker, for a tool from before the list. ``idle``
+    waits for every computer; ``pc_idle`` only for this PC: no job runs here and none waits for it.
+    """
 
     service = getattr(app, "job_service", None)
     if service is None:
         raise ActionRefused("app_busy")
     queue = service.job_queue
     ordered = queue.list_active_jobs_ordered()
-    running, stopping = running_job(service, ordered)
-    waiting = [job.job_id for job in ordered if job.status is JobStatus.QUEUED]
+    running = [
+        {"id": job.job_id, "kind": _kind(job), "stopping": stopping, "worker": worker_of_job(job)}
+        for job, stopping in running_rows(service, ordered)
+    ]
+    first = next(iter(running), None)
+    queued = [job for job in ordered if job.status is JobStatus.QUEUED]
+    waiting = [job.job_id for job in queued]
+    workers = {job["worker"] for job in running} | {worker_of_job(job) for job in queued}
     return {
         "paused": bool(queue.is_paused()),
         "running": (
             None
-            if running is None
-            else {"id": running.job_id, "kind": _kind(running), "stopping": stopping}
+            if first is None
+            else {name: value for name, value in first.items() if name != "worker"}
         ),
+        "running_jobs": running,
         "queued_count": len(waiting),
         "queued_ids": waiting,
-        "idle": running is None and not waiting,
+        "idle": not running and not waiting,
+        "pc_idle": "local" not in workers,
     }
 
 
@@ -133,10 +146,11 @@ def _close(app: Any) -> dict[str, Any]:
     def check_and_schedule() -> None:
         status = queue_status(app)
         runner = getattr(getattr(app, "job_service", None), "runner", None)
-        running = status["running"]
-        if running is not None:
-            outcome.append("job_stopping" if running["stopping"] else "job_running")
-        elif getattr(runner, "current_job_id", None):
+        running = status["running_jobs"]
+        if running:
+            ending = all(job["stopping"] for job in running)
+            outcome.append("job_stopping" if ending else "job_running")
+        elif getattr(runner, "running_jobs", list)():
             outcome.append("job_running")
         elif not status["paused"] and status["queued_count"]:
             outcome.append("queue_not_paused")

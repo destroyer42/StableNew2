@@ -12,6 +12,10 @@
 a paused queue that still holds jobs is never idle, so plain ``wait-idle`` (nothing running and nothing queued) would
 wait until its timeout.
 
+A job may run on this PC or on the Mac. ``wait-idle``, ``hold`` and ``close`` wait for every one. ``--pc-only`` (for
+``wait-idle`` and ``hold``) looks at this PC's jobs alone, for work that needs only its graphics card. An app from before
+the flag names no computer, so there it waits for every job.
+
 ``hold`` is for a GPU job: it pauses the queue, waits for the running job to end, runs the command and then resumes
 the queue, also when the command fails or is interrupted. A queue that was already paused stays paused.
 
@@ -194,16 +198,29 @@ def call(
         ) from error
 
 
+#: The computer of a running job; ``running_jobs`` names it by ``worker``.
+WORKERS = {"local": "on this PC", "mac": "on the Mac", "unreadable": "on an unreadable worker"}
+
+
+def running_jobs(status: dict[str, Any], *, pc_only: bool = False) -> list[dict[str, Any]]:
+    """The running jobs. An older app sends only ``running``, which counts as this PC's."""
+
+    jobs = status.get("running_jobs")
+    if jobs is None:
+        jobs = [] if status["running"] is None else [status["running"]]
+    return [job for job in jobs if not pc_only or job.get("worker", "local") == "local"]
+
+
 def describe(status: dict[str, Any]) -> str:
-    running = status["running"]
+    jobs = running_jobs(status)
     lines = [
         f"paused: {'yes' if status['paused'] else 'no'}",
-        "running: "
-        + (
-            "none"
-            if running is None
-            else f"{running['id']} ({running['kind']})"
-            + (" stopping" if running.get("stopping") else "")
+        *([] if jobs else ["running: none"]),
+        *(
+            f"running: {job['id']} ({job['kind']})"
+            + (f" {WORKERS.get(job['worker'], job['worker'])}" if len(jobs) > 1 else "")
+            + (" stopping" if job.get("stopping") else "")
+            for job in jobs
         ),
         f"queued: {status['queued_count']}"
         + (": " + " ".join(status["queued_ids"]) if status["queued_ids"] else ""),
@@ -236,6 +253,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="done once no job is running, even if jobs are queued (use after pause)",
     )
+    pc_only = "look at this PC's jobs only; a job on the Mac does not count"
+    wait.add_argument("--pc-only", action="store_true", help=pc_only)
     close = sub.add_parser("close", parents=[common])
     close.add_argument(
         "--timeout", type=float, required=True, help="seconds to wait for the app to end"
@@ -246,6 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--timeout", type=float, required=True, help="seconds to wait for the running job"
     )
     hold.add_argument("--interval", type=float, default=5.0)
+    hold.add_argument("--pc-only", action="store_true", help=pc_only)
     hold.add_argument("argv", nargs=argparse.REMAINDER, help="-- the command to run")
     return parser
 
@@ -290,8 +310,9 @@ def hold(
     timeout: float,
     interval: float,
     out: Any,
+    pc_only: bool = False,
 ) -> int:
-    """Pause, wait for the running job, run ``argv``, resume. Only a queue this call paused is resumed."""
+    """Pause, wait for the running jobs, run ``argv``, resume. Only a queue this call paused is resumed."""
 
     code, status = request("GET", "status")
     if code != 200:
@@ -309,7 +330,7 @@ def hold(
         else:
             print("queue was already paused; it will stay paused", file=out)
         deadline = time.monotonic() + timeout
-        while status["running"] is not None:
+        while running_jobs(status, pc_only=pc_only):
             if time.monotonic() >= deadline:
                 print("timeout: a job is still running\n" + describe(status), file=out)
                 return EXIT_TIMEOUT
@@ -318,7 +339,8 @@ def hold(
             if code != 200:
                 print(f"refused: {status.get('error')} (HTTP {code})", file=out)
                 return EXIT_FAILED
-        print("queue paused, nothing running: starting the command", file=out, flush=True)
+        where = " on this PC" if pc_only else ""
+        print(f"queue paused, nothing running{where}: starting the command", file=out, flush=True)
         try:
             result = run_command(argv)
         except OSError as error:
@@ -345,7 +367,14 @@ def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> i
             if not command:
                 print("hold needs a command after --", file=out)
                 return EXIT_FAILED
-            return hold(request, command, timeout=args.timeout, interval=args.interval, out=out)
+            return hold(
+                request,
+                command,
+                timeout=args.timeout,
+                interval=args.interval,
+                out=out,
+                pc_only=args.pc_only,
+            )
         if args.command == "close":
             pid = read_endpoint(directory)["pid"]
             return close_app(request, pid, timeout=args.timeout, interval=args.interval, out=out)
@@ -357,11 +386,12 @@ def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> i
                     print(f"refused: {status.get('error')}", file=out)
                     return EXIT_FAILED
                 if args.running_only:
-                    done = status["running"] is None
+                    done = not running_jobs(status, pc_only=args.pc_only)
                 else:
-                    done = status["idle"]
+                    done = status.get("pc_idle", status["idle"]) if args.pc_only else status["idle"]
                 if done:
-                    print("nothing running" if args.running_only else "idle", file=out)
+                    where = " on this PC" if args.pc_only else ""
+                    print(("nothing running" if args.running_only else "idle") + where, file=out)
                     return EXIT_OK
                 if time.monotonic() >= deadline:
                     what = "a job is still running" if args.running_only else "queue not idle"
