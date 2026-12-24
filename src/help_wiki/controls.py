@@ -441,21 +441,26 @@ class Scan:
         if isinstance(node, ast.Name):
             return self._named(node, scope, env, depth, unknown)
         if isinstance(node, ast.Attribute):
-            if isinstance(node.value, ast.Name) and isinstance(env.get(node.value.id), Row):
-                return env[node.value.id].get(node.attr, unknown)
-            owner = last_name(node.value)
-            if owner in ("self", "cls") or owner in self.classes:
-                start = scope.owner if owner in ("self", "cls") else owner
-                for above in self._lineage(start):
-                    home = self.classes.get(above)
-                    if home and node.attr in home.attributes[above]:
-                        given = home.attributes[above][node.attr]
-                        inner = Scope(home, None, above)
-                        worth = self.value(given, inner, {}, depth + 1)
-                        return unknown if isinstance(worth, Source) else worth
-            return unknown
+            return self._member(node, scope, env, depth, unknown)
         if isinstance(node, ast.Call):
             return self._called(node, scope, env, depth, unknown)
+        return unknown
+
+    def _member(
+        self, node: ast.Attribute, scope: Scope, env: Env, depth: int, unknown: Source
+    ) -> Any:
+        if isinstance(node.value, ast.Name) and isinstance(env.get(node.value.id), Row):
+            return env[node.value.id].get(node.attr, unknown)
+        owner = last_name(node.value)
+        if owner in ("self", "cls") or owner in self.classes:
+            start = scope.owner if owner in ("self", "cls") else owner
+            for above in self._lineage(start):
+                home = self.classes.get(above)
+                if home and node.attr in home.attributes[above]:
+                    given = home.attributes[above][node.attr]
+                    inner = Scope(home, None, above)
+                    worth = self.value(given, inner, {}, depth + 1)
+                    return unknown if isinstance(worth, Source) else worth
         return unknown
 
     def _named(self, node: ast.Name, scope: Scope, env: Env, depth: int, unknown: Source) -> Any:
