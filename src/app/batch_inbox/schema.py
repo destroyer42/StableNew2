@@ -106,6 +106,19 @@ VIDEO_FIELD_KEYS = (
     "pose_video_path",
     "driver_length_mode",
     "driver_lead_in_s",
+    "continue_from",
+)
+
+#: The finished clip to continue (``continuation.py``). Such an entry takes no ``sources`` and only these fields.
+CONTINUE_FIELD = "continue_from"
+CONTINUE_FIELD_KEYS = (
+    CONTINUE_FIELD,
+    "prompt",
+    "negative_prompt",
+    "seed",
+    "frames",
+    "smooth",
+    "loras",
 )
 
 #: ``loras``: pinned Wan A14B helper LoRAs, one slot each. LTX-2.5's LoRA slot is not here: the inbox cannot set it. The limits repeat ``wan_helper_loras``'s; a test keeps them equal.

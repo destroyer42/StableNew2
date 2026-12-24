@@ -1,7 +1,6 @@
 """One PromptPack SDXL txt2img picture as an exact Mac request (MAC-PROMPTPACK-IMAGE, package 1).
 
-Not wired: nothing in the app calls this module, and it has no transport, setting, queue or History
-access. It turns one frozen job into the bytes that would be sent, or refuses with a plain reason, and
+Pure: no transport, setting, queue or History access. It turns one frozen job into the bytes that would be sent, or refuses with a plain reason, and
 it checks what a Mac answers. See ``docs/work_packages/MAC-PROMPTPACK-IMAGE_plan.md``.
 """
 
@@ -30,6 +29,7 @@ from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID, resol
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, SourceKind
 from src.queue.serial_attempt import (
+    IMAGE_TARGET,
     AttemptAcknowledgement,
     AttemptConflict,
     AttemptIdentity,
@@ -41,7 +41,7 @@ from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 from src.video.serial_result_contract import canonical_bytes, sha256
 
 #: Its own target, so the video pilot's service can never authorize a picture, nor the reverse.
-TARGET = "mac_image"
+TARGET = IMAGE_TARGET
 #: Every node class the frozen graph uses for an admitted job. A Mac helper must pin exactly these.
 NODE_CLASSES = frozenset(
     {

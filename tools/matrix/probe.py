@@ -80,8 +80,10 @@ def _video_candidates(feature: str, workflows: list[Any]) -> list[Any]:
         saving = [w for w in workflows if w.saves_frames]
         # A driven workflow stands in only when the family has no plain one (Animate-2).
         found = [w for w in saving if plain(w)] or [w for w in saving if "pose_video" in w.tags]
-    else:  # i2v, lora, smooth
+    else:  # i2v, lora, smooth, continue
         found = [w for w in workflows if plain(w)]
+        if feature == "continue":
+            found = [w for w in found if w.takes_length]
         if feature == "lora":  # a pinned helper is the only video LoRA an inbox intent can name
             found = [w for w in found if w.takes_helpers]
     return sorted(found, key=lambda w: (w.governance_state != "approved",))

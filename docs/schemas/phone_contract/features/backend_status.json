@@ -1,0 +1,70 @@
+{
+  "about": "The Forge and ComfyUI state the PC shows, and that a model list is a saved one.",
+  "gateway_features": [
+    "backend_status"
+  ],
+  "sections": {
+    "backend_status": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_backend_status": {
+      "description": "BACKEND-STATUS-PHONE: each engine's state word as the PC's status bar shows it, without a model name or a reason. seen_at is when an engine that is not running was last known to run. saved_model_list is there while the model lists offered are not from a running Forge; its seen_at is when Forge last answered with them, and is left out when the PC does not know.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engines"
+      ],
+      "properties": {
+        "engines": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "state",
+              "problem"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]{1,20}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "problem": {
+                "type": "boolean"
+              },
+              "seen_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "saved_model_list": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seen_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    }
+  }
+}

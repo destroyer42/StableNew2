@@ -14,9 +14,9 @@ from dataclasses import fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from src.queue.serial_attempt import AttemptConflict, AttemptState
+from src.queue.serial_attempt import VIDEO_TARGET, AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
-from src.queue.serial_attempt_runtime import RELEASE_BUTTON
+from src.queue.serial_attempt_runtime import RELEASE_BUTTON, require_slot, take_slot
 from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
 from src.video.serial_mac_forward import MacApproval
@@ -179,7 +179,7 @@ class MacPilotDesk:
         queue = self.service.job_queue
         self._hold = ""
         try:
-            queue.serial_pilot = self._build(stored)
+            take_slot(queue, VIDEO_TARGET, self._build(stored))
         except StagingHold as hold:
             self._hold = str(hold)
             raise
@@ -219,10 +219,12 @@ class MacPilotDesk:
             return
         if open_mac_jobs(queue):
             raise AttemptConflict(_OPEN_JOB)
+        if values["enabled"]:
+            require_slot(queue, VIDEO_TARGET)
         pilot = self._build(values) if values["enabled"] else None
         if not self._config.update_settings({SETTING: values}):
             raise OSError("The settings file could not be saved")
-        queue.serial_pilot = pilot
+        take_slot(queue, VIDEO_TARGET, pilot)
         self._hold = ""
 
     def check(self, settings_path: str) -> str:

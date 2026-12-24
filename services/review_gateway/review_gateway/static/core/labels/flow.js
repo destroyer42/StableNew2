@@ -24,6 +24,7 @@ export const flow =
     "silent": "The PC has not answered yet. It may be off.",
     "busy": "Too many requests from this phone for now.",
     "not_sent": "Not sent: {code}.",
+    "not_queued": "Not queued: {reason}",
     "no_connection": "no connection",
     "changed": "The PC's summary changed. Check it again.",
     "kept": "Saved; the PC runs it when it can"

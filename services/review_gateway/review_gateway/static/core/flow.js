@@ -6,6 +6,7 @@
 import { api, idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
 import { pcAway, summaryView, waitFor } from "./ask.js";
+import { refusalText } from "./catalog.js";
 import { describeSettings, remembered } from "./controls.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
 import { t } from "./labels.js";
@@ -61,6 +62,10 @@ export const backButton = (onclick) => button(t("flow.back"), "flow.back", oncli
 export const notSent = (error) =>
   error.status === 429 ? t("flow.busy") : t("flow.not_sent", { code: error.code || t("flow.no_connection") });
 
+// Why a confirm the PC answered queued nothing.
+export const notQueued = (answer) =>
+  answer.reason_code === "summary_changed" ? t("flow.changed") : t("flow.not_queued", { reason: refusalText(answer) });
+
 // "Queue for later": ``request`` ({control, target} or {action, library_id, sha256}) waits in the outbox as a "queue"
 // step; the PC compiles and admits it when it arrives, and shows any warnings then.
 export function queueForLater(request, params) {
@@ -78,7 +83,8 @@ export function queueForLater(request, params) {
 // ``probe`` asks first whether the PC is there; ``slow`` says what a check that takes the PC a while is doing (then
 // waiting is not offered early); ``warn()`` is what must be read before "Queue for later"; ``lost()`` may take over,
 // answering true, when the PC cannot be reached. ``admitted`` ({items, action}) is announced on the bus once, when the
-// PC has admitted the request (Create > Recent lists it).
+// PC has admitted the request (Create > Recent lists it). Such a request's "Queue" is followed to its answer even when
+// the sheet is closed (nothing is drawn then), and "flow:waiting" says it is out, or why nothing was queued.
 export async function checkWithPc({
   title, send, params, admitted, done, refused, later, back = closeSheet, outcome = outcomeName, view = summaryView,
   probe = false, slow = "", warn = () => [], lost = () => false,
@@ -105,28 +111,38 @@ export async function checkWithPc({
   const exchange = async (body, at, waiting) => {
     const node = say(title, at, waiting);
     const alive = () => document.getElementById("sheet") === node;
+    const followed = body.step === "confirm" && admitted;
+    const tell = (more) => followed && bus.emit("flow:waiting", { ...admitted, ...more });
+    tell({});
     try {
       const { record_id: recordId } = await send(body);
+      tell({ record: recordId });
       if (body.step === "prepare" && later && !slow) {
         setTimeout(() => {
           if (alive()) node.querySelector(".sheet-actions").prepend(keep(recordId));
         }, OFFER_AFTER_MS);
       }
-      const answer = await waitFor(recordId, alive);
-      if (answer) answered(recordId, answer, body.step);
+      const answer = await waitFor(recordId, followed ? () => true : alive);
+      if (answer) answered(recordId, answer, body.step, alive());
     } catch (error) {
+      tell({ reason: notSent(error) });
       if (!alive()) return;
       if (!error.status && body.step === "prepare") return lost() || wait(t(later ? "flow.unreachable" : "flow.gone"));
       say(title, at, notSent(error), [goBack()]);
     }
   };
 
-  const answered = (recordId, answer, asked) => {
+  // ``open``: the sheet that waited is still the one on screen.
+  const answered = (recordId, answer, asked, open) => {
+    if (asked === "confirm" && answer.state === "applied" && admitted) bus.emit("flow:admitted", admitted);
+    else if (asked === "confirm" && answer.state !== "pending" && admitted) {
+      bus.emit("flow:waiting", { ...admitted, reason: notQueued(answer) });
+    }
+    if (!open) return;
     // A confirm nobody answered may still be admitted: it is never offered again as a second request.
     if (answer.state === "pending") return asked === "prepare" ? wait(t("flow.silent"), recordId) : say(title, 2, t("flow.silent"));
     const summary = answer.receipt?.action_summary;
     if (asked === "confirm" && answer.state === "applied") {
-      if (admitted) bus.emit("flow:admitted", admitted);
       const said = done(summary, answer.receipt);
       return say(said.title, 0, said.text, (said.buttons || []).filter(Boolean));
     }

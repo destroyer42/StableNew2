@@ -78,6 +78,12 @@ SETTING_KEYS = (
 
 _MAX_TEXT = 400
 
+#: The largest flow shift a recipe may carry (the smallest is just above 0).
+MAX_FLOW_SHIFT = 100.0
+#: The job config key that carries a recipe's flow shift to txt2img. Its own name, so a preset's stored
+#: ``distilled_cfg_scale`` (never sent for an ordinary model) stays unsent.
+RECIPE_FLOW_SHIFT = "recipe_flow_shift"
+
 #: PHONE-CONTROL P5: a phone recipe's values that are not profile settings (denoise, ADetailer passes, clip
 #: settings). Additive to schema 1: a reader that does not know the key ignores it, and a profile without it is
 #: written exactly as before.
@@ -303,8 +309,20 @@ class GenerationProfile:
     phone_values: Mapping[str, Any] = field(default_factory=dict)
     #: Custom only: prompt text and LoRAs added whenever the model runs.
     extras: RecipeExtras = field(default_factory=RecipeExtras)
+    #: Optional flow shift of a flow model (Forge's ``distilled_cfg_scale``); ``None`` leaves the job as it is. An
+    #: executable profile that fixes the shift (Z-Image Turbo) keeps its own.
+    flow_shift: float | None = None
 
     def __post_init__(self) -> None:
+        if self.flow_shift is not None:
+            shift = self.flow_shift
+            if (
+                isinstance(shift, bool)
+                or not isinstance(shift, (int, float))
+                or not 0 < shift <= MAX_FLOW_SHIFT
+            ):
+                raise ProfileError(f"flow_shift must be a number above 0, up to {MAX_FLOW_SHIFT:g}")
+            object.__setattr__(self, "flow_shift", float(shift))
         if self.schema_version not in (SCHEMA_VERSION, SCHEMA_VERSION_EXTRAS):
             raise ProfileError(f"unsupported profile schema {self.schema_version}")
         if self.extras and self.kind != KIND_CUSTOM:
@@ -384,6 +402,8 @@ class GenerationProfile:
             found["phone_values"] = dict(self.phone_values)
         if self.extras:
             found["extras"] = self.extras.to_dict()
+        if self.flow_shift is not None:
+            found["flow_shift"] = self.flow_shift
         return found
 
     @classmethod
@@ -432,6 +452,7 @@ class GenerationProfile:
             schema_version=schema,
             phone_values=data.get("phone_values") or {},
             extras=extras,
+            flow_shift=data.get("flow_shift"),
         )
 
 
@@ -468,6 +489,8 @@ __all__ = [
     "KIND_CUSTOM",
     "KIND_LEARNING",
     "KIND_RESEARCH",
+    "MAX_FLOW_SHIFT",
+    "RECIPE_FLOW_SHIFT",
     "PHONE_VALUES_MAX",
     "SCHEMA_VERSION",
     "SCHEMA_VERSION_EXTRAS",
