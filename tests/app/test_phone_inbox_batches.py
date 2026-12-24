@@ -148,7 +148,7 @@ def test_section_sources_gate_each_shape_by_the_gateways_features(env, controls)
         ("queue_running_jobs", ""),
     ]
     bodies = [[s.body for s in source.build()][0] for source in sources]
-    assert ["batches" in body for body in bodies] == [False] * 3 + [True] * 6
+    assert ["batches" in body for body in bodies] == [False] * 3 + [True] * 7
 
 
 # -- hold and resume ---------------------------------------------------------------------------------------------------
