@@ -120,8 +120,8 @@ def project_model_controls(
                 "Qwen-Image). Switch the Image backend to Forge in Settings; StableNew will not switch for you."
             )
     if policy.refusal:
-        # N1 ("warn, don't block"): a model with no qualified profile (for example FLUX.2 Klein 9B, PR-IMG-FLUX-130) is a
-        # warning, not a refusal; Queue still runs it with Forge's module selection left as it is.
+        # N1 ("warn, don't block"): a model with no qualified profile (for example an untested FLUX.2 Klein 9B file) is a
+        # warning, not a refusal; Queue still runs it, and the dispatch gate settles its Forge modules.
         warning = f"Not qualified: {policy.refusal} Queue still runs it, with a warning."
         note = f"{note}\n{warning}" if note else warning
     annotations, lora_blocking = _project_loras(policy, selected_loras, lora_resolver)

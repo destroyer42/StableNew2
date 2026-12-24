@@ -28,7 +28,7 @@ from src.assets.component_evidence import (
     ROLE_VAE,
     ComponentEvidence,
 )
-from src.assets.flux_variant import classify_flux_variant
+from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B, classify_flux_variant
 
 CONTRACT = "model_readiness/1"
 QUALIFIED_STATUS = "qualified"
@@ -127,9 +127,13 @@ class ModelReadiness:
     selection_source: str = "unavailable"
     observed_at: float = 0.0
     qualification_status: str = UNQUALIFIED_STATUS
+    #: What was measured for this exact file (``klein9b_evidence``); "" otherwise. Words only: it never changes dispatch.
+    tested_note: str = ""
 
     @property
     def label(self) -> str:
+        if self.tested_note and self.status is ReadinessStatus.SELECTED_UNQUALIFIED:
+            return "Tested here — matching modules selected in Forge"
         return STATUS_LABELS[self.status]
 
     @property
@@ -227,6 +231,7 @@ def assess_model_readiness(
     profile_available: bool = False,
     profile_verified: bool = False,
     observed_at: float | None = None,
+    sha256: str | None = None,
 ) -> ModelReadiness:
     """Combine header evidence, the Forge catalog and the live selection into one readiness verdict.
 
@@ -234,6 +239,7 @@ def assess_model_readiness(
     Forge answered with no entries. An exact profile whose name matched is only ``PROFILE_AVAILABLE`` (a name proves
     nothing about bytes or the runtime); ``QUALIFIED`` needs the caller to also pass ``profile_verified`` from the
     existing byte verification. Every other dependency-bearing checkpoint is, by definition, unqualified.
+    ``sha256`` is the file's already verified digest, if known; it only selects the words for a measured Klein 9B file.
     """
 
     stamp = time.time() if observed_at is None else observed_at
@@ -326,10 +332,11 @@ def assess_model_readiness(
     }
     requirements = _requirements(checkpoint)
     needs = " and ".join(description for _role, description, _value in requirements)
-    intro = (
+    needs_text = (
         f"This is a multi-component {checkpoint.architecture.replace('_', ' ')} transformer: it needs {needs} supplied "
-        "separately. StableNew has no exact qualified execution profile for it."
+        "separately."
     )
+    intro = f"{needs_text} StableNew has no exact qualified execution profile for it."
     tail = "Physical qualification (PR-IMG-MODELS-151) is required before it can run."
     flux = classify_flux_variant(checkpoint)
     if flux is not None:
@@ -341,6 +348,12 @@ def assess_model_readiness(
             flux_variant_refusal,
         )
 
+        if flux.variant == VARIANT_FLUX2_KLEIN_9B:
+            from src.image_backends.klein9b_evidence import klein9b_tested_note
+
+            base["tested_note"] = klein9b_tested_note(sha256)
+            if base["tested_note"]:
+                intro = needs_text
         intro += f" Layout: {flux.label}."
         profile = flux1_profile_for_variant((flux.variant, flux.bundled))
         if profile is not None:
@@ -352,7 +365,11 @@ def assess_model_readiness(
             )
             tail = f"{hint} This profile requires {', '.join(asset.filename for asset in profile.modules)}."
         else:
-            tail = f"{flux_variant_refusal(flux.variant)} {tail}"
+            tail = base.get("tested_note") or (
+                flux_variant_refusal(flux.variant)
+                if flux.variant == VARIANT_FLUX2_KLEIN_9B
+                else f"{flux_variant_refusal(flux.variant)} {tail}"
+            )
     elif checkpoint.architecture == ARCH_Z_IMAGE_DIT:
         intro = z_image_variant_refusal()
         tail = "The exact profile requires its pinned Qwen3-4B text encoder and VAE."

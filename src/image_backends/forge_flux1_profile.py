@@ -239,11 +239,11 @@ def flux1_profile_for_variant(layout: tuple[str, bool] | None) -> Flux1Profile |
 
 _LATEST = FLUX1_DEV_PROFILE_V3
 
-#: Operator-facing refusal per FLUX layout class that has no executable profile (the gate and the GUI both use it).
+#: Operator-facing sentence per FLUX layout class that has no executable profile (the gate and the GUI both use it).
+#: Since N1 these models run with a warning; the measured Klein 9B files have their own words (``klein9b_evidence``).
 FLUX_VARIANT_REFUSALS: Mapping[str, str] = {
     VARIANT_FLUX2_KLEIN_9B: (
-        "FLUX.2 Klein 9B is NO-GO on this workstation (PR-IMG-MODELS-151; kept by the owner on 2026-11-18 and 2026-11-20), "
-        "in every precision including FP8 and GGUF. StableNew refuses it before any module write or generation."
+        "This exact FLUX.2 Klein 9B file has not been tested here, or its hash is not known yet. It will be tried anyway."
     ),
     VARIANT_FLUX2_KLEIN_4B: (
         "Only the exact qualified flux-2-klein-4b-fp8.safetensors runs under the FLUX.2 Klein 4B profile. This file has "

@@ -1,5 +1,7 @@
 # PR-IMG-MODELS-151 — Pinned Forge exact-model feasibility (FLUX.2 Klein Base 9B BF16)
 
+**2026-12-24: overtaken.** The verdict below was made on paper for 32 GB of RAM; the model has since run on this workstation (20 and 22 December 2026, 64 GB of RAM), see [MODEL_PROFILES.md](MODEL_PROFILES.md) section 2.3. The rest is kept as history.
+
 **2026-11-22 update.** The owner resolved the device-loss fault by forcing PCIe Gen4 ([DIAG-GPU-160](../Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md)). The evidence and qualification disposition below record the original work.
 
 Status: COMPLETE / ACCEPTED / INTEGRATED (PR #78, merged to `main` at `814aa64e`); the verdict below is unchanged.

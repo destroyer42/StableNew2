@@ -183,7 +183,8 @@ class ModelIdentityResolver:
             reason = (
                 ""
                 if policy.qualified or policy.family == "sdxl"
-                else (
+                else policy.tested_note  # a measured file without a profile: still no verified family
+                or (
                     f"The registry labels this checkpoint {policy.family}, but StableNew has not qualified that family."
                 )
             )

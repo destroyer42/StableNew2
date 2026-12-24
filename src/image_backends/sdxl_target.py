@@ -237,7 +237,7 @@ def _fix(policy: ModelPolicy) -> str:
 
 
 def _block_text(policy: ModelPolicy, model: str, feature: str) -> str:
-    if policy.profile_ref is not None or policy.refusal:
+    if policy.profile_ref is not None or policy.refusal or policy.tested_note:
         return (
             f"Only SDXL checkpoints can be used for {feature}, and {model} is {policy.display_name}, which has its "
             "own model profile. Select an SDXL checkpoint."
@@ -254,6 +254,7 @@ def _unclassified(policy: ModelPolicy) -> bool:
     return (
         policy.profile_ref is None
         and not policy.refusal
+        and not policy.tested_note
         and (
             policy.family == FAMILY_UNKNOWN
             or policy.evidence in (EVIDENCE_NONE, EVIDENCE_UNKNOWN, EVIDENCE_CONFLICTING)
@@ -280,7 +281,8 @@ def assess_sdxl_target(
         raise ValueError(f"Unknown SDXL operation '{operation}'")
     name = str(model or "").strip()
     shown = name or "the selected checkpoint"
-    exact_profile = policy.profile_ref is not None or bool(policy.refusal)
+    # A measured Klein 9B file has no refusal text, but its header still says it is no SDXL checkpoint.
+    exact_profile = policy.profile_ref is not None or bool(policy.refusal or policy.tested_note)
     if operation == OP_ADETAILER and policy.profile_ref is not None and "adetailer" in policy.modes:
         # An exact profile that lists ADetailer as one of its own modes (Z-Image v2 on) is no SDXL-only case: the
         # profile's compile and backend checks judge the pass, so this is neither a block nor a warning.
