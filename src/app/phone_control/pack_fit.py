@@ -155,13 +155,21 @@ def fit_body(
 
     if context.host is None:
         return {"models": [], "packs": []}, False
-    from src.image_backends.image_backend_types import configured_image_backend_id
+    from src.image_backends.image_backend_types import new_job_image_backend_id
 
     models = family_policies(_checkpoints(context), resolve or _resolve)
-    backend_id = configured_image_backend_id()
+    backends = {model[2]: new_job_image_backend_id(model[2]) for model in models}
     lora = resolver if resolver is not None else (_resolver() if models else None)
     listed = [
-        {"id": pack.id, "digest": pack.digest, "fits": pack_fits(pack, models, backend_id, lora)}
+        {
+            "id": pack.id,
+            "digest": pack.digest,
+            "fits": {
+                family: found
+                for model in models
+                for family, found in pack_fits(pack, [model], backends[model[2]], lora).items()
+            },
+        }
         for pack in packs
     ]
     body = {

@@ -18,6 +18,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.conditioning.openpose import declaration_enabled, declaration_problems, parse_declaration
+from src.image_backends.comfy_klein_profile import (
+    KleinComfyProfile,
+    KleinComfyProfileError,
+    check_klein_comfy_negative,
+)
 from src.image_backends.exact_model_profile import profile_prompt_refusal
 from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
 from src.image_backends.model_policy import ModelPolicy, resolve_model_profile_for_policy
@@ -139,6 +144,32 @@ def _variants(text: str, matrix_values: Mapping[str, tuple[str, ...]]) -> Iterab
                 return
 
 
+def _klein_comfy_negative_refusal(
+    profile: KleinComfyProfile,
+    positive: str,
+    negative: str,
+    matrix_values: Mapping[str, tuple[str, ...]],
+) -> str | None:
+    """The job's own refusal of this row's negative prompt (too long to apply), or ``None``. Nothing is trimmed."""
+
+    longest_positive, longest_negative = (
+        max(_variants(text, matrix_values), key=len) for text in (positive, negative)
+    )
+    try:
+        check_klein_comfy_negative(profile, longest_negative, longest_positive)
+    except KleinComfyProfileError as error:
+        return str(error)
+    return None
+
+
+def _saved_negative(preset: Mapping[str, Any]) -> str:
+    """The pack's saved negative prompt, which a job puts before each row's own."""
+
+    nested = preset.get("txt2img")
+    section: Mapping[str, Any] = nested if isinstance(nested, Mapping) else preset
+    return str(section.get("negative_prompt") or "").strip()
+
+
 def _saved_geometry(preset: Mapping[str, Any]) -> tuple[int | None, int | None]:
     nested = preset.get("txt2img")
     section: Mapping[str, Any] = nested if isinstance(nested, Mapping) else preset
@@ -183,6 +214,7 @@ def assess_pack_readiness(
     }
     adapted: set[str] = set()
     incomplete = False
+    preset_negative = _saved_negative(getattr(pack, "preset_data", {}) or {})
     for slot in getattr(pack, "slots", []) or []:
         text = render_text(slot)
         negative = str(getattr(slot, "negative", "") or "")
@@ -206,6 +238,15 @@ def assess_pack_readiness(
         )
         if plan.adaptable and not plan.complete:
             incomplete = True
+        if isinstance(profile, KleinComfyProfile) and profile.supports_negative_prompt:
+            message = _klein_comfy_negative_refusal(
+                profile,
+                plan.positive_text,
+                ", ".join(part for part in (preset_negative, plan.negative_text.strip()) if part),
+                matrix_values,
+            )
+            if message:
+                refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {message}")
         if plan.adaptable and profile is not None:
             for variant in _variants(plan.positive_text, matrix_values):
                 message = profile_prompt_refusal(profile, variant, lora_resolver)
