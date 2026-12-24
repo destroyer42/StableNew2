@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 
+from src.video.mac_ssh_forward import HELPER_SOURCE
 from src.video.serial_result_contract import sha256
 from tools.mac_node import stablenew_mac_node as node
 
@@ -217,3 +219,20 @@ def test_reserve_is_subtracted_and_never_goes_below_zero(mac, monkeypatch):
     for reserve, expected in ((1000, 4100 * 16384 - 1000), (4100 * 16384 + 1, 0)):
         mac.args.reserve_bytes = reserve
         assert node.observe(mac.args, Comfy(), [])["available_bytes"] == expected
+
+
+def test_helper_is_pinned_by_its_lf_bytes():
+    """The Mac's copy is pinned by SHA-256, so a Windows checkout must not add CR bytes."""
+    root = HELPER_SOURCE.parents[2]
+    name = HELPER_SOURCE.relative_to(root).as_posix()
+
+    def git(*argv: str) -> bytes:
+        return subprocess.run(["git", *argv], cwd=root, capture_output=True, check=True).stdout
+
+    blob = git("cat-file", "blob", f":{name}")
+    assert blob and b"\r" not in blob
+    attributes = git("check-attr", "text", "eol", "--", name).decode().splitlines()
+    assert attributes == [f"{name}: text: set", f"{name}: eol: lf"]
+    body = HELPER_SOURCE.read_bytes()
+    assert b"\r" not in body
+    assert node.self_sha256() == sha256(body)
