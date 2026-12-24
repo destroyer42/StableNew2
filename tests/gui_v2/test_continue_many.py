@@ -18,11 +18,16 @@ from src.controller import continue_clips
 from src.controller.continue_clips import ManyChoices, plan_continuations, queue_continuations
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
-from src.gui.views.video_workflow_continue_many_v2 import ContinueManyDialog, open_continue_many
+from src.gui.views.video_workflow_continue_many_v2 import (
+    ContinueManyDialog,
+    open_continue_many,
+)
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.queue.job_model import JobStatus
+from src.video.motion_intent import frames_for_duration, length_policy
 from src.video.sequence_ledger import sha256_of
 from src.video.storyboard_tree_store import StoryboardTreeStore
+from src.video.workflow_frame_count import frame_count_policy
 from tests.app.test_v1_6_phone_continue import _Repository, unsmoothed_mp4
 from tests.gui_v2.test_phone_clip_parity import comparable
 from tests.gui_v2.test_pr_vid_ux_314_recent_outputs_panel import _output, _pump_until
@@ -247,3 +252,85 @@ def test_the_tab_opens_the_window_on_its_own_service(tk_root, env) -> None:
 
     assert _pump_until(tk_root, lambda: "2 jobs queued" in tab.status_var.get())
     tab.destroy()
+
+
+HELPER = {"helper": "dr34ml4y-i2v-v2", "high": 0.9, "low": 0.6}
+
+
+def _own_engine_clip(env: Env) -> str:
+    """Add a finished clip whose engine cannot make Storyboard takes."""
+
+    form = {
+        "workflow_id": "wan_animate2_prompt_i2v_v1",
+        "workflow_version": "1.3.0",
+        "prompt": "the person dances",
+        "frame_count": 17,
+        "experimental_opt_in": True,
+    }
+    source, job_id, _frames = frames_out_job(env.root / "d", count=17, form=form)
+    env.jobs.update(source.jobs)
+    env.files.update(source.files)
+    return job_id
+
+
+def test_chosen_helpers_reach_every_clip_as_the_phones_do(env) -> None:
+    desktop, made = env.service("pc")
+    phone, wanted = env.service("phone")
+
+    result = queue_continuations(
+        desktop, plan_continuations(desktop, env.clips, ManyChoices(helpers=(HELPER,)))
+    )
+    (env.root / "storyboards").rename(env.root / "storyboards-pc")
+    for source, job_id, _frames in env.sources:
+        path = unsmoothed_mp4(source, job_id)
+        compile_continuation(
+            phone,
+            env.root,
+            path,
+            sha256_of(path),
+            "",
+            SEED,
+            video=lambda *_a, **_k: pytest.fail("a Storyboard take does not use Make Video"),
+            ask=ContinueAsk(helpers=(HELPER,)),
+        ).build(lambda njrs: phone._job_service().submit_njrs(njrs, None))
+
+    assert len(result.job_ids) == 2 and result.refused == ()
+    assert [_job(njr) for njr in made] == [_job(njr) for njr in wanted]
+
+
+def test_a_helper_that_cannot_be_used_is_named_for_the_clip_before_queueing(env) -> None:
+    service, queued = env.service("pc")
+
+    plan = plan_continuations(service, env.clips, ManyChoices(helpers=({"helper": "nope"},)))
+
+    assert plan.ready == () and queued == []
+    assert [item.job_id for item in plan.refused] == env.clips
+    assert all("nope" in item.reason for item in plan.refused)
+
+
+def test_a_clip_that_cannot_join_a_storyboard_starts_a_new_clip_like_the_phones(env) -> None:
+    job_id = _own_engine_clip(env)
+    service, queued = env.service("pc")
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    plan = plan_continuations(service, [job_id], ManyChoices(seconds=2.0))
+    assert not plan.refused, plan.refused
+    (item,) = plan.ready
+    assert "cannot continue in a Storyboard: a new clip" in item.line
+
+    result = queue_continuations(
+        service, plan, lambda source, form: asked.append((source, form)) or "new-job"
+    )
+
+    assert result.job_ids == ("new-job",) and result.refused == () and queued == []
+    ((source, form),) = asked
+    assert Path(source).is_file()
+    assert item.new_clip is not None
+    spec = REG.get(item.new_clip.workflow_id, item.new_clip.workflow_version)
+    assert spec.backend_defaults.get("make_video_default")
+    policy = length_policy(frame_count_policy(spec))
+    assert policy is not None
+    assert form["frame_count"] == frames_for_duration(2.0, policy).frames
+    assert form["prompt"].startswith("the person dances")
+    assert form["interpolation"] == {"enabled": True}
+    assert service.store.list_trees() == []
