@@ -66,6 +66,10 @@ GATE_STEPS = (
         "skips added by changed tests",
         (sys.executable, str(ROOT / "tools/ci/changed_skips.py"), "--local"),
     ),
+    (
+        "new tests without an assertion (warning only)",
+        (sys.executable, str(ROOT / "tools/ci/assertion_warnings.py")),
+    ),
 )
 
 DEFAULT_CENSUS_WORKERS = 2
