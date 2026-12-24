@@ -70,11 +70,15 @@ def _verify_png(body: bytes, contract: PilotResultContract) -> None:
         image.load()
 
 
+class PublicationProbeUnavailable(RuntimeError):
+    """Local FFprobe is required before the publication can be trusted."""
+
+
 def verify_encoded_video(path: Path, contract: PilotResultContract) -> None:
     """Count decoded frames with bounded, contained FFprobe; fail on decode errors."""
     executable = resolve_ffprobe_executable()
     if executable is None:
-        raise RuntimeError("FFprobe is required to validate the pilot publication")
+        raise PublicationProbeUnavailable("FFprobe is required to validate the pilot publication")
     outcome = run_bounded(
         [
             str(executable),
