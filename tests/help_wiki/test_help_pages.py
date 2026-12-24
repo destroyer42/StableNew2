@@ -100,11 +100,11 @@ def test_the_range_and_default_come_from_the_code() -> None:
     assert deflicker and deflicker.lines[-1] == "Default: off."
 
 
-#: An unfinished page: everything in ``what``, which may then be long.
+#: An unfinished page: everything in ``what``, longer than a finished page may have.
 DRAFT = f"""---
 id: faces.example
 name: Example
-what: {"old words " * 30}
+what: {"old words " * 17}
 facts: adetailer.denoising
 where: "PC: Pipeline tab."
 draft: true
@@ -130,7 +130,7 @@ def test_a_draft_shows_its_old_text_alone(pages: Path) -> None:
 
     draft = load_pages(pages)["faces.example"].entry
 
-    assert draft.lines == (("old words " * 30).strip(),)
+    assert draft.lines == (("old words " * 17).strip(),)
 
 
 def test_no_shipped_page_is_a_draft() -> None:
