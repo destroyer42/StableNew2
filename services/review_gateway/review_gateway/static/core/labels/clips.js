@@ -47,6 +47,14 @@ export const clips =
     "again_wait": "Wait for the PC's answer about this clip's engine.",
     "again_each_own": "Each clip's own",
     "again_batch_checks": "The PC checks every clip. One the engine cannot take is named, and the others go on.",
+    "again_without_helpers": "Make it without the helper LoRAs",
+    "again_tick_helpers": "{reason} Tick “Make it without the helper LoRAs” to go on.",
+    "again_batch_helpers": "Clips with helper LoRAs: {count}. {label} does not take them.",
+    "again_batch_helpers_ask": "Those clips",
+    "again_batch_helpers_pick": "Choose…",
+    "again_batch_helpers_without": "Make them without the helper LoRAs",
+    "again_batch_helpers_leave": "Leave them out",
+    "again_batch_helpers_choose": "Choose what happens to the clips with helper LoRAs.",
     "files_required": "{label}: choose one from the PC's Motion Library.",
     "rating_unset": "not set", "rating_chip": "{name}: {state}"
   }

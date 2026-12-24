@@ -27,7 +27,7 @@ export function againBatchSheet(items, frame, ask, lines) {
   const seed = seedControl("Seed", true, () => {});
   const catalog = helperCatalog();
   const takes = Boolean(catalog && items.every(takesHelpers(catalog)));
-  const engine = againBatchEngine((id) => {
+  const engine = againBatchEngine(items, (id) => {
     helpers.show(takesOn(id, takes));
     ignored.show(id);
   });
@@ -51,15 +51,17 @@ export function againBatchSheet(items, frame, ask, lines) {
     // The PC refuses the two together; say which is in the way before asking.
     if (step.value() && preset.value) return { problem: "Choose a motion preset or a motion step, not both." };
     if (motion.problem()) return { problem: motion.problem() };
+    const problem = engine?.problem();
+    if (problem) return { problem };
     const settings = { ...values(), ...engine?.settings(), ...helpers.settings() };
     return { params: Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {} };
   };
-  const held = () => withoutOver(recipesEditable() ? { ...values(), ...engine?.settings(), ...helpers.all() } : values(), ["motion", motion]);
+  const held = () => withoutOver(recipesEditable() ? { ...values(), ...engine?.held(), ...helpers.all() } : values(), ["motion", motion]);
 
   const apply = (wanted, report) => {
     if (engine) engine.apply(wanted, report);
     else if (wanted.workflow_id !== undefined) report.skip("workflow_id", "each clip keeps its own engine");
-    if (wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
+    if (!engine && wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
     if (wanted.frame !== undefined) report.skip("frame", "this form has no start frame");
     if (wanted.preset !== undefined) {
       if (typeof wanted.preset === "string" && [...preset.options].some((option) => option.value === wanted.preset)) {

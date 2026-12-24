@@ -177,6 +177,8 @@ the approved work package explicitly authorizes that action.
 `pyproject.toml` is the sole pytest configuration authority. Add deterministic
 regression coverage when practical; use temporary state/artifact roots and no
 real network, WebUI, model, GPU, or GUI display unless explicitly opt-in.
+Add no test without a real assertion, and none that only pins a constant or label
+(`tools/ci/assertion_warnings.py` warns about the first).
 Start with focused validation, run `python tools/ci/run_pr_gate.py` when the
 repository policy requires it, and treat the required GitHub Python 3.14 CI job
 as the integration verdict. Never weaken tests, skip failures, or change

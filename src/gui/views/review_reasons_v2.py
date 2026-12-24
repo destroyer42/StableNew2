@@ -27,7 +27,8 @@ from src.review.review_desk_deleted import (
     save_deleted_reasons,
 )
 from src.review.review_desk_lanes import DeskLaneItem, delete_metadata, offered_reasons
-from src.review.review_lists import DELETE, IMAGE, ReviewLists
+from src.review.review_lanes import media_of
+from src.review.review_lists import CLIP, DELETE, IMAGE, ReviewLists
 
 if TYPE_CHECKING:
     from src.gui.view_contracts.review_workspace_contract import ReviewWorkspaceSession
@@ -54,7 +55,8 @@ def save_discard_reasons(
         began = session.add_reasons(keys, metadata)
     if not began:
         return "No reasons were saved: the image is no longer discarded."
-    return f"Reasons saved for {began} discarded image(s)."
+    noun = "clip(s)" if item is not None and media_of(str(item.path)) == CLIP else "image(s)"
+    return f"Reasons saved for {began} discarded {noun}."
 
 
 class QuickReasons(FlowRow):
@@ -63,22 +65,23 @@ class QuickReasons(FlowRow):
     def __init__(self, master: tk.Misc, on_reason: Callable[[str], object]) -> None:
         super().__init__(master, style="Panel.TFrame", gap=4)
         self._on_reason = on_reason
-        self._filled: list[tuple[str, str]] | None = None
+        self._filled: tuple[str, list[tuple[str, str]]] | None = None
         self._enabled = False
         self.buttons: dict[str, ttk.Button] = {}
         self.add(ttk.Label(self, text="Discard because", style="Dark.TLabel"))
 
-    def fill(self, lists: ReviewLists) -> None:
-        """One button per image reason the lists offer. Other is left out: it needs a note, so it comes after."""
+    def fill(self, lists: ReviewLists, media: str = IMAGE) -> None:
+        """One button per reason the lists offer for ``media``. Other is left out: it needs a note, so it comes after."""
 
         offered = [
             (reason.id, reason.label)
-            for reason in offered_reasons(lists, verdict=DELETE, media=IMAGE)
+            for reason in offered_reasons(lists, verdict=DELETE, media=media)
             if reason.id != OTHER_REASON
         ]
-        if offered == self._filled:
+        if (media, offered) == self._filled:
             return
-        self._filled = offered
+        self._filled = (media, offered)
+        noun = "clip" if media == CLIP else "image"
         for button in self.buttons.values():
             self.set_shown(button, False)
             button.destroy()
@@ -90,7 +93,7 @@ class QuickReasons(FlowRow):
                 style="Dark.TButton",
                 command=lambda chosen=reason: self._on_reason(chosen),  # type: ignore[misc]
             )
-            attach_tooltip(button, f"Discard the image and say why: {label}. Undo takes it back.")
+            attach_tooltip(button, f"Discard the {noun} and say why: {label}. Undo takes it back.")
             self.buttons[reason] = button
             self.add(button)
         self.set_enabled(self._enabled)

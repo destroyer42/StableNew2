@@ -21,6 +21,7 @@ def execution_metadata_to_dict(metadata: JobExecutionMetadata) -> dict[str, Any]
         **(
             {"serial_attempt": metadata.serial_attempt.to_dict()} if metadata.serial_attempt else {}
         ),
+        **({"free_start_return_used": True} if metadata.free_start_return_used else {}),
         **({"interrupt": metadata.interrupt.to_dict()} if metadata.interrupt else {}),
     }
 
@@ -64,4 +65,5 @@ def execution_metadata_from_dict(raw: Mapping[str, Any] | None) -> JobExecutionM
             SerialAttempt.from_dict(data["serial_attempt"]) if "serial_attempt" in data else None
         ),
         interrupt=InterruptMarks.from_dict(data.get("interrupt")),
+        free_start_return_used=data.get("free_start_return_used") is True,
     )

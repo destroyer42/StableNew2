@@ -12,7 +12,6 @@ from typing import Any
 from PIL import Image
 
 from src.image_backends.diffusers_readiness import hf_hub_cache_dir
-from src.utils import disk_floor
 
 DEFAULT_DEPTH_ESTIMATOR_MODEL_ID = "Intel/dpt-hybrid-midas"
 VALID_DEPTH_INPUT_MODES = {"auto", "upload"}
@@ -63,13 +62,43 @@ class DepthResolutionResult:
         return self.to_stage_config()
 
 
-def _depth_model_present(model_id: str) -> bool:
-    """A local folder, or weights already in the Hugging Face cache: loading it downloads nothing big."""
+def _is_complete_model_folder(folder: Path) -> bool:
+    """The config, the image processor settings and the weights: all a load reads."""
 
-    if Path(model_id).exists():
-        return True
-    snapshots = hf_hub_cache_dir() / f"models--{model_id.replace('/', '--')}" / "snapshots"
-    return any(snapshots.glob("*/*.safetensors")) or any(snapshots.glob("*/*.bin"))
+    return (
+        (folder / "config.json").is_file()
+        and (folder / "preprocessor_config.json").is_file()
+        and any(
+            candidate.is_file()
+            for pattern in ("*.safetensors", "*.bin")
+            for candidate in folder.glob(pattern)
+        )
+    )
+
+
+def local_depth_model_dir(model_id: str = DEFAULT_DEPTH_ESTIMATOR_MODEL_ID) -> Path | None:
+    """The folder on this PC that holds the whole depth model, or None.  File checks only."""
+
+    if Path(model_id).is_dir():
+        return Path(model_id) if _is_complete_model_folder(Path(model_id)) else None
+    repo = hf_hub_cache_dir() / f"models--{model_id.replace('/', '--')}"
+    snapshots = repo / "snapshots"
+    folders = sorted(snapshots.glob("*"))
+    try:
+        # The revision the cache calls current goes first.
+        current = snapshots / (repo / "refs" / "main").read_text(encoding="utf-8").strip()
+        folders.sort(key=lambda folder: folder != current)
+    except OSError:
+        pass
+    return next((folder for folder in folders if _is_complete_model_folder(folder)), None)
+
+
+def missing_depth_model_message(model_id: str = DEFAULT_DEPTH_ESTIMATOR_MODEL_ID) -> str:
+    return (
+        f"Auto depth needs the depth model '{model_id}', which is not complete on this PC, "
+        "and a job never downloads it. Download it first (hf download "
+        f"{model_id}), or set depth to upload and choose a depth image."
+    )
 
 
 class DepthMapResolver:
@@ -80,11 +109,9 @@ class DepthMapResolver:
         *,
         cache_dir: str | Path = Path("data") / "video_depth_cache",
         model_id: str = DEFAULT_DEPTH_ESTIMATOR_MODEL_ID,
-        local_files_only: bool = False,
     ) -> None:
         self._cache_dir = Path(cache_dir)
         self._model_id = str(model_id or DEFAULT_DEPTH_ESTIMATOR_MODEL_ID).strip()
-        self._local_files_only = bool(local_files_only)
         self._estimator: Any = None
 
     def resolve(
@@ -211,19 +238,21 @@ class DepthMapResolver:
     def _load_estimator(self) -> Any:
         if self._estimator is not None:
             return self._estimator
+        model_dir = local_depth_model_dir(self._model_id)
+        if model_dir is None:
+            raise RuntimeError(missing_depth_model_message(self._model_id))
         try:
             from transformers import pipeline
         except Exception as exc:
             raise RuntimeError(
                 "Auto depth generation requires transformers depth-estimation support."
             ) from exc
-        if not self._local_files_only and not _depth_model_present(self._model_id):
-            disk_floor.require_room(hf_hub_cache_dir())
         try:
+            # A folder, never a model id: nothing is left for the loader to fetch.
             self._estimator = pipeline(
                 "depth-estimation",
-                model=self._model_id,
-                local_files_only=self._local_files_only,
+                model=str(model_dir),
+                local_files_only=True,
             )
         except Exception as exc:
             raise RuntimeError(
@@ -283,4 +312,6 @@ __all__ = [
     "DepthMapResolver",
     "DepthResolutionResult",
     "VALID_DEPTH_INPUT_MODES",
+    "local_depth_model_dir",
+    "missing_depth_model_message",
 ]

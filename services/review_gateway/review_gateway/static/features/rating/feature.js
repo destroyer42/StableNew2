@@ -2,7 +2,7 @@
 // strip while something waits. Its addresses are as they were, so links into a set still open it.
 
 import { flush } from "./answers.js";
-import { entry, route, toRate } from "./rating.js";
+import { entry, liveTopics, refresh, route, toRate } from "./rating.js";
 
 export default {
   id: "rating",
@@ -12,6 +12,8 @@ export default {
       pattern: "#/rate/:task?/:item?",
       tab: "more",
       render: ({ task, item }, view) => route(task, item, view),
+      refresh: ({ task }, view) => refresh(task, view),
+      live: ({ task }) => liveTopics(task),
       back: ({ task }) => (task ? "#/rate" : ""), // the list goes back where it was opened from
     },
   ],

@@ -46,7 +46,7 @@ from src.review.review_desk_lanes import (
     save_lane_move,
 )
 from src.review.review_evidence import DISPOSITION_HOLD, REVIEW_LANE
-from src.review.review_lanes import STARTED
+from src.review.review_lanes import STARTED, media_of
 from src.review.review_lists import (
     ALBUM_ACTION,
     CLIP,
@@ -78,6 +78,8 @@ class LanePorts:
     repository: Callable[[], Any]
     storyboards: Callable[[], Any]
     output_root: Callable[[], Path]
+    #: IMAGE or CLIP: what is shown in Review, whose lanes and reasons the menus offer.
+    shown_media: Callable[[], str] = lambda: IMAGE
 
 
 @dataclass(frozen=True)
@@ -219,7 +221,7 @@ class ReviewLaneTools:
             actions, text="Refresh", style="Dark.TButton", command=self.refresh
         )
         for widget, tip in (
-            (self.show_button, "Opens the selected images (or every listed image) in Review."),
+            (self.show_button, "Opens the selected items (or every listed one) in Review."),
             (
                 self.reprocess_button,
                 "Opens the image in Review for desk work: Edit mask (inpaint), Extend canvas or Reprocess. "
@@ -246,15 +248,18 @@ class ReviewLaneTools:
     def build_lane_button(
         self, parent: tk.Misc, on_choose: Callable[[LaneChoice], object]
     ) -> ttk.Menubutton:
-        """Lane ▾ beside Retain: the image lanes, with each lane's actions or albums as a submenu."""
+        """Lane ▾ beside Retain: the lanes for the image or clip shown, each lane's actions or albums as a submenu."""
 
         button = ttk.Menubutton(parent, text="Lane ▾", style="Dark.TButton")
         menu = tk.Menu(button, tearoff=False)
-        menu.configure(postcommand=lambda: self.fill_lane_menu(menu, IMAGE, on_choose))
+        menu.configure(
+            postcommand=lambda: self.fill_lane_menu(menu, self._ports.shown_media(), on_choose)
+        )
         button.configure(menu=menu)  # filled when it is opened, from the lists as they are then
         attach_tooltip(
             button,
-            "Retain into a lane: where the image goes next (Rework, Make clip, Rate, Gallery …). Plain Retain "
+            "Retain into a lane: where the image or clip goes next (Rework, Make clip, Rate, Gallery …; for a clip "
+            "Continue, Again, Storyboard …). Plain Retain "
             "uses the default lane.",
         )
         self.lane_button, self.lane_menu = button, menu
@@ -263,19 +268,20 @@ class ReviewLaneTools:
     def build_hold_controls(
         self, parent: tk.Misc, on_hold: Callable[..., object]
     ) -> tuple[ttk.Button, ttk.Menubutton]:
-        """Hold (in Later) and Hold in ▾ (the same image lanes as Lane ▾), for an image that stays undecided."""
+        """Hold (in Later) and Hold in ▾ (the same lanes as Lane ▾), for an image or clip that stays undecided."""
 
         button = ttk.Button(parent, text="Hold (H)", style="Dark.TButton", command=on_hold)
         chooser = ttk.Menubutton(parent, text="Hold in ▾", style="Dark.TButton")
         menu = tk.Menu(chooser, tearoff=False)
         menu.configure(
             postcommand=lambda: self.fill_lane_menu(
-                menu, IMAGE, lambda choice: on_hold(lane=choice)
+                menu, self._ports.shown_media(), lambda choice: on_hold(lane=choice)
             )
         )
         chooser.configure(menu=menu)
         attach_tooltip(
-            chooser, "Hold the image undecided in the lane you choose. It still needs a decision."
+            chooser,
+            "Hold the image or clip undecided in the lane you choose. It still needs a decision.",
         )
         self.hold_menu = menu
         return button, chooser
@@ -299,7 +305,8 @@ class ReviewLaneTools:
         if disposition == "retain" and lane is None and held is not None:
             return {REVIEW_LANE: dict(held)}
         if disposition == DISPOSITION_HOLD and lane is None:
-            offered = {found.id for found in offered_lanes(self.lists, IMAGE)}
+            media = media_of(str(item.path)) if item is not None else IMAGE
+            offered = {found.id for found in offered_lanes(self.lists, media)}
             lane = LaneChoice(INBOX_LANE if INBOX_LANE in offered else "")
         if lane is None or item is None:
             return None
@@ -321,12 +328,18 @@ class ReviewLaneTools:
     def build_quick_reasons(
         self, parent: tk.Misc, row: int, on_reason: Callable[[str], object]
     ) -> QuickReasons:
-        """The Delete reasons beside the decision: one click discards the image and says why."""
+        """The Delete reasons beside the decision: one click discards what is shown and says why."""
 
         self.quick_reasons = QuickReasons(parent, on_reason)
-        self.quick_reasons.fill(self.lists)
+        self.sync_media()
         self.quick_reasons.grid(row=row, column=0, sticky="ew", pady=(4, 0))
         return self.quick_reasons
+
+    def sync_media(self) -> None:
+        """The quick reasons are those of what is shown now: an image's or a clip's."""
+
+        if self.quick_reasons is not None:
+            self.quick_reasons.fill(self.lists, self._ports.shown_media())
 
     # -- menus -------------------------------------------------------------------------------------------------------
 
@@ -444,8 +457,7 @@ class ReviewLaneTools:
             return  # nothing changed: the filter and the lane view are not rebuilt (the lane tree can be 500 rows)
         self._shown = True
         self.lists, self.lanes = lists, lanes
-        if self.quick_reasons is not None:
-            self.quick_reasons.fill(lists)
+        self.sync_media()
         chosen = self.current_lane()
         self._choices = [""]
         values = [ALL_LANES]
@@ -567,11 +579,13 @@ class ReviewLaneTools:
 
     def show_in_review(self) -> int:
         items = self.selected_items() or list(self.lanes.items(self.current_lane()))
-        paths = [item.path for item in items if item.entry.media == IMAGE]
+        paths = [item.path for item in items]
         if not paths:
-            self._ports.say("This lane has no images to open in Review.")
+            self._ports.say("This lane has nothing to open in Review.")
             return 0
-        return self._ports.load_images(paths, "Opened {count} image(s) from the lane.")
+        clips = any(item.entry.media == CLIP for item in items)
+        opened = "image(s) and clip(s)" if clips else "image(s)"
+        return self._ports.load_images(paths, f"Opened {{count}} {opened} from the lane.")
 
     def open_in_reprocess(self) -> int:
         items = self.selected_items()
