@@ -100,23 +100,41 @@ def test_the_range_and_default_come_from_the_code() -> None:
     assert deflicker and deflicker.lines[-1] == "Default: off."
 
 
+#: An unfinished page: everything in ``what``, which may then be long.
+DRAFT = f"""---
+id: faces.example
+name: Example
+what: {"old words " * 50}
+facts: adetailer.denoising
+where: "PC: Pipeline tab."
+draft: true
+checked: "2026-12-24"
+---
+"""
+
+
 def test_a_draft_may_be_long_and_a_finished_page_may_not(pages: Path) -> None:
-    path = pages / "faces/adetailer-mask.md"
+    path = pages / "faces/example.md"
+    path.write_text(DRAFT, encoding="utf-8")
     assert checks.problems(pages) == []
 
-    path.write_text(path.read_text(encoding="utf-8").replace("draft: true\n", ""), encoding="utf-8")
+    path.write_text(DRAFT.replace("draft: true\n", ""), encoding="utf-8")
 
     said = checks.problems(pages)
     assert any("'when' is a required property" in problem for problem in said)
-    assert any("settings.0.what" in problem and "is too long" in problem for problem in said)
+    assert any("what" in problem and "is too long" in problem for problem in said)
 
 
-def test_a_draft_shows_its_old_text_alone() -> None:
-    denoise = get("faces.adetailer.denoise")
-    assert denoise and len(denoise.lines) == 1
-    page = page_of("faces.adetailer.mask_filter")
-    assert page and page.id == "faces.adetailer.mask_blur"
-    assert all(len(row.lines) == 1 for row in page.settings)
+def test_a_draft_shows_its_old_text_alone(pages: Path) -> None:
+    (pages / "faces/example.md").write_text(DRAFT, encoding="utf-8")
+
+    draft = load_pages(pages)["faces.example"].entry
+
+    assert draft.lines == (("old words " * 50).strip(),)
+
+
+def test_no_shipped_page_is_a_draft() -> None:
+    assert [key for key, page in load_pages().items() if page.header.get("draft")] == []
 
 
 def test_the_adetailer_facts_are_the_cards_numbers() -> None:

@@ -1,32 +1,34 @@
 ---
 id: faces.adetailer.mask_blur
-name: Mask Blur
-what: Softens the mask edge before the pass blends back in. Slight blur usually reduces harsh seams; too much can wash cleanup into nearby details.
+name: ADetailer mask blur
+what: "Softens the edge of the redrawn area, so the repair blends into the picture."
+when: "Raise it when you can see a seam around the face or hand. Lower it if the repair spreads into nearby detail."
+cost: "Time: not measured."
 facts: adetailer.mask_blur
-where: 'PC: Pipeline tab, ADetailer card, Face Pass and Hand Pass.'
+where: "PC: Pipeline tab, ADetailer card, Face Pass and Hand Pass."
 settings:
-- id: faces.adetailer.dilate_erode
-  name: Dilate / Erode
-  what: Expands or shrinks the mask before inpaint. Positive values cover more area; negative values tighten the region. Use it when the auto mask is slightly too tight or too loose.
-  facts: adetailer.dilate_erode
-- id: faces.adetailer.mask_filter
-  name: Mask Filter
-  what: 'How the retained masks are ranked when Retained Masks (Top-K) is above 0: by detected Area or by detector Confidence. These are the only two methods the pinned ADetailer-Neo accepts.'
-- id: faces.adetailer.mask_merge
-  name: Mask Merge
-  what: Determines how multiple detections are combined before cleanup. Merge options can simplify overlapping regions, while keeping masks separate is safer when targets should stay isolated.
-- id: faces.adetailer.mask_max_k
-  name: Retained Masks (Top-K)
-  what: 'Retained Masks (Top-K): keep only the top K detected masks by the chosen filter method; 0 keeps every detected mask. This filters masks after detection; it does not limit how many raw detections the detector reports.'
-  facts: adetailer.mask_max_k
-- id: faces.adetailer.mask_min_ratio
-  name: Mask Min Ratio
-  what: Minimum size ratio allowed for a detected mask. Raise it to ignore tiny false positives; lower it if legitimate small targets are being skipped.
-  facts: adetailer.mask_min_ratio
-- id: faces.adetailer.mask_max_ratio
-  name: Mask Max Ratio
-  what: Maximum size ratio allowed for a detected mask. Lower it when oversized masks are swallowing too much of the image; raise it when large target regions are being filtered out.
-  facts: adetailer.mask_max_ratio
-draft: true
-checked: '2026-12-23'
+  - id: faces.adetailer.dilate_erode
+    name: Dilate / Erode
+    what: "Grows (above zero) or shrinks (below zero) the found area before redrawing. Use it when the area is a bit too tight or too loose."
+    facts: adetailer.dilate_erode
+  - id: faces.adetailer.mask_filter
+    name: Mask Filter
+    what: "Used only when Retained Masks is above 0: keeps the largest areas (Area) or the surest ones (Confidence)."
+  - id: faces.adetailer.mask_merge
+    name: Mask Merge
+    what: "What happens when several areas are found: None redraws each on its own, Merge joins them into one. Keep None when the faces must stay separate."
+  - id: faces.adetailer.mask_max_k
+    name: Retained Masks (Top-K)
+    what: "Keeps only this many found areas, chosen by Mask Filter; 0 keeps all. It does not change how many the finder reports."
+    facts: adetailer.mask_max_k
+  - id: faces.adetailer.mask_min_ratio
+    name: Mask Min Ratio
+    what: "Smallest found area to redraw, as a share of the picture. Raise it to skip tiny false finds; lower it if a small face is skipped."
+    facts: adetailer.mask_min_ratio
+  - id: faces.adetailer.mask_max_ratio
+    name: Mask Max Ratio
+    what: "Largest found area to redraw, as a share of the picture. Lower it if a huge area gets redrawn; raise it if a large face is skipped."
+    facts: adetailer.mask_max_ratio
+related: [faces.adetailer, faces.adetailer.denoise]
+checked: "2026-12-24"
 ---
