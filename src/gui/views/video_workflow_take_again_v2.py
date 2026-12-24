@@ -19,6 +19,7 @@ from src.controller.take_again import (
     TakeAgainRefused,
     remake_of,
     remake_take,
+    prune_remakes,
     remember_remake,
     take_change,
 )
@@ -257,6 +258,7 @@ class TakeAgainHost:
         self._on_status("Queueing the new take...")
 
         def work() -> WorkOutcome:
+            prune_remakes(service)  # on the worker: it reads Storyboards and jobs
             return WorkOutcome(value=remake_take(service, clip, change))
 
         def finish(outcome: WorkOutcome) -> None:
