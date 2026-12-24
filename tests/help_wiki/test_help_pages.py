@@ -109,6 +109,14 @@ def test_the_phone_file_holds_the_same_words_as_the_pc_reads() -> None:
             assert entry and one["lines"] == list(entry.lines)
 
 
+def test_the_phone_file_names_the_keys_of_the_settings_a_page_explains() -> None:
+    text = (build.STATIC_HELP / "video.js").read_text(encoding="utf-8")
+    rows = dict(re.findall(r'^  "([\w.]+)": (\{.*\}),$', text, re.MULTILINE))
+    deflicker = json.loads(rows["video.deflicker"])
+    assert deflicker["keys"] == ["deflicker"]
+    assert ["deflicker_strength"] in [row.get("keys") for row in deflicker["settings"]]
+
+
 def test_every_id_the_phone_names_has_words() -> None:
     named = re.findall(r'"(video\.[\w.]+)"', FINISHING_JS.read_text(encoding="utf-8"))
     assert len(named) == 8

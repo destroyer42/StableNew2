@@ -3,6 +3,7 @@
 // it is, and the PC checks every value again.
 
 import { aiState, askAi, keptAsk, resumeAi } from "../../core/aiask.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 
@@ -238,7 +239,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
   if (kept) resumeAi(ask, kept);
 
   const node = el("div", { class: "variations" }, [
-    el("h3", { text: "Variations for this run" }),
+    helped(el("h3", { text: "Variations for this run" }), "prompts.pack.variations"),
     muted("Each [[name]] in the prompt takes every ticked variation, one picture each."),
     list,
     adder("New slot name", 64, "Add slot", (name) => addSlot(name, [])),

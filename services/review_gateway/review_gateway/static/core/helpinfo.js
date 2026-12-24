@@ -9,7 +9,16 @@ import { HELP } from "../help/index.js";
 
 const PANEL = "help-info";
 const entries = new Map();
-for (const page of Object.values(HELP)) for (const entry of [page, ...page.settings]) entries.set(entry.id, { entry, page });
+const keyed = new Map(); // "area:key" -> help id, for the settings the PC describes to the phone (phone_keys)
+for (const page of Object.values(HELP)) {
+  for (const entry of [page, ...page.settings]) {
+    entries.set(entry.id, { entry, page });
+    for (const key of entry.keys || []) keyed.set(`${entry.id.split(".")[0]}:${key}`, entry.id);
+  }
+}
+
+// The id of a described setting, looked up in these areas only: an image and a clip may use one key for two things.
+export const idForKey = (key, areas) => areas.map((area) => keyed.get(`${area}:${key}`)).find(Boolean) || "";
 
 let opener = null; // where the focus goes back to
 const panel = () => document.getElementById(PANEL);

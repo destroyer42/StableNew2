@@ -5,6 +5,7 @@
 import { idempotencyKey } from "../../core/api.js";
 import { pcAway, sendRequest } from "../../core/ask.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
+import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { checkWithPc } from "../../core/flow.js";
 import { LABELS, t } from "../../core/labels.js";
@@ -126,7 +127,8 @@ export function ownFields({ pack, row, boxes, say, reopen, saved, reload }) {
     });
     box.addEventListener("input", () => (tick.checked = true));
     ticks[name] = tick;
-    nodes.push(el("label", { class: "own-tick" }, [tick, el("span", { text: t(`create.own.${name}`, { model: model.label }) })]));
+    const own = el("label", { class: "own-tick" }, [tick, el("span", { text: t(`create.own.${name}`, { model: model.label }) })]);
+    nodes.push(name === Object.keys(PARTS)[0] ? helped(own, "prompts.pack.own_words") : own);
     if (isFixed(row, name)) nodes.push(el("p", { class: "muted", text: t("create.own.fixed") }));
   }
   if (draft) nodes.unshift(el("p", { class: "setting-from", hook: "create.own_draft", text: t(draft.digest === pack.digest ? "create.own.draft" : "create.own.draft_old") }));
