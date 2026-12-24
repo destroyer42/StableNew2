@@ -47,6 +47,7 @@ from src.gui.view_contracts.pipeline_composer_contract import (
 )
 from src.gui.view_contracts.workspace_density_contract import wrap_width
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
+from src.gui.widgets.global_negative_rows import GlobalNegativeRows
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.zone_map_v2 import get_pipeline_stage_order
 from src.services.ui_state_store import get_ui_state_store
@@ -676,35 +677,13 @@ class SidebarPanelV2(ttk.Frame):
         )
         save_pos_btn.grid(row=pos_row + 2, column=0, columnspan=2, sticky="ew", pady=(2, 8))
 
-        # Global Negative
-        neg_row = 3
-        ttk.Label(global_frame, text="🛡️ Negative:", style="Dark.TLabel").grid(
-            row=neg_row, column=0, sticky="w"
-        )
-        neg_cb = ttk.Checkbutton(
+        self.global_negative_rows = GlobalNegativeRows(
             global_frame,
-            text="Enable",
-            variable=self.global_negative_enabled_var,
-            style="Dark.TCheckbutton",
+            3,
+            self.global_negative_enabled_var,
+            self.global_negative_text_var,
+            self._save_global_negative,
         )
-        neg_cb.grid(row=neg_row, column=1, sticky="w", padx=(4, 0))
-
-        neg_entry = ttk.Entry(
-            global_frame,
-            textvariable=self.global_negative_text_var,
-            width=30,
-            style="Dark.TEntry",
-        )
-        neg_entry.grid(row=neg_row + 1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
-
-        save_neg_btn = ttk.Button(
-            global_frame,
-            text="Save Global Negative",
-            command=self._save_global_negative,
-            width=20,
-            style="Dark.TButton",
-        )
-        save_neg_btn.grid(row=neg_row + 2, column=0, columnspan=2, sticky="ew", pady=(2, 0))
 
         frame.rowconfigure(2, weight=1)
         self._populate_packs_for_selected_list()

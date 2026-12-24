@@ -58,7 +58,7 @@ def test_a_stage_the_model_does_not_run_is_hidden() -> None:
     policy = replace(sdxl_policy_with_evidence("registry_evidence"), stages=("txt2img",))
     fit = settings_fit(policy, KEYS)
     assert {"adetailer", "upscale", "face_lora"} <= set(fit.hidden)
-    assert hidden_stages(policy) == ("adetailer", "upscale")
+    assert hidden_stages(policy) == ("img2img", "adetailer", "upscale")
 
 
 def test_the_section_says_per_family_what_is_hidden_and_its_checkpoints(monkeypatch) -> None:
@@ -128,7 +128,7 @@ def test_zimage_keeps_the_stages_its_profile_runs_and_leaves_out_the_face_pass_l
 
     policy = resolve(ZIMAGE)
     assert {"adetailer", "upscale"} <= set(policy.stages)
-    assert hidden_stages(policy) == ()
+    assert hidden_stages(policy) == ("img2img",)
     assert (
         "face_lora" in settings_fit(policy, KEYS).hidden
     )  # its LoRAs are admitted in txt2img only

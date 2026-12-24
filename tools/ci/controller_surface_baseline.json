@@ -20,7 +20,7 @@
     "src/gui/main_window_v2.py": 2095,
     "src/gui/preview_panel_v2.py": 1842,
     "src/gui/prompt_ai_suggestions.py": 2090,
-    "src/gui/sidebar_panel_v2.py": 1681,
+    "src/gui/sidebar_panel_v2.py": 1660,
     "src/gui/views/experiment_design_panel.py": 2755,
     "src/gui/views/learning_tab_frame_v2.py": 2696,
     "src/gui/views/model_evidence_window.py": 1920,

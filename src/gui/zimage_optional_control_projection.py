@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_IDS
+from src.prompting.pack_model_settings import uses_global_negative
 
 
 class ZImageOptionalControlProjection:
@@ -54,6 +55,9 @@ class ZImageOptionalControlProjection:
         )
         if callable(show_for):
             show_for(projection.policy)
+        negative_rows = getattr(self.sidebar, "global_negative_rows", None)
+        if negative_rows is not None:
+            negative_rows.show(uses_global_negative(projection.policy))
         active = projection.policy.policy_id in ZIMAGE_PROFILE_IDS
         lora_slot = active and projection.policy.feature("lora").supported
         upscale_slot = active and projection.policy.feature("upscale").supported
