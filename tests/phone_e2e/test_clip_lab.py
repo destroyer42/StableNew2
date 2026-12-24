@@ -205,11 +205,18 @@ def test_the_lengths_say_how_long_they_take_when_the_pc_does(phone, gateway) -> 
         ],
     )
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Make clip")
 
-    expect(phone.get_by_role("button", name="2.1 s · about 2 min")).to_be_visible()
-    expect(phone.get_by_role("button", name="Default (5.1 s · about 4 min)")).to_be_visible()
+    expect(phone.locator(".clip-chips[aria-label='Length'] button")).to_have_text(
+        [
+            "Default (5.1 s · about 4 min)",
+            "2.1 s · about 2 min",
+            "3.1 s · about 3 min",
+            "5.1 s · about 4 min",
+            "7.6 s · no data yet",
+        ]
+    )
 
 
 def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -> None:

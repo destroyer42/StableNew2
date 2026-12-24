@@ -489,11 +489,11 @@ def test_each_length_shows_its_expected_time(tk_root) -> None:
 
     variable = next(
         label
-        for label, meta in tab._workflow_map.items()
+        for label, meta in drive(tab).workflow_map.items()
         if (meta.get("frame_count") or {}).get("choices")
     )
     tab.workflow_var.set(variable)
-    tab._on_workflow_label_changed()
+    drive(tab).select_workflow()
 
     shown = tab.motion_intent_panel.duration_times_var.get()
     assert shown.startswith("Time on this PC: ") and "about " in shown
@@ -501,6 +501,6 @@ def test_each_length_shows_its_expected_time(tk_root) -> None:
     controller.duration_stats_service = SimpleNamespace(
         clip_samples=lambda _workflow_id, _version, _size=None: ([], False)
     )
-    tab._sync_duration()
+    drive(tab).select_workflow()
 
     assert tab.motion_intent_panel.duration_times_var.get() == "Time on this PC: no data yet"

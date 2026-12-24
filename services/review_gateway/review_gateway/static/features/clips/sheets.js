@@ -20,7 +20,7 @@ import { filePicker } from "./files.js";
 import { finishingControls } from "./finishing.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
-  variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
+  variantPicker, variesHelpers, wordsInput, withTime, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
@@ -29,10 +29,7 @@ import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
-// CLIP-LENGTH-COST: about how long the PC takes, when its section says so.
-const withTime = (text, time) => (time ? `${text} · ${time}` : text);
-const lengthText = (engine, index) =>
-  withTime(`${engine.length.presets_s[index].toFixed(1)} s`, engine.length.times?.[index]);
+const lengthText = (engine, index) => withTime(`${engine.length.presets_s[index].toFixed(1)} s`, engine.length.times?.[index]);
 
 // What a suggestion set and what this form could not take, in one line each.
 function suggestedLine({ filled, skipped }) {
