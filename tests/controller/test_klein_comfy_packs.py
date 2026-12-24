@@ -118,13 +118,13 @@ def test_a_negative_too_long_for_comfy_is_said_before_queueing(tmp_path, negativ
     assert fit["reasons"][0].startswith("row 2: ") and str(NAG_MAX_TEXT_CHARS) in fit["reasons"][0]
 
 
-def saved_pack(native, folder) -> None:
+def saved_pack(env, folder) -> None:
     pack = pack_of(folder, ROWS, {"txt2img": SETTINGS})
-    native.app.packs = [PromptPackInfo("lanterns", pack.info.path)]
+    env.app.packs = [PromptPackInfo("lanterns", pack.info.path)]
 
 
-def assert_queued_for_comfy(native, job_id: str) -> None:
-    record = native.repository.get_job_model(job_id)._normalized_record
+def assert_queued_for_comfy(env, job_id: str) -> None:
+    record = env.repository.get_job_model(job_id)._normalized_record
     assert record.backend_options["image"]["backend_id"] == "comfyui"
     assert record.negative_prompt.endswith(NEGATIVE), record.negative_prompt
 
