@@ -207,7 +207,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | VIDEO-ADAPT-160A | Real clips on the MacBook, one at a time | waits | VIDEO-ADAPT-150 (step G) | [handoff](../work_packages/MACBOOK_handoff.md) |
 | VIDEO-ADAPT-160B-G | The other six Mac packages; split when 160A merges | waits | VIDEO-ADAPT-160A; two need Rob's yes | [handoff](../work_packages/MACBOOK_handoff.md) |
 | AUDIO-MODEL-TESTS | Test the sound models before building on them: effects, room sound, voices, lips, voice-first clips and music, with blind sittings. Answered on 23 December: test everything, voices and lips included, with the downloads and the small sound worker. List the total size and check free space first. | ready |  | [deep dives](research/deep_dives_2026-12.md) |
-| MAC-HOLD-LEFT | A Mac job never strands the queue: a forced release for an unreadable record, the hold shown on the phone with check and release, and an unreachable Mac waits instead of failing the job | waits | VIDEO-ADAPT-160A, decided together | Left by PR 1182; [handoff](../work_packages/MACBOOK_handoff.md) |
+| MAC-HOLD-LEFT | A Mac job never strands the queue: a forced release for an unreadable record, the hold shown on the phone with check and release, and an unreachable Mac waits instead of failing the job | waits | FARM-1A | Left by PR 1182; [handoff](../work_packages/MACBOOK_handoff.md) |
 
 ## Test matrix, catalogue and evidence
 
@@ -447,33 +447,35 @@ Nineteen questions, checked one by one and planned in [the experiment plan](rese
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| MAC-IMAGE-LIVE | The Mac picture route is merged and off by default (PRs 1354 to 1356, 1361, 1363); the picture pilot passed on 24 December: one SDXL picture made on the Mac, 11.7 s, file checked. Next: explicit per-job routing, then one job on each computer at the same time (not proven yet) | rob | The owner's go for per-job routing, with FARM-1A | [handoff](../work_packages/MACBOOK_handoff.md) |
+| MAC-IMAGE-LIVE | The Mac picture route is merged and off by default (PRs 1354 to 1356, 1361, 1363); the picture pilot passed on 24 December: one SDXL picture made on the Mac, 11.7 s, file checked. Next: per-job routing (FARM-1A), then one job on each computer at the same time (not proven yet) | waits | FARM-1A, then FARM-2C | [handoff](../work_packages/MACBOOK_handoff.md) |
 | MAC-IMAGE-LEFT | Mac pictures: a metadata file, a held job that the second check refused could end plainly, renamed output between publish and history, and a helper that reports free memory and other AI programs | ready |  | [handoff](../work_packages/MACBOOK_handoff.md) |
 | MAC-SETUP-AND-HELPER | Set up and use the Mac; hash models without filling the file cache; approve the new helper hash | waits | The owner's Mac set-up | [handoff](../work_packages/MACBOOK_handoff.md) |
 | MAC-PILOT-CLEANUP | Clean the old pilot staging folders; repeat the pilot step after the next deploy | waits | No open Mac job | [handoff](../work_packages/MACBOOK_handoff.md) |
 | MAC-STEADY-QUEUE | The Mac runs the steady validated queue while the PC runs experiments | waits | VIDEO-ADAPT-160A | [handoff](../work_packages/MACBOOK_handoff.md) |
 | MAC-MODEL-SHELF | A model shelf on the network for the Mac; the first set is copied and checked; copy to local disk and verify, never load over the network | waits | Mac tests that need more models | [handoff](../work_packages/MACBOOK_handoff.md) |
 
-## Home farm proposals, not approved
+## Home farm, staged
 
-A study of 23 December. None is approved.
+A study of 23 December. On 24 December the owner approved starting the first stages: a worker chosen per job, then the PC and
+the Mac at the same time. Order: FARM-1A; FARM-6 with MAC-HOLD-LEFT, and FARM-3; FARM-1B (after the owner's yes); FARM-2A, 2B,
+2C; a pilot that is off by default. Not covered: production use, more machines, purchases, private inputs on a worker.
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
 | FARM-0A | A monthly read-only report of job waits and GPU backlog | rob | The owner's yes | [handoff](../work_packages/MACBOOK_handoff.md) |
-| FARM-0B | Hardware inventory and a Mac against PC benchmark per workflow | rob | Owner-run | [handoff](../work_packages/MACBOOK_handoff.md) |
+| FARM-0B | Hardware inventory and a Mac against PC benchmark per workflow. Approved and started on 24 December with the small Wan 5B clip on both; the larger Wan model later | ready |  | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-15 | A price sheet for a larger or second GPU or a rented one | rob | The owner | [handoff](../work_packages/MACBOOK_handoff.md) |
-| FARM-1A | Change the serial pilot rules so real clips go to a named worker, cancel can interrupt and an unknown attempt can be released | rob | The owner, with VIDEO-ADAPT-160A and MAC-HOLD-LEFT | [handoff](../work_packages/MACBOOK_handoff.md) |
+| FARM-1A | The worker is chosen per job and frozen in it, still one job at a time, never a silent fallback; the rules for cancel and for releasing an unknown attempt are written down. Started 24 December | ready |  | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-6 | Cancel a Mac job from phone and PC, notice a stall and alert after an age limit | waits | FARM-1A | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-3 | Named worker profiles instead of one fixed Mac target, still one job at a time | waits | FARM-1A and VIDEO-ADAPT-150 | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-5 | A Workers section on PC and phone; overlaps the backend status line | waits | FARM-3 | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-11 | Each output records its worker and device and learning keeps devices apart | waits | FARM-3 | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-14 | Decode files returned by a worker in a limited process and harden workers | rob | The owner | [handoff](../work_packages/MACBOOK_handoff.md) |
-| FARM-1B | Architecture decision for one job at a time per worker | waits | FARM-0B, FARM-15 and the owner | [handoff](../work_packages/MACBOOK_handoff.md) |
+| FARM-1B | Architecture decision for one job at a time per worker | waits | The design (started 24 December), the benchmark numbers, then the owner | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-2A | Every reader of the current job moves to a list of running jobs | waits | FARM-1B | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-2B | The PC and one named worker run at once, target chosen per batch | waits | FARM-2A | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-2C | Stop, cancel, pause, shutdown and watchdog act on the right job | waits | FARM-2B | [handoff](../work_packages/MACBOOK_handoff.md) |
-| FARM-7 | Automatic placement that never finishes later than the PC alone | held | Two months of records after FARM-2C | [handoff](../work_packages/MACBOOK_handoff.md) |
+| FARM-7 | Automatic placement that never finishes later than the PC alone | held | Two months of records after FARM-2C; before that only a shadow mode that records its choice and moves nothing | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-8 | A verified model manifest and read-only shelf workers copy from | held | FARM-3 | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-9 | A worker helper for Windows and Linux | held | A second machine that clears the enrolment line | [handoff](../work_packages/MACBOOK_handoff.md) |
 | FARM-10 | Per-worker house rules | held | A worker someone else uses | [handoff](../work_packages/MACBOOK_handoff.md) |
