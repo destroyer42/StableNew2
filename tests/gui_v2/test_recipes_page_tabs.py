@@ -429,7 +429,8 @@ def test_no_store_call_runs_on_the_tk_thread(env, monkeypatch) -> None:
     images = page.images
     images.select_recipe(made.profile_id)
     env.answer = "A2"
-    for step in (images.rename, images.edit_extras, lambda: images.move(-1)):
+    # The rename makes a new revision, which goes to the top of a list never ordered: only down is left.
+    for step in (images.rename, images.edit_extras, lambda: images.move(1)):
         step()
         env.settle()
     images.select_recipe(other.profile_id)
