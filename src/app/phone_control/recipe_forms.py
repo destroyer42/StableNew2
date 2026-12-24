@@ -24,7 +24,7 @@ from src.app.phone_control.continue_sets import PICK_LABELS, continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.sections_engines import engine_catalog
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
-from src.video.ltx25_loras import accepts_ltx_loras
+from src.video.ltx25_loras import accepts_ltx_loras, ltx_lora_slots, resolve_ltx_loras
 from src.video.motion_rerun import DURATION_MAX_SECONDS
 from src.video.wan_helper_loras import HALVES, accepts_helper_loras
 
@@ -158,6 +158,28 @@ def check_helpers(target: str, values: Mapping[str, Any]) -> None:
     clip_helpers.checked(target, spec, slots, form_version(target))
 
 
+def clip_ltx_lora_values(frozen: Any, workflow_id: str) -> tuple[dict[str, Any], str]:
+    """``(the recipe values of the LoRA a finished clip ran with, "")``, its file hash among them, or ``({}, why it is
+    not kept)`` when the file is gone or changed, or ``workflow_id`` takes no LoRA. ``({}, "")`` without one."""
+
+    slots = ltx_lora_slots(frozen)[:1]
+    if not slots:
+        return {}, ""
+    engines = engine_catalog().engines
+    spec = next((item.spec for item in engines if item.spec.workflow_id == workflow_id), None)
+    try:
+        if spec is None:
+            raise ValueError(f"'{workflow_id}' is not an engine this PC offers.")
+        [record] = resolve_ltx_loras(spec, slots) or []
+    except ValueError as wrong:
+        return {}, f"The LTX LoRA is not kept in the recipe: {wrong}"
+    return {
+        clip_ltx_lora.NAME_KEY: record["name"],
+        clip_ltx_lora.STRENGTH_KEY: record["strength"],
+        clip_ltx_lora.HASH_KEY: record["sha256"],
+    }, ""
+
+
 def settle_ltx_lora(
     target: str, values: Mapping[str, Any], given: Mapping[str, Any], previous: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -174,6 +196,7 @@ def settle_ltx_lora(
 __all__: Sequence[str] = (
     "check_helpers",
     "clip_form",
+    "clip_ltx_lora_values",
     "form_version",
     "helper_entries",
     "helper_spec",

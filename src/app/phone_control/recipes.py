@@ -78,6 +78,7 @@ from src.generation_profiles.recipe_order import (
 )
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.generation_profiles.video_recipes import VideoRecipe
+from src.video.ltx25_loras import LTX_LORAS_KEY
 
 log = logging.getLogger(__name__)
 
@@ -239,6 +240,8 @@ def _clip(context: ControlContext, path: Path) -> dict[str, Any]:
         found["preset"] = clip.preset_id
     if clip.motion_phrase:
         found["motion"] = clip.motion_phrase
+    if clip.ltx_loras:
+        found[LTX_LORAS_KEY] = list(clip.ltx_loras)  # settled by the save: no form key
     return found
 
 
@@ -586,6 +589,13 @@ class RecipeHandler(ControlHandler):
                 **(base if existing is not None and "item" not in params else from_item),
                 **sent,
             }
+            lora_note = ""
+            if clip_ltx_lora.NAME_KEY not in sent and LTX_LORAS_KEY in base:
+                # The LoRA the clip really ran with, held to that file.
+                lora, lora_note = recipe_forms.clip_ltx_lora_values(
+                    base[LTX_LORAS_KEY], str(merged.get("workflow_id") or base["workflow_id"])
+                )
+                merged.update(lora)
             if any(key not in keys and previous.get(key, object()) != sent[key] for key in sent):
                 raise ActionRefused("setting_unknown")
             try:
@@ -596,7 +606,7 @@ class RecipeHandler(ControlHandler):
                 {key: value for key, value in checked.values.items() if key not in _NEVER_SAVED},
                 checked.clamped,
             )
-            warnings = checked.warnings
+            warnings = (*checked.warnings, lora_note) if lora_note else checked.warnings
         else:
             merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
             unknown = set(sent) - keys
