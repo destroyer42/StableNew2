@@ -212,7 +212,10 @@ class _RedrawSession:
         if _cancelled(self._request.cancel_token):
             _raise_cancelled(f"Cancelled before {job.plan.label} mask {job.index + 1} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
-        response = self._client.queue_prompt(
+        returned, entry = self._backend._run_prompt(
+            self._pipeline,
+            self._request,
+            self._client,
             {
                 "prompt": graph,
                 "prompt_id": prompt_id,
@@ -221,15 +224,8 @@ class _RedrawSession:
                     "backend_id": self._backend.backend_id,
                     **SDXL_I2I_MASKED.reference(),
                 },
-            }
-        )
-        returned = str((response or {}).get("prompt_id") or "").strip()
-        if not returned:
-            raise ComfyImageExecutionError(
-                "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
-            )
-        entry = self._backend._wait_for_history(
-            self._pipeline, self._request, self._client, returned, profile
+            },
+            profile,
         )
         output = self._backend._fetch_output(self._client, entry, self._folder)
         try:

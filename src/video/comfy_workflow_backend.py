@@ -360,7 +360,7 @@ _LIVENESS_REPORT_INTERVAL_S = 5.0
 
 # A status poll (``GET /history/<id>``) that gets no answer (read timeout, connection dropped after sending) is not a
 # failed job: ComfyUI's HTTP thread can stall for many seconds while it loads a model or decodes a long clip.  The wait
-# retries such a poll with this short backoff until its own deadline; only that deadline, an execution error ComfyUI
+# retries such a poll with this short backoff; only its deadline, ``comfy_stall``, an execution error ComfyUI
 # reports, or the owned ComfyUI process exiting fails the job.  Retries are logged at most once a minute.
 _HISTORY_POLL_BACKOFF_S = (1.0, 2.0, 4.0, 8.0)
 _HISTORY_POLL_RETRY_LOG_INTERVAL_S = 60.0
@@ -943,7 +943,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             object_info=object_info,
         )
         report = self._liveness_reporter(pipeline, request)
-        # Opened before the prompt is queued so that no event is missed; display only (PR-VID-UX-315).
+        # Opened before the prompt is queued so that no event is missed; for the display and ``comfy_stall``.
         with progress_socket(client, queue_payload.get("client_id"), report) as stream:
             # A job cancelled while it was still preparing must not dispatch anything.
             _raise_if_cancelled(request.cancel_token, "before the workflow was queued")
@@ -1827,7 +1827,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     raise ComfyProcessExited(
                         f"ComfyUI exited while running prompt_id '{prompt_id}'"
                     ) from exc
-                stall.unanswered()
+                fail_if_stuck(stall.unanswered(progress, time.monotonic()))
                 pause(retry.record(exc, time.monotonic()))
                 check_cancelled()
                 continue
@@ -1864,14 +1864,13 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     phase_shown = phase_shown or bool(phase and phase.label)
                     report_liveness(now - started, phase)
                 fail_if_stuck(stall.saw_state(state, now))
-            fail_if_stuck(
-                stall.saw_step(progress.sampling_step() if progress is not None else None, now)
-            )
+            fail_if_stuck(stall.saw_progress(progress, now))
             pause(self._history_poll_interval)
             check_cancelled()
+        self._cancel_prompt(client, prompt_id)  # a ComfyUI that is not ours is never stopped, so it would work on
         raise TimeoutError(
             f"Timed out after {bound:.0f} s waiting for Comfy workflow history for prompt_id "
-            f"'{prompt_id}'" + retry.timeout_detail()
+            f"'{prompt_id}'" + stall.last_known() + retry.timeout_detail()
         )
 
     @staticmethod

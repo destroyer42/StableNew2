@@ -659,7 +659,7 @@
       "broad_excepts": 1
     },
     "src/image_backends/comfy_image_backend.py": {
-      "broad_excepts": 9
+      "broad_excepts": 8
     },
     "src/image_backends/comfy_sdxl_assets.py": {
       "broad_excepts": 2
