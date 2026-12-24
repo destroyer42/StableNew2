@@ -42,10 +42,11 @@ def export_dataset(
     *,
     held_out: int | None = None,
     allow_unbalanced: bool = False,
+    jobs: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Write ``out/dataset``, ``out/held_out`` and ``out/manifest.json``. ``out`` must be new or empty.
 
-    ``held_out`` defaults to the plan's number.
+    ``held_out`` defaults to the plan's number. ``jobs`` names the job that made each picture.
     """
     if culled["balance_problems"] and not allow_unbalanced:
         raise PlanRefused(f"the kept set is not balanced: {'; '.join(culled['balance_problems'])}")
@@ -56,7 +57,7 @@ def export_dataset(
     number = plan.get("held_out", LEGACY_HELD_OUT) if held_out is None else held_out
     holding = held_out_ids(culled["kept"], number, plan["seed"])
     seen = {reference["sha256"] for reference in plan["references"]}
-    entries: list[tuple[str, Path, dict[str, Any]]] = []
+    entries: list[tuple[Path, dict[str, Any]]] = []
     for row in culled["kept"]:
         source = pictures.get(row["id"])
         if source is None or not source.is_file() or not source.stat().st_size:
@@ -76,7 +77,11 @@ def export_dataset(
             "caption": caption_for(plan, items[row["id"]], row["bucket"]),
         } | ({"unsorted": True} if row.get("unsorted") else {})
         folder = HELD_OUT_DIR if row["id"] in holding else DATASET_DIR
-        entries.append((folder, source, entry))
+        entry["file"] = f"{folder}/{row['id']}{source.suffix.lower()}"
+        entry["seed"] = items[row["id"]]["seed"]
+        if jobs is not None:
+            entry["job"] = jobs[row["id"]]
+        entries.append((source, entry))
     manifest: dict[str, Any] = {
         "schema": SCHEMA,
         "trigger": plan["trigger"],
@@ -87,8 +92,8 @@ def export_dataset(
         "held_out": holding,
         "pictures": [],
     }
-    for folder, source, entry in entries:
-        target = out / folder / f"{entry['id']}{source.suffix.lower()}"
+    for source, entry in entries:
+        target = out / entry["file"]
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         caption = target.with_suffix(".txt")
@@ -101,17 +106,20 @@ def export_dataset(
 
 
 def verify_dataset(out: Path) -> dict[str, Any]:
-    """Refuse a dataset with a missing, empty, changed or unlisted file."""
+    """Refuse a dataset with a missing, empty, changed or unlisted file; the message names every one."""
     try:
         manifest: dict[str, Any] = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise PlanRefused(f"no readable manifest in {out}") from exc
+    problems = []
     for name, digest in manifest["files"].items():
         path = out / name
         if not path.is_file() or not path.stat().st_size or file_sha256(path) != digest:
-            raise PlanRefused(f"{name} is missing, empty or changed")
+            problems.append(f"{name} is missing, empty or changed")
     for folder in (DATASET_DIR, HELD_OUT_DIR):
         for path in (out / folder).glob("*"):
             if path.relative_to(out).as_posix() not in manifest["files"]:
-                raise PlanRefused(f"{folder}/{path.name} is not in the manifest")
+                problems.append(f"{folder}/{path.name} is not in the manifest")
+    if problems:
+        raise PlanRefused("; ".join(problems))
     return manifest

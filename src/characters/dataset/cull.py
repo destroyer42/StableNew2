@@ -82,6 +82,16 @@ def _shares(chosen: Sequence[Mapping[str, Any]], key: str) -> dict[str, float]:
     return {name: round(n / len(chosen), 4) for name, n in sorted(counts.items())}
 
 
+def framing_problems(chosen: Sequence[Mapping[str, Any]], shares: Mapping[str, float]) -> list[str]:
+    """The framings whose share is more than 5 points from the planned one."""
+    framings = _shares(chosen, "framing")
+    return [
+        f"{framing} is not near {share:.0%}"
+        for framing, share in shares.items()
+        if abs(framings.get(framing, 0.0) - share) > FRAMING_TOLERANCE + 1e-9
+    ]
+
+
 def balance_problems(
     chosen: Sequence[Mapping[str, Any]],
     count: int,
@@ -97,10 +107,7 @@ def balance_problems(
     for bucket, floor in YAW_FLOOR.items():
         if buckets.get(bucket, 0.0) < floor:
             problems.append(f"{bucket} is under {floor:.0%}")
-    framings = _shares(chosen, "framing")
-    for framing, share in shares.items():
-        if abs(framings.get(framing, 0.0) - share) > FRAMING_TOLERANCE + 1e-9:
-            problems.append(f"{framing} is not near {share:.0%}")
+    problems.extend(framing_problems(chosen, shares))
     for key in ITEM_KEYS.values():
         over = [name for name, share in _shares(chosen, key).items() if share > VALUE_CAP]
         if over:

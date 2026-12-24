@@ -9,7 +9,14 @@ import { closeSheet, el } from "../../core/dom.js";
 import { checkWithPc } from "../../core/flow.js";
 
 export const PICTURES = "character_pictures";
-export const PICTURE_ACTIONS = ["plan_pictures", "make_pictures", "retry_pictures"];
+export const PICTURE_SET = "character_set";
+export const PICTURE_ACTIONS = ["plan_pictures", "make_pictures", "retry_pictures", "fill_pictures"];
+const GAPS = [
+  ["label", "Framing"],
+  ["kept", "Kept"],
+  ["wanted", "Wanted"],
+  ["missing", "Missing"],
+];
 const COLUMNS = [
   ["label", "Framing"],
   ["planned", "Planned"],
@@ -35,12 +42,12 @@ const muted = (text) => el("p", { class: "muted", text });
 const press = (hook, text, onclick, primary = false) =>
   el("button", { type: "button", class: primary ? "wide primary" : "wide", hook: `characters.pictures.${hook}`, text, onclick });
 
-function table(lines) {
+function table(lines, columns = COLUMNS, hook = "table") {
   if (!lines.length) return null;
   return el("div", { class: "character-table" }, [
-    el("table", { hook: "characters.pictures.table" }, [
-      el("thead", {}, [el("tr", {}, COLUMNS.map(([, text]) => el("th", { scope: "col", text })))]),
-      el("tbody", {}, lines.map((line) => el("tr", {}, COLUMNS.map(([key]) => el("td", { text: String(line[key]) }))))),
+    el("table", { hook: `characters.pictures.${hook}` }, [
+      el("thead", {}, [el("tr", {}, columns.map(([, text]) => el("th", { scope: "col", text })))]),
+      el("tbody", {}, lines.map((line) => el("tr", {}, columns.map(([key]) => el("td", { text: String(line[key]) }))))),
     ]),
   ]);
 }
@@ -63,6 +70,24 @@ function rowList(name, title, rows, text, send) {
     button,
   ]);
   return node;
+}
+
+// What the kept pictures lack, the button that makes it, and the training folder. Nothing from a PC that does not send it.
+function setNodes(id, run, send) {
+  const set = section(PICTURE_SET)?.body?.characters.find((one) => one.id === id && one.run === run);
+  if (!set) return [];
+  const rows = set.missing.map((row) => row.id);
+  return [
+    el("h3", { text: "The kept set" }),
+    ...set.lines.map(muted),
+    table(set.gaps, GAPS, "gaps"),
+    set.missing_text ? muted(set.missing_text) : null,
+    rows.length ? press("missing", `Make the missing ones (${rows.length})`, () => send("missing", { rows }), true) : null,
+    el("h3", { text: "Training folder" }),
+    set.export_text ? muted(set.export_text) : null,
+    set.export ? press("export", "Make the training folder", () => send("export", {})) : null,
+    ...set.exports.map((one) => el("p", { class: "muted", hook: `characters.pictures.export.${one.state}`, text: one.text })),
+  ];
 }
 
 function lists(view, send) {
@@ -107,10 +132,14 @@ export function picturesNodes(one, handlers) {
       refused: (answer) => back(refusalText(answer)),
       done: () => {
         handlers.changed();
-        const jobs = act === "queue" || act === "retry";
+        const jobs = ["queue", "retry", "missing"].includes(act);
         return {
           title: one.name,
-          text: jobs ? "The pictures are in the queue. They come to To Rate when they are done." : "Saved. Nothing is queued.",
+          text: jobs
+            ? "The pictures are in the queue. They come to To Rate when they are done."
+            : act === "export"
+              ? "The PC makes the training folder now and checks it. Open this step again in a moment to see the result."
+              : "Saved. Nothing is queued.",
           buttons: [
             el("button", { type: "button", hook: "characters.again", text: "Back to the character", onclick: () => back() }),
           ],
@@ -130,5 +159,6 @@ export function picturesNodes(one, handlers) {
     view.failed.length ? press("retry", `Retry ${view.failed.length}`, () => send("retry", all(view.failed)), true) : null,
     rowList("on", "Left out", view.off, "Take the chosen rows back in", rows("on")),
     view.editable ? lists(view, send) : null,
+    ...setNodes(one.id, view.run, send),
   ];
 }

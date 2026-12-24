@@ -1,7 +1,8 @@
 {
-  "about": "CHAR-TRAIN-3B1: the picture plan of each character, its batches, and what was made, kept and rejected.",
+  "about": "CHAR-TRAIN-3B1 and 3B2: the picture plan of each character, its batches, what was made, kept and rejected, what the kept set lacks and its training folder.",
   "gateway_features": [
-    "character_pictures"
+    "character_pictures",
+    "character_set"
   ],
   "controls": {
     "character_pictures": {
@@ -14,6 +15,9 @@
   },
   "sections": {
     "character_pictures": {
+      "at_start": true
+    },
+    "character_set": {
       "at_start": true
     }
   },
@@ -450,7 +454,7 @@
       }
     },
     "control_params_character_pictures": {
-      "description": "CHAR-TRAIN-3B1: the training pictures of one character. plan makes the picture plan (made, outfits, places); off and on switch rows; queue and retry queue exactly the named rows as picture edits. run is the plan the phone showed (empty: none); another one, or other rows than the PC would queue, refuses settings_stale with the PC's words in why.",
+      "description": "CHAR-TRAIN-3B1: the training pictures of one character. plan makes the picture plan (made, outfits, places); off and on switch rows; queue, retry and missing queue exactly the named rows as picture edits; export asks for a training folder of the kept pictures. run is the plan the phone showed (empty: none); another one, or other rows than the PC would queue, refuses settings_stale with the PC's words in why.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -480,7 +484,9 @@
             "off",
             "on",
             "queue",
-            "retry"
+            "retry",
+            "missing",
+            "export"
           ]
         },
         "run": {
@@ -613,7 +619,8 @@
                   "off",
                   "on",
                   "queue",
-                  "retry"
+                  "retry",
+                  "missing"
                 ]
               }
             }
@@ -642,6 +649,46 @@
               ]
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "enum": [
+                  "export"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "made"
+                  ]
+                },
+                {
+                  "required": [
+                    "outfits"
+                  ]
+                },
+                {
+                  "required": [
+                    "places"
+                  ]
+                },
+                {
+                  "required": [
+                    "rows"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -662,6 +709,148 @@
         "why": {
           "type": "string",
           "maxLength": 1000
+        }
+      }
+    },
+    "section_body_character_set": {
+      "description": "CHAR-TRAIN-3B2: what the kept pictures of each character lack and their training folders, in the words both screens show. missing are the rows that act missing queues; export says whether act export is offered. A character without a batch, or whose part did not fit, is not listed. No path, no prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "characters"
+      ],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "run",
+              "lines",
+              "gaps",
+              "missing",
+              "missing_text",
+              "export",
+              "export_text",
+              "exports"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "^run-[0-9]{4,9}$"
+              },
+              "lines": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "gaps": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "kept",
+                    "wanted",
+                    "missing"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "kept": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "wanted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "missing": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    }
+                  }
+                }
+              },
+              "missing": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  }
+                }
+              },
+              "missing_text": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "export": {
+                "type": "boolean"
+              },
+              "export_text": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "exports": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "state",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^export-[0-9]{4,9}$"
+                    },
+                    "state": {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,20}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

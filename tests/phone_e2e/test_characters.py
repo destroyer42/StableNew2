@@ -22,6 +22,7 @@ from tests.phone_e2e.characters_fixture import (
     coached_body,
     making_body,
     pictures_body,
+    set_body,
 )
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 
@@ -300,3 +301,45 @@ def test_a_pc_without_picture_plans_says_where_they_are_made(phone, gateway) -> 
 
     expect(hook(phone, "characters.next")).to_contain_text("Do this on the PC")
     expect(hook(phone, "characters.pictures.table")).to_have_count(0)
+    expect(hook(phone, "characters.pictures.gaps")).to_have_count(0)
+
+
+def open_set(phone, gateway) -> None:
+    publish_characters(gateway, set_body(), "character_set")
+    open_pictures(phone, gateway)
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.character_set'))"),
+        what="the kept set on the phone",
+        page=phone,
+    )
+    hook(phone, "characters.open.char-b").click()
+
+
+def test_the_missing_pictures_are_asked_for_in_one_press(phone, gateway) -> None:
+    open_set(phone, gateway)
+    expect(hook(phone, "characters.pictures.gaps")).to_contain_text("Close-up")
+    expect(phone.locator("#characters-sheet")).to_contain_text("You kept 48 of 50")
+    expect(hook(phone, "characters.pictures.export.not_ready")).to_contain_text("not ready")
+    hook(phone, "characters.pictures.missing").click()
+    (asked,) = wait_for(
+        lambda: controls(gateway, "prepare", "character_pictures"), what="the missing pictures"
+    )
+    params = asked["control_request"]["params"]
+    assert (params["act"], params["rows"]) == ("missing", ["r006", "r007"])
+
+
+def test_the_training_folder_is_asked_for(phone, gateway) -> None:
+    open_set(phone, gateway)
+    hook(phone, "characters.pictures.export").click()
+    (asked,) = wait_for(
+        lambda: controls(gateway, "prepare", "character_pictures"), what="the training folder"
+    )
+    params = asked["control_request"]["params"]
+    assert params["act"] == "export" and "rows" not in params
+
+
+def test_a_pc_that_does_not_send_the_set_shows_the_plan_only(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "characters.open.char-b").click()
+    expect(hook(phone, "characters.pictures.table")).to_have_count(1)
+    expect(hook(phone, "characters.pictures.missing")).to_have_count(0)

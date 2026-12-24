@@ -359,3 +359,54 @@ def test_a_refused_batch_is_said_and_can_be_queued_again(studio: SimpleNamespace
     frame.app_controller.job_service.submit_njrs = good
     frame.pictures_panel.buttons["queue"].invoke()
     assert len(studio.jobs) == 25
+
+
+def rate_all(studio: SimpleNamespace, *reasons: str) -> None:
+    """End every queued job and answer the sitting in the tab."""
+
+    frame = studio.frame
+    for number, (job_id, job) in enumerate(studio.jobs.items()):
+        if job.result is None:
+            path = studio.folder / f"{job_id}.png"
+            Image.new("RGB", (8, 8), (number, 0, 0)).save(path)
+            job.status = SimpleNamespace(value="completed")
+            job.result = {"output_paths": [str(path)]}
+    frame.refresh()
+    frame.refresh()
+    frame.next_button.invoke()
+    dialog = frame.rating_dialog
+    for reason in reasons:
+        dialog.reason_var.set(reason)
+        dialog.reject_button.invoke()
+    while dialog.save_button.instate(["disabled"]):
+        dialog.keep_button.invoke()
+    dialog.save_button.invoke()
+
+
+def test_what_is_missing_is_shown_and_made_and_the_folder_opens(studio: SimpleNamespace) -> None:
+    frame = studio.frame
+    opened: list[Path] = []
+    frame.app_controller.open_path_in_file_browser = opened.append
+    frame.next_button.invoke()
+    frame.next_button.invoke()
+    rate_all(studio)
+    panel = frame.pictures_panel
+    assert [panel.gaps.item(row, "values")[0] for row in panel.gaps.get_children()] == [
+        "Close-up",
+        "Waist-up",
+        "Body",
+    ]
+    panel.buttons["export"].invoke()
+    assert "being made and checked" in frame.status_var.get()
+    frame.refresh()
+    frame.refresh()
+    frame.pictures_panel.buttons["open"].invoke()
+    assert opened[0].name == "export-0001" and (opened[0] / "manifest.json").is_file()
+
+    frame.pictures_panel.buttons["queue"].invoke()
+    rate_all(studio, *["blurry"] * 5)
+    before = len(studio.jobs)
+    assert "Make the missing ones" in frame.next_button.cget("text")
+    frame.next_button.invoke()
+    assert 0 < len(studio.jobs) - before <= 25
+    assert "missing" not in frame.pictures_panel.buttons
