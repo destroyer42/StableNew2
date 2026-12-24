@@ -48,25 +48,24 @@ words.
 
 ## 4. Decided: who owns a picture attempt
 
-The owner approved this: one queue, one slot and one attempt record, with the existing code widened by target:
+Approved: one queue, one slot, one attempt record, existing code widened by target:
 
 1. `targeted()` also recognises an explicit image consent that is frozen in the job, as the pilot's consent is.
 2. `run_njr` accepts the serial handler for `["txt2img"]` when that consent is present.
 3. `SerialAttemptService.bind` picks the binder by target: `bind_fixture` or `compile_mac_image`.
 4. `JobQueue.serial_pilot` stays one slot. The video pilot and the picture route cannot both be on.
 
-A second slot or a second worker would be a second queue authority, which `AGENTS.md` forbids.
+A second slot or worker would be a second queue authority.
 
 ## 5. Packages left
 
 2. **Mac helper for pictures.** New file `tools/mac_node/stablenew_mac_image.py`, LF, standard library only. It hashes the
    checkpoint, reports the nodes in `NODE_CLASSES`, and answers in the formats of section 3. Own key line, own approval.
    Tested with a fake ComfyUI.
-3. **Ownership and dispatch** (code done, not wired): `mac_image_consent.py`, `mac_image_link.py` and
-   `mac_image_route.py` in `src/services/`. The approved checkpoint is pinned there. The Mac's checkpoint hash is read just before the durable send
-   mark. The send carries our own `prompt_id`. A lost answer becomes a read-only lookup of that id. "Not found" keeps the
-   job held for the owner, because it does not prove that the send never arrived. Nothing is sent twice.
-   Until package 4, a finished picture keeps its job held. The SSH connector follows package 2's wire format.
+3. **Ownership and dispatch** (done, not wired): `src/services/mac_image_{consent,link,route}.py`. The Mac's checkpoint
+   hash is read just before the durable send mark. The send carries our own `prompt_id`. A lost answer becomes a read-only
+   lookup of that id. "Not found" keeps the job held for the owner: it does not prove that the send never arrived. Nothing
+   is sent twice. The SSH connector follows package 2.
 4. **Collection.** Private staging beside the output folder, then one atomic publication to the job's normal output
    place, then the existing fenced History write. A publication that is already there is verified, never overwritten.
 5. **Switch.** One setting, `mac_image`, absent means off. A test that with it off the runner, queue and settings behave as
