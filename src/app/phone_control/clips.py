@@ -1127,6 +1127,7 @@ class ClipHandler(ControlHandler):
             return engines_section(
                 helpers=True, batch=True, item_motion=True, ltx_lora=True, end_picture=True
             )
+
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
