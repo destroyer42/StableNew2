@@ -23,6 +23,7 @@ from src.app.phone_control.plan import (
     Section,
     SectionSource,
 )
+from src.app.phone_control.sections_recipes import MAX_SECTION_BYTES
 from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.characters.reference_checks import (
     NOT_CHECKED,
@@ -141,13 +142,13 @@ def _shown(good: Sequence[str], look: Sequence[str]) -> list[str]:
 class CharacterReferenceHandler(ControlHandler):
     """``character_reference``: ``create``, ``details``, ``add`` and ``remove``."""
 
-    def section_sources(self, context: ControlContext, limit: int) -> Sequence[SectionSource]:
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         seen: list[int] = [-1]
 
         def build() -> tuple[Section, ...]:
             shelf = CharacterShelf()
             seen[0] = shelf.store.state.changes
-            return (reference_section(shelf, mode=_mode(context), limit=limit),)
+            return (reference_section(shelf, mode=_mode(context), limit=MAX_SECTION_BYTES),)
 
         def due() -> bool:
             return CharacterShelf().store.state.changes != seen[0]

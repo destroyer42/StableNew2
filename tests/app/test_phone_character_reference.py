@@ -14,7 +14,7 @@ from PIL import Image
 from src.app.phone_control import character_reference
 from src.app.phone_control.character_reference import reference_section
 from src.app.phone_control.plan import ActionRefused, ControlContext
-from src.app.phone_control.sections import MAX_SECTION_BYTES
+from src.app.phone_control.sections import section_sources
 from src.app.review_gateway_protocol import ControlRequest
 from src.generation_profiles.characters import CharacterShelf
 from tests.app.test_phone_control_flow import ControlEnv, _summary
@@ -133,7 +133,9 @@ def test_the_section_has_the_checks_and_no_path(phone: Any) -> None:
     (made,) = phone.shelf.list_latest()
     phone.do("add", character=made.character_id, revision=1, pictures=[item])
 
-    (source,) = character_reference.HANDLER.section_sources(phone.context, MAX_SECTION_BYTES)
+    # Through the same call the app makes, so a source it cannot build is seen here.
+    sources = section_sources(phone.context, lambda: (), handlers=(character_reference.HANDLER,))
+    (source,) = [one for one in sources if one.feature == character_reference.FEATURE]
     (section,) = source.build()
     validate_def(section.body, "section_body_character_reference")
     (one,) = section.body["characters"]
