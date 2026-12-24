@@ -1,15 +1,18 @@
 ---
 id: image.refiner
-name: Enable refiner
-what: Turns on the SDXL refiner pass. Enable it when you want an extra late-stage polish pass, but expect additional runtime and make sure the selected model family supports the refiner flow.
-where: 'PC: Pipeline tab, txt2img card, SDXL Refiner.'
+name: SDXL refiner
+aliases: [enable refiner]
+what: "Lets a second SDXL model, the refiner, finish the last part of the steps."
+when: "Try it with SDXL models that are made for a refiner. Leave it off for other families."
+cost: "Adds time and loads another model. Time: not measured."
+where: "PC: Pipeline tab, txt2img card, SDXL Refiner."
 settings:
-- id: image.refiner.model
-  name: Refiner model
-  what: Selects the refiner checkpoint. Usually keep it matched to the base SDXL family unless you intentionally want a different final-detail bias.
-- id: image.refiner.start
-  name: Refiner start
-  what: Controls how late the refiner takes over. Higher values keep more of the base model structure; lower values hand off earlier for stronger refiner influence. Around 70%-85% is a practical default-safe zone.
-draft: true
-checked: '2026-12-23'
+  - id: image.refiner.model
+    name: Refiner model
+    what: "The refiner file. Use one from the same SDXL family as your model."
+  - id: image.refiner.start
+    name: Refiner start
+    what: "When the refiner takes over. Higher keeps more of your model's work; lower gives the refiner more say."
+related: [image.model]
+checked: "2026-12-24"
 ---

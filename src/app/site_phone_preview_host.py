@@ -399,7 +399,8 @@ class PhonePreviewHost:
 
     def gateway_resources(self) -> dict[str, list[Any]]:
         """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
-        settings read them (``site_create_settings.option_names``), copied on the Tk thread."""
+        settings read them (``site_create_settings.option_names``), copied on the Tk thread. Reading the model folder
+        for the fallback happens here on the request thread."""
 
         app = self._app
 
@@ -410,19 +411,18 @@ class PhonePreviewHost:
                 name: list(found.get(name) or ())
                 for name in ("models", "vaes", "samplers", "schedulers")
             }
-            if not lists["models"]:
-                # WebUI is often released seconds after launch (a ComfyUI job takes the GPU), so its list can stay
-                # empty for the whole session: offer its last list (files still there), else the checkpoints
-                # already known on disk.
-                offline = getattr(getattr(app, "resource_service", None), "offline_models", None)
-                lists["models"] = (
-                    list(offline() if callable(offline) else ()) or _saved_checkpoints()
-                )
-            # With no model known at all the form waits (``RunPackHandler.ready``).
-            lists["models"] += _own_backend_models(lists["models"])
             return lists
 
-        return self._capture(read)
+        lists = self._capture(read)
+        if not lists["models"]:
+            # WebUI is often released seconds after launch (a ComfyUI job takes the GPU), so its list can stay
+            # empty for the whole session: offer its last list (files still there), else the checkpoints
+            # already known on disk.
+            offline = getattr(getattr(app, "resource_service", None), "offline_models", None)
+            lists["models"] = list(offline() if callable(offline) else ()) or _saved_checkpoints()
+        # With no model known at all the form waits (``RunPackHandler.ready``).
+        lists["models"] += _own_backend_models(lists["models"])
+        return lists
 
     def global_prompt_policy(self) -> dict[str, Any]:
         """PHONE-HELPER-GLOBALS: the desktop's global prompt policy as a new pack compile would freeze it now

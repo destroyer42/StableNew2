@@ -6,6 +6,8 @@ passes), so a control cannot drift from what the queue accepts.
 
 from __future__ import annotations
 
+import math
+
 from src.image_backends.forge_klein_lora import LORA_WEIGHT_MAX, LORA_WEIGHT_MIN_EXCLUSIVE
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILES
 from src.image_backends.model_policy import FAMILY_SDXL
@@ -24,4 +26,16 @@ def lora_weight_range(family: str | None) -> tuple[float, float]:
     return LORA_WEIGHT_MIN_EXCLUSIVE, LORA_WEIGHT_MAX
 
 
-__all__ = ["FAMILY_Z_IMAGE", "lora_weight_range"]
+def lora_weight_refusal(family: str | None, value: float) -> str | None:
+    """Why the family's rule would refuse this weight, naming the range; ``None`` when it would not."""
+
+    low, high = lora_weight_range(family)
+    exclusive = family not in (FAMILY_SDXL, FAMILY_Z_IMAGE)  # the general rule excludes its low end
+    if math.isfinite(value) and value <= high and (value > low if exclusive else value >= low):
+        return None
+    if exclusive:
+        return f"Weight must be above {low:g} and at most {high:g}."
+    return f"Weight must be from {low:g} to {high:g}."
+
+
+__all__ = ["FAMILY_Z_IMAGE", "lora_weight_range", "lora_weight_refusal"]

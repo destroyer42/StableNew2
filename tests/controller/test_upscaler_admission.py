@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -14,6 +15,10 @@ from src.controller.pipeline_controller_services.queue_submission_service import
 from src.controller.pipeline_controller_services.upscaler_admission import (
     missing_upscaler_message,
 )
+from src.queue.job_history_store import JobHistoryEntry
+from src.queue.job_model import Job, JobStatus
+from src.utils.snapshot_builder_v2 import build_job_snapshot
+from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 
 _INSTALLED = ("Lanczos", "Nearest", "4xUltrasharp_4xUltrasharpV10", "ESRGAN_4x")
 
@@ -96,3 +101,39 @@ def test_the_queue_path_refuses_before_submitting() -> None:
 def test_a_saved_list_never_blocks() -> None:
     record = _record(("upscale", {"upscaler": "Added later"}))
     assert missing_upscaler_message([record], _state("Other", raw={"saved_copy": True})) is None
+
+
+def test_a_history_replay_is_refused_before_anything_is_queued() -> None:
+    record = make_pipeline_njr(
+        job_id="history-job",
+        config={"model": "sdxl", "enable_hr": True},
+        stage_chain=[make_stage_config(extra={"hr_upscaler": "Missing"})],
+    )
+    job = Job(
+        job_id=record.job_id,
+        config_snapshot=record.to_queue_snapshot(),
+        run_mode="queue",
+        source="gui",
+        prompt_source="manual",
+    )
+    entry = JobHistoryEntry(
+        job_id=job.job_id,
+        created_at=datetime.now(),
+        status=JobStatus.COMPLETED,
+        payload_summary="",
+        snapshot=build_job_snapshot(job, record, run_config={"run_mode": "queue"}),
+    )
+    job_service = Mock()
+    controller = PipelineController.__new__(PipelineController)
+    controller._app_state = _state(*_INSTALLED)
+    controller._get_queue_submission_service = lambda: QueueSubmissionService(
+        job_service=job_service
+    )
+    controller.get_job_history_service = lambda: SimpleNamespace(
+        get_history_record=lambda _job_id: entry
+    )
+
+    with pytest.raises(ValueError, match="'Missing' is not installed"):
+        controller.replay_job_from_history("history-job")
+
+    job_service.submit_njrs.assert_not_called()

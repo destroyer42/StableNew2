@@ -32,6 +32,7 @@ from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.queue.job_model import JobPriority, JobStatus
 from tests.app.test_phone_control_flow import ControlEnv
 from tests.helpers.job_helpers import make_test_njr
+from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 from tests.helpers.review_gateway_fakes import validate_def
 
 NO_TARGET: dict = {}
@@ -431,6 +432,29 @@ def test_only_a_failed_job_is_retried(env, job, detail):
     _prepared, ack = env.ask("retry", job)
 
     assert refused(ack) == ("action_unavailable", detail)
+    assert env.submitted == []
+
+
+def test_a_retry_with_a_missing_upscaler_queues_nothing(env, monkeypatch):
+    monkeypatch.setattr(
+        "src.controller.pipeline_controller_services.upscaler_admission.classify_record",
+        lambda _record: SimpleNamespace(held_by_webui_outage=True),
+    )
+    record = make_pipeline_njr(
+        job_id="broken",
+        config={"model": "sdxl", "enable_hr": True},
+        stage_chain=[make_stage_config(extra={"hr_upscaler": "Missing"})],
+    )
+    env.jobs.submit_njrs([record], SubmissionPolicy())
+    env.submitted.clear()
+    env.start()
+    env.jobs.job_queue.mark_failed("broken", "out of memory")
+    entry = SimpleNamespace(name="Lanczos", raw={"name": "Lanczos"})
+    env.app.app_state = SimpleNamespace(resources={"upscalers": [entry]})
+
+    _prepared, ack = env.ask("retry", "broken")
+
+    assert refused(ack) == ("action_unavailable", "choice_unavailable")
     assert env.submitted == []
 
 

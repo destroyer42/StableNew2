@@ -1,30 +1,39 @@
 ---
 id: video.workflow
-name: Engine
-what: Chooses the authored workflow recipe that will drive the video job. This is the main intent selector, so change it when the clip structure or supported capabilities need to change, not just when you want more or less motion.
-where: 'PC: Video Workflow tab.'
+name: Clip engine
+aliases: [engine, workflow]
+what: "Which recipe makes the clip."
+when: "Change it when you need a different kind of clip or a control the current one lacks, not just for more or less motion."
+cost: "Each engine takes its own time and graphics memory; see the estimate beside Length."
+where: "PC: Video Workflow tab."
 settings:
-- id: video.workflow.motion
-  name: Motion profile
-  what: High-level motion intensity profile. Gentle preserves realism best, balanced is a safer default for general motion, and dynamic pushes stronger movement with more drift risk. Shown only for workflows that honor it; workflows without this control (for example Wan-Animate-2) are driven by their own real controls instead.
-- id: video.workflow.frame_count
-  name: Length
-  what: How many frames the workflow generates. Only lengths the workflow can actually produce are offered, each shown with its approximate duration; longer clips take longer, use more GPU memory and can drift more, and a length above the engine's evaluated one shows an advisory beside the list. The chosen length is frozen with the queued job and reused on replay.
-- id: video.workflow.prompt
-  name: Prompt
-  what: Positive text guidance for the workflow. Use it to reinforce subject, mood, or motion intent that the selected workflow should preserve across the sequence.
-- id: video.workflow.negative
-  name: Avoid
-  what: Negative guidance for workflow outputs. Add repeated failure modes here when you want the sequence to avoid artifacts, flicker traits, or unwanted motion cues. Distilled workflows sampled at CFG 1.0 (Wan-Animate-2) do not use the negative prompt at all, so it has no effect there.
-- id: video.workflow.seed
-  name: Seed
-  what: Leave blank or enter Random to let StableNew choose one seed before the job is queued. Enter a non-negative integer to reproduce a specific run; the frozen seed is kept with the queued job and replay.
-- id: video.workflow.output_route
-  name: Output Route
-  what: Controls where the resulting workflow artifacts are routed for follow-up work. Choose the route that best matches whether the next step is review/reprocess or clip assembly.
-- id: video.workflow.finishing
-  name: Finish
-  what: Optional finishing of this clip, off by default. Trim keeps the part between two times; Back and forth plays forward then back, and Crossfade blends the end into the start. Both run after smoothing and the untrimmed clip is kept. Upscale ×2 doubles the size before smoothing; it is experimental, unrated, adds about 10 minutes, and is refused until its model files are installed.
-draft: true
-checked: '2026-12-23'
+  - id: video.workflow.motion
+    name: Motion profile
+    what: "How strong the movement is. Gentle keeps realism, dynamic moves more and drifts more. Shown only for engines that use it."
+  - id: video.workflow.frame_count
+    name: Length
+    what: "How many frames are made. Only lengths the engine can make are offered. Longer takes more time and memory and can drift; past the tested length, a note shows."
+  - id: video.workflow.prompt
+    name: Prompt
+    what: "Words for subject, mood or motion the clip should keep."
+  - id: video.workflow.negative
+    name: Avoid
+    what: "What the clip should not show. Engines that run at CFG 1.0, such as Wan-Animate-2, ignore it."
+  - id: video.workflow.seed
+    name: Seed
+    what: "Blank or Random picks a seed when you queue. A whole number repeats a run."
+  - id: video.workflow.output_route
+    name: Output Route
+    what: "Where the result goes next: review and reprocessing, or putting clips together."
+  - id: video.workflow.finishing
+    name: Finish
+    what: "Optional steps after the clip is made: upscale, trim, or loop. The untrimmed clip is kept."
+    cost: "For 81 frames, upscale ×2 added about 2.3 minutes with SeedVR2 and 14 to 21 seconds with RelayVSR."
+    watch_out: "Upscale needs its model files; Queue says what is missing."
+    measured:
+      - value: "about 2.3 minutes with SeedVR2, 14 to 21 seconds with RelayVSR"
+        how: "81 frames, from 480x832 and from 624x624 to twice that."
+        date: "2026-12-23"
+related: [video.finishing, video.clip_upscale, video.smoothing]
+checked: "2026-12-24"
 ---

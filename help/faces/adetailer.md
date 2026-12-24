@@ -1,34 +1,43 @@
 ---
 id: faces.adetailer
-name: Face Pass
-what: Turns the face correction pass on or off. Disable it when faces already look stable and you want to avoid extra processing time or unintended redraws.
-where: 'PC: Pipeline tab, ADetailer card.'
+name: ADetailer face pass
+aliases: [ADetailer, face fix, hand fix, face repair]
+what: "Finds faces after the picture is made and redraws them for more detail."
+when: "Turn it on when faces come out blurred or broken. Leave it off when they already look right."
+cost: "Adds time and can change a face that was already fine. In one test one face pass added about 8 seconds."
+measured:
+  - value: "about 8 seconds"
+    how: "SDXL pictures, one face pass per picture."
+    date: "2026-12-02"
+where: "PC: Pipeline tab, ADetailer card."
 settings:
-- id: faces.adetailer.hand_pass
-  name: Hand Pass
-  what: Turns the hand correction pass on or off. It is normally on whenever ADetailer runs for newly created work; it adds processing time and can occasionally alter hands that were already correct. An explicit saved choice is always kept.
-- id: faces.adetailer.checkpoint
-  name: Stage Model Override
-  what: Optional checkpoint override for the ADetailer stage. Leave this inherited from Base Generation unless the cleanup pass needs a different specialist model.
-- id: faces.adetailer.character_lora
-  name: Character LoRA
-  what: Adds the picture's character LoRA tag(s) to the face pass prompt, with the same weight, so the face pass keeps the character's face; the face denoise is 0.3 unless you set your own. Off by default. It has no effect on Z-Image checkpoints, whose face prompt cannot carry LoRA tags.
-- id: faces.adetailer.face_mode
-  name: Face Handling
-  what: Single Face retains one eligible region without identifying the intended subject. Multiple Faces keeps eligible regions separate and may still introduce identity drift. Auto selects a profile for each compiled prompt and falls back to Multiple Faces when the subject count is uncertain.
-- id: faces.adetailer.detector_model
-  name: Detector Model
-  what: Chooses the detector used to find faces or hands before inpaint cleanup. Face and hand passes list only detectors of their own kind. A saved choice that is not installed is kept and flagged, never replaced.
-- id: faces.adetailer.confidence
-  name: Confidence
-  what: Minimum detection confidence before ADetailer accepts a face or hand region. Raise it to reduce false positives, lower it if the target region is being missed. Around 0.3-0.5 is a common practical range.
-  facts: adetailer.confidence
-- id: faces.adetailer.prompt
-  name: Positive prompt
-  what: Positive prompt override used only for this pass. Add it when the cleanup pass needs stronger local guidance than the main stage prompt provides.
-- id: faces.adetailer.negative
-  name: Negative prompt
-  what: Negative prompt override used only for this pass. Use it to suppress repeated local defects such as extra fingers, bad eyes, or muddy skin texture.
-draft: true
-checked: '2026-12-23'
+  - id: faces.adetailer.hand_pass
+    name: Hand Pass
+    what: "The same for hands. It is on in new jobs, adds time and can change hands that were already right. A saved choice is kept."
+  - id: faces.adetailer.checkpoint
+    name: Stage Model Override
+    what: "A different model for this pass only. Leave it inherited unless the repair needs a specialist model."
+  - id: faces.adetailer.character_lora
+    name: Face pass keeps the character LoRA
+    what: "Adds the character LoRA of the picture to the face pass, at the same weight, so the face stays that character."
+    watch_out: "If the job names no face denoise, 0.3 is used. It does nothing on Z-Image models."
+  - id: faces.adetailer.face_mode
+    name: Face Handling
+    what: "Single Face redraws one face, without knowing who matters. Multiple Faces redraws each found face. Auto goes by the prompt; unsure means Multiple Faces."
+    watch_out: "With several faces, identity can still drift."
+  - id: faces.adetailer.detector_model
+    name: Detector Model
+    what: "The finder that looks for faces or hands. Each pass lists only finders of its own kind. A saved one that is missing is kept and flagged, never swapped."
+  - id: faces.adetailer.confidence
+    name: Confidence
+    what: "The minimum detection confidence a found face or hand needs. Raise it if other things get redrawn, lower it if a face is missed."
+    facts: adetailer.confidence
+  - id: faces.adetailer.prompt
+    name: Positive prompt
+    what: "A prompt for this pass only. Use it when the repair needs other words than the whole picture."
+  - id: faces.adetailer.negative
+    name: Negative prompt
+    what: "What this pass should avoid, for example extra fingers or muddy skin."
+related: [faces.adetailer.denoise, faces.adetailer.mask_blur, faces.adetailer.only_masked]
+checked: "2026-12-24"
 ---

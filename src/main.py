@@ -841,12 +841,11 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - remote update is optional; the app must still start
                 logging.getLogger(__name__).exception("Remote update from the phone is unavailable")
 
-    # Fixed order: LoRA discovery, Site pairing/index, phone gateway publish, then GPU telemetry (added below).
+    # Fixed order: LoRA discovery, phone gateway publish, then GPU telemetry (added below). SITE-OFF-DEFAULT: the Site
+    # connection is no step here; it starts when it is opened.
     lora_picker = getattr(getattr(window, "prompt_tab", None), "lora_picker", None)
     if lora_picker is not None:
         scheduler.add("lora-discovery", lora_picker.start_initial_scan)
-    if site_connection is not None:
-        scheduler.add("site-index", site_connection.start_default)
     if review_gateway is not None:
         scheduler.add("gateway-publish", review_gateway.start)
 
@@ -870,6 +869,7 @@ def main() -> None:
         user_data=default_sources,
         off_pc=off_pc_folder,
         library_root=load_library_root,
+        output_dir=lambda: app_controller.output_dir or "output",
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
@@ -896,6 +896,11 @@ def main() -> None:
     from src.app.face_match.service import start_face_match
 
     face_match = start_face_match(app_controller)
+
+    # ASSET-REGISTRY-STALE: new or moved model files get their hash while no job runs.
+    from src.app.asset_catch_up import start_asset_catch_up
+
+    start_asset_catch_up(app_controller)
 
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(

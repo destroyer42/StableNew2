@@ -151,7 +151,7 @@ export async function showLaneItem(id, libraryId, view) {
     : item.held && hold
     ? [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("favorite", t("triage.favorite_button"), keep(true), "lanes.favorite"), bar("keep", t("triage.keep"), keep(false), "lanes.keep")]
     : [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("", "Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved")), "lanes.move"), canDone ? bar("keep", "Mark done", done, "lanes.done") : null];
-  const swipes = deleted ? { keep: again } : item.held && hold ? { delete: remove, favorite: keep(true), keep: keep(false) } : { delete: remove, ...(canDone ? { keep: done } : {}) };
+  const swipes = deleted ? { keep: again } : item.held && hold ? { delete: remove, favorite: keep(true), keep: keep(false) } : { delete: remove }; // PHONE-UX-09A-NITS: Mark done is a button only
   // Choosing another lane stays on this item, now in that lane, and opens what the lane can do.
   const pick = (chosen) => {
     if (chosen.id === lane.id && !chosen.album) return bus.emit("item:tools", { item, place: chosen.id });
@@ -170,6 +170,7 @@ export async function showLaneItem(id, libraryId, view) {
     media,
     items: 1,
     blocked: (event) => (media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72) || !!event.target.closest(".info"),
+    allows: (choice) => choice !== "keep" || !!swipes.keep,
     onDecide: (choice) => swipes[choice]?.(),
     hook: "lanes.swipe-hint",
   });

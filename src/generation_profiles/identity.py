@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.assets.presence import is_gone
 from src.generation_profiles.contract import (
     IDENTITY_EXACT,
     IDENTITY_FAMILY,
@@ -38,18 +39,6 @@ MATCH_RENAMED = "matched_renamed"
 MATCH_UNVERIFIED_BYTES = "matched_name_only"
 MATCH_CONFLICT = "conflict"
 MATCH_OTHER_MODEL = "other_model"
-
-
-def _is_gone(path: Path) -> bool:
-    """True only when the file is known to be absent; an unreadable path still counts as present."""
-
-    try:
-        path.stat()
-    except (FileNotFoundError, NotADirectoryError):
-        return True
-    except OSError:
-        return False
-    return False
 
 
 class RegistryShaLookup:
@@ -83,7 +72,7 @@ class RegistryShaLookup:
                     elif checkpoint_key(location.path.name) != key:
                         continue
                     if registry.verified_sha256(location.path) != record.sha256:
-                        if _is_gone(location.path):
+                        if is_gone(location.path):
                             continue  # moved or deleted since it was hashed: says nothing about a present file
                         return None
                     found.append(record)

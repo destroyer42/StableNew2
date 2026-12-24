@@ -1083,7 +1083,7 @@ class SidebarPanelV2(ttk.Frame):
         if not self.prompt_pack_adapter:
             return
         self._preview_cache.clear()
-        self._load_prompt_summaries()
+        self._manual_pack_names = None  # drop the controller's older name list
         self.pack_list_manager.refresh()  # type: ignore[no-untyped-call]
         self._set_pack_list_values(self.pack_list_manager.get_list_names())
         self._populate_packs_for_selected_list()
@@ -1185,10 +1185,10 @@ class SidebarPanelV2(ttk.Frame):
         if self.pack_list_combo:
             self.pack_list_combo["values"] = names
             self.pack_list_combo.config(state="readonly" if names else "disabled")
-            if names:
-                self.pack_list_var.set(names[0])
-            else:
+            if not names:
                 self.pack_list_var.set("")
+            elif self.pack_list_var.get() not in names:  # keep the chosen list
+                self.pack_list_var.set(names[0])
         if self.pack_list_caption_label is not None:
             self.pack_list_caption_label.config(text=source_contract.pack_list_caption(len(names)))
 

@@ -136,7 +136,7 @@ import hashlib  # noqa: E402
 import os  # noqa: E402
 import threading  # noqa: E402
 
-from src.assets import AssetRegistry  # noqa: E402
+from src.assets import AssetRegistry, cache_file  # noqa: E402
 from src.assets.cache_diagnostics import CacheState, CheckpointMiss  # noqa: E402
 from src.assets.checkpoint_structure import STRUCTURE_CONTRACT  # noqa: E402
 
@@ -240,13 +240,25 @@ def test_missing_malformed_or_future_caches_rehash_safely_and_unreadable_ones_ar
         assert not backup.exists()
 
 
+def publish(cache: Path, document: dict) -> None:
+    """Replace the cache file, as every real save does.
+
+    An edit in place that keeps the length can also keep the file number and, within one clock tick, the time: then
+    nothing tells a reader in this process that the file changed.
+    """
+
+    edited = cache.with_name("edited.json")
+    edited.write_text(json.dumps(document), encoding="utf-8")
+    edited.replace(cache)
+
+
 def test_old_version_one_cache_keeps_its_digest_and_only_acquires_structure(world) -> None:
     world.open().refresh(checkpoint_paths=[world.first])
     document = json.loads(world.cache.read_text(encoding="utf-8"))
     document["version"] = 1
     for entry in document["entries"].values():
         entry.pop("structure", None)
-    world.cache.write_text(json.dumps(document), encoding="utf-8")
+    publish(world.cache, document)
     registry = world.open()
     assert registry.checkpoint_status(world.first).reason is CheckpointMiss.STRUCTURE_STALE
     result = registry.refresh(checkpoint_paths=[world.first])
@@ -260,7 +272,7 @@ def test_structure_contract_bump_refreshes_the_header_without_a_hash(world) -> N
     document = json.loads(world.cache.read_text(encoding="utf-8"))
     for entry in document["entries"].values():
         entry["structure"]["contract"] = "checkpoint_structure/0"
-    world.cache.write_text(json.dumps(document), encoding="utf-8")
+    publish(world.cache, document)
     registry = world.open()
     assert registry.checkpoint_status(world.first).digest_reusable
     result = registry.refresh(checkpoint_paths=[world.first])
@@ -296,7 +308,7 @@ def test_an_entry_with_an_invalid_digest_is_hashed_again(world) -> None:
     document = json.loads(world.cache.read_text(encoding="utf-8"))
     for entry in document["entries"].values():
         entry["sha256"] = "not-a-digest"
-    world.cache.write_text(json.dumps(document), encoding="utf-8")
+    publish(world.cache, document)
     registry = world.open()
     assert registry.checkpoint_status(world.first).reason is CheckpointMiss.DIGEST_INVALID
     assert registry.refresh(checkpoint_paths=[world.first]).counters.hashes_computed == 1
@@ -414,6 +426,7 @@ def test_a_persistently_unreadable_cache_is_never_treated_as_empty_or_replaced(
             raise PermissionError("held open by another process")
         return real(self, *args, **kwargs)
 
+    cache_file.forget(world.cache)  # a new process: no earlier copy to work from
     registry = world.open()
     monkeypatch.setattr(Path, "read_text", held)
     assert registry.checkpoint_status(world.second).cache_state is CacheState.UNAVAILABLE
@@ -446,15 +459,19 @@ def test_a_cache_that_becomes_unreadable_only_at_commit_is_left_untouched(
 
     def prepare_then_hold(*args, **kwargs):
         result = original(*args, **kwargs)
+        os.utime(world.cache, ns=(1, 1))  # another process saved it meanwhile
         state["hold"] = True
         return result
 
     monkeypatch.setattr(registry, "_prepare_refresh", prepare_then_hold)
-    with pytest.raises(TimeoutError, match="temporarily unreadable"):
-        registry.refresh(checkpoint_paths=[world.second])
+    assert registry.refresh(checkpoint_paths=[world.second]).hashes_computed == 1  # the job goes on
     monkeypatch.undo()
     assert world.cache.read_bytes() == before
     assert not world.cache.with_suffix(".unreadable").exists()
+    # The verified hash was kept in memory and the next save writes it.
+    assert world.open().refresh(checkpoint_paths=[world.second]).hashes_computed == 0
+    cache_file.forget(world.cache)
+    assert world.open().verified_sha256(world.second) == sha(world.second)
     assert not list(world.cache.parent.glob("*.tmp"))
 
 

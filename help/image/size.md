@@ -1,18 +1,21 @@
 ---
 id: image.size
 name: Size shortcut
-what: A convenience shortcut for common width and height pairs. Width and Height still remain authoritative, so use the shortcut to start quickly and then fine-tune dimensions directly if needed.
-where: 'PC: Pipeline tab, Base Generation; Width and Height also on the img2img card, Final Size on the txt2img card.'
+what: "Fills in Width and Height from a list of common sizes."
+when: "Use it to start quickly. Width and Height are what count, so you can change them afterwards."
+good: "SDXL models are made for about 1024x1024, SD 1.5 models for about 512x512."
+cost: "Bigger pictures take more time and graphics memory. Time: not measured."
+where: "PC: Pipeline tab, Base Generation; Width and Height also on the img2img card, Final Size on the txt2img card."
 settings:
-- id: image.size.width
-  name: Width
-  what: Final generation width in pixels. Higher values can improve detail but increase memory use and runtime. Keep dimensions aligned to model-friendly multiples, typically 64 or 128 depending on the workflow.
-- id: image.size.height
-  name: Height
-  what: Final generation height in pixels. Taller or wider aspect ratios change composition pressure as well as cost, so adjust it alongside Width instead of treating it as a cosmetic afterthought.
-- id: image.size.final
-  name: Final Size
-  what: Read-only preview of the size that will actually be rendered after hires-related multipliers are applied. Use this to catch accidental oversized outputs before queueing work.
-draft: true
-checked: '2026-12-23'
+  - id: image.size.width
+    name: Width
+    what: "Width of the picture in pixels. Bigger can add detail but costs time and memory."
+  - id: image.size.height
+    name: Height
+    what: "Height of the picture in pixels. The shape changes the composition as well as the cost."
+  - id: image.size.final
+    name: Final Size
+    what: "Read only: the size you will get after hires fix and upscale. Check it before queueing a big job."
+related: [image.hires, image.upscale]
+checked: "2026-12-24"
 ---

@@ -13,6 +13,12 @@ import { engines, field, NEGATIVE_NO_EFFECT, selectBox, tickBox } from "./form.j
 export const againEngineClaimed = () => reviewLists()?.body?.again_engine === true;
 
 const known = (id) => engines().find((engine) => engine.id === id);
+// The PC's words for an engine whose only obstacle is the clip's helper LoRAs (``clip_again.HELPERS``; a test keeps them
+// equal). Such an engine can be chosen, and the clip is made without them only when the owner says so.
+export const helpersWhy = (label) => `${label} does not take this clip's helper LoRAs.`;
+const onlyHelpers = (row) => row?.why === helpersWhy(row?.label);
+const blocked = (row) => Boolean(row?.why) && !onlyHelpers(row);
+const NO_HELPERS = { helper_1: "none" };
 
 // The engine box over ``rows`` ([{id, label, why?}]), with "Show experimental" where that hides one. "" is the clip's own.
 function engineBox(own, changed) {
@@ -29,7 +35,7 @@ function engineBox(own, changed) {
       el("option", { value: "", text: own }),
       ...listed.map((row) => {
         const option = el("option", { value: row.id, text: row.label });
-        option.disabled = Boolean(row.why);
+        option.disabled = blocked(row);
         return option;
       }),
     );
@@ -80,12 +86,20 @@ export function againEngine(item, changed) {
   let smooth = null;
   let finishing = null;
   const note = el("p", { class: "muted", role: "status", hook: "clips.again-length" });
+  const lost = el("p", { class: "muted", role: "status" });
+  const without = tickBox(t("clips.again_without_helpers"));
+  without.input.dataset.hook = "clips.again-without-helpers";
+  const helperChoice = el("div", { hook: "clips.again-helpers-lost" }, [lost, without.node]);
+  helperChoice.hidden = true;
   const row = (id) => answer?.engines.find((each) => each.id === id);
 
   const refresh = () => {
     const chosen = row(box.value());
     note.textContent = chosen?.seconds ? t("clips.again_seconds", { seconds: chosen.seconds.toFixed(1) }) : "";
     note.hidden = !note.textContent;
+    helperChoice.hidden = !onlyHelpers(chosen);
+    lost.textContent = onlyHelpers(chosen) ? chosen.why : "";
+    without.input.checked = false;
     changed(box.value());
   };
   const build = () => {
@@ -97,13 +111,13 @@ export function againEngine(item, changed) {
     smooth.input.checked = answer.finishing.smooth;
     smooth.input.dataset.hook = "clips.again-smooth";
     finishing = finishingControls(answer.finishing);
-    const refused = others.filter((each) => each.why);
+    const refused = others.filter(blocked);
     const reasons = el("details", { hook: "clips.again-reasons" }, [
       el("summary", { text: t("clips.again_refused", { count: refused.length }) }),
       ...refused.map((each) => el("p", { class: "muted", text: each.why })),
     ]);
     reasons.hidden = !refused.length;
-    node.replaceChildren(...box.nodes, note, reasons, helped(smooth.node, "video.smoothing"), ...finishing.nodes, status);
+    node.replaceChildren(...box.nodes, note, helperChoice, reasons, helped(smooth.node, "video.smoothing"), ...finishing.nodes, status);
     status.textContent = "";
     status.hidden = true;
     refresh();
@@ -116,7 +130,7 @@ export function againEngine(item, changed) {
   const choose = (id) => {
     if (id === answer.engine) box.set("");
     else if (!row(id)) return t("clips.again_unknown");
-    else if (row(id).why) return row(id).why;
+    else if (blocked(row(id))) return row(id).why;
     else box.set(id);
     return "";
   };
@@ -146,6 +160,7 @@ export function againEngine(item, changed) {
     if (!answer) return {};
     const found = {};
     if (box.value()) found.workflow_id = box.value();
+    if (onlyHelpers(row(box.value())) && without.input.checked) Object.assign(found, NO_HELPERS);
     if (smooth.input.checked !== answer.finishing.smooth) found.smooth = smooth.input.checked;
     return { ...found, ...finishing.settings(smooth.input.checked) };
   };
@@ -153,7 +168,8 @@ export function againEngine(item, changed) {
     if (wish) return t("clips.again_wait");
     if (!answer) return "";
     const chosen = row(box.value());
-    if (chosen?.why) return chosen.why;
+    if (blocked(chosen)) return chosen.why;
+    if (onlyHelpers(chosen) && !without.input.checked) return t("clips.again_tick_helpers", { reason: chosen.why });
     // An untouched clip is the PC's to judge, as before.
     if (!Object.keys(settings()).length || (chosen || answer).frames) return "";
     return finishing.needsFrames(smooth.input.checked) ? t("clips.again_no_frames") : "";
@@ -192,17 +208,65 @@ export function againEngine(item, changed) {
   return { node, start, settings, problem, apply, held, value: () => box?.value() || "" };
 }
 
-// Many clips: the PC checks each one, names what the engine cannot take, and goes on with the others.
-export function againBatchEngine(changed) {
+// Many clips: the PC checks each one, names what the engine cannot take, and goes on with the others. The finishing is
+// one clip's (finishing.js), each box starting at each clip's own. ``items``: the clips, for those with helper LoRAs.
+export function againBatchEngine(items, changed) {
   if (!againEngineClaimed()) return null;
   const one = engines().filter((engine) => !["end_picture", "clip_files"].some((token) => engine.supports?.includes(token)));
-  const box = engineBox(t("clips.again_each_own"), () => changed(box.value()));
+  const own = t("clips.again_each_own");
+  const carry = items.filter((item) => item.info?.helpers?.length).length;
+  const lost = el("p", { class: "muted", role: "status" });
+  const choice = selectBox(t("clips.again_batch_helpers_ask"), [
+    ["", t("clips.again_batch_helpers_pick")],
+    ["without", t("clips.again_batch_helpers_without")],
+    ["leave", t("clips.again_batch_helpers_leave")],
+  ]);
+  choice.dataset.hook = "clips.again-helpers-choice";
+  const helperChoice = el("div", { hook: "clips.again-helpers-lost" }, [lost, field(t("clips.again_batch_helpers_ask"), choice)]);
+  helperChoice.hidden = true;
+  const losing = () => Boolean(carry && box.value() && !known(box.value())?.helpers);
+  const engineChanged = () => {
+    helperChoice.hidden = !losing();
+    lost.textContent = losing() ? t("clips.again_batch_helpers", { count: carry, label: known(box.value()).label }) : "";
+    choice.value = "";
+    changed(box.value());
+  };
+  const box = engineBox(own, engineChanged);
   box.fill(one.map(({ id, label }) => ({ id, label })));
+  const smooth = selectBox(t("clips.again_smooth"), [["", own], ["on", "On"], ["off", "Off"]]);
+  smooth.dataset.hook = "clips.again-smooth";
+  const finishing = finishingControls(null, { each: own });
+  const smoothing = () => smooth.value === "on";
+  const open = () => finishing.open(smoothing());
+  const nodes = [
+    ...box.nodes,
+    el("p", { class: "muted", text: t("clips.again_batch_checks") }),
+    helperChoice,
+    helped(field(t("clips.again_smooth"), smooth), "video.smoothing"),
+    ...finishing.nodes,
+  ];
+  for (const node of nodes) node.addEventListener("change", open);
+  open();
+  const smoothSetting = () => (smooth.value ? { smooth: smoothing() } : {});
+  const engineSetting = () => (box.value() ? { workflow_id: box.value() } : {});
   return {
-    nodes: [...box.nodes, el("p", { class: "muted", text: t("clips.again_batch_checks") })],
+    nodes,
     value: box.value,
-    settings: () => (box.value() ? { workflow_id: box.value() } : {}),
+    settings: () => ({
+      ...engineSetting(),
+      ...(losing() && choice.value === "without" ? NO_HELPERS : {}),
+      ...smoothSetting(),
+      ...finishing.settings(smoothing()),
+    }),
+    problem: () => (losing() && !choice.value ? t("clips.again_batch_helpers_choose") : ""),
+    // What a recipe holds: the engine and the smoothing, as for one clip.
+    held: () => ({ ...engineSetting(), ...smoothSetting() }),
     apply: (wanted, report) => {
+      if (typeof wanted.smooth === "boolean") {
+        smooth.value = wanted.smooth ? "on" : "off";
+        open();
+        report.fill("smooth", wanted.smooth ? "on" : "off");
+      }
       if (typeof wanted.workflow_id !== "string") return;
       const found = one.find((engine) => engine.id === wanted.workflow_id);
       if (!found) return report.skip("workflow_id", t("clips.again_unknown"));

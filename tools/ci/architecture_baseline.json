@@ -42,7 +42,7 @@
       "broad_excepts": 3
     },
     "src/api/webui_resources.py": {
-      "broad_excepts": 5
+      "broad_excepts": 4
     },
     "src/api/webui_runtime_identity.py": {
       "broad_excepts": 5

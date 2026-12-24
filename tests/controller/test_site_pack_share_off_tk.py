@@ -152,7 +152,7 @@ def test_the_catalog_is_built_on_a_worker_and_delivered_through_the_ui_dispatche
     assert _texts(status)[-1] == _SHARED_TEXT
 
 
-def test_app_start_lists_no_pack_on_the_calling_thread(tmp_path, monkeypatch):
+def test_site_start_lists_no_pack_on_the_calling_thread(tmp_path, monkeypatch):
     app = _app(tmp_path, [_pack(tmp_path, "alpha")])
     app.job_service = Mock()
     app._config_manager.load_settings = lambda: {"output_dir": str(tmp_path)}
@@ -229,3 +229,43 @@ def test_a_closed_thread_registry_does_not_raise_into_the_ui_callback(tmp_path, 
     dialog._share_packs(session)
 
     assert session.pack_catalog is None
+
+
+def test_the_site_starts_when_opened_and_not_before(tmp_path, monkeypatch):
+    app = _app(tmp_path, [])
+    app.job_service = Mock()
+    app._config_manager.load_settings = lambda: {"output_dir": str(tmp_path)}
+    register, listener = Mock(), Mock()
+    monkeypatch.setattr(site_connection_dialog, "register_protocol", register)
+    monkeypatch.setattr(site_connection_dialog, "SiteListener", listener)
+    monkeypatch.setattr(site_connection_dialog, "tk", Mock())
+    monkeypatch.setattr(site_connection_dialog, "ttk", Mock())
+    dialog = _dialog(app, monkeypatch, tmp_path)
+    monkeypatch.setattr(dialog, "_tick", Mock())
+    phone = dialog._phone
+    phone.start.assert_not_called()
+    register.assert_not_called()
+    listener.assert_not_called()
+
+    dialog.open()
+
+    phone.start.assert_called_once()
+    register.assert_called_once()
+    listener.assert_called_once()
+    assert dialog.connection is not None and dialog.dialog is not None
+    dialog.open()  # already open: raised, not started again
+    listener.assert_called_once()
+    dialog.shutdown()
+    listener.return_value.begin_shutdown.assert_called_once_with()
+
+
+def test_shutdown_is_clean_when_the_site_was_never_opened(tmp_path, monkeypatch):
+    from src.app.site_phone_connector import SitePhoneConnector
+
+    dialog = _dialog(_app(tmp_path, []), monkeypatch, tmp_path)
+    dialog._phone = SitePhoneConnector(Mock(), Mock())  # the real one, never started
+
+    dialog.shutdown()
+
+    assert dialog._phone._thread is None
+    assert dialog.listener is None and dialog.connection is None and dialog.dialog is None

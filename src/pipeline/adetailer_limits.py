@@ -22,7 +22,7 @@ ADETAILER_NUMBERS: tuple[AdetailerNumber, ...] = (
     AdetailerNumber("confidence", "Confidence", 0.0, 1.0, 0.01, face=0.35, hands=0.30),
     AdetailerNumber("steps", "Steps", 1, 150, 1, face=14, hands=12),
     AdetailerNumber("cfg", "CFG", 1.0, 24.0, 0.1, face=5.5, hands=5.0),
-    AdetailerNumber("denoising", "Denoising", 0.0, 1.0, 0.01, face=0.32, hands=0.25),
+    AdetailerNumber("denoising", "Denoise", 0.0, 1.0, 0.01, face=0.32, hands=0.25),
     AdetailerNumber("padding", "Padding", 0, 256, 1, face=32, hands=16),
     AdetailerNumber("mask_blur", "Mask Blur", 0, 64, 1, face=6, hands=4),
     AdetailerNumber("dilate_erode", "Dilate / Erode", -64, 64, 1, face=4, hands=6),

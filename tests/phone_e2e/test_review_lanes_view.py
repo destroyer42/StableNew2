@@ -249,6 +249,41 @@ def test_mark_done_sends_a_keep_into_the_done_lane(phone, gateway) -> None:
     assert decision["lane"] == {"id": "done"} and decision["verdict"] == "keep"
 
 
+def watch_hint(phone) -> None:
+    """Note every time the swipe hint is shown, also one that is gone when the finger lifts."""
+
+    phone.locator(".stage").evaluate(
+        """stage => {
+            window.hints = [];
+            const note = () => {
+                const hint = stage.querySelector(".hint");
+                if (!hint.hidden) window.hints.push(hint.textContent);
+            };
+            new MutationObserver(note).observe(stage, { subtree: true, attributes: true });
+        }"""
+    )
+
+
+def test_a_right_swipe_on_a_lane_item_that_is_not_held_does_nothing(phone, gateway) -> None:
+    start(phone, gateway)
+    open_rework(phone)
+    rows(phone, "Waiting").nth(1).click()
+    expect(hook(phone, "lanes.done")).to_be_visible()
+    watch_hint(phone)
+
+    swipe(phone, 220, 0)
+
+    assert phone.evaluate("window.hints") == []
+    assert decisions(gateway.outbox()) == []
+    expect(hook(phone, "core.undo")).to_have_count(0)
+    expect(hook(phone, "lanes.done")).to_be_visible()
+
+    swipe(phone, -220, 0)  # left still asks for the reasons of a Delete
+
+    assert phone.evaluate("window.hints") != []
+    expect(phone.locator("#sheet")).to_be_visible()
+
+
 def test_fix_opens_the_action_sheet_from_the_row_and_from_the_item_screen(phone, gateway) -> None:
     refs = start(phone, gateway)
     open_rework(phone)

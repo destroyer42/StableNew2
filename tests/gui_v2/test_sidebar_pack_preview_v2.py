@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from src.gui.prompt_pack_adapter_v2 import PromptPackAdapterV2
+from src.gui.prompt_pack_list_manager import PromptPackListManager
 from src.gui.sidebar_panel_v2 import PromptPackSummary, SidebarPanelV2
 from src.promptpacks.storage import CURRENT_PROMPTPACK_SCHEMA_VERSION
 
@@ -246,5 +247,42 @@ def test_refresh_prompt_packs_lists_only_native_json_packs_and_ignores_txt(tmp_p
         (row,) = panel.pack_listbox.get(0, "end")
         assert "alpha" in row
         assert [summary.path.suffix for summary in panel._prompt_summaries] == [".json"]
+    finally:
+        root.destroy()
+
+
+@pytest.mark.gui
+def test_refresh_drops_old_pushed_names_and_keeps_chosen_list(tmp_path):
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    for name in ("alpha", "beta", "gamma"):
+        _write_native_pack(packs / f"{name}.json", "first prompt")
+    lists = PromptPackListManager(tmp_path / "lists.json")
+    lists.save_list("a-other", ["alpha"])
+    lists.save_list("b-chosen", ["beta", "gamma", "delta"])
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk not available: {exc}")
+    root.withdraw()
+    try:
+        panel = SidebarPanelV2(
+            root, prompt_pack_adapter=PromptPackAdapterV2(packs), pack_list_manager=lists
+        )
+        panel.set_pack_names(["alpha", "beta", "gamma"])  # as the controller does at start
+        panel.pack_list_var.set("b-chosen")
+        panel.refresh_prompt_packs()
+        assert panel._current_pack_names == ["beta", "gamma"]
+        panel.pack_listbox.selection_set(1)
+
+        _write_native_pack(packs / "delta.json", "saved later")
+        (packs / "beta.json").unlink()
+        panel.refresh_prompt_packs()
+
+        assert panel.pack_list_var.get() == "b-chosen"
+        assert panel._current_pack_names == ["delta", "gamma"]
+        selected = panel.pack_listbox.curselection()
+        assert [panel._current_pack_names[i] for i in selected] == ["gamma"]
     finally:
         root.destroy()

@@ -1,21 +1,23 @@
 ---
 id: video.svd.output
-name: Output
-what: Selects whether SVD exports a video file, GIF, or raw frames. This changes packaging and downstream usability, not the core motion generation itself.
-where: 'PC: SVD Img2Vid tab, Settings.'
+name: SVD output
+what: "Whether SVD writes a clip file, a GIF or the single frames. The motion is the same."
+when: "Choose by what you do with the result next."
+cost: "Time: not measured."
+where: "PC: SVD Img2Vid tab, Settings."
 settings:
-- id: video.svd.loop_mode
-  name: Loop
-  what: Ping-pong plays the clip forward and then backward, joining back onto its first frame, so a short ambient shot reads longer and loops cleanly. None exports the clip as generated.
-- id: video.svd.extend_seconds
-  name: Extend to (s)
-  what: Repeats the clip (whole cycles, so the loop point stays seamless) until it lasts at least this many seconds. 0 turns it off. The export is rounded up to a whole cycle and the manifest records the mode.
-- id: video.svd.route
-  name: Route
-  what: Controls where the produced artifacts are routed for follow-up work. Pick the route that matches whether you want reprocess-style follow-up, dedicated SVD output review, or test isolation.
-- id: video.svd.save_frames
-  name: Save frames
-  what: Keeps the individual generated frames on disk in addition to packaged outputs. Enable it when you need later inspection or clip assembly, disable it when you only want the final packaged result.
-draft: true
-checked: '2026-12-23'
+  - id: video.svd.loop_mode
+    name: Loop
+    what: "Ping-pong plays forward then backward, back to the first frame, so a short shot loops cleanly. None saves it as made."
+  - id: video.svd.extend_seconds
+    name: Extend to (s)
+    what: "Repeats the clip in whole cycles until it lasts at least this many seconds. 0 turns it off."
+  - id: video.svd.route
+    name: Route
+    what: "Where the results go for the next step: reprocessing, SVD review or testing."
+  - id: video.svd.save_frames
+    name: Save frames
+    what: "Also keeps every frame as a file. Turn it on to inspect or reuse them."
+related: [video.svd]
+checked: "2026-12-24"
 ---

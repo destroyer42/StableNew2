@@ -215,6 +215,10 @@ jobs:
       run: |
         python tools/ci/check_controller_surface.py
 
+    - name: New tests without an assertion (warning only)
+      if: github.event_name == 'pull_request' && steps.plan.outputs.cheap_path != 'true'
+      run: python tools/ci/assertion_warnings.py --base ${{ github.event.pull_request.base.sha }}
+
     - name: Lint (Ruff) — required
       if: steps.plan.outputs.cheap_path != 'true'
       run: |

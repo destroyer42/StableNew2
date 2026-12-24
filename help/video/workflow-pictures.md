@@ -1,15 +1,18 @@
 ---
 id: video.workflow.end_anchor
 name: End Anchor
-what: Optional image that the sequence should move toward. Use it only for workflows designed to honor end-state guidance.
-where: 'PC: Video Workflow tab.'
+aliases: [end picture]
+what: "A picture the clip should move toward."
+when: "Use it only with an engine made to reach an end picture."
+cost: "Time: not measured."
+where: "PC: Video Workflow tab."
 settings:
-- id: video.workflow.mid_anchors
-  name: Mid Anchors
-  what: Optional semicolon-separated guide images for intermediate beats. Add them when a workflow supports staged transitions and the sequence needs stronger structural guidance across time.
-- id: video.workflow.pose_video
-  name: Driving video file
-  what: A short clip of a person moving. Its body motion is transferred to the character in the source image; the clip is not changed and no pose extraction is needed. Only workflows that transfer motion from a video show this field. If the clip is shorter than the chosen frame count, its last frame is held.
-draft: true
-checked: '2026-12-23'
+  - id: video.workflow.mid_anchors
+    name: Mid Anchors
+    what: "Extra guide pictures for moments in between, separated by semicolons. For engines that support stages."
+  - id: video.workflow.pose_video
+    name: Driving clip
+    what: "A short clip of a person moving. Its body motion is moved onto the character in the source picture. If it is too short, its last frame is held."
+related: [video.workflow]
+checked: "2026-12-24"
 ---

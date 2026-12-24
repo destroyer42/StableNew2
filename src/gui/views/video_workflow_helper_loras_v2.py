@@ -193,6 +193,19 @@ class HelperLorasPanel(ttk.Frame):
         finally:
             self._writing = False
 
+    def may_leave_out(self, engine: str, ask: Callable[[str, str], bool]) -> bool:
+        """Before Queue: the hidden rows of an engine without helpers may still hold a choice, which would be left out
+        of the job without a word. ``True`` when nothing is lost or the operator says to queue without them."""
+
+        if self._projection or self._new_clip:
+            return True  # the rows are sent, or hold only the last engine's untouched defaults
+        names = [var.get() for var in self.helper_vars if var.get() != _NONE]
+        return not names or ask(
+            "Helper LoRAs",
+            f"{engine} does not take helper LoRAs, so {' and '.join(names)} will not be used. "
+            "Queue without them?",
+        )
+
     def summary(self) -> list[str]:
         parts = []
         for slot in self.value() or ():

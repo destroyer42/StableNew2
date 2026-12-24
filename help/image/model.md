@@ -1,15 +1,19 @@
 ---
 id: image.model
-name: Model
-what: Chooses the checkpoint used as the generation baseline. Switch models when style, anatomy, or composition bias is wrong for the prompt. Model changes usually have the largest quality and compatibility impact.
-where: 'PC: Pipeline tab, Base Generation, and the txt2img card.'
+name: Picture model
+aliases: [checkpoint]
+what: "The model file that makes the picture. It decides style and what the app can do with it."
+when: "Change it when the style or anatomy is wrong for your prompt."
+cost: "Loading another model takes time. Time: not measured."
+watch_out: "Settings that suit one model can spoil another. Use the model's own recipe."
+where: "PC: Pipeline tab, Base Generation, and the txt2img card."
 settings:
-- id: image.model.vae
-  name: VAE
-  what: Controls the VAE used for encode and decode. Leave this on the model default unless colors or contrast look wrong, or a workflow explicitly requires a matching VAE.
-- id: image.model.clip_skip
-  name: Clip skip
-  what: Skips later text-encoder layers before prompt conditioning. Raise it only when a model or LoRA expects it; otherwise keep the default because the wrong value can reduce prompt fidelity or produce odd styling.
-draft: true
-checked: '2026-12-23'
+  - id: image.model.vae
+    name: VAE
+    what: "The part that turns the model's work into a picture. Leave it on the model's own unless colors or contrast look wrong."
+  - id: image.model.clip_skip
+    name: Clip skip
+    what: "Skips the last text-encoder layers when reading the prompt. Change it only when a model or LoRA asks for it; a wrong one gives odd results."
+related: [image.cfg, image.steps]
+checked: "2026-12-24"
 ---

@@ -32,6 +32,7 @@ from src.assets.compatibility import (
     CompatibilityStatus,
     ModelFamily,
 )
+from src.assets.presence import prefer_present
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
 #: Exact normalized values (lowercase, ``/`` separators) that identify FLUX.2 Klein 4B. The distilled model
@@ -340,14 +341,18 @@ def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
     from src.assets import AssetKind
 
     wanted = str(name or "").strip().lower().replace("\\", "/")
-    matches = [
-        record
+    named = [
+        (record, paths)
         for record in snapshot.records_for(AssetKind.LORA)
-        if any(
-            location.kind is AssetKind.LORA and wanted in _name_keys(location)
-            for location in record.locations
+        if (
+            paths := [
+                location.path
+                for location in record.locations
+                if location.kind is AssetKind.LORA and wanted in _name_keys(location)
+            ]
         )
     ]
+    matches = [record for record, _paths in prefer_present(named, lambda item: item[1])]
     if not matches:
         return None, f"LoRA '{name}' was not found in StableNew's local asset registry"
     if len(matches) > 1:

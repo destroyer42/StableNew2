@@ -85,7 +85,7 @@ def test_deferred_gateway_shows_waiting_then_the_real_status(tk_root) -> None:
     dialog._dialog.destroy()
 
 
-def test_site_default_start_is_idempotent_and_opening_early_starts_it() -> None:
+def test_site_default_start_is_idempotent() -> None:
     calls: list[str] = []
     fake = SimpleNamespace(
         _default_started=False,

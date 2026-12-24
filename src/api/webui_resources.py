@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -34,7 +35,15 @@ class WebUIResource:
     picker: PickerEvidence | None = None
 
 
-_VAE_SUFFIXES = frozenset({".safetensors", ".sft", ".pt", ".ckpt", ".gguf"})
+# What the managed Forge (Neo) reads from each model folder.
+_CHECKPOINT_SUFFIXES = frozenset({".ckpt", ".safetensors", ".gguf"})
+_VAE_SUFFIXES = frozenset({".ckpt", ".pt", ".pth", ".bin", ".safetensors", ".sft", ".gguf"})
+_UPSCALER_SUFFIXES = frozenset({".pt", ".pth", ".safetensors"})
+
+# Bounds on one folder walk, far above any real model library.
+_MAX_DEPTH = 8
+_MAX_FOLDERS = 2000
+_MAX_FILES = 20000
 
 # Marks "no client argument supplied" so an explicit ``client=None`` can mean filesystem-only.
 DEFAULT_CLIENT: Any = object()
@@ -96,26 +105,27 @@ class WebUIResourceService:
         return resources
 
     def _models_on_disk(self) -> list[WebUIResource]:
+        """The checkpoints in the folder and its subfolders, named as Forge names them."""
+
         model_dir = self.root_path / "models" / "Stable-diffusion"
         resources: list[WebUIResource] = []
-        if not model_dir.exists():
-            return resources
-        for ext in ("*.ckpt", "*.safetensors"):
-            for file in model_dir.glob(ext):
-                # A linked ``models`` folder (kept on another drive) is fine; a single file linked away is not.
-                try:
-                    inside = file.resolve().is_relative_to(model_dir.resolve())
-                except Exception:  # as before: an unresolvable file is left out
-                    inside = False
-                if inside:
-                    resources.append(
-                        WebUIResource(
-                            type=WebUIResourceType.MODEL,
-                            name=file.stem,
-                            display_name=file.stem,
-                            raw={"path": str(file)},
-                        )
-                    )
+        for file in _model_files(model_dir, _CHECKPOINT_SUFFIXES):
+            if file.name.endswith((".vae.ckpt", ".vae.safetensors")):  # Forge lists these as VAEs
+                continue
+            name = display_name = file.stem
+            parts = file.relative_to(model_dir).parts
+            if len(parts) > 1:
+                # Forge's ``model_name`` and title for ``sub/file.safetensors``: ``sub_file`` and the relative path.
+                name = os.path.splitext("_".join(parts))[0]
+                display_name = os.path.join(*parts)
+            resources.append(
+                WebUIResource(
+                    type=WebUIResourceType.MODEL,
+                    name=name,
+                    display_name=display_name,
+                    raw={"path": str(file)},
+                )
+            )
         return resources
 
     def _remember(self, key: str, resources: list[WebUIResource]) -> None:
@@ -169,21 +179,25 @@ class WebUIResourceService:
         """The VAEs to offer without a backend: its last answer (files still there) and files added since."""
 
         saved = self._saved(WebUIResourceType.VAE, "vaes") if self.client is not None else []
-        vae_dir = self.root_path / "models" / "VAE"
-        resources = []
-        for file in vae_dir.glob("*"):
-            # Beside a saved list, skip the notes and previews in the folder: Forge never listed those.
-            if file.is_file() and (not saved or file.suffix.lower() in _VAE_SUFFIXES):
-                name = normalize_vae_config_value(file.name)
-                resources.append(
-                    WebUIResource(
-                        type=WebUIResourceType.VAE,
-                        name=name,
-                        display_name=name,
-                        raw={"path": str(file)},
-                    )
-                )
-        return _with_new_files(saved, resources)
+        # Forge names a VAE by its bare file name at any depth, and also takes ``*.vae.*`` beside the checkpoints.
+        files = [
+            file
+            for file in _model_files(
+                self.root_path / "models" / "Stable-diffusion", _VAE_SUFFIXES, hidden=False
+            )
+            if file.stem.endswith(".vae")
+        ]
+        files += _model_files(self.root_path / "models" / "VAE", _VAE_SUFFIXES, hidden=False)
+        resources: dict[str, WebUIResource] = {}
+        for file in files:
+            name = normalize_vae_config_value(file.name)
+            resources[name] = WebUIResource(
+                type=WebUIResourceType.VAE,
+                name=name,
+                display_name=name,
+                raw={"path": str(file)},
+            )
+        return _with_new_files(saved, list(resources.values()))
 
     def list_hypernetworks(self) -> list[WebUIResource]:
         try:
@@ -255,28 +269,65 @@ class WebUIResourceService:
         return self.offline_upscalers()
 
     def offline_upscalers(self) -> list[WebUIResource]:
-        """The backend's last list (it names the built-in upscalers too), else the folder's files."""
+        """The backend's last list (it names the built-in upscalers too) and files added since."""
 
-        saved = self.saved_lists.names("upscalers")
-        if saved:
-            return [
-                WebUIResource(WebUIResourceType.UPSCALER, name, name, raw={"saved_copy": True})
-                for name in saved
-            ]
-        up_dir = self.root_path / "models" / "ESRGAN"
-        resources = []
-        for file in up_dir.glob("*"):
-            if file.is_file():
-                name = file.stem
-                resources.append(
-                    WebUIResource(
-                        type=WebUIResourceType.UPSCALER,
-                        name=name,
-                        display_name=name,
-                        raw={"path": str(file)},
-                    )
-                )
-        return resources
+        saved = [
+            WebUIResource(WebUIResourceType.UPSCALER, name, name, raw={"saved_copy": True})
+            for name in self.saved_lists.names("upscalers")
+        ]
+        # The managed Forge reads upscaler files from this one folder and its subfolders, named by file stem.
+        resources: dict[str, WebUIResource] = {}
+        for file in _model_files(self.root_path / "models" / "ESRGAN", _UPSCALER_SUFFIXES):
+            resources.setdefault(
+                file.stem,
+                WebUIResource(
+                    type=WebUIResourceType.UPSCALER,
+                    name=file.stem,
+                    display_name=file.stem,
+                    raw={"path": str(file)},
+                ),
+            )
+        return _with_new_files(saved, list(resources.values()))
+
+
+def _model_files(folder: Path, suffixes: frozenset[str], *, hidden: bool = True) -> Iterator[Path]:
+    """Model files in ``folder`` and below, shallowest first; ``hidden=False`` skips dot names.
+
+    Folder links are followed, but never back into a folder already on the way down. A single file linked
+    to somewhere outside the folder is left out. Nothing is opened.
+    """
+
+    top = os.path.realpath(folder)
+    pending: list[tuple[str, tuple[str, ...]]] = [(os.fspath(folder), (top,))]
+    files = 0
+    for current, chain in pending:  # grows while it is read: breadth first
+        try:
+            with os.scandir(current) as scan:
+                entries = sorted(scan, key=lambda entry: entry.name.casefold())
+        except OSError:
+            continue
+        for entry in entries:
+            if not hidden and entry.name.startswith("."):
+                continue
+            try:
+                if entry.is_dir():
+                    real = os.path.realpath(entry.path)
+                    fits = len(chain) <= _MAX_DEPTH and len(pending) < _MAX_FOLDERS
+                    if fits and real not in chain:
+                        pending.append((entry.path, (*chain, real)))
+                    continue
+                if os.path.splitext(entry.name)[1].lower() not in suffixes or not entry.is_file():
+                    continue
+                if entry.is_symlink():
+                    target = Path(os.path.realpath(entry.path))
+                    if not (target.is_relative_to(top) or target.is_relative_to(chain[-1])):
+                        continue
+            except OSError:
+                continue
+            yield Path(entry.path)
+            files += 1
+            if files >= _MAX_FILES:
+                return
 
 
 def _with_new_files(

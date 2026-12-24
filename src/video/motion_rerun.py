@@ -211,10 +211,17 @@ def _form_finishing(frozen: Any) -> dict[str, Any]:
 
     block = dict(_mapping(frozen))
     if "upscale" in block:
-        if _mapping(block["upscale"]).get("pass_id") == RELAYVSR_PASS.pass_id:
+        upscale = _mapping(block["upscale"])
+        if upscale.get("pass_id") == RELAYVSR_PASS.pass_id:
             block["upscale_method"] = UPSCALE_RELAYVSR
+            if upscale.get("detail") is not None:
+                block["upscale_detail"] = upscale["detail"]
         block["upscale"] = True
     if "deflicker" in block:
+        deflicker = _mapping(block["deflicker"])
+        for key in ("strength", "direction", "threshold"):
+            if deflicker.get(key) is not None:
+                block[f"deflicker_{key}"] = deflicker[key]
         block["deflicker"] = True
     return block
 
