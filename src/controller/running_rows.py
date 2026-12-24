@@ -52,7 +52,8 @@ def running_summary(job: Any) -> UnifiedJobSummary | None:
             started = getattr(job, "started_at", None)
             summary = replace(summary, status=text.upper(), started_at=started)
         return summary
-    except Exception as exc:  # noqa: BLE001 - a row that cannot be shown must not stop the job's own events
+    except (AttributeError, LookupError, TypeError, ValueError) as exc:
+        # A row that cannot be shown must not stop the job's own events.
         logger.warning("Failed to convert running job %s to UnifiedJobSummary: %s", job.job_id, exc)
         return None
 

@@ -286,7 +286,7 @@
       "broad_excepts": 1
     },
     "src/controller/pipeline_controller.py": {
-      "broad_excepts": 42
+      "broad_excepts": 41
     },
     "src/controller/pipeline_controller_services/history_handoff_service.py": {
       "broad_excepts": 1
