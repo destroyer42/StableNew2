@@ -1,7 +1,7 @@
 """The Qwen-Image-Edit-2511 ComfyUI API-format graph, shared by the app and the qualification harnesses (pure; no I/O).
 
-One graph and one digest rule for everything that edits a picture with 2511: the app's edit job (``comfy_qwen_edit``) and,
-through ``tools.qualification.qwen_edit_graph``, the harnesses. It is the core ComfyUI blueprint ``Image Edit (Qwen 2511)``
+One graph and one digest rule for everything that edits a picture with 2511: the app's edit job (``comfy_qwen_edit``) and
+the harnesses that scored it. It is the core ComfyUI blueprint ``Image Edit (Qwen 2511)``
 with the Lightning step LoRA laid on the model, and it uses core nodes only.
 
 Wiring: ``UNETLoader -> LoraLoaderModelOnly -> ModelSamplingAuraFlow -> CFGNorm`` is the model; ``TextEncodeQwenImageEditPlus``
