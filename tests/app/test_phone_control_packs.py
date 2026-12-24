@@ -484,10 +484,8 @@ def test_instantid_from_the_phone_compiles_to_exactly_both_units_and_is_shown_fi
 def test_the_packs_and_the_runs_settings_are_listed_by_name(site, tmp_path):
     from src.app.phone_control.run_pack import descriptor_set
 
-    folder = tmp_path / "more"
-    folder.mkdir()
     site.app.packs = [
-        PromptPackInfo(name, write_pack(folder, name)) for name in ("set 10", "Set 2", "alpha")
+        PromptPackInfo(name, write_pack(tmp_path, name)) for name in ("set 10", "Set 2", "alpha")
     ]
     listed = build_sections(site.context)[0].body["packs"]
     assert [pack["label"] for pack in listed] == ["alpha", "Set 2", "set 10"]

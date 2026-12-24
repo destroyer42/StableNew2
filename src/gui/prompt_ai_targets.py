@@ -45,7 +45,9 @@ def prompt_ai_target_projections(
         choices[name] = (label, projection)
         if len(choices) == _MAX_TARGETS:
             break
-    places = {name: place for place, name in enumerate(map(normalize, shown))}
+    places: dict[str, int] = {}
+    for place, name in enumerate(map(normalize, shown)):
+        places.setdefault(name, place)  # a name listed twice counts where it is first
     return dict(sorted(choices.items(), key=lambda item: places.get(item[0], len(places))))
 
 

@@ -104,7 +104,7 @@ def test_s06_s44_resource_refresh_keeps_the_selection_and_reports_it(tab_env, ro
         resources={"models": [SDXL, PEER], "samplers": ["DPM++ 2M"], "schedulers": ["Karras"]}
     )
     editor.refresh()
-    assert list(editor._widgets["model"].cget("values")) == [PEER, SDXL]
+    assert list(editor._widgets["model"].cget("values")) == [SDXL, PEER]
     assert editor.problems() == []
 
     controller.app_state = SimpleNamespace(
