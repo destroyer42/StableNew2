@@ -173,13 +173,19 @@ def recipe_compile_options(pipeline: Any, enabled: bool | None = None) -> dict[s
 
 
 def build_with_recipes(
-    pipeline: Any, builder: Any, entries: list[Any], overrides: dict[str, Any]
+    pipeline: Any,
+    builder: Any,
+    entries: list[Any],
+    overrides: dict[str, Any],
+    extras_fit: Any | None = None,
 ) -> list[Any]:
     """Compile Add to Job or a phone pack run. ``overrides``: this run's app-wide text, and ``recipe_extras`` on/off."""
 
     if builder is None:
         return []
     extras = recipe_compile_options(pipeline, overrides.pop("recipe_extras", None))
+    if extras_fit is not None:
+        extras["extras_fit"] = extras_fit
     return list(builder.build_jobs(overlay_current_policy(pipeline, entries, overrides), **extras))
 
 

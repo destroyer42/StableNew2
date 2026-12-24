@@ -32,6 +32,7 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
     ModelRecipe,
     capture_recipe_context,
     model_facts,
+    known_family,
     resolve_recipes,
     with_recipe,
 )
@@ -43,7 +44,9 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     ModelSettings,
     decide_settings,
     with_model_settings,
+    with_pack_settings,
 )
+from src.controller.app_controller_services.pack_run_settings import pack_family_settings
 from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.batch_extras_fit import (
@@ -56,6 +59,7 @@ from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
 from src.pipeline.recipe_extras import record_extras_lines
+from src.promptpacks.model_sections import merge_settings
 from src.utils.checkpoint_identity import checkpoint_key
 
 log = logging.getLogger(__name__)
@@ -134,6 +138,8 @@ class BatchCell:
     #: Recipe settings the PromptPack's own saved settings replaced in this cell.
     #: What was decided for this cell's model.
     settings: ModelSettings | None = None
+    #: The pack's ``model_settings`` for this model's family, when it has any (they were applied).
+    pack_settings: Mapping[str, Any] | None = None
     #: Why Queue would refuse a compiled job, once per refused job. The cell's other jobs are still queued.
     refused: tuple[str, ...] = ()
     #: The pack's LoRAs and embeddings this model cannot use: ``(kind, name) -> reason``.
@@ -365,14 +371,6 @@ def cell_stage_flags(base: BatchBase, request: BatchRequest) -> dict[str, bool]:
     return flags
 
 
-def _known_family(facts: ModelFacts, recipe: ModelRecipe | None) -> str:
-    """The model's family; where no evidence names it, the one a recipe for this very file does."""
-
-    if facts.family == "unknown" and recipe is not None and recipe.family:
-        return recipe.family
-    return facts.family
-
-
 def compile_cells(
     request: BatchRequest,
     base: BatchBase,
@@ -394,7 +392,7 @@ def compile_cells(
         model: decide_settings(known, use_recipes=request.use_recipes, override=override)
         for model, known in facts.items()
     }
-    families = {model: _known_family(known, recipes.get(model)) for model, known in facts.items()}
+    families = {model: known_family(known, recipes.get(model)) for model, known in facts.items()}
     embeddings = EmbeddingFamilies() if needs_extras_fit(families.values()) else None
     cells: list[BatchCell] = []
     for source in sources:
@@ -410,15 +408,28 @@ def compile_cells(
                     draft = replace(draft, stage_overrides=None)
                 if choice.source == SOURCE_PACK and request.use_recipes:
                     draft = with_recipe(draft, recipes.get(model))  # the SDXL family size
+                # PMF-BATCH-SETTINGS: the pack's own settings for this family, over its basic ones and over what the
+                # model would get without them; under the Pipeline settings when the owner ticked the override.
+                own = (
+                    pack_family_settings(source.pack.path, families[model])
+                    if source.pack is not None
+                    else None
+                )
+                pack_config = deepcopy(dict(source.pack_config or {}))
+                if own:
+                    pack_config = merge_settings(pack_config, own)
+                    cell = replace(cell, pack_settings=own)
                 config = build_pack_config(
                     deepcopy(draft),
-                    deepcopy(dict(source.pack_config or {})),
+                    pack_config,
                     flags,
                     randomizer,
                 )
                 config = with_model_settings(with_model(config, model), choice.values)
                 if choice.drop_variation:
                     reset_seed_variation(config)
+                if own and choice.source != SOURCE_PIPELINE:
+                    config = with_pack_settings(config, own)
                 entries = build_pack_entries(
                     source.pack_id,
                     source.pack,
@@ -539,10 +550,14 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
                     "model": cell.model,
                     "model_key": checkpoint_key(cell.model),
                     "recipe": recipe.provenance()
-                    if recipe is not None and recipe.applies and _used_recipe(plan.request, cell)
+                    if recipe is not None
+                    and recipe.applies
+                    and _used_recipe(plan.request, cell)
+                    and not _pack_replaced(cell)
                     else None,
                     "settings_source": cell.settings.source if cell.settings else "",
-                    "model_settings": dict(cell.settings.values) if cell.settings else {},
+                    "model_settings": _cell_values(cell),
+                    **({"pack_settings": True} if cell.pack_settings else {}),
                     **({"extras_left_out": left_out} if left_out else {}),
                 },
                 "settings": "model_recipes" if plan.request.use_recipes else "pipeline_tab",
@@ -551,6 +566,19 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
             }
             stamped.append(with_provenance_metadata(record, metadata))
     return stamped
+
+
+def _pack_replaced(cell: BatchCell) -> dict[str, Any]:
+    """The model's decided values that the pack's own settings replaced (none under the Pipeline override)."""
+
+    values = dict(cell.settings.values) if cell.settings else {}
+    own = dict((cell.pack_settings or {}).get("txt2img") or {})
+    return {key: own[key] for key, value in values.items() if key in own and own[key] != value}
+
+
+def _cell_values(cell: BatchCell) -> dict[str, Any]:
+    values = dict(cell.settings.values) if cell.settings else {}
+    return {**values, **_pack_replaced(cell)}
 
 
 def batch_identity(source: Any) -> dict[str, Any] | None:

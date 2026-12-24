@@ -20,6 +20,7 @@ from typing import Any
 
 from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
 from src.learning.compatibility_probe import RECIPES
+from src.promptpacks.model_sections import merge_settings
 
 SOURCE_RECIPE = "recipe"
 SOURCE_FAMILY = "family"
@@ -143,3 +144,9 @@ def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) ->
     for section in (result, result["txt2img"]):
         section.update({key: value for key, value in mirrors.items() if key in section})
     return result
+
+
+def with_pack_settings(config: Mapping[str, Any], own: Mapping[str, Any]) -> dict[str, Any]:
+    """``config`` with the pack's ``model_settings`` for the family over it, mirrors of txt2img values included."""
+
+    return with_model_settings(merge_settings(config, own), own.get("txt2img") or {})
