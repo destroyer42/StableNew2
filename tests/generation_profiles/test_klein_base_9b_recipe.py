@@ -46,7 +46,7 @@ def test_exact_file_gets_the_undistilled_recipe_not_sdxl_settings():
 
 def test_steps_are_credited_to_our_comparison_and_the_rest_to_the_publisher():
     profile = baseline_catalog().exact_profile(IDENTITY)
-    sources = {note.fields[0]: note.source for note in profile.evidence}
+    sources = {note.fields[0]: note.source_class for note in profile.evidence}
     assert sources.pop("steps") == SOURCE_STABLENEW_TESTED
     assert set(sources) == set(KLEIN_BASE_9B_SETTINGS) - {"steps"}
     assert set(sources.values()) == {SOURCE_OFFICIAL}
