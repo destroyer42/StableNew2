@@ -70,6 +70,8 @@ def frame(
         )
     )
     built.opened = opened
+    built.open_character(made.character_id)
+    built.show_step(2)
     yield built
     built.destroy()
 
@@ -172,6 +174,7 @@ def test_eight_pictures_leave_no_room(
     )
     built = CharacterTrainingFrame(tk_root, shelf=shelf)
     try:
+        built.open_character(made.character_id)
         built.show_step(2)
         assert built.reference_panel.buttons["choose"].instate(["disabled"])
         assert built.reference_panel.buttons["make"].instate(["!disabled"])
