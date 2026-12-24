@@ -7,6 +7,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
@@ -47,6 +49,25 @@ def test_a_new_file_lands_in_exactly_one_part_with_nothing_to_list(tmp_path: Pat
 
     assert sum(part.count(new) for part in parts) == 1
     assert sorted(file for part in parts for file in part) == shards.test_files(tmp_path)
+
+
+def test_leaving_the_unsteady_files_out_drops_them_and_nothing_else(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert set(shards.UNSTEADY) <= set(shards.test_files()), "a listed file is gone or renamed"
+    ran: list[str] = []
+    for part in range(COUNT):
+        args = ["--shards", str(COUNT), "--shard", str(part), "--without-unsteady"]
+        assert shards.main(args) == 0
+        ran += capsys.readouterr().out.split()
+    assert sorted(ran) == sorted(set(shards.test_files()) - set(shards.UNSTEADY))
+
+
+def test_the_workflow_leaves_them_out_only_when_the_plan_says_so() -> None:
+    assert "phone_unsteady: ${{ steps.plan.outputs.phone_unsteady }}" in WORKFLOW
+    assert "UNSTEADY: ${{ needs.required.outputs.phone_unsteady }}" in JOB
+    assert 'if [ "$UNSTEADY" = "false" ]; then left_out="--without-unsteady"; fi' in JOB
+    assert "--shard ${{ matrix.shard }} $left_out > phone-e2e-files.txt" in JOB
 
 
 def test_the_recorded_times_balance_the_parts() -> None:
