@@ -20,7 +20,6 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
-from src.pipeline.card_settings import USE_BASE_MODEL_LABEL
 from src.utils import shared_ranges as ranges
 from src.utils.webui_resource_names import normalize_vae_config_value, vae_names_match
 
@@ -728,7 +727,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         return upscalers or ["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"]
 
     # PR-GUI-E: Hires model values builder
-    USE_BASE_MODEL_LABEL = USE_BASE_MODEL_LABEL
+    USE_BASE_MODEL_LABEL = "Use base model"
 
     def _hires_model_name(self) -> str:
         """The chosen second-pass model by its real name; as shown while the base model is used, which ignores it."""
