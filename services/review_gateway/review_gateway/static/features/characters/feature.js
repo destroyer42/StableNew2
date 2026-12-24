@@ -7,7 +7,7 @@
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { PICTURES } from "./pictures.js";
+import { PICTURES, PICTURE_SET } from "./pictures.js";
 import { walkNodes } from "./walk.js";
 
 const NAME = "characters";
@@ -33,10 +33,11 @@ async function untilSaved(id, revision) {
 
 // After a plan, a switch or a batch: the PC sends its new list by itself; it is read until it is another one.
 async function untilChanged() {
-  const before = section(PICTURES)?.revision;
+  const revisions = () => [PICTURES, PICTURE_SET].map((name) => section(name)?.revision).join();
+  const before = revisions(); // a training folder changes only the set
   for (let left = SAVED_TRIES; left; left -= 1) {
-    await Promise.all([refreshSection(PICTURES, 0), refreshSection(NAME, 0)]);
-    if (section(PICTURES)?.revision !== before) return;
+    await Promise.all([PICTURES, PICTURE_SET, NAME].map((name) => refreshSection(name, 0)));
+    if (revisions() !== before) return;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
@@ -144,7 +145,7 @@ const row = () =>
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await Promise.all([refreshSection(NAME), refreshSection(PICTURES)]);
+  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET].map((name) => refreshSection(name)));
 }
 
 export default {

@@ -107,6 +107,7 @@ SECTION_NAME = re.compile(
     r"|analytics/[0-9]{1,3}"
     r"|backend_status"
     r"|character_pictures"
+    r"|character_set"
     r"|character_starts"
     r"|characters"
     r"|face_match"
@@ -146,6 +147,7 @@ CONTROL_SECTIONS = (
     "lanes",
     "backend_status",
     "character_pictures",
+    "character_set",
     "character_starts",
     "characters",
     "face_match",
@@ -214,6 +216,7 @@ FEATURES = (
     "analytics",
     "backend_status",
     "character_pictures",
+    "character_set",
     "character_starts",
     "characters",
     "character_coach",

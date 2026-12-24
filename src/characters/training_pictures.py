@@ -1,5 +1,7 @@
 """Make and rate the training pictures of a character (CHAR-TRAIN-3B1): the plan, the batches and the answers.
 
+CHAR-TRAIN-3B2 adds what the kept set lacks, the pictures that fill it, and the training folder (``picture_export``).
+
 The Character Training tab and the phone's Characters page both use ``TrainingPictures`` and draw its ``view``, so they
 show the same state in the same words. Nothing here needs a window, a gateway or a GPU: a batch is a list of ordinary
 Review edit jobs, which the caller's ``submit`` hands to ``JobService``.
@@ -22,6 +24,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from src.characters import picture_export, picture_set
 from src.characters.dataset.faces import MAX_REFERENCES, NO_CUT_BUCKETS
 from src.characters.dataset.plan import PlanRefused, build_plan
 from src.characters.picture_rows import (
@@ -39,7 +42,7 @@ from src.characters.picture_rows import (
     count,
     failed_words,
     in_state,
-    next_batch,
+    items_of,
     row_text,
     state_of,
     table,
@@ -70,6 +73,7 @@ KEEP, REJECT = "keep", "reject"
 VALUE_MAX = 120
 LIST_MAX = 20
 OFF_SHOWN = 50
+NEXT, RETRY, MISSING = "queue", "retry", "missing"
 _ENDED = ("completed", "failed", "cancelled")
 _CHANGED = "The picture plan has changed. Look at it again."
 
@@ -158,6 +162,14 @@ class Batch:
     items: tuple[Mapping[str, Any], ...]
     records: tuple[Any, ...]
     retry: bool = False
+
+
+def _traits(character: Character) -> list[str]:
+    return [t for t in (*character.traits, character.build_phrase) if t.strip()]
+
+
+def _items(run: StepRun) -> list[Mapping[str, Any]]:
+    return items_of(run.inputs.plan["items"], run.rows)
 
 
 class TrainingPictures:
@@ -285,7 +297,7 @@ class TrainingPictures:
             "count": keep - keep // 5,
             "held_out": keep // 5,
             "references": [str(path) for path in files],
-            "traits": [t for t in (*character.traits, character.build_phrase) if t.strip()],
+            "traits": _traits(character),
             "lights": LIGHTS,
             "expressions": EXPRESSIONS,
             **lists,
@@ -327,15 +339,38 @@ class TrainingPictures:
 
     # ------------------------------------------------------------------ a batch
 
-    @staticmethod
-    def _due(run: StepRun, *, retry: bool) -> list[Mapping[str, Any]]:
-        items = run.inputs.plan["items"]
+    def _due(self, run: StepRun, act: str) -> list[Mapping[str, Any]]:
+        """The pictures of one press: ``retry``, ``missing`` or the plan's next batch (``queue``)."""
+
         if count(run.rows).queued:
             return []
-        return in_state(items, run.rows, FAILED)[:BATCH] if retry else next_batch(items, run.rows)
+        if act == RETRY:
+            return in_state(_items(run), run.rows, FAILED)[:BATCH]
+        plan, settings = run.inputs.plan, run.inputs.settings
+        lists = {
+            "outfits": settings["outfits"],
+            "settings": settings["settings"],
+            "lights": LIGHTS,
+            "expressions": EXPRESSIONS,
+        }
+        chosen = picture_set.missing_items if act == MISSING else picture_set.next_items
+        return chosen(plan, run.rows, lists, self._spec(run))
+
+    def _spec(self, run: StepRun) -> dict[str, Any]:
+        """What every prompt says about the person, in the words of the revision the plan was made from."""
+
+        made_from = run.inputs.character_revision
+        revisions = self.shelf.revisions(run.character_id)
+        character = next((one for one in revisions if one.revision == made_from), revisions[-1])
+        plan = run.inputs.plan
+        return {
+            "trigger": plan["trigger"],
+            "class_word": plan["class_word"],
+            "traits": _traits(character),
+        }
 
     def prepare(
-        self, character_id: str, run_id: str, row_ids: Sequence[str], *, retry: bool = False
+        self, character_id: str, run_id: str, row_ids: Sequence[str], act: str = NEXT
     ) -> Batch:
         """The jobs of exactly the rows the screen named; refused when those are no longer the rows to make."""
 
@@ -345,7 +380,7 @@ class TrainingPictures:
             raise StepRefused("The character was changed after this plan. Make the plan again.")
         if count(run.rows).queued:
             raise StepRefused("The last batch is still in the queue.")
-        due = self._due(run, retry=retry)
+        due = self._due(run, act)
         if not due or [item["id"] for item in due] != list(row_ids):
             raise StepRefused(_CHANGED)
         hashes = {item["reference"]["path"]: item["reference"]["sha256"] for item in due}
@@ -357,13 +392,13 @@ class TrainingPictures:
             if not same:
                 raise StepRefused(f"The reference picture {Path(name).name} is gone or changed.")
         records = tuple(self._record(character, run, item) for item in due)
-        return Batch(character, run, tuple(due), records, retry)
+        return Batch(character, run, tuple(due), records, act == RETRY)
 
     def _record(self, character: Character, run: StepRun, item: Mapping[str, Any]) -> Any:
         from src.pipeline.njr_compiler import NjrDerivation, derive_njr
         from src.pipeline.reprocess_builder import ReprocessJobBuilder
 
-        tool = run.rows[item["id"]]["tool"]
+        tool = run.rows.get(item["id"], {}).get("tool") or run.inputs.recipe
         if tool not in BUILDERS:
             raise StepRefused(f"This app cannot make pictures with '{tool}'.")
         named = {"character": character.character_id, "run": run.run_id, "row": item["id"]}
@@ -389,6 +424,9 @@ class TrainingPictures:
         jobs = [str(record.job_id) for record in (records or batch.records)]
         ours = dict(zip([item["id"] for item in batch.items], jobs, strict=True))
         run, character_id = batch.run, batch.character.character_id
+        planned = {item["id"]: item for item in run.inputs.plan["items"]}
+        # A picture that is not the plan's own, or is asked for in other words, stays with its row.
+        own = {i["id"]: dict(i) for i in batch.items if i != planned.get(i["id"])}
         before: dict[str, dict[str, Any]] = {}
 
         def reserve(rows: dict[str, dict[str, Any]]) -> str:
@@ -397,13 +435,17 @@ class TrainingPictures:
             live = with_status(rows, self.lookup(named) if named else {}, now)
             wanted = FAILED if batch.retry else LEFT
             if any(state_of(row) == QUEUED for row in live.values()) or any(
-                state_of(live[key]) != wanted for key in ours
+                state_of(live.get(key, {})) != wanted for key in ours
             ):
                 raise StepRefused("These pictures are already queued. Look at the plan again.")
             number = max(int(row.get("batch", 0)) for row in rows.values()) + 1
             for key, job in ours.items():
-                before[key] = rows[key]
-                rows[key] = {"tool": rows[key]["tool"], "batch": number, "job": job, "at": now}
+                tool = rows[key]["tool"] if key in rows else run.inputs.recipe
+                if key in rows:
+                    before[key] = rows[key]
+                rows[key] = {"tool": tool, "batch": number, "job": job, "at": now}
+                if key in own:
+                    rows[key]["item"] = own[key]
             return ""
 
         self.runs.change_rows(character_id, STEP, run.run_id, reserve, start=True)
@@ -433,8 +475,10 @@ class TrainingPictures:
 
         def change(rows: dict[str, dict[str, Any]]) -> None:
             for key, job in ours.items():
-                if rows[key].get("job") == job:
+                if rows[key].get("job") == job and key in before:
                     rows[key] = before[key]
+                elif rows[key].get("job") == job:
+                    del rows[key]
 
         self.runs.change_rows(character_id, STEP, run_id, change)
 
@@ -446,6 +490,8 @@ class TrainingPictures:
         if run is None or not run.rows:
             return False
         if any(row.get("status") in _ENDED and not row.get("error") for row in run.rows.values()):
+            return True
+        if picture_export.due(run):
             return True
         if self._ratings is None:
             return False
@@ -466,6 +512,9 @@ class TrainingPictures:
         if run is not None and not count(run.rows).queued:
             for number in sorted({row["batch"] for row in run.rows.values() if row.get("batch")}):
                 self._register(run, number, scorer)
+        run = self.newest(character_id)
+        if run is not None and picture_export.due(run):
+            picture_export.write(self.runs, self.shelf.home(character_id), run)
         return self.newest(character_id)
 
     def _take_results(self, run: StepRun) -> None:
@@ -529,7 +578,7 @@ class TrainingPictures:
     def _register(self, run: StepRun, number: int, scorer: Scorer | None) -> None:
         """One keep-or-reject sitting for the batch. No score is shown and none rejects a picture."""
 
-        items = {item["id"]: item for item in run.inputs.plan["items"]}
+        items = {item["id"]: item for item in _items(run)}
         due = [
             key
             for key, row in run.rows.items()
@@ -699,7 +748,7 @@ class TrainingPictures:
                 "failed": [],
                 "task": "",
             }
-        settings, items = run.inputs.settings, run.inputs.plan["items"]
+        settings, items = run.inputs.settings, _items(run)
         counts = count(run.rows)
         editable = run.state == NOT_STARTED
         lines = [
@@ -731,14 +780,61 @@ class TrainingPictures:
             "settings": list(settings["settings"]),
             "lines": lines,
             "table": table(items, run.rows),
-            "next": named(self._due(run, retry=False)),
+            "next": named(self._due(run, NEXT)),
             "off": named(in_state(items, run.rows, OFF)[:OFF_SHOWN]),
             "failed": [
                 {**shown, "reason": failed_words(run.rows[shown["id"]])}
-                for shown in named(self._due(run, retry=True))
+                for shown in named(self._due(run, RETRY))
             ],
             "task": tasks[0] if tasks else "",
         }
+
+    # ------------------------------------------------------------------ the kept set and its training folder
+
+    def export(self, character_id: str, run_id: str) -> StepRun:
+        """Ask for a training folder of the kept pictures; ``sync`` writes and checks it in the background."""
+
+        return picture_export.ask(self.runs, self.require_export(character_id, run_id))
+
+    def require_export(self, character_id: str, run_id: str) -> StepRun:
+        """The run, or a refusal: only missing files and missing confirmations stop an export."""
+
+        run = self._run(character_id, run_id)
+        self.runs.require_ready(character_id)
+        picture_export.require_files(run)
+        return run
+
+    def set_view(self, run: StepRun | None) -> dict[str, Any] | None:
+        """What the kept set lacks and its training folders, as both screens draw them. ``None`` before any picture."""
+
+        if run is None or not run.rows or run.state == NOT_STARTED:
+            return None
+        now = picture_set.picture_set(run.inputs.plan, run.rows)
+        missing = self._due(run, MISSING)
+        may, export_text = picture_export.offer(run, now)
+        return {
+            "run": run.run_id,
+            "lines": [*picture_set.set_lines(now), *picture_set.steering_lines(run.rows)],
+            "gaps": [
+                {
+                    "label": FRAMING_LABELS[gap.framing],
+                    "kept": gap.kept,
+                    "wanted": gap.wanted,
+                    "missing": gap.missing,
+                }
+                for gap in now.gaps
+            ],
+            "missing": [{"id": item["id"], "text": row_text(item)} for item in missing],
+            "missing_text": picture_set.missing_text(now, len(missing)) if missing else "",
+            "export": may,
+            "export_text": export_text,
+            "exports": picture_export.shown(run),
+        }
+
+    def export_folder(self, run: StepRun) -> Path | None:
+        """The newest training folder that passed its check."""
+
+        return picture_export.newest_ready(self.shelf.home(run.character_id), run)
 
 
 __all__ = [
