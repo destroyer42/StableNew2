@@ -273,19 +273,108 @@ def test_an_updater_that_cannot_leave_is_started_once_and_reported(tmp_path, mon
 
 
 @pytest.mark.parametrize(
-    ("route", "level", "text"),
+    ("route", "started_by", "facts", "level", "expected"),
     [
-        ("outside: started from Explorer", logging.INFO, "started from Explorer"),
-        ("inside: no way out", logging.WARNING, "ended when that program closes"),
-        ("", logging.INFO, "not checked"),
+        (
+            "outside: started from Explorer",
+            "",
+            ("powershell.exe", False),
+            logging.INFO,
+            "outside: started from Explorer; started by=launch script; parent=powershell.exe; in job object=no",
+        ),
+        (
+            "outside: the launcher is in no job object",
+            "update",
+            ("powershell.exe", False),
+            logging.INFO,
+            "started by=update tool; parent=powershell.exe; in job object=no",
+        ),
+        (
+            "outside: left the calling program's job object (started by Windows, WMI)",
+            "",
+            ("WmiPrvSE.exe", False),
+            logging.INFO,
+            "started by=launch script; parent=WmiPrvSE.exe",
+        ),
+        (
+            "inside: no way out",
+            "",
+            ("cmd.exe", True),
+            logging.WARNING,
+            "in job object=yes. StableNew is ended when that program closes.",
+        ),
+        (
+            "",
+            "",
+            ("Code.exe", True),
+            logging.INFO,
+            "not through the launcher; started by=other; parent=Code.exe; in job object=yes",
+        ),
+        ("", "", ("", None), logging.INFO, "parent=unknown; in job object=unknown"),
     ],
 )
-def test_the_log_says_how_the_app_was_started(monkeypatch, caplog, route, level, text) -> None:
+def test_the_log_says_how_the_app_was_started(
+    monkeypatch, caplog, route, started_by, facts, level, expected
+) -> None:
+    monkeypatch.setattr(soj, "_route_logged", False)
+    monkeypatch.setattr(soj, "_start_facts", lambda: facts)
     monkeypatch.setenv(soj.START_ROUTE_ENV, route)
+    monkeypatch.setenv(soj.STARTED_BY_ENV, started_by)
 
     with caplog.at_level(logging.INFO, logger=soj.logger.name):
         soj.log_start_route()
+        soj.log_start_route()
 
-    assert [record.levelno for record in caplog.records] == [level]
-    assert text in caplog.text
-    assert soj.START_ROUTE_ENV not in os.environ  # not for the programs StableNew starts
+    assert [record.levelno for record in caplog.records] == [level]  # written once
+    assert caplog.records[0].getMessage().startswith("Start route: ")
+    assert expected in caplog.records[0].getMessage()
+    # not for the programs StableNew starts
+    assert soj.START_ROUTE_ENV not in os.environ
+    assert soj.STARTED_BY_ENV not in os.environ
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"C:\Users\someone\AppData\helper.ps1",
+        r"\\server\share\helper.ps1",
+        "/home/someone/helper.ps1",
+    ],
+)
+def test_the_start_route_line_holds_no_path(path) -> None:
+    line = soj.start_route_line(
+        f"inside: could not leave: cannot open '{path}' now", "", path, True
+    )
+
+    assert "someone" not in line and "server" not in line
+    assert "<path>" in line and "parent=helper.ps1;" in line
+
+
+def test_the_start_facts_skip_the_venvs_own_python(monkeypatch) -> None:
+    class Fake:
+        def __init__(self, pid, name, parent=None) -> None:
+            self.pid, self._name, self._parent = pid, name, parent
+
+        def name(self) -> str:
+            return self._name
+
+        def parent(self):
+            return self._parent
+
+    shell = Fake(1, "powershell.exe")
+    redirector = Fake(2, "python.exe", shell)
+    app = Fake(3, "python.exe", redirector)
+    asked: list[int] = []
+    monkeypatch.setattr(soj.psutil, "Process", lambda pid: app)
+    monkeypatch.setattr(soj, "_process_in_job", lambda pid: bool(asked.append(pid)))
+
+    assert soj._start_facts() == ("powershell.exe", False)
+    assert asked == [redirector.pid]  # the venv's own job is not the caller's
+
+
+@windows_only
+def test_the_start_facts_of_this_process_can_be_read() -> None:
+    parent, in_job = soj._start_facts()
+
+    assert parent and "\\" not in parent
+    assert isinstance(in_job, bool)

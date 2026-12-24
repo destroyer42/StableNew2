@@ -54,6 +54,8 @@ $env:GIT_TERMINAL_PROMPT = "0"
 # This updater itself runs outside the caller's job object where possible (src/utils/start_outside_job.py). The launcher
 # must start the app as its own child, or Find-StartedApp below could not find a hung build.
 $env:STABLENEW_START_DIRECT = "1"
+# START-ROUTE-LOG: the app it starts says in its log that this tool started it.
+$env:STABLENEW_STARTED_BY = "update"
 
 $UpdateId = ""
 try {

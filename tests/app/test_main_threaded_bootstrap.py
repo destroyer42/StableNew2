@@ -5,7 +5,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import src.main as main_module
+from src.config.app_config import get_jsonl_log_config
 from src.gui import live_update_dialog, review_gateway_dialog, site_connection_dialog
+from src.utils import start_outside_job
 
 
 class _FakeRoot:
@@ -92,8 +94,13 @@ def test_main_bootstraps_live_app_in_threaded_mode(monkeypatch) -> None:
     monkeypatch.setattr(main_module, "build_v2_app", _fake_build_v2_app)
     monkeypatch.delenv("STABLENEW_AUTO_EXIT_SECONDS", raising=False)
 
+    monkeypatch.setattr(start_outside_job, "_route_logged", False)
+
     main_module.main()
 
+    # START-ROUTE-LOG: in the file log although the controller, which also attaches it, was never built.
+    log_text = get_jsonl_log_config().path.read_text(encoding="utf-8")
+    assert log_text.count("Start route: ") == 1
     assert captured["threaded"] is True
     assert captured["root"] is fake_root
     lock_cleanup, comfy_cleanup, persistence_cleanup = emergency_callbacks
