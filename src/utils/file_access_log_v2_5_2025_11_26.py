@@ -6,6 +6,8 @@ import json
 import threading
 from pathlib import Path
 
+from src.utils.log_paths import resolve_log_path
+
 _DEFAULT_LOG_PATH = Path("logs/file_access_v2_5.log")
 
 
@@ -60,8 +62,9 @@ class FileAccessLogger:
 
             self._is_writing = True
             try:
-                self._log_path.parent.mkdir(parents=True, exist_ok=True)
-                with self._log_path.open("a", encoding="utf-8") as f:
+                log_path = resolve_log_path(self._log_path)
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with log_path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(entry) + "\n")
             finally:
                 self._is_writing = False

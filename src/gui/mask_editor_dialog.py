@@ -11,13 +11,14 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageOps, ImageTk
 
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
 from src.controller.masked_edit_service import (
     MaskEditPreview,
     MaskEditSettings,
     bind_history_lineage,
+    keeps_painted_part,
     prepare_mask_edit,
 )
 from src.controller.review_batch_service import review_output_dir
@@ -103,6 +104,10 @@ class MaskEditorDialog(tk.Toplevel):
         self.blur = tk.IntVar(value=4)
         self.padding = tk.IntVar(value=32)
         self.only_masked = tk.BooleanVar(value=True)
+        # Preset from the img2img card's Mask mode, for a mask painted here: a proposed mask marks what to change.
+        self.keep_painted = tk.BooleanVar(
+            value=guided is None and suggested_mask is None and keeps_painted_part(controller)
+        )
         self.status = tk.StringVar(value="Loading source…")
         self._build()
         dispatcher = tk_dispatcher_for(self)
@@ -110,7 +115,13 @@ class MaskEditorDialog(tk.Toplevel):
             spawn=pooled_spawn("Review masked edit"),
             dispatch=dispatcher.invoke,
         )
-        for variable in (self.denoise, self.blur, self.padding, self.only_masked):
+        for variable in (
+            self.denoise,
+            self.blur,
+            self.padding,
+            self.only_masked,
+            self.keep_painted,
+        ):
             variable.trace_add("write", lambda *_: self._invalidate())
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind(
@@ -188,6 +199,11 @@ class MaskEditorDialog(tk.Toplevel):
         ttk.Checkbutton(
             controls, text="Process only masked region", variable=self.only_masked
         ).pack(anchor="w", pady=8)
+        ttk.Checkbutton(
+            controls,
+            text="Keep the painted part, change the rest",
+            variable=self.keep_painted,
+        ).pack(anchor="w")
         ttk.Label(
             controls,
             text="Forge + registry-resolved SDXL base only.\nOriginal masked content is the fill baseline.\nPreview lists effective settings and frozen inputs.",
@@ -407,6 +423,7 @@ class MaskEditorDialog(tk.Toplevel):
             self.status.set(str(exc))
             return
         mask = self.document.mask.copy()
+        keep_painted = bool(self.keep_painted.get())
         guided = self._guided
         source_path, source_sha, baseline = (
             str(self._edit_path),
@@ -422,7 +439,9 @@ class MaskEditorDialog(tk.Toplevel):
             if turned and read_source(original_path).sha256 != original_sha:
                 raise ValueError("Source changed since the editor opened; reopen the image")
             stream = io.BytesIO()
-            mask.save(stream, format="PNG")
+            if keep_painted and mask.getbbox() is None:
+                raise ValueError("Paint the part to keep first")
+            (ImageOps.invert(mask) if keep_painted else mask).save(stream, format="PNG")
             return WorkOutcome(
                 prepare_mask_edit(
                     source_path=source_path,
@@ -468,7 +487,13 @@ class MaskEditorDialog(tk.Toplevel):
                 "backend": job.backend_options,
                 "effective_img2img": thaw_json(job.config["img2img"]),
                 "resolved_stage": job.stage_chain[0].to_dict(),
-                "restrictions": "SDXL base / Forge; white changes; black preserves; no outpainting",
+                "restrictions": "SDXL base / Forge; "
+                + (
+                    "the painted part is kept and the rest changes"
+                    if keep_painted
+                    else "white changes; black preserves"
+                )
+                + "; no outpainting",
                 # N1b: why the model is not confirmed and what makes it work; Add to Queue records acceptance.
                 "warnings": [item.text() for item in pending_warnings(job)],
             }

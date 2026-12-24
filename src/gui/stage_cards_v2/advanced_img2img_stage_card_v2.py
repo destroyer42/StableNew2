@@ -198,6 +198,13 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
             height_label,
             self.height_combo,
         )
+        ttk.Label(
+            meta,
+            text="Mask mode is for masks you paint in Review (Edit Mask). A normal run has no mask and ignores it.",
+            style=BODY_LABEL_STYLE,
+            wraplength=460,
+            justify="left",
+        ).grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
         configure_grid_columns(meta, get_two_pair_form_column_specs())
 
         self.seed_section = SeedSection(parent)

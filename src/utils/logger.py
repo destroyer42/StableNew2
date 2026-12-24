@@ -22,6 +22,7 @@ from threading import RLock
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
+from src.utils.log_paths import resolve_log_path
 
 # Module-level registry for StructuredLogger lifecycle management
 _structured_logger_registry: weakref.WeakSet[Any] = weakref.WeakSet()
@@ -238,6 +239,7 @@ class JsonlFileHandler(RotatingFileHandler):
         max_bytes: int = 0,
         backup_count: int = 0,
     ) -> None:
+        path = resolve_log_path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         super().__init__(
             filename=str(path),
@@ -414,7 +416,7 @@ def attach_jsonl_log_handler(
     if not cfg.enabled or cfg.path is None:
         return None
     root = logging.getLogger()
-    target = os.path.normcase(os.path.abspath(cfg.path))
+    target = os.path.normcase(os.path.abspath(resolve_log_path(cfg.path)))
     for existing in root.handlers:
         if (
             isinstance(existing, JsonlFileHandler)
@@ -926,9 +928,9 @@ def setup_logging(log_level: str = "INFO", log_file: str | None = None):
 
     if log_file:
         # Ensure the log file directory exists
-        log_path = Path(log_file)
+        log_path = resolve_log_path(log_file)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        file_handler = logging.FileHandler(log_path, encoding="utf-8")
         file_handler.setLevel(getattr(logging, log_level.upper()))
         file_handler.setFormatter(logging.Formatter(log_format))
         handlers.append(file_handler)

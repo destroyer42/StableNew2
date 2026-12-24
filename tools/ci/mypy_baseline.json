@@ -51,7 +51,6 @@
     "src/gui/panels_v2/queue_panel_v2.py": 2,
     "src/gui/panels_v2/reprocess_panel_v2.py": 4,
     "src/gui/panels_v2/widgets/stage_timeline_widget.py": 2,
-    "src/gui/preview_panel_v2.py": 1,
     "src/gui/prompt_adaptation_dialog.py": 9,
     "src/gui/prompt_pack_list_manager.py": 2,
     "src/gui/prompt_workspace_state.py": 1,
