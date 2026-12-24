@@ -6,6 +6,6 @@
   {"name": "opt-in or host evidence", "ceiling": 8, "tool_ceiling": 9, "pattern": "opt-in|STABLENEW_|(on|for) this host|ordinary terminal|^collection skipped"},
   {"name": "optional dependency", "ceiling": 4, "tool_ceiling": 1, "pattern": "could not import|opencv"},
   {"name": "windows only", "ceiling": 124, "tool_ceiling": 180, "pattern": "windows|DPAPI|junction|suspended|real widget geometry",
-   "raised": "123 -> 124: START-ROUTE-LOG adds one test that reads whether the process sits in a Windows job object; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)"}
+   "raised": "123 -> 124: START-ROUTE-LOG adds one test that reads the start facts of its own process from Windows; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)"}
  ]
 }
