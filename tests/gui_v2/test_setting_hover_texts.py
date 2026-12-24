@@ -51,9 +51,11 @@ def test_every_recorded_word_is_still_there() -> None:
 @pytest.mark.gui
 def test_the_pipeline_cards_show_the_recorded_words(gui_app_factory) -> None:
     pipeline = gui_app_factory().pipeline_tab
-    _same("base_generation", pipeline.sidebar.base_generation_panel._setting_tooltips)
+    cards = {"base_generation": pipeline.sidebar.base_generation_panel}
     for name in ("txt2img", "img2img", "upscale", "adetailer"):
-        _same(name, getattr(pipeline.stage_cards_panel, f"{name}_card")._setting_tooltips)
+        cards[name] = getattr(pipeline.stage_cards_panel, f"{name}_card")
+    for name, card in cards.items():
+        _same(name, card._setting_tooltips)
 
 
 @pytest.mark.gui

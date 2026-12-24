@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from src.help_wiki.pages import HelpPage, load_pages
 from tests.review_gateway_service.labels_file import AREA_DIR, STATIC_DIR, labels
 
 RETIRED = re.compile(
@@ -94,6 +95,18 @@ def _helper_nouns(source: str):
                 yield code.count("\n", 0, match.start(group)) + 1, text
 
 
+def _draft_words(pages: dict[str, HelpPage]) -> set[str]:
+    """Names and texts of help pages still marked draft: old PC words moved unchanged, until each page is rewritten."""
+
+    return {
+        text
+        for page in pages.values()
+        if page.header.get("draft") is True
+        for entry in (page.entry, *page.settings)
+        for text in (entry.name, *entry.lines)
+    }
+
+
 def test_no_label_holds_a_retired_word() -> None:
     bad = [f"{key}: {text}" for key, text in _label_values(labels()) if retired_word(text)]
     assert bad == []
@@ -106,6 +119,7 @@ def test_no_module_holds_a_retired_word_in_a_text() -> None:
         if p.name != "labels.js" and AREA_DIR not in p.parents
     ]
     assert len(paths) > 100
+    drafts = _draft_words(load_pages())
     bad = [
         f"{path.relative_to(STATIC_DIR).as_posix()}:{number}: {text}"
         for path in paths
@@ -113,9 +127,16 @@ def test_no_module_holds_a_retired_word_in_a_text() -> None:
             *_module_texts(path.read_text(encoding="utf-8")),
             *_helper_nouns(path.read_text(encoding="utf-8")),
         ]
-        if retired_word(text)
+        if retired_word(text) and not (path.parent == STATIC_DIR / "help" and text in drafts)
     ]
     assert bad == []
+
+
+def test_only_a_draft_help_page_may_keep_old_words() -> None:
+    pages = load_pages()
+    finished = {key: page for key, page in pages.items() if not page.header.get("draft")}
+    assert finished
+    assert _draft_words(finished) == set()
 
 
 def test_the_guard_reads_words_not_identifiers() -> None:
