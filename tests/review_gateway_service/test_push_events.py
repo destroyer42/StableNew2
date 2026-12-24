@@ -148,6 +148,14 @@ def test_a_hold_that_needs_the_owner_is_trouble_once(house, held) -> None:
     assert house.look(seconds=15) == [] and house.look(minutes=2) == ["job_trouble"]
 
 
+def test_a_late_mac_job_is_trouble_once_and_one_in_time_is_not(house) -> None:
+    house.queue["mac_hold"] = {"late": False}
+    assert house.look(seconds=15) == [] and house.look(minutes=3) == []
+    house.queue["mac_hold"] = {"late": True}
+    assert house.look(seconds=15) == [] and house.look(minutes=2) == ["job_trouble"]
+    assert house.look(minutes=2) == []
+
+
 @pytest.mark.parametrize("held", ["closing", "update", "backend"])
 def test_other_holds_are_not_trouble(house, held) -> None:
     house.queue["held"] = held

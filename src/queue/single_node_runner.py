@@ -21,7 +21,7 @@ from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
-from src.queue.serial_attempt import targeted
+from src.queue.serial_attempt import AttemptConflict, targeted
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.dispatch_marks import recording
@@ -579,7 +579,10 @@ class SingleNodeJobRunner:
 
     def _read_serial_attempts(self) -> None:
         for job_id in self.job_queue._serial_attempt_ids:
-            pending = self.job_queue.get_job(job_id)
+            try:
+                pending = self.job_queue.get_job(job_id)
+            except AttemptConflict:
+                continue  # an unreadable record: the owner releases it, and the worker must live
             if pending is not None and not self._shutting_down:
                 self._serial_work(pending, recovery=True)
 

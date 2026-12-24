@@ -3989,7 +3989,10 @@
             "hold",
             "try_again",
             "inbox_approve",
-            "inbox_cancel"
+            "inbox_cancel",
+            "mac_check",
+            "mac_release",
+            "mac_release_unreadable"
           ]
         }
       },
@@ -8689,6 +8692,38 @@
               "at": {
                 "$ref": "#/$defs/timestamp"
               }
+            }
+          }
+        },
+        "mac_hold": {
+          "description": "FARM-6A: the job that is open on the Mac and keeps the slot. reason is the PC's own words, late is true once it has not moved or has been open for too long, or its record is unreadable; an unreadable one is released only by mac_release_unreadable. Sent only to a gateway that lists queue_mac_hold.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "job",
+            "reason",
+            "since",
+            "late",
+            "unreadable"
+          ],
+          "properties": {
+            "job": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^[^\\\\/]*$"
+            },
+            "since": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "late": {
+              "type": "boolean"
+            },
+            "unreadable": {
+              "type": "boolean"
             }
           }
         }

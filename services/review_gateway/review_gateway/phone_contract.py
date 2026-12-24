@@ -234,6 +234,7 @@ FEATURES = (
     "picture_loras",
     "push_switch",
     "queue_inbox_decide",
+    "queue_mac_hold",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",

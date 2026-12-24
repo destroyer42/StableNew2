@@ -177,6 +177,7 @@ def damage(s, raw: str | None = None) -> str:
     return raw
 
 
+@pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
 @pytest.mark.parametrize("raw", [None, '{"serial_attempt": null}', '{"serial_attempt": {'])
 def test_an_unreadable_record_needs_its_own_confirmation(stack, raw) -> None:  # noqa: F811
     s = stack
@@ -186,6 +187,8 @@ def test_an_unreadable_record_needs_its_own_confirmation(stack, raw) -> None:  #
     assert held_mac_jobs(queue) == [JOB] and unreadable_mac_job(queue, JOB)
     local_job(s, "pc-job")
     assert "cannot read its record" in describe_dispatch_hold(queue)
+    s.service.runner.recheck_serial()
+    join(s.service.runner)
     assert queue.claim_next_job() is None  # it never releases itself
     for answers in ({"confirmed": True}, {"confirmed": False, "unreadable": True}):
         with pytest.raises(AttemptConflict):

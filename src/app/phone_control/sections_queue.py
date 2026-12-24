@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import PureWindowsPath
 from typing import Any
 
+from src.app.phone_control import mac_hold
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
@@ -54,6 +55,8 @@ VIDEO_HOLD_FEATURE = gateway_flags.QUEUE_VIDEO_HOLD
 #: PHONE-QUEUE-REORDER: the gateway part that takes ``moves``, ``chip`` and each waiting job's ``time`` in the queue
 #: section. ``moves`` says that this PC takes the ``move_up``, ``move_down`` and ``move_back`` queue ops.
 ORDER_FEATURE = gateway_flags.QUEUE_ORDER
+#: FARM-6A: the gateway part that takes ``mac_hold`` and the ``mac_check`` and ``mac_release`` queue ops.
+MAC_HOLD_FEATURE = gateway_flags.QUEUE_MAC_HOLD
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -264,6 +267,7 @@ def queue_section(
     video: bool = False,
     order: bool = False,
     decide: bool = False,
+    mac: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -272,7 +276,8 @@ def queue_section(
     ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on.
     ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again.
     ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``.
-    ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``."""
+    ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``.
+    ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -345,6 +350,14 @@ def queue_section(
         found = inbox_batches(controls, decide)
         if found is not None:
             body["batches"], body["hold_all_batches"] = found
+    if mac and (hold := mac_hold.open_hold(queue)) and _JOB_ID.fullmatch(hold.job_id):
+        body["mac_hold"] = {
+            "job": hold.job_id,
+            "reason": _words(mac_hold.reason_of(app, queue, hold), _REASON_LIMIT),
+            "since": _moment(hold.since),
+            "late": bool(hold.late),
+            "unreadable": hold.unreadable,
+        }
     return Section("queue", body, len(waiting) > len(queued))
 
 
@@ -362,6 +375,7 @@ class QueueSectionSource:
         video: bool = False,
         order: bool = False,
         decide: bool = False,
+        mac: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -370,6 +384,7 @@ class QueueSectionSource:
         self._video = video
         self._order = order
         self._decide = decide
+        self._mac = mac
         self._clock = clock
         self._built: datetime | None = None
 
@@ -396,6 +411,7 @@ class QueueSectionSource:
             video=self._video,
             order=self._order,
             decide=self._decide,
+            mac=self._mac,
         )
         if section is None:
             return ()
@@ -408,6 +424,7 @@ __all__ = [
     "BATCHES_SHOWN",
     "INBOX_DECIDE_FEATURE",
     "INBOX_FEATURE",
+    "MAC_HOLD_FEATURE",
     "ORDER_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "VIDEO_HOLD_FEATURE",

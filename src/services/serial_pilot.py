@@ -73,6 +73,12 @@ _FOLDERS_REFUSED = (
 )
 
 
+#: The first question before a release, the same words on the PC and the phone.
+RELEASE_QUESTION = (
+    "Did you look at ComfyUI on the Mac?\n\n"
+    "Yes records this job as failed and lets the Windows queue go on. The job is not sent again. "
+    "If the Mac is still rendering it, that clip is not collected."
+)
 #: The second question, the same words on the PC and the phone.
 UNREADABLE_QUESTION = (
     "StableNew cannot read its record of this Mac job. It does not know whether the job was sent. The Mac may "

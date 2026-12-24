@@ -16,16 +16,12 @@ from src.gui.view_contracts.background_work import (
 from src.gui.view_contracts.serial_pilot import preview_mac_pilot, queue_mac_picture
 from src.queue.serial_attempt_runtime import RELEASE_BUTTON
 from src.services.mac_pilot_desk import UnreadableRecord
+from src.services.serial_pilot import RELEASE_QUESTION
 
 if TYPE_CHECKING:
     from src.services.mac_image_desk import MacImageDesk
     from src.services.mac_pilot_desk import MacPilotDesk
 
-RELEASE_QUESTION = (
-    "Did you look at ComfyUI on the Mac?\n\n"
-    "Yes records this job as failed and lets the Windows queue go on. The job is not sent again. "
-    "If the Mac is still rendering it, that clip is not collected."
-)
 
 MAC_QUEUED = "The picture is in the queue for the Mac."
 

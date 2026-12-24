@@ -40,6 +40,12 @@ def quiet(now: datetime, zone: ZoneInfo) -> bool:
     return hour >= QUIET_FROM or hour < QUIET_UNTIL
 
 
+def _needs_owner(queue: dict[str, Any]) -> bool:
+    """A hold only the owner ends, or (FARM-6A) a Mac job the PC calls late."""
+
+    return queue.get("held") in OWNER_HOLDS or bool((queue.get("mac_hold") or {}).get("late"))
+
+
 class PushEvents:
     def __init__(
         self, store: Store, pushes: PushStore, sender: PushSender, clock: Clock, zone: str
@@ -118,7 +124,7 @@ class PushEvents:
 
         seen = _at(seen_at)
         fresh = seen is not None and now - seen <= FRESH
-        if first and queue.get("held") in OWNER_HOLDS:
+        if first and _needs_owner(queue):
             state |= {"held_since": stamp(now), "held_told": True}  # not news to a new subscriber
         if self._trouble(state, queue, now, fresh):
             codes.append("job_trouble")
@@ -141,7 +147,7 @@ class PushEvents:
             state["failed"] = failed
         if not fresh:
             return new  # an old hold says nothing; a failure stays true
-        if queue.get("held") not in OWNER_HOLDS:
+        if not _needs_owner(queue):
             state.pop("held_since", None)
             state.pop("held_told", None)
         elif now - _at(state.setdefault("held_since", stamp(now))) >= HELD_FOR:

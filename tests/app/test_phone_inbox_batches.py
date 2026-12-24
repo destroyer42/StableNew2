@@ -142,10 +142,11 @@ def test_section_sources_gate_each_shape_by_the_gateways_features(env, controls)
         (INBOX_FEATURE, "queue_video_hold"),
         ("queue_video_hold", "queue_order"),
         ("queue_order", "queue_inbox_decide"),
-        ("queue_inbox_decide", ""),
+        ("queue_inbox_decide", "queue_mac_hold"),
+        ("queue_mac_hold", ""),
     ]
     bodies = [[s.body for s in source.build()][0] for source in sources]
-    assert ["batches" in body for body in bodies] == [False, False, False, True, True, True, True]
+    assert ["batches" in body for body in bodies] == [False] * 3 + [True] * 5
 
 
 # -- hold and resume ---------------------------------------------------------------------------------------------------

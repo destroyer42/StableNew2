@@ -259,7 +259,7 @@ class MacPilotDesk:
         good = check(settings, out=lines.append, forward=self._connect(settings))
         return "\n".join(["The Mac is ready." if good else "The Mac is NOT ready.", *lines])
 
-    def _reason(self, job_id: str) -> str:
+    def last_reason(self, job_id: str) -> str:
         """Why the last pass could not collect this job, or why the pilot is not running."""
         pilot = self._on
         text = self._hold if pilot is None else pilot.holds.get(job_id, "")
@@ -273,7 +273,7 @@ class MacPilotDesk:
             except AttemptConflict:
                 state = "waiting in the queue"
             line = f"Open Mac job {job_id}: {state.replace('_', ' ')}"
-            reason = self._reason(job_id)
+            reason = self.last_reason(job_id)
             return f"{line}\n{reason}" if reason else line
         return self._hold
 
@@ -283,7 +283,7 @@ class MacPilotDesk:
         last = ""
         route, held = self._on, held_mac_jobs(queue, self.target)
         for job_id in held:
-            last = last or self._reason(job_id)
+            last = last or self.last_reason(job_id)
             if route is None:
                 if last:
                     raise AttemptConflict(f"The {self.name} is not running.\n{last}")

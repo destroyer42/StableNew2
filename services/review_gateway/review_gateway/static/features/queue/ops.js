@@ -6,6 +6,8 @@
 // like Pause it confirms itself, and its refusals are worded for the inbox.
 // PHONE-IDLE-BATCH-OK: "inbox_approve" and "inbox_cancel" decide an inbox batch, so the PC's summary (the batch and its
 // number of jobs) is always shown first.
+// FARM-6A: a Mac job's release is always shown first. ``then`` is the op of its second question (the PC cannot read the
+// job's record): the first sheet leads to it and confirms nothing itself.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -26,9 +28,12 @@ const DONE = {
   inbox_approve: "Batch approved",
   inbox_cancel: "Batch cancelled",
   try_again: "Trying again",
+  mac_check: "The PC is looking at the Mac",
+  mac_release: "Released",
+  mac_release_unreadable: "Released",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch", mac_check: "Check again", mac_release: "Release", mac_release_unreadable: "Release anyway" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -59,15 +64,22 @@ const REFUSED_DECIDE = {
   inbox_cancel: { ...REFUSED_INBOX, no_change: "That batch is already cancelled." },
 };
 
+// What the PC's codes mean for the job on the Mac.
+const REFUSED_MAC = {
+  choice_unavailable: "That Mac job has already ended.",
+  operation_unsupported: "The PC cannot do that for this job now. Look at ComfyUI on the Mac.",
+};
+
 const refusal = (answer, table = null) =>
   (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-// run: {op, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
-export async function run({ op, job, batch, alive, asking, settled }) {
+// run: {op, then, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
+export async function run({ op, then, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
   const deciding = Object.hasOwn(REFUSED_DECIDE, op);
-  const table = cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : null;
+  const releasing = op.startsWith("mac_release");
+  const table = op.startsWith("mac_") ? REFUSED_MAC : cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},
@@ -115,12 +127,13 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     const go = el("button", {
       type: "button",
       class: "primary",
-      text: cancelling ? "Cancel waiting jobs" : GO[op],
-      hook: deciding ? "queue.batch-go" : undefined,
+      text: cancelling ? "Cancel waiting jobs" : then ? "Continue" : GO[op],
+      hook: releasing ? "queue.mac-go" : deciding ? "queue.batch-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();
-        confirm(recordId, summary, stops);
+        if (then) return run({ op: then, job, alive, asking, settled });
+        return confirm(recordId, summary, stops);
       },
     });
     sheet(
@@ -140,7 +153,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     const summary = answer.receipt && answer.receipt.action_summary;
     if (answer.state === "refused" || !summary) return fail(refusal(answer, table));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || cancelling || deciding || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || cancelling || deciding || releasing || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }
