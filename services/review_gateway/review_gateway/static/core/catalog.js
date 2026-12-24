@@ -97,6 +97,8 @@ const OTHER_LABELS = {
   follow_motion: "Follow a movement",
   replay_job: "Run again", // PHONE-RERUN
   use_picture: t("usepicture.title"),
+  motion_scene: t("motionscene.use"),
+  motion_scene_save: t("motionscene.save"),
   file_upload: t("upload.title"),
 };
 

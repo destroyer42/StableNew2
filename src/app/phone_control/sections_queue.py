@@ -44,6 +44,8 @@ RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 #: IG-5: the gateway part that takes ``batches`` and ``hold_all_batches`` in the queue section and ``hold`` and
 #: ``resume`` on a ``{"batch": id}`` target of ``queue_op``.
 INBOX_FEATURE = "queue_inbox"
+#: PHONE-IDLE-BATCH-OK: the gateway takes ``can_approve`` and ``can_cancel`` on a batch and the two ops behind them.
+INBOX_DECIDE_FEATURE = "queue_inbox_decide"
 #: VIDEO-BACKEND-HOLD-RECHECK: the gateway part that takes ``held: "video"`` (with ``held_reason``) and the ``try_again``
 #: queue op. An older gateway is sent ``held: "gpu"``, the line it knows.
 VIDEO_HOLD_FEATURE = "queue_video_hold"
@@ -206,7 +208,7 @@ def inbox_controls(app: Any) -> Any:
     return getattr(getattr(app, "batch_inbox_panel", None), "controls", None)
 
 
-def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
+def inbox_batches(controls: Any, decide: bool = False) -> tuple[list[dict[str, Any]], bool] | None:
     """``(batches, hold_all)`` from the same snapshot the desktop Queue panel draws, or ``None`` when it cannot be read.
 
     No path, prompt or file name crosses: a batch is its id, label and reason (from the batch file's own text), its
@@ -230,6 +232,9 @@ def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
             "can_resume": bool(row.can_resume),
             "intents": int(row.intent_count),
         }
+        if decide:
+            entry["can_approve"] = bool(row.can_approve)
+            entry["can_cancel"] = bool(row.can_cancel)
         if row.detail:
             entry["detail"] = _words(row.detail, _DETAIL_LIMIT)
         if row.waiting is not None:
@@ -249,6 +254,7 @@ def queue_section(
     inbox: bool = False,
     video: bool = False,
     order: bool = False,
+    decide: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -256,7 +262,8 @@ def queue_section(
     ``runtime``: the gateway shows a runtime admission hold and its reason.
     ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on.
     ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again.
-    ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``."""
+    ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``.
+    ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -326,7 +333,7 @@ def queue_section(
             reason = f"{shown.get('reason') or reason}. {shown.get('remedy') or ''}"
         body["held_reason"] = _words(reason, _REASON_LIMIT)
     if inbox and (controls := inbox_controls(app)) is not None:
-        found = inbox_batches(controls)
+        found = inbox_batches(controls, decide)
         if found is not None:
             body["batches"], body["hold_all_batches"] = found
     return Section("queue", body, len(waiting) > len(queued))
@@ -345,6 +352,7 @@ class QueueSectionSource:
         inbox: bool = False,
         video: bool = False,
         order: bool = False,
+        decide: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -352,6 +360,7 @@ class QueueSectionSource:
         self._inbox = inbox
         self._video = video
         self._order = order
+        self._decide = decide
         self._clock = clock
         self._built: datetime | None = None
 
@@ -377,6 +386,7 @@ class QueueSectionSource:
             inbox=self._inbox,
             video=self._video,
             order=self._order,
+            decide=self._decide,
         )
         if section is None:
             return ()
@@ -387,6 +397,7 @@ class QueueSectionSource:
 __all__ = [
     "BATCH_CANCEL_FEATURE",
     "BATCHES_SHOWN",
+    "INBOX_DECIDE_FEATURE",
     "INBOX_FEATURE",
     "ORDER_FEATURE",
     "RUNTIME_HOLD_FEATURE",

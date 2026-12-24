@@ -252,13 +252,14 @@ def test_slice_two_params_parse():
     assert protocol.CLIP_ACTIONS == {"continue_clip"} <= protocol.PHONE_ACTIONS  # V1-6
     # PHONE-CONTROL: reserved for its clip package; refused until then (control_unavailable).
     # PHONE-MOTION PM-3 adds follow_motion, compiled by its own package; PHONE-RERUN adds replay_job;
-    # PHONE-PICTURE-TOOLS adds use_picture.
+    # PHONE-PICTURE-TOOLS adds use_picture; MOTION-SCENE adds motion_scene.
     assert {
         "rerun_clip",
         "prompt_edit",
         "follow_motion",
         "replay_job",
         "use_picture",
+        "motion_scene",
     } == protocol.EXTENSION_ACTIONS
     assert protocol.EXTENSION_ACTIONS <= protocol.PHONE_ACTIONS
 

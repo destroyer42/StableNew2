@@ -4,6 +4,8 @@
 // run and are done) is always shown first.
 // IG-5: ``batch`` with op "hold" or "resume" is an idle-GPU inbox batch (its id is the inbox's): not destructive, so
 // like Pause it confirms itself, and its refusals are worded for the inbox.
+// PHONE-IDLE-BATCH-OK: "inbox_approve" and "inbox_cancel" decide an inbox batch, so the PC's summary (the batch and its
+// number of jobs) is always shown first.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -21,10 +23,12 @@ const DONE = {
   pause: "Paused",
   resume: "Resumed",
   hold: "Held",
+  inbox_approve: "Batch approved",
+  inbox_cancel: "Batch cancelled",
   try_again: "Trying again",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -49,6 +53,12 @@ const REFUSED_INBOX = {
   operation_unsupported: "The PC will not do that now. Look again; Hold all batches may be on there.",
 };
 
+// What "already is that way" means for Approve and Cancel.
+const REFUSED_DECIDE = {
+  inbox_approve: { ...REFUSED_INBOX, no_change: "That batch is not waiting for an OK." },
+  inbox_cancel: { ...REFUSED_INBOX, no_change: "That batch is already cancelled." },
+};
+
 const refusal = (answer, table = null) =>
   (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -56,7 +66,8 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 // run: {op, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
 export async function run({ op, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
-  const table = cancelling ? REFUSED_BATCH : batch ? REFUSED_INBOX : null;
+  const deciding = Object.hasOwn(REFUSED_DECIDE, op);
+  const table = cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},
@@ -105,6 +116,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
       type: "button",
       class: "primary",
       text: cancelling ? "Cancel waiting jobs" : GO[op],
+      hook: deciding ? "queue.batch-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();
@@ -114,7 +126,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     sheet(
       ...summaryView(summary),
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", text: stops ? "Keep it running" : "Back", onclick: closeSheet }),
+        el("button", { type: "button", text: stops ? "Keep it running" : "Back", onclick: closeSheet, hook: deciding ? "queue.batch-back" : undefined }),
         go,
       ]),
     );
@@ -128,7 +140,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     const summary = answer.receipt && answer.receipt.action_summary;
     if (answer.state === "refused" || !summary) return fail(refusal(answer, table));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || cancelling || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || cancelling || deciding || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }

@@ -232,6 +232,57 @@ def test_a_harvest_is_about_a_video_and_waits_for_an_away_pc(queue_rig) -> None:
     assert harvest(video, {"step": "prepare", "first_s": 1.0}).status_code == 422
 
 
+def test_a_movement_is_saved_from_a_video_under_a_name(queue_rig) -> None:
+    """MOTION-SCENE: the row of clips that ends at this one; the PC decides whether it has a row."""
+
+    video = queue_rig.publish("clip", kind="video")
+
+    def save(item, params):
+        target = {"item": {"library_id": item["library_id"], "sha256": item["sha256"]}}
+        return control(queue_rig, "motion_scene_save", target, params)
+
+    assert save(video, {"step": "prepare", "name": "Walk"}).status_code == 200
+    queued = save(video, {"step": "queue", "name": "Walk"})
+    assert queued.status_code == 200, queued.text
+    assert read(queue_rig, queued.json()["record_id"])["params"] == {
+        "step": "queue",
+        "name": "Walk",
+    }
+    assert save(queue_rig.item, {"step": "prepare", "name": "Walk"}).status_code == 422  # a picture
+    assert save(video, {"step": "prepare"}).status_code == 422  # no name
+    assert save(video, {"step": "prepare", "name": "Walk", "path": "x"}).status_code == 422
+
+
+def test_a_saved_movement_runs_with_a_picture_only(queue_rig) -> None:
+    video = queue_rig.publish("clip", kind="video")
+    settings = {"scene": "0f" * 16, "experimental": True}
+
+    asked = prepare(queue_rig, queue_rig.item, "motion_scene", settings=settings)
+    assert asked.status_code == 200, asked.text
+    assert read(queue_rig, asked.json()["record_id"])["settings"] == settings
+    assert prepare(queue_rig, video, "motion_scene", settings=settings).status_code == 422
+
+
+def test_motion_scenes_are_refused_without_enrolment_or_the_queue_grant(rig) -> None:
+    item, video = rig.publish(), rig.publish("clip", kind="video")
+    target = {"item": {"library_id": video["library_id"], "sha256": video["sha256"]}}
+    save = {"step": "prepare", "name": "Walk"}
+    settings = {"scene": "0f" * 16, "experimental": True}
+
+    # A phone that was never paired.
+    assert control(rig, "motion_scene_save", target, save).status_code == 401
+    assert prepare(rig, item, "motion_scene", settings=settings).status_code == 401
+    assert rig.phone.get("/api/catalog/motion_scenes").status_code == 401
+
+    rig.pair()  # paired for review only
+    for answer in (
+        control(rig, "motion_scene_save", target, save),
+        prepare(rig, item, "motion_scene", settings=settings),
+    ):
+        assert answer.status_code == 403 and answer.json() == {"error": "not_granted"}
+    assert rig.outbox()["records"] == []
+
+
 def test_a_frame_is_about_a_video_names_a_frame_and_waits_for_an_away_pc(queue_rig) -> None:
     """CLIP-REVIEW CR-4: the phone sends the time it was paused at (a whole number as one); the PC rounds it."""
 
@@ -422,3 +473,25 @@ def test_a_run_may_carry_row_units_by_digest_and_nothing_else(queue_rig) -> None
     assert run([{**good, "model": "../x"}]).status_code == 422
     assert run([{**model, "values": {"weight": 3}}]).status_code == 422
     assert run([{**model, "values": {"cfg": 4.5}}]).status_code == 422
+
+
+@pytest.mark.parametrize("op", ["inbox_approve", "inbox_cancel"])
+def test_deciding_a_batch_needs_an_enrolled_phone_that_may_queue(rig, op) -> None:
+    rig.publish()
+    body = {
+        "control": "queue_op",
+        "target": {"batch": "lim-video-2026-12-08"},
+        "params": {"step": "prepare", "op": op},
+        "idempotency_key": "k" * 20,
+    }
+
+    unknown = rig.phone.post("/api/controls", json=body)
+    assert unknown.status_code == 401 and unknown.json() == {"error": "not_enrolled"}
+
+    rig.pair()
+    review_only = rig.phone.post("/api/controls", json=body)
+    assert review_only.status_code == 403 and review_only.json() == {"error": "not_granted"}
+    assert rig.outbox()["records"] == []
+
+    rig.pair(scopes=("review", "queue"))
+    assert rig.phone.post("/api/controls", json=body).status_code == 200
