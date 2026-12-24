@@ -93,9 +93,9 @@ class EngineCare:
         manager = self._owned_forge()
         if manager is None:
             return False
-        from src.api.client import SDWebUIClient
+        from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 
-        client = SDWebUIClient(base_url=manager.endpoint)
+        client = DefaultImageRuntimePorts().create_client(base_url=manager.endpoint)
         evidence: dict[str, dict[str, Any]] = {}
         client.free_vram(unload_model=True, operation_evidence=evidence)
         # The call also reports its own local clean-up as success, so only Forge's answer counts.

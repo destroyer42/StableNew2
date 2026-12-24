@@ -36,7 +36,10 @@ def test_forge_is_unloaded_only_when_owned_and_only_its_answer_counts(
             operation_evidence["unload_checkpoint"] = {"outcome": outcome}
             return True
 
-    monkeypatch.setattr("src.api.client.SDWebUIClient", Client)
+    ports = "src.controller.ports.default_runtime_ports.DefaultImageRuntimePorts"
+    monkeypatch.setattr(
+        f"{ports}.create_client", lambda _self, *, base_url: Client(base_url=base_url)
+    )
     assert EngineCare(lambda: forge(owned, [])).unload(FORGE) is expected
     assert asked == (["http://127.0.0.1:1"] if owned else [])
 
