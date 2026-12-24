@@ -44,9 +44,11 @@ def test_a_recorded_warning_lets_go_of_its_resource(with_hygiene: bool) -> None:
 @pytest.mark.skipif(sys.platform != "linux", reason="counts /proc/self/fd")
 def test_the_limit_names_files_that_are_still_open() -> None:
     assert descriptor_hygiene.too_many_descriptors(len(os.listdir("/proc/self/fd")) + 50) == ""
-    held = [open(__file__, encoding="utf-8") for _ in range(20)]
-    try:
-        assert os.path.basename(__file__) in descriptor_hygiene.too_many_descriptors(10)
-    finally:
-        for handle in held:
-            handle.close()
+    with open(__file__, encoding="utf-8") as handle:
+        # The message lists the highest numbers, and files left by earlier tests may hold those: go above them all.
+        highest = max(int(name) for name in os.listdir("/proc/self/fd")) + 1
+        os.dup2(handle.fileno(), highest)
+        try:
+            assert os.path.basename(__file__) in descriptor_hygiene.too_many_descriptors(1)
+        finally:
+            os.close(highest)
