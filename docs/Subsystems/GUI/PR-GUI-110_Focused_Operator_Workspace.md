@@ -36,7 +36,7 @@ the details. The panel now cancels its refresh timers on destroy. The status bar
 
 **B. Progressive guidance** (`tab_overview_panel_v2.py`, `action_explainer_panel_v2.py`). Collapsed guidance is a single header
 row; the summary and details are the disclosed content and are unchanged. `ActionExplainerPanel(summary_when_collapsed=True)`
-keeps a safety-critical summary visible (no current guidance needs it). Help Mode still forces everything open. Return
+keeps a safety-critical summary visible (no current guidance needs it). The tick in the Help window forces everything open. Return
 activates the toggle like Space. The manual choice lives on the panel instance, so it survives tab switches and resizes for the
 session (no persistence authority). Wraps follow the real width with the old value as a cap.
 
@@ -92,7 +92,7 @@ Baseline/after screenshots and the raw JSON were produced with `--screenshots` a
 
 `tests/gui_v2/test_workspace_density_contract_110.py` (pure rules) and `tests/gui_v2/test_focused_operator_workspace_110.py`
 (real Tk, run inside a real main loop so worker callbacks land): compact log, log-toggle geometry invariance, severity summary
-and timer cleanup, one-row guidance and its full content, safety-summary opt-out, Help Mode and keyboard activation, disclosure
+and timer cleanup, one-row guidance and its full content, safety-summary opt-out, the Help tick and keyboard activation, disclosure
 persistence across tab switch/resize, values kept while collapsed, wrap following/cleanup, thumbnail fit bounds / aspect /
 no re-decode / stale and post-destroy results / no duplicate decode, Review preview + metadata inside the viewport at laptop and
 increased scaling, Review selection across resize, SVD and Video primary actions visible outside the scroll region with one

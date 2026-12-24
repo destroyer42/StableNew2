@@ -2916,17 +2916,8 @@ class AppController:
         self.on_cancel_current_job()
 
     # ------------------------------------------------------------------
-    # Settings / Help
+    # Refresh
     # ------------------------------------------------------------------
-
-    def on_help_clicked(self) -> None:
-        app_state = getattr(self, "app_state", None)
-        toggle = getattr(app_state, "toggle_help_mode", None) if app_state is not None else None
-        if callable(toggle):
-            enabled = bool(toggle())
-            self._append_log(f"[controller] Help mode {'enabled' if enabled else 'disabled'}.")
-            return
-        self._append_log("[controller] Help clicked, but no app state help-mode toggle is available.")
 
     def on_refresh_clicked(self) -> None:
         self._append_log("[controller] Refresh clicked.")

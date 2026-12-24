@@ -475,9 +475,9 @@
         "BLE001": 2
       },
       "src/gui/main_window_v2.py": {
-        "BLE001": 96,
+        "BLE001": 95,
         "C901": 3,
-        "S110": 64,
+        "S110": 63,
         "S112": 1
       },
       "src/gui/model_comparison_readiness.py": {

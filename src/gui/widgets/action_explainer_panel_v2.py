@@ -131,7 +131,7 @@ class ActionExplainerPanel(ttk.Frame):
         if expanded:
             self.details_frame.grid(row=2, column=0, sticky="ew", pady=(6, 0))
             if self._help_mode_enabled:
-                self.toggle_button.configure(text="Help Mode On", state="disabled")
+                self.toggle_button.configure(text="Kept open by Help", state="disabled")
             else:
                 self.toggle_button.configure(text="Hide Guidance", state="normal")
         else:

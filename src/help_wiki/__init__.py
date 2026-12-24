@@ -6,6 +6,6 @@ build`` writes the same words into the phone's static files.
 
 from __future__ import annotations
 
-from src.help_wiki.pages import HelpEntry, HelpPage, as_dict, find, get, page_of
+from src.help_wiki.pages import HelpEntry, HelpPage, all_pages, as_dict, find, get, page_of
 
-__all__ = ["HelpEntry", "HelpPage", "as_dict", "find", "get", "page_of"]
+__all__ = ["HelpEntry", "HelpPage", "all_pages", "as_dict", "find", "get", "page_of"]

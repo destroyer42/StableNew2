@@ -182,6 +182,8 @@ def test_a_new_version_is_offered_never_forced_and_reload_activates_it(
     assert len(decisions(gateway.outbox())) == 1
     assert saved(phone) == new, "the old version's cache is gone"
     expect(banner).to_be_hidden()
+    # The new page has its version before it has drawn anything; an address set before then can be drawn over.
+    ready(phone)
     phone.evaluate("location.hash = '#/settings'")
     expect(phone.locator("#about-version")).to_have_text(
         f"Version {new} · commit {NEXT_COMMIT[:7]}"

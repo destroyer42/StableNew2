@@ -33,7 +33,6 @@ def bind_controller_commands(window: Any, controller: Any) -> None:
         ("run_button", "run_txt2img_once"),
         ("stop_button", "on_stop_clicked"),
         ("settings_button", "on_open_settings"),
-        ("help_button", "on_help_clicked"),
     ):
         callback = getattr(controller, command, None)
         if callable(callback):

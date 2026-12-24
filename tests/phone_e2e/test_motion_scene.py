@@ -221,6 +221,11 @@ def test_nothing_is_offered_without_the_pcs_list_and_an_empty_one_says_how(phone
 
     publish(gateway)
     phone.reload()
+    # The page before the reload may already have saved the list, and then nothing redraws a Create screen drawn
+    # before the new page knows this phone may queue. More waits for that, so go there and back.
+    hook(phone, "tabs.more").click()
+    expect(hook(phone, "core.settings")).to_be_visible()
+    hook(phone, "tabs.create").click()
     section_read(phone)
     expect(hook(phone, "create.scenes")).to_have_attribute("aria-disabled", "true")
     expect(hook(phone, "create.scenes")).to_contain_text(label("motionscene.none"))

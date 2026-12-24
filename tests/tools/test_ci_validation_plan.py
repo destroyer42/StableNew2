@@ -111,6 +111,7 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "reuse_tested_tree": "false",
         "full_census": "true",
         "phone_e2e": "false",  # src never reaches the gateway
+        "phone_unsteady": "false",
         "ffmpeg_lane": "true",
         "windows_lane": "true",
         "partial": "true",
@@ -535,3 +536,42 @@ def test_a_partial_pull_request_run_records_no_tested_tree_evidence() -> None:
     assert (
         "steps.record.outcome == 'success'" in upload
     )  # no record step, no artifact for tree_evidence
+
+
+# --- PHONE-E2E-STEADY: who runs the unsteady phone tests ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("files", "lane", "unsteady"),
+    [
+        (["services/review_gateway/review_gateway/static/core/main.js"], "true", "true"),
+        (["services/review_gateway/review_gateway/app.py"], "true", "true"),
+        (["tests/phone_e2e/test_about_screen.py"], "true", "true"),
+        (["tests/phone_e2e/requirements-e2e.txt"], "true", "true"),
+        (["tools/ci/phone_e2e_shards.py"], "true", "true"),
+        # These run the phone lane without touching the phone: the steady tests only.
+        ([".github/workflows/ci.yml"], "true", "false"),
+        (["requirements.txt"], "true", "false"),
+        (["config/a_setting.json"], "true", "false"),
+        (["src/queue/job_queue.py"], "false", "false"),
+        (["docs/README.md"], "false", "false"),
+    ],
+)
+def test_only_a_change_to_the_phones_own_files_runs_the_unsteady_phone_tests(
+    tmp_path: Path, files: list[str], lane: str, unsteady: str
+) -> None:
+    values = _plan_in_process(tmp_path, "--files", *files)
+    assert (values["phone_e2e"], values["phone_unsteady"]) == (lane, unsteady)
+
+
+@pytest.mark.parametrize(
+    ("event", "unsteady"), [("schedule", "true"), ("workflow_dispatch", "false"), ("push", "false")]
+)
+def test_outside_pull_requests_only_the_nightly_run_has_the_unsteady_phone_tests(
+    tmp_path: Path, event: str, unsteady: str
+) -> None:
+    # A push takes its files from --files here too, so no history is needed.
+    values = _plan_in_process(
+        tmp_path, "--event", event, "--files", "services/review_gateway/review_gateway/app.py"
+    )
+    assert (values["phone_e2e"], values["phone_unsteady"]) == ("true", unsteady)
