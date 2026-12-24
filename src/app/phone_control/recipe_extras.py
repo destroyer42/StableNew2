@@ -74,12 +74,31 @@ def is_favorite(service: Any, profile: GenerationProfile) -> bool:
     return used is not None and used.profile_id == profile.profile_id
 
 
+def _model_entry(fit: RecipeFit, model: str) -> tuple[dict[str, Any], list[str]]:
+    """What ``model`` takes, still without LoRA names, and the names that fit it."""
+
+    support = fit.support(model)
+    names, others = fit.fitting(model) if support.loras else ([], 0)
+    entry = {
+        "takes_loras": support.loras,
+        "takes_negative": support.negative,
+        "notes": support.lines(),
+        "loras": [],
+        "not_listed": others,
+    }
+    return entry, names
+
+
 def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
-    """Every picture recipe's extras, then as many fitting LoRA names as one document holds."""
+    """Every picture recipe's extras, then as many fitting LoRA names as one document holds.
+
+    Models with the same answer share one entry of ``models``: the names are the bulk of the document, and a copy for
+    each of 45 models left room for the first 21 of 99."""
 
     recipes: dict[str, Any] = {}
     models: list[dict[str, Any]] = []
     fitting: list[list[str]] = []
+    answers: dict[str, tuple[dict[str, Any], list[str]]] = {}
     places: dict[str, int] = {}
     truncated = False
     size = 200
@@ -88,36 +107,31 @@ def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
         if not _sendable(profile.extras):
             truncated = True  # edited on the PC only
             continue
-        entry: dict[str, Any] = {}
-        names: list[str] = []
-        if model not in places:
-            support = fit.support(model)
-            names, others = fit.fitting(model) if support.loras else ([], 0)
-            entry = {
-                "takes_loras": support.loras,
-                "takes_negative": support.negative,
-                "notes": support.lines(),
-                "loras": [],
-                "not_listed": others,
-            }
+        if model not in answers:
+            answers[model] = _model_entry(fit, model)
+        entry, names = answers[model]
+        answer = json.dumps([entry, names])
+        place = places.get(answer, len(models))
         found = {
             "revision": profile.revision,
-            "model": places.get(model, len(models)),
+            "model": place,
             "favorite": is_favorite(service, profile),
             **profile.extras.to_dict(),
         }
-        cost = len(encode_json({profile.profile_id: found})) + len(encode_json(entry))
+        cost = len(encode_json({profile.profile_id: found}))
+        if place == len(models):
+            cost += len(encode_json(entry))
         if len(recipes) == MAX_RECIPES or size + cost > MAX_SECTION_BYTES:
             truncated = True
             continue
-        if entry:
-            places[model] = len(models)
+        if place == len(models):
+            places[answer] = place
             models.append(entry)
             fitting.append(names)
         recipes[profile.profile_id] = found
         size += cost
     for position, (entry, names) in enumerate(zip(models, fitting, strict=True)):
-        room = (MAX_SECTION_BYTES - size) // (len(models) - position)  # each model gets its share
+        room = (MAX_SECTION_BYTES - size) // (len(models) - position)  # each entry gets its share
         for name in names[:_LORA_NAMES_MAX]:
             cost = len(encode_json({"n": name}))
             if cost > room:

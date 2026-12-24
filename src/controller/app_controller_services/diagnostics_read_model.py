@@ -279,7 +279,15 @@ class DiagnosticsReadModel:
         )
         queue_jobs = list(getattr(app_state, "queue_jobs", []) or [])
         history_items = list(getattr(app_state, "history_items", []) or [])
+        # Only a state that keeps the list has this entry.
+        running_jobs = getattr(app_state, "running_jobs", None)
+        listed = (
+            {}
+            if running_jobs is None
+            else {"running_jobs": [_serialize_job_summary(job) for job in running_jobs]}
+        )
         return {
+            **listed,
             "running_job": _serialize_job_summary(running_job),
             "runtime_status": _serialize_runtime_status(runtime_status),
             "queue_job_count": len(queue_jobs),
@@ -292,10 +300,15 @@ class DiagnosticsReadModel:
         app_state = self._sources.app_state()
         queue_jobs = list(getattr(app_state, "queue_jobs", []) or [])
         running_job = getattr(app_state, "running_job", None)
+        running_jobs = list(getattr(app_state, "running_jobs", None) or [])
         history_items = list(getattr(app_state, "history_items", []) or [])
         summary_index = {
             summary.job_id: summary
-            for summary in ([running_job] if running_job is not None else []) + queue_jobs
+            for summary in [
+                *([running_job] if running_job is not None else []),
+                *running_jobs,
+                *queue_jobs,
+            ]
             if getattr(summary, "job_id", None)
         }
         history_index = {

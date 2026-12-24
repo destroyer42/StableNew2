@@ -111,15 +111,17 @@ def pause_running_job(controller: Any, *, paused: bool) -> None:
         job_service.resume()
 
 
-def cancel_running_job(controller: Any, *, return_to_queue: bool) -> None:
-    """Signal the running job to stop; cancel-and-return also saves the flags, as the desktop always did."""
+def cancel_running_job(
+    controller: Any, *, return_to_queue: bool, job_id: str | None = None
+) -> None:
+    """Signal the running job, or only ``job_id``, to stop; cancel-and-return also saves the flags, as always."""
     job_service = getattr(controller, "_job_service", None)
     if not job_service:
         return
-    if return_to_queue:
-        running = job_service.cancel_current(return_to_queue=True)
-    else:
-        running = job_service.cancel_current()
+    options: dict[str, Any] = {"return_to_queue": True} if return_to_queue else {}
+    if job_id is not None:
+        options["job_id"] = job_id
+    running = job_service.cancel_current(**options)
     if is_mac_attempt(getattr(job_service, "job_queue", None), getattr(running, "job_id", None)):
         _logger.warning(MAC_CANCEL_ANSWER)
         append = getattr(getattr(controller, "_app_state", None), "append_operator_log_line", None)

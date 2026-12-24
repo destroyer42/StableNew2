@@ -12,7 +12,6 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.api.webui_process_manager import WebUIProcessManager
-from src.app.clip_recipe_library import library_of
 from src.controller.ports.presentation_actions import PresentationActions
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.controlnet_base_settings import wire_run_cfg
@@ -62,7 +61,7 @@ from src.gui.views.generate_tab_frame_v2 import GenerateTabFrameV2
 from src.gui.views.learning_tab_frame_v2 import LearningTabFrame
 from src.gui.views.motion_library_tab_v2 import MotionLibraryTabFrameV2
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
-from src.gui.views.recipes_tab_v2 import RecipesTabFrameV2
+from src.gui.views.recipes_page_v2 import RecipesPageFrameV2, build_recipes_page
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.storyboard_tab_frame_v2 import StoryboardTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
@@ -479,13 +478,8 @@ class MainWindowV2:
         )
 
         # RECIPES-3 RC-1: Create > Recipes, appended last so the historic notebook indices keep their meaning.
-        def _make_recipes(parent: tk.Misc) -> RecipesTabFrameV2:
-            return RecipesTabFrameV2(
-                parent,
-                library_provider=lambda: library_of(self.app_controller),
-                app_state=self.app_state,
-                use_in_video=self.use_recipe_in_video,
-            )
+        def _make_recipes(parent: tk.Misc) -> RecipesPageFrameV2:
+            return build_recipes_page(parent, self)
 
         self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
         add_trailing_lazy_tabs(self)  # ANALYTICS-1: Analytics, after Recipes, built on first open
