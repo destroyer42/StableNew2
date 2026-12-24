@@ -78,8 +78,8 @@ Engine Settings > Mac pilot… (everything is off until you switch it on):
 ## What the check does not prove
 
 - The model hashes are computed once and then trusted while the file's size,
-  change time and inode stay the same. A file rewritten in place with its old
-  time restored would not be noticed.
+  change time, inode and a few small samples of its content stay the same. A file
+  rewritten in place with its old time restored is noticed only if a sample changed.
 - "No AI model running" only means none of the listed program names is running.
 - It is a snapshot: the Mac can become busy right after.
 

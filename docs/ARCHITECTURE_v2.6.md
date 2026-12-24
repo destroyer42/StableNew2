@@ -303,7 +303,8 @@ process per connector with a pinned single-key known_hosts file, one dedicated
 key, BatchMode, no agent, password or config, and one loopback forward to
 ComfyUI. It starts the stdlib helper `tools/mac_node/stablenew_mac_node.py`,
 the pinned sampler (its file digest is `sampler_sha256`). Model hashes come
-from a helper cache keyed by path, size, mtime and inode. Any drop, timeout,
+from a helper cache keyed by path, size, mtime, inode and small content samples
+(no device number: macOS renumbers volumes at a restart). Any drop, timeout,
 oversize or truncation ends that connector: no reconnect, at most one submit.
 The key line forces that one helper command.
 
