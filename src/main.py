@@ -829,9 +829,7 @@ def main() -> None:
         try:
             live_update = install_live_update_control(root, app_controller, window)
         except OSError:
-            logging.getLogger(__name__).warning(
-                "Live update is unavailable (no local application data folder)"
-            )
+            logging.getLogger(__name__).warning("Live update is unavailable (no local application data folder)")
         if live_update is not None:
             # LAUNCH-UPDATE-2: admin phones request the same update through the gateway; the worker starts later.
             try:

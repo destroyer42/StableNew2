@@ -213,21 +213,18 @@ This tooling makes no generation and starts no runtime.
 
 ### Review in the paired Operator Site
 
-The Site connection starts only when you open it: click **Operator Site** in the header, or **Review on Operator Site**
-in the Video Workflow. It then shares the configured Output folder and visible PromptPacks with the paired private Site
-until StableNew closes, and the dialog shows the selected folder.
+**Operator Site** in the header (or **Review on Operator Site**) starts the Site connection; it does not start with the
+app. It shares the configured Output folder and visible PromptPacks with the private Site and shows the folder.
 Use **Change output folder…** to grant a different folder, **Stop sharing output** to revoke that grant, or
 **Disconnect** to revoke pairing for this app session. You can close the pairing dialog and keep StableNew running.
 
-On the PC, start StableNew with its normal launcher and click **Operator Site**; this also registers the Windows
-Operator link for your account. Then select **Connect StableNew** on the private Site. Accept the browser prompt to open
-StableNew and allow local network access if prompted. With the Site connection open, the link pairs automatically. If
-StableNew is stopped, the link starts it with the normal launcher, but you still click **Operator Site** before the Site
-can connect; select **Connect StableNew** again if the first attempt has timed out. Use **Pair manually** if your browser
-blocks the link.
+On the PC, open **Operator Site** once after each StableNew start; this also registers the Windows Operator link. Then
+select **Connect StableNew** on the private Site and accept the browser prompts to open StableNew and allow local network
+access. The link starts StableNew if it is stopped, but pairs only once **Operator Site** is open. Use **Pair manually**
+if your browser blocks the link.
 Active use or video playback in the Windows Site tab renews its pairing. The library retries brief connection
-interruptions while that pairing is valid. After a StableNew restart, click **Operator Site** again. Then,
-or after an expired pairing, choose **Reconnect StableNew** and approve the Windows link if prompted.
+interruptions while that pairing is valid. After a restart (open **Operator Site** first)
+or an expired pairing, choose **Reconnect StableNew** and approve the Windows link if prompted.
 
 For a paired phone, use **Compare evaluation pairs** to review a case with synchronized A/B playback and reveal
 the workflows after saving both judgments. **Refresh report on Windows** uses the same builder described in
