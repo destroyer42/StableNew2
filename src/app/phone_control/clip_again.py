@@ -147,7 +147,13 @@ def finishing_of(snapshot: IntentSnapshot) -> dict[str, Any]:
         "upscale": upscale_choice_of(snapshot.finishing),
         "deflicker": bool(snapshot.finishing.get("deflicker")),
     }
-    found.update({key: snapshot.finishing[key] for key in KNOB_KEYS if snapshot.finishing.get(key)})
+    found.update(
+        {
+            key: snapshot.finishing[key]
+            for key in KNOB_KEYS
+            if snapshot.finishing.get(key) is not None
+        }
+    )
     return found
 
 

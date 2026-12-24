@@ -28,7 +28,9 @@ const KNOB_HELP = {
 
 // ``own``: the finishing of a clip that is made again (PHONE-REDO-ENGINE). The boxes then start at it and only what differs
 // from it is sent, "Off" included; without it they start at, and are compared with, the defaults.
-export function finishingControls(own = null) {
+// ``each``: many clips made again, each with finishing of its own. The label of "no change" is then every box's first
+// choice, Deflicker is a choice of three, and a pass's own boxes open only when that pass is chosen.
+export function finishingControls(own = null, { each = "" } = {}) {
   const base = {
     smooth_method: SMOOTH_METHODS[0][0],
     smooth_factor: SMOOTH_FACTORS[0][0],
@@ -36,33 +38,38 @@ export function finishingControls(own = null) {
     deflicker: false,
     deflicker_direction: DIRECTIONS[0][0],
     ...own,
+    ...(each ? { smooth_method: "", smooth_factor: "", upscale: "", deflicker: "", deflicker_direction: "" } : {}),
   };
-  const method = selectBox("Smoothing method", SMOOTH_METHODS);
-  const factor = selectBox("Smoothing factor", SMOOTH_FACTORS);
-  const upscale = selectBox("Upscale", UPSCALES);
-  const deflicker = tickBox("Deflicker (experimental)");
+  const choices = (list) => (each ? [["", each], ...list] : list);
+  const method = selectBox("Smoothing method", choices(SMOOTH_METHODS));
+  const factor = selectBox("Smoothing factor", choices(SMOOTH_FACTORS));
+  const upscale = selectBox("Upscale", choices(UPSCALES));
+  const deflicker = each ? null : tickBox("Deflicker (experimental)");
+  const flicker = each ? selectBox("Deflicker (experimental)", choices([["on", "On"], ["off", "Off"]])) : deflicker.input;
+  const deflickerOn = () => (each ? flicker.value === "on" : flicker.checked);
   method.dataset.hook = "clips.smooth-method";
   factor.dataset.hook = "clips.smooth-factor";
   upscale.dataset.hook = "clips.upscale";
-  deflicker.input.dataset.hook = "clips.deflicker";
-  const direction = selectBox("Deflicker direction", DIRECTIONS);
+  flicker.dataset.hook = "clips.deflicker";
+  const direction = selectBox("Deflicker direction", choices(DIRECTIONS));
   direction.dataset.hook = "clips.deflicker-direction";
   const knobs = NUMBER_KNOBS.map(([key, label, min, max, step, dflt]) => {
-    const input = el("input", { type: "number", inputmode: "decimal", min: String(min), max: String(max), step: String(step), placeholder: String(dflt), "aria-label": label });
+    const input = el("input", { type: "number", inputmode: "decimal", min: String(min), max: String(max), step: String(step), placeholder: each || String(dflt), "aria-label": label });
     input.dataset.hook = `clips.${key.replace("_", "-")}`;
     return [key, label, input];
   });
   method.value = base.smooth_method;
   factor.value = base.smooth_factor;
   upscale.value = base.upscale;
-  deflicker.input.checked = base.deflicker;
+  if (each) flicker.value = base.deflicker;
+  else flicker.checked = base.deflicker;
   direction.value = base.deflicker_direction;
   for (const [key, , input] of knobs) if (base[key] !== undefined) input.value = String(base[key]);
   const nodes = [
     withInfo(field("Smoothing method", method), "video.smoothing.method"),
     withInfo(field("Smoothing factor", factor), "video.smoothing.factor"),
     withInfo(field("Upscale", upscale), "video.clip_upscale"),
-    withInfo(deflicker.node, "video.deflicker"),
+    withInfo(each ? field("Deflicker (experimental)", flicker) : deflicker.node, "video.deflicker"),
     withInfo(field("Deflicker direction", direction), "video.deflicker.direction"),
     ...knobs.map(([key, label, input]) => withInfo(field(label, input), KNOB_HELP[key])),
   ];
@@ -72,20 +79,28 @@ export function finishingControls(own = null) {
     if (smoothing && method.value !== base.smooth_method) found.smooth_method = method.value;
     if (smoothing && factor.value !== base.smooth_factor) found.smooth_factor = factor.value;
     if (upscale.value !== base.upscale) found.upscale = upscale.value;
-    if (deflicker.input.checked !== base.deflicker) found.deflicker = deflicker.input.checked;
-    if (deflicker.input.checked && direction.value !== base.deflicker_direction) found.deflicker_direction = direction.value;
+    if (each) {
+      if (flicker.value) found.deflicker = deflickerOn();
+    } else if (deflickerOn() !== base.deflicker) found.deflicker = deflickerOn();
+    if (deflickerOn() && direction.value !== base.deflicker_direction) found.deflicker_direction = direction.value;
     for (const [key, , input] of knobs) {
       // Cleared where the clip had a value: the pass's own value, said as a number.
       const cleared = input.value.trim() === "" && base[key] !== undefined;
       const number = Number(cleared ? input.placeholder : input.value);
       if ((input.value.trim() === "" && !cleared) || !Number.isFinite(number) || number === base[key]) continue;
       if (key === "upscale_detail" && upscale.value !== "relayvsr") continue;
-      if (key.startsWith("deflicker_") && !deflicker.input.checked) continue;
+      if (key.startsWith("deflicker_") && !deflickerOn()) continue;
       found[key] = number;
     }
     return found;
   };
   // Every pass but RIFE reads the frames the engine saved.
-  const needsFrames = (smoothing) => upscale.value !== UPSCALES[0][0] || deflicker.input.checked || (smoothing && method.value === "film");
-  return { nodes, settings, needsFrames };
+  const needsFrames = (smoothing) => upscale.value !== UPSCALES[0][0] || deflickerOn() || (smoothing && method.value === "film");
+  // Many clips: a box whose pass is not chosen is shut, so nothing typed there is left out unsaid.
+  const open = (smoothing) => {
+    method.disabled = factor.disabled = !smoothing;
+    direction.disabled = !deflickerOn();
+    for (const [key, , input] of knobs) input.disabled = key === "upscale_detail" ? upscale.value !== "relayvsr" : !deflickerOn();
+  };
+  return { nodes, settings, needsFrames, open };
 }
