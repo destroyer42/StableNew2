@@ -12,7 +12,7 @@ settings:
     what: "How strong the movement is. Gentle keeps realism, dynamic moves more and drifts more. Shown only for engines that use it."
   - id: video.workflow.frame_count
     name: Length
-    what: "How many frames are made. Only lengths the engine can make are offered. Longer takes more time and memory and can drift; a length past the tested one shows a note."
+    what: "How many frames are made. Only lengths the engine can make are offered. Longer takes more time and memory and can drift; past the tested length, a note shows."
   - id: video.workflow.prompt
     name: Prompt
     what: "Words for subject, mood or motion the clip should keep."

@@ -104,7 +104,7 @@ def test_the_range_and_default_come_from_the_code() -> None:
 DRAFT = f"""---
 id: faces.example
 name: Example
-what: {"old words " * 50}
+what: {"old words " * 30}
 facts: adetailer.denoising
 where: "PC: Pipeline tab."
 draft: true
@@ -130,7 +130,7 @@ def test_a_draft_shows_its_old_text_alone(pages: Path) -> None:
 
     draft = load_pages(pages)["faces.example"].entry
 
-    assert draft.lines == (("old words " * 50).strip(),)
+    assert draft.lines == (("old words " * 30).strip(),)
 
 
 def test_no_shipped_page_is_a_draft() -> None:

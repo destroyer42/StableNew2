@@ -23,7 +23,7 @@ settings:
     watch_out: "If the job names no face denoise, 0.3 is used. It does nothing on Z-Image models."
   - id: faces.adetailer.face_mode
     name: Face Handling
-    what: "Single Face redraws one face, without knowing who matters. Multiple Faces redraws each found face. Auto chooses from the prompt, and takes Multiple Faces when unsure."
+    what: "Single Face redraws one face, without knowing who matters. Multiple Faces redraws each found face. Auto goes by the prompt; unsure means Multiple Faces."
     watch_out: "With several faces, identity can still drift."
   - id: faces.adetailer.detector_model
     name: Detector Model
