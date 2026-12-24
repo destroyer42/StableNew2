@@ -28,11 +28,13 @@ COLUMNS = (
     ("kept", "Kept"),
     ("rejected", "Rejected"),
 )
+GAPS = (("label", "Framing"), ("kept", "Kept"), ("wanted", "Wanted"), ("missing", "Missing"))
 _SIZE = (620, 620)
 
 
 class CharacterPicturesPanel(ttk.LabelFrame):
-    """``act(name, values)``: ``plan`` (made, outfits, settings), ``off`` / ``on`` / ``queue`` / ``retry`` (rows)."""
+    """``act(name, values)``: ``plan`` (made, outfits, settings), ``off`` / ``on`` / ``queue`` / ``retry`` /
+    ``missing`` (rows), ``export`` and ``open`` (nothing)."""
 
     def __init__(
         self, master: tk.Misc, view: Mapping[str, Any], act: Callable[[str, dict[str, Any]], None]
@@ -43,11 +45,9 @@ class CharacterPicturesPanel(ttk.LabelFrame):
         self.lists: dict[str, tk.Listbox] = {}
         self.texts: dict[str, tk.Text] = {}
         for line in view["lines"]:
-            label = ttk.Label(self, text=line, justify="left")
-            label.pack(fill="x", anchor="w", pady=1)
-            bind_wraplength(label)
+            self._line(line)
         if view["table"]:
-            self._draw_table(view["table"])
+            self.table = self._draw_table(view["table"], COLUMNS)
         if view["next"]:
             ids = [row["id"] for row in view["next"]]
             self._button("queue", f"Make the next {len(ids)}", lambda: act("queue", {"rows": ids}))
@@ -64,23 +64,55 @@ class CharacterPicturesPanel(ttk.LabelFrame):
             self._draw_rows("on", "Left out", view["off"], "Take the chosen rows back in")
         if view["editable"]:
             self._draw_lists(view)
+        if view.get("set"):
+            self._draw_set(view["set"])
+
+    def _line(self, text: str) -> None:
+        label = ttk.Label(self, text=text, justify="left")
+        label.pack(fill="x", anchor="w", pady=1)
+        bind_wraplength(label)
+
+    def _draw_set(self, shown: Mapping[str, Any]) -> None:
+        """What the kept pictures lack, and the training folder; the phone draws the same."""
+
+        ttk.Label(self, text="The kept set").pack(anchor="w", pady=(8, 0))
+        for line in shown["lines"]:
+            self._line(line)
+        self.gaps = self._draw_table(shown["gaps"], GAPS)
+        if shown["missing"]:
+            rows = [row["id"] for row in shown["missing"]]
+            self._line(shown["missing_text"])
+            text = f"Make the missing ones ({len(rows)})"
+            self._button("missing", text, lambda: self._act("missing", {"rows": rows}))
+        ttk.Label(self, text="Training folder").pack(anchor="w", pady=(8, 0))
+        if shown["export_text"]:
+            self._line(shown["export_text"])
+        if shown["export"]:
+            self._button("export", "Make the training folder", lambda: self._act("export", {}))
+        for one in shown["exports"]:
+            self._line(one["text"])
+        if any(one["state"] == "ready" for one in shown["exports"]):
+            self._button("open", "Open the newest checked folder", lambda: self._act("open", {}))
 
     def _button(self, name: str, text: str, command: Callable[[], None]) -> None:
-        style = PRIMARY_BUTTON_STYLE if name in ("queue", "retry") else "TButton"
+        style = PRIMARY_BUTTON_STYLE if name in ("queue", "retry", "missing") else "TButton"
         button = ttk.Button(self, text=text, command=command, style=style)
         button.pack(anchor="w", pady=(4, 4))
         self.buttons[name] = button
 
-    def _draw_table(self, lines: Sequence[Mapping[str, Any]]) -> None:
-        self.table = ttk.Treeview(
-            self, columns=[key for key, _text in COLUMNS], show="headings", height=len(lines)
+    def _draw_table(
+        self, lines: Sequence[Mapping[str, Any]], columns: Sequence[tuple[str, str]]
+    ) -> ttk.Treeview:
+        table = ttk.Treeview(
+            self, columns=[key for key, _text in columns], show="headings", height=len(lines)
         )
-        for key, text in COLUMNS:
-            self.table.heading(key, text=text)
-            self.table.column(key, width=90, anchor="w" if key == "label" else "center")
+        for key, text in columns:
+            table.heading(key, text=text)
+            table.column(key, width=90, anchor="w" if key == "label" else "center")
         for line in lines:
-            self.table.insert("", "end", values=[line[key] for key, _text in COLUMNS])
-        self.table.pack(anchor="w", pady=4)
+            table.insert("", "end", values=[line[key] for key, _text in columns])
+        table.pack(anchor="w", pady=4)
+        return table
 
     def _draw_rows(
         self, name: str, title: str, rows: Sequence[Mapping[str, Any]], button: str

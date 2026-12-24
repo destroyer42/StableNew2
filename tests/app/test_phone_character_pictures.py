@@ -15,7 +15,8 @@ from src.app.phone_control.character_pictures import pictures_section
 from src.app.phone_control.plan import ActionRefused, ControlContext
 from src.app.phone_control.sections import MAX_SECTION_BYTES, section_sources
 from src.app.review_gateway_protocol import ControlRequest, encode_json
-from src.characters.training_pictures import TrainingPictures
+from src.characters.dataset.export import file_sha256
+from src.characters.training_pictures import STEP, TrainingPictures
 from src.generation_profiles.characters import CharacterShelf
 from tests.app.test_phone_control_flow import ControlEnv, _summary
 from tests.helpers.review_gateway_fakes import validate_def
@@ -122,7 +123,7 @@ def test_without_a_to_rate_folder_the_plan_and_the_section_still_work(
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     plan(phone)
 
-    [source] = character_pictures.section_sources(phone.context, MAX_SECTION_BYTES)
+    source, _set = character_pictures.section_sources(phone.context, MAX_SECTION_BYTES)
     [section] = source.build()
 
     validate_def(section.body, "section_body_character_pictures")
@@ -191,7 +192,9 @@ def test_the_section_says_what_the_pc_says_and_names_what_does_not_fit(phone: An
 def test_only_a_gateway_that_lists_the_feature_gets_the_section() -> None:
     sources = section_sources(ControlContext(), lambda: [], handlers=())
 
-    assert [source.feature for source in sources].count(character_pictures.FEATURE) == 1
+    features = [source.feature for source in sources]
+    assert features.count(character_pictures.FEATURE) == 1
+    assert features.count(character_pictures.SET_FEATURE) == 1
 
 
 def test_results_are_taken_in_by_one_thread_at_a_time(phone: Any) -> None:
@@ -207,3 +210,86 @@ def test_results_are_taken_in_by_one_thread_at_a_time(phone: Any) -> None:
     thread.join(10)
     assert asked == ["one"]
     assert take_results(Slow(), []) is None
+
+
+# ------------------------------------------------------------------ the kept set (CHAR-TRAIN-3B2)
+
+
+def answered(phone: Any, tmp_path: Path, kept: int, rejected: int) -> None:
+    """The first pictures of the plan as made and answered."""
+
+    plan(phone)
+    run = phone.pictures.newest(phone.cid)
+
+    def change(rows: dict[str, dict[str, Any]]) -> None:
+        for index, key in enumerate(list(rows)[: kept + rejected]):
+            path = tmp_path / f"{key}.png"
+            Image.new("RGB", (8, 8), (index, 0, 0)).save(path)
+            verdict = "keep" if index < kept else "reject"
+            rows[key].update(job=f"job-{index}", batch=1, file=str(path), verdict=verdict)
+            rows[key].update(sha256=file_sha256(path), reason="")
+
+    phone.pictures.runs.change_rows(phone.cid, STEP, run.run_id, change, start=True)
+
+
+def the_set(phone: Any) -> dict:
+    section = character_pictures.set_section(phone.pictures, limit=MAX_SECTION_BYTES)
+    validate_def(section.body, "section_body_character_set")
+    [one] = section.body["characters"]
+    return one
+
+
+def test_the_set_section_is_what_the_pc_says_and_leaves_out_what_does_not_fit(
+    phone: Any, tmp_path: Path
+) -> None:
+    empty = character_pictures.set_section(phone.pictures)
+    validate_def(empty.body, "section_body_character_set")
+    assert empty.body == {"characters": []}
+    answered(phone, tmp_path, 30, 10)
+
+    shown = phone.pictures.set_view(phone.pictures.newest(phone.cid))
+    assert the_set(phone) == {"id": phone.cid, **shown}
+    assert ".png" not in str(shown) and "chr_a" not in str(shown)
+    assert character_pictures.set_section(phone.pictures, limit=100).body == {"characters": []}
+    assert character_pictures.set_section(phone.pictures, mode="sfw").body == {"characters": []}
+
+
+def test_the_missing_pictures_are_queued_from_the_phone_only_once(
+    phone: Any, tmp_path: Path
+) -> None:
+    answered(phone, tmp_path, 40, 10)
+    one = the_set(phone)
+    rows = [row["id"] for row in one["missing"]]
+    assert 0 < len(rows) <= 25
+    first, second = phone.ask("missing", rows=rows), phone.ask("missing", rows=rows)
+    summaries = [_summary(phone.env.answer(asked)) for asked in (first, second)]
+    assert one["missing_text"] in str(summaries[0])
+    revisions = [summary["revision"] for summary in summaries]
+
+    ack = phone.env.answer(phone.env.confirm_control(first, revisions[0]))
+    again = phone.env.answer(phone.env.confirm_control(second, revisions[1]))
+
+    validate_def(ack, "acknowledgement")
+    assert ack["outcome"] == "applied" and len(ack["receipt"]["job_ids"]) == len(rows)
+    assert again["outcome"] == "refused" and len(phone.env.submitted) == 1
+
+
+def test_the_training_folder_is_asked_for_from_the_phone(phone: Any, tmp_path: Path) -> None:
+    answered(phone, tmp_path, 20, 0)
+    ack = phone.env.answer(phone.ask("export"))
+    validate_def(ack, "acknowledgement")
+    assert ack["outcome"] == "refused"
+    assert "From 25 kept" in ack["receipt"]["result"][NAME]["why"]
+
+
+def test_an_early_folder_from_the_phone_is_made_and_shown(phone: Any, tmp_path: Path) -> None:
+    answered(phone, tmp_path, 30, 0)
+    assert the_set(phone)["export"]
+    ack = phone.do("export")
+    validate_def(ack, "acknowledgement")
+    assert ack["outcome"] == "applied", ack
+    assert phone.env.submitted == []
+    assert the_set(phone)["exports"][0]["state"] == "asked"
+    phone.pictures.sync(phone.cid)
+    one = the_set(phone)
+    assert one["exports"][0]["state"] == "ready" and not one["export"]

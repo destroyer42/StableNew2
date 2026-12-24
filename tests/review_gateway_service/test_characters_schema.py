@@ -12,6 +12,7 @@ from tests.phone_e2e.characters_fixture import (
     coached_body,
     making_body,
     pictures_body,
+    set_body,
 )
 from tests.review_gateway_service.conftest import SCHEMA_PATH
 
@@ -25,6 +26,7 @@ def test_the_browser_fixture_is_valid() -> None:
     check(coached_body())
     check(making_body())
     Contract(SCHEMA_PATH).validate("section_body_character_pictures", pictures_body())
+    Contract(SCHEMA_PATH).validate("section_body_character_set", set_body())
 
 
 @pytest.mark.parametrize(

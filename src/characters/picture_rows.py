@@ -13,7 +13,10 @@ from datetime import datetime
 from typing import Any
 
 BATCH = 25
-#: The tools a row can be made with. A second edit tool is one more line here and in ``training_pictures.BUILDERS``.
+KEEPS_NEEDED = 50
+#: Training early is allowed from here, with a warning.
+KEEPS_EARLY = 25
+#: The tools a row can be made with. A second edit tool is one more line here and in ``picture_jobs.BUILDERS``.
 KLEIN = "klein_edit"
 TOOL_LABELS = {KLEIN: "Klein edit"}
 
@@ -121,6 +124,16 @@ def count(rows: Mapping[str, Row]) -> Counts:
     )
 
 
+def items_of(
+    items: Sequence[Mapping[str, Any]], rows: Mapping[str, Row]
+) -> list[Mapping[str, Any]]:
+    """The plan's pictures and those added later. A row's own ``item`` is what was really asked for (``picture_set``)."""
+
+    planned = {item["id"] for item in items}
+    found = [rows.get(item["id"], {}).get("item") or item for item in items]
+    return [*found, *(row["item"] for key, row in rows.items() if key not in planned)]
+
+
 def order(items: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """The plan's pictures so that every batch has about the plan's mix of framings and head angles."""
 
@@ -138,12 +151,6 @@ def in_state(
     items: Sequence[Mapping[str, Any]], rows: Mapping[str, Row], *states: str
 ) -> list[Mapping[str, Any]]:
     return [item for item in order(items) if state_of(rows.get(item["id"], {})) in states]
-
-
-def next_batch(
-    items: Sequence[Mapping[str, Any]], rows: Mapping[str, Row]
-) -> list[Mapping[str, Any]]:
-    return in_state(items, rows, LEFT)[:BATCH]
 
 
 def row_text(item: Mapping[str, Any]) -> str:

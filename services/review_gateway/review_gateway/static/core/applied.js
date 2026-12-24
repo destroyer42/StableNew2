@@ -15,6 +15,8 @@ const LABELS = {
   more_motion: "More motion",
   less_motion: "Less motion",
   helpers: "Helper LoRAs",
+  ltx_lora: "LTX LoRA",
+  ltx_lora_strength: "LTX LoRA strength",
 };
 const HELPER = /^helper_(\d+)(?:_(?:high|low))?$/;
 export const NO_FIELD = "this form has no such setting";
