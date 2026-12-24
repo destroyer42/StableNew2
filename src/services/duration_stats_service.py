@@ -126,7 +126,11 @@ class DurationStatsService:
             record = self._extract_record(entry)
             facts = job_facts(record) if record is not None else None
             if facts is not None:
-                if entry.status == JobStatus.COMPLETED and facts.kind == "video" and facts.frames:
+                if (
+                    getattr(entry, "status", None) == JobStatus.COMPLETED
+                    and facts.kind == "video"
+                    and facts.frames
+                ):
                     identity = _clip_identity(record)
                     if identity[0] and len(clips[identity]) < self._max_samples:
                         clips[identity].append(

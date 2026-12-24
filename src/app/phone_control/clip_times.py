@@ -11,9 +11,10 @@ from typing import Any
 
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.phone_control.sections_engines import engine_catalog
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.length_times import engine_times, time_words
 
-TIMES_FEATURE = "clip_times"
+TIMES_FEATURE = gateway_flags.CLIP_TIMES
 
 
 def with_times(section: Section, context: ControlContext, registry: Any = None) -> Section:
