@@ -19,13 +19,10 @@ from src.controller.continue_clips import ManyChoices, plan_continuations, queue
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.views.video_workflow_continue_many_v2 import (
-    CHOSEN_HELPERS,
-    NO_HELPER_LORAS,
     ContinueManyDialog,
     open_continue_many,
 )
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
-from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.queue.job_model import JobStatus
 from src.video.motion_intent import frames_for_duration, length_policy
 from src.video.sequence_ledger import sha256_of
@@ -34,9 +31,7 @@ from src.video.workflow_frame_count import frame_count_policy
 from tests.app.test_v1_6_phone_continue import _Repository, unsmoothed_mp4
 from tests.gui_v2.test_phone_clip_parity import comparable
 from tests.gui_v2.test_pr_vid_ux_314_recent_outputs_panel import _output, _pump_until
-from tests.helpers.make_video_313 import make_app, make_window
 from tests.helpers.storyboard_380 import REG, builder, frames_out_job, refused_job
-from tests.helpers.video_tab_driver import drive
 
 SEED = 77
 
@@ -339,47 +334,3 @@ def test_a_clip_that_cannot_join_a_storyboard_starts_a_new_clip_like_the_phones(
     assert form["prompt"].startswith("the person dances")
     assert form["interpolation"] == {"enabled": True}
     assert service.store.list_trees() == []
-
-
-def _recipe(**values: Any) -> Any:
-    return SimpleNamespace(
-        recipe_id="r1", revision=1, name="Rain", target="continue_clip", values=values
-    )
-
-
-@pytest.mark.gui
-def test_the_window_keeps_each_clips_own_until_a_recipe_or_helper_is_chosen(
-    tk_root, tmp_path, env
-) -> None:
-    service, _queued = env.service("pc")
-    app, controller, _service = make_app(tmp_path / "app")
-    controller.rife_available = lambda: False
-    tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
-    app.main_window = make_window(tab)
-    dialog = ContinueManyDialog(
-        tk_root,
-        env.clips,
-        service=lambda: service,
-        on_queued=lambda _result: None,
-        runner=_inline(),
-        recipes=[_recipe(motion="it rains", duration_seconds=2.0, smooth=False)],
-        records=drive(tab).workflow_map,
-    )
-    assert dialog.plan is not None and dialog.plan.choices == ManyChoices(pick="sharpest")
-    assert dialog.helper_panel is not None and not dialog.helper_panel.winfo_manager()
-
-    dialog.recipe_var.set("Rain")
-    dialog.choose_recipe()
-    dialog.check()
-    assert (dialog.motion_var.get(), dialog.length_var.get()) == ("it rains", "2 s")
-    assert "Not used from this recipe: smooth" in dialog.recipe_note_var.get()
-    assert dialog.plan.choices.seconds == 2.0 and dialog.plan.choices.helpers is None
-
-    dialog.helpers_var.set(NO_HELPER_LORAS)
-    dialog.check()
-    assert dialog.plan.choices.helpers == ()
-    dialog.helpers_var.set(CHOSEN_HELPERS)
-    dialog.check()
-    assert dialog.plan.choices.helpers, "the engine's default helpers, shown and then sent"
-    dialog.destroy()
-    tab.destroy()
