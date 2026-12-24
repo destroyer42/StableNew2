@@ -21,6 +21,7 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
     OVERRIDE_FIELD,
     RecipeContext,
     capture_recipe_context,
+    known_family,
     model_facts,
     resolve_recipes,
 )
@@ -30,6 +31,7 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
 )
 from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy import FAMILY_UNKNOWN
+from src.pipeline.batch_extras_fit import ExtrasFit, needs_extras_fit
 from src.promptpacks.model_sections import (
     SETTINGS_FIELD,
     merge_settings,
@@ -134,6 +136,25 @@ def _document(path: Path) -> Mapping[str, Any]:
         return {}
 
 
+def pack_family_settings(pack_path: Path, family: str) -> dict[str, Any] | None:
+    """The pack file's ``model_settings`` for ``family``, or ``None`` (also for a pack that is not JSON)."""
+
+    return model_settings_for(_document(Path(pack_path)), family)
+
+
+def run_extras_fit(context: RunContext, model: str) -> ExtrasFit | None:
+    """A pack run's LoRA and embedding filter: the one a Packs x Models batch of only ``model`` compiles with."""
+
+    if not model:
+        return None
+    recipe = resolve_recipes(context.recipes, [model])[model]
+    facts = model_facts(context.recipes, model, recipe)
+    family = known_family(facts, recipe)
+    if not needs_extras_fit([family]):
+        return None
+    return ExtrasFit(family, facts.flux_variant)
+
+
 def _policy_family(model: str) -> str:
     from src.pipeline.compile_evidence import CompileEvidence
 
@@ -174,7 +195,7 @@ def decide_run_settings(
         return RunSettings()
     recipe = resolve_recipes(context.recipes, [chosen])[chosen]
     facts = model_facts(context.recipes, chosen, recipe)
-    family = recipe.family if facts.family == FAMILY_UNKNOWN and recipe.family else facts.family
+    family = known_family(facts, recipe)
     if family in (FAMILY_UNKNOWN, written_for(document)):
         return RunSettings()
     choice = decide_settings(facts, use_recipes=True, override=False)
@@ -207,5 +228,7 @@ __all__ = [
     "RunSettings",
     "capture_run_context",
     "decide_run_settings",
+    "pack_family_settings",
+    "run_extras_fit",
     "with_values",
 ]
