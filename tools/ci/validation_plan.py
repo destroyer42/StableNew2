@@ -73,6 +73,9 @@ GATEWAY_STATIC = "services/review_gateway/review_gateway/static/"
 GATEWAY_TREE = "services/review_gateway/"
 PHONE_E2E_TREE = "tests/phone_e2e/"
 GATEWAY_SERVICE_TESTS = "tests/review_gateway_service/"
+#: PHONE-E2E-STEADY: the phone's own files. A pull request that changes one also runs the unsteady phone tests
+#: (``phone_e2e_shards.UNSTEADY``); no other pull request and no push to main does.
+PHONE_OWN = (GATEWAY_TREE, PHONE_E2E_TREE, "tools/ci/phone_e2e_")
 #: Must equal ``run_windows_lane.WINDOWS_LANE_TARGETS`` (a test holds them together; this file stays stdlib-only).
 WINDOWS_LANE_TARGETS = (
     "tests/utils/test_job_object_isolation.py",
@@ -322,6 +325,10 @@ class ValidationPlan:
     phone_e2e: bool = True
     ffmpeg_lane: bool = True
     windows: bool = True
+    #: PHONE-E2E-STEADY: whether the ``phone-e2e`` lane, when it runs, includes the unsteady tests. The nightly run and
+    #: pull requests that change the phone's own files do. It never makes a run ``partial``: a push to main leaves the
+    #: same tests out.
+    phone_unsteady: bool = True
     #: CI-PR-AFFECTED: the test files a pull request runs; None (every other event) means every test.
     selection: Selection | None = None
 
@@ -388,6 +395,7 @@ class ValidationPlan:
                 "ffmpeg_lane": self.ffmpeg_lane,
                 "windows": self.windows,
             },
+            "phone_unsteady": self.phone_unsteady,
             "partial": self.partial,
             "jobs": self.jobs(),
             "tests": self.selection.as_dict()
@@ -493,6 +501,7 @@ def classify(
         changed_files=files,
         harness_skip=_harness_skip(executable, harness_root) if harness_root else (),
         selection=selection,
+        phone_unsteady=lane_root is None or any(p.startswith(PHONE_OWN) for p in executable),
         **lanes,
     )
 
@@ -557,6 +566,7 @@ def _github_output(plan: ValidationPlan, handle) -> None:
     kv("full_census", str(census).lower())
     # Each lane output already includes the census condition, so a job's `if` is one comparison.
     kv("phone_e2e", str(census and plan.phone_e2e).lower())
+    kv("phone_unsteady", str(census and plan.phone_e2e and plan.phone_unsteady).lower())
     kv("ffmpeg_lane", str(census and plan.ffmpeg_lane).lower())
     kv("windows_lane", str(census and plan.windows).lower())
     kv("partial", str(census and plan.partial).lower())
@@ -640,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
         plan = apply_evidence_reuse(
             plan, changed_files_direct(args.before, args.head), previous_green=True
         )
+    if args.event not in {"pull_request", "schedule"}:
+        plan = dataclasses.replace(plan, phone_unsteady=False)
     plan = leave_to_nightly(plan, args.event)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import affected_tests

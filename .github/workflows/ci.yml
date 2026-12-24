@@ -16,6 +16,8 @@ name: StableNew CI
 # it required must be `success`. CI-WINDOWS-POSTMERGE: a pull request runs the Windows shards only when it touches that
 # lane's own files (validation_plan.py lists them); pushes to main, nightly and manual runs always run them. A pull request run that left out tests or a lane records no tested-tree evidence, so main still runs
 # the full set for that tree. Pushes to main, scheduled and manual runs always run every lane.
+# PHONE-E2E-STEADY: the unsteady phone tests (tools/ci/phone_e2e_shards.py) are part of the phone-e2e lane only on the
+# nightly run and on a pull request that changes the phone's own files.
 # Pushes to main use cheap checks when they are docs-only since the last main commit that passed the full tests
 # (tools/ci/main_evidence.py), or when their exact tree passed required, full-suite and windows on a pull request run
 # of this repository (tools/ci/tree_evidence.py, AUDIT-04). Scheduled and manual runs always run the census.
@@ -57,6 +59,7 @@ jobs:
       cheap_path: ${{ steps.plan.outputs.cheap_path }}
       full_census: ${{ steps.plan.outputs.full_census }}
       phone_e2e: ${{ steps.plan.outputs.phone_e2e }}
+      phone_unsteady: ${{ steps.plan.outputs.phone_unsteady }}
       ffmpeg_lane: ${{ steps.plan.outputs.ffmpeg_lane }}
       windows_lane: ${{ steps.plan.outputs.windows_lane }}
       partial: ${{ steps.plan.outputs.partial }}
@@ -619,8 +622,13 @@ jobs:
 
     - name: Pick this part's test files
       id: pick
+      env:
+        UNSTEADY: ${{ needs.required.outputs.phone_unsteady }}
       run: |
-        python tools/ci/phone_e2e_shards.py --shards 3 --shard ${{ matrix.shard }} > phone-e2e-files.txt
+        # PHONE-E2E-STEADY: only an explicit "false" leaves the unsteady tests out.
+        left_out=""
+        if [ "$UNSTEADY" = "false" ]; then left_out="--without-unsteady"; fi
+        python tools/ci/phone_e2e_shards.py --shards 3 --shard ${{ matrix.shard }} $left_out > phone-e2e-files.txt
         cat phone-e2e-files.txt
         if grep -qx tests/phone_e2e/test_screens.py phone-e2e-files.txt; then echo "screens=true" >> "$GITHUB_OUTPUT"; fi
 
