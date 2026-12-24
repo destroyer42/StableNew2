@@ -4,6 +4,7 @@ import { PAGES as characters } from "./characters.js";
 import { PAGES as faces } from "./faces.js";
 import { PAGES as image } from "./image.js";
 import { PAGES as motion } from "./motion.js";
+import { PAGES as recipes } from "./recipes.js";
 import { PAGES as video } from "./video.js";
 
-export const HELP = { ...characters, ...faces, ...image, ...motion, ...video };
+export const HELP = { ...characters, ...faces, ...image, ...motion, ...recipes, ...video };

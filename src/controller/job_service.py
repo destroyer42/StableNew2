@@ -31,6 +31,7 @@ from src.queue.job_history_store import JobHistoryStore
 from src.queue.job_model import Job, JobExecutionMetadata, JobStatus, RetryAttempt
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
+from src.queue.serial_attempt import pc_first
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope, serialize_envelope
@@ -161,7 +162,10 @@ class RunnerProtocol(Protocol):
     def stop(self) -> None: ...
     def is_running(self) -> bool: ...
     def run_once(self, job: Job) -> dict | None: ...
-    def cancel_current(self, *, return_to_queue: bool = False) -> None: ...
+    def cancel_current(
+        self, *, return_to_queue: bool = False, job_id: str | None = None
+    ) -> None: ...
+    def running_jobs(self) -> list[Job]: ...
 
 
 # Type alias for runner factory callable
@@ -667,14 +671,17 @@ class JobService:
             self._ensure_runner_started()
         self._set_queue_status("running")
 
-    def cancel_current(self, *, return_to_queue: bool = False) -> Job | None:
-        """Cancel the currently running job and return it if one was active.
+    def cancel_current(
+        self, *, return_to_queue: bool = False, job_id: str | None = None
+    ) -> Job | None:
+        """Cancel the running job (``job_id``, or the PC's first) and return it; ``None`` if it does not run.
 
-        This only signals. The live job is never edited ahead of a commit: a plain cancel is the queue's guarded
-        durable CANCELLED, and "return to queue" is decided and committed later by the worker, which returns the
-        job only on positive evidence that nothing was dispatched (otherwise it is cancelled and flagged).
+        This only signals; the live job is never edited ahead of a commit. A plain cancel is the queue's durable
+        CANCELLED. "Return to queue" is committed later by the worker, on positive evidence that nothing was sent.
         """
-        return job_service_shutdown.cancel_current_job(self, return_to_queue=return_to_queue)
+        return job_service_shutdown.cancel_current_job(
+            self, return_to_queue=return_to_queue, job_id=job_id
+        )
 
     def cancel_job(self, job_id: str, *, reason: str | None = None) -> None:
         """Cancel the job with the given ID and clean up associated processes."""
@@ -690,8 +697,7 @@ class JobService:
         """Track an external PID so we can clean it up when the job terminates."""
         if not job_id or pid <= 0:
             return
-        container = self._ensure_container(job_id)
-        container.add_pid(pid)
+        self._ensure_container(job_id).add_pid(pid)
         meta = self._ensure_job_metadata(job_id)
         if pid in meta.external_pids:
             return
@@ -757,12 +763,10 @@ class JobService:
     def list_queue(self) -> list[Job]:
         return self.job_queue.list_jobs()
 
-    def _find_running_job(self) -> Job | None:
-        """Return the currently running job known to the queue."""
-        for job in self.job_queue.list_jobs():
-            if job.status == JobStatus.RUNNING:
-                return job
-        return None
+    def running_jobs(self) -> list[Job]:
+        """Every RUNNING job known to the queue, this PC's first."""
+        jobs = self.job_queue.list_jobs()
+        return pc_first(job for job in jobs if job.status == JobStatus.RUNNING)
 
     def _ensure_job_metadata(self, job_id: str) -> JobExecutionMetadata:
         """Return the metadata container for a job, merging any pending entries."""
@@ -774,13 +778,9 @@ class JobService:
                 for pid in fallback.external_pids:
                     if pid not in meta.external_pids:
                         meta.external_pids.append(pid)
-                for attempt in fallback.retry_attempts:
-                    meta.retry_attempts.append(attempt)
+                meta.retry_attempts.extend(fallback.retry_attempts)
             return meta
-        if fallback:
-            self._execution_metadata[job_id] = fallback
-            return fallback
-        metadata = JobExecutionMetadata()
+        metadata = fallback or JobExecutionMetadata()
         self._execution_metadata[job_id] = metadata
         return metadata
 
@@ -917,7 +917,7 @@ class JobService:
                 "current_job_id": getattr(current_job, "job_id", None),
                 "queued_job_ids": [job.job_id for job in queued_jobs],
                 "job_count": len(jobs),
-                },
+            },
             **job_service_outage.diagnostics(self),
             "cached_metadata": metadata_cache,
             "containers": containers,

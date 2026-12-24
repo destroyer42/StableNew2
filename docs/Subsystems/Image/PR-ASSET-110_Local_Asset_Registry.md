@@ -37,7 +37,8 @@ contain locally installed bytes even when A1111 currently skips them.
 A process checks the cache with one `stat` per lookup, so rows saved elsewhere are
 seen without a restart. A held file is retried for about two seconds, then the
 last readable copy is used and unsaved rows wait in memory. A damaged file is
-reported, never replaced by an empty one.
+reported, never replaced by an empty one; a process that had read the file keeps
+that last readable copy.
 
 A row whose file is gone does not count against a present file of the same name.
 `src/app/asset_catch_up.py` hashes new files while no job runs; a moved file keeps

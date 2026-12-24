@@ -66,10 +66,15 @@ class StubRunner:
         logger.debug("StubRunner.run_once() called for job %s - returning empty result", job.job_id)
         return {}
 
-    def cancel_current(self) -> None:
-        """Cancel current job (no-op in stub)."""
+    def cancel_current(self, *, return_to_queue: bool = False, job_id: str | None = None) -> None:
+        """Forget the current job, unless ``job_id`` names another one (nothing runs in the stub)."""
         logger.debug("StubRunner.cancel_current() called")
-        self._current_job = None
+        if job_id is None or job_id == getattr(self._current_job, "job_id", None):
+            self._current_job = None
+
+    def running_jobs(self) -> list[Job]:
+        """The current job as a list, like SingleNodeJobRunner."""
+        return [] if self._current_job is None else [self._current_job]
 
     @property
     def current_job(self) -> Job | None:
