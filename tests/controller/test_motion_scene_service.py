@@ -279,7 +279,9 @@ def _boards(
 
     return SimpleNamespace(
         store=SimpleNamespace(
-            load=lambda _id: SimpleNamespace(root=SimpleNamespace(kind=kind, job_id=job_id), takes=takes)
+            load=lambda _id: SimpleNamespace(
+                root=SimpleNamespace(kind=kind, job_id=job_id), takes=takes
+            )
         ),
         project=lambda _tree: {
             name: SimpleNamespace(clip_path=path, state=state)

@@ -140,7 +140,9 @@ class MotionSceneService:
 
     # ------------------------------------------------------------------------------------------ keep
 
-    def draft_from_take(self, storyboard_id: str, take_id: str, *, boards: Any = None) -> SceneDraft:
+    def draft_from_take(
+        self, storyboard_id: str, take_id: str, *, boards: Any = None
+    ) -> SceneDraft:
         """The row that ends at ``take_id``: each take's own clip, as far as the finished cut plays it.
 
         A Storyboard that starts from a StableNew clip (every Continue on the phone makes one) counts that clip as the

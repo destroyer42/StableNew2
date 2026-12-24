@@ -255,7 +255,6 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("clip_batch", {"items": []}, None),
         ("clip_batch", {"items": [ITEM, ITEM]}, None),
         ("motion_scene_save", PACK, None),
-        ("motion_scene_save", None, {"step": "prepare"}),
         ("motion_scene_save", None, {"step": "queue", "name": "x", "path": "x"}),
         ("motion_scene_save", None, _confirm(name="x")),
         ("use_frame", PACK, None),

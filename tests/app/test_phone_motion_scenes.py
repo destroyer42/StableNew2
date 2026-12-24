@@ -35,8 +35,7 @@ from tests.controller.test_motion_scene_service import scene as scene  # noqa: P
 
 SCHEMA = json.loads(
     (
-        Path(__file__).resolve().parents[2]
-        / "docs/schemas/stablenew.review-gateway-sync.v1.json"
+        Path(__file__).resolve().parents[2] / "docs/schemas/stablenew.review-gateway-sync.v1.json"
     ).read_text(encoding="utf-8")
 )
 
