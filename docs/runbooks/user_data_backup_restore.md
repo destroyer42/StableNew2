@@ -15,10 +15,7 @@ daily, while no job runs.
 
 ## Off-PC copy
 
-- Engine Settings > **Off-PC backup folder**: an existing network share, external drive or synced folder. Empty is off.
-- Gets the newest copy as `StableNew-user-data\user-data-<UTC stamp>\`, 1 kept. `.partial` is incomplete: never use it.
-- A missing folder is tried again every 30 minutes, a failed copy after 6 hours; the app log says why.
-- **Not encrypted** (except `.dpapi`): whoever can open the folder can read it, and a synced folder uploads it.
+The newest copy, the Motion Library and the job database can also go off the PC: see [off-PC backup](off_pc_backup.md).
 
 ## Restore (app closed)
 
