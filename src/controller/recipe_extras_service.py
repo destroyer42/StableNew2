@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.controller.global_prompt_policy_service import overlay_current_policy
+from src.generation_profiles.contract import IDENTITY_EXACT, ModelIdentity
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.recipe_extras import AppliedRecipe, RecipeExtrasLookup
@@ -33,6 +34,15 @@ def _policy(model: str) -> Any:
     from src.pipeline.compile_evidence import CompileEvidence
 
     return CompileEvidence().policy_for(model)
+
+
+def recipe_model_name(model: ModelIdentity) -> str:
+    """The name a recipe's model is looked up by. An exact profile's ``display_name`` is its title ("FLUX.2 Klein 4B
+    FP8"), which no lookup knows: asked by it, the model was unknown, every LoRA fitted and no save was taken."""
+
+    return (
+        model.model_key if model.kind == IDENTITY_EXACT and model.model_key else model.display_name
+    )
 
 
 @dataclass(frozen=True)
@@ -125,20 +135,23 @@ class RecipeFit:
                 problems.append(f"LoRA '{name}' does not fit this model: {why}.".replace("..", "."))
         return problems
 
-    def fitting(self, model: str) -> tuple[list[str], int]:
-        """The names of the LoRAs a recipe of this model may use, and how many more there are."""
+    def fitting(self, model: str) -> tuple[list[str], int, int]:
+        """The LoRAs a recipe of this model may use, how many are left out because their files do not clearly say
+        which model they are for, and how many others there are. The answer per file is ``problems``' own."""
 
-        from src.gui_v2.lora_browser import project_adapter, target_profile
+        from src.gui_v2.lora_browser import UNFIT_UNKNOWN, project_adapter, target_profile
 
         resources, snapshot = self._files(fresh=False)
         policy, target = self._policy(model), target_profile(snapshot, model)
-        names = [
-            name
-            for name, resource in resources.items()
-            if not any(char in name for char in "/\\<>:")
-            and not project_adapter(resource, policy, target).unfit
-        ]
-        return sorted(names, key=str.lower), len(resources) - len(names)
+        names, unlabelled = [], 0
+        for name, resource in resources.items():
+            unfit = project_adapter(resource, policy, target).unfit
+            if unfit == UNFIT_UNKNOWN:
+                unlabelled += 1
+            elif not unfit and not any(char in name for char in "/\\<>:"):
+                names.append(name)
+        others = len(resources) - len(names) - unlabelled
+        return sorted(names, key=str.lower), unlabelled, others
 
 
 def build_lookup(service: Any, fit: RecipeFit) -> RecipeExtrasLookup:
@@ -207,4 +220,5 @@ __all__ = [
     "build_with_recipes",
     "preview_failed",
     "recipe_compile_options",
+    "recipe_model_name",
 ]

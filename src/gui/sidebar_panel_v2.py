@@ -54,6 +54,7 @@ from src.services.ui_state_store import get_ui_state_store
 from src.state.workspace_paths import workspace_paths
 from src.utils.atomic_io import atomic_write_text
 from src.utils.file_io import read_prompt_pack
+from src.utils.picker_order import in_picker_order
 
 from .base_generation_panel_v2 import BaseGenerationPanelV2
 from .model_list_adapter_v2 import ModelListAdapterV2
@@ -567,7 +568,7 @@ class SidebarPanelV2(ttk.Frame):
         bind_wraplength(self.pack_list_caption_label, maximum=420)
         self.pack_list_combo = ttk.Combobox(
             list_frame,
-            values=self.pack_list_names,
+            values=in_picker_order(self.pack_list_names),
             textvariable=self.pack_list_var,
             state="readonly" if self.pack_list_names else "disabled",
             style="Dark.TCombobox",
@@ -1183,12 +1184,10 @@ class SidebarPanelV2(ttk.Frame):
     def _set_pack_list_values(self, names: list[str]) -> None:
         self.pack_list_names = names
         if self.pack_list_combo:
-            self.pack_list_combo["values"] = names
+            self.pack_list_combo["values"] = in_picker_order(names)
             self.pack_list_combo.config(state="readonly" if names else "disabled")
-            if not names:
-                self.pack_list_var.set("")
-            elif self.pack_list_var.get() not in names:  # keep the chosen list
-                self.pack_list_var.set(names[0])
+            if self.pack_list_var.get() not in names:  # keep the chosen list
+                self.pack_list_var.set(names[0] if names else "")
         if self.pack_list_caption_label is not None:
             self.pack_list_caption_label.config(text=source_contract.pack_list_caption(len(names)))
 

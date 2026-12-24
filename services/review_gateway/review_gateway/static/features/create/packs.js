@@ -11,7 +11,7 @@ import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
-import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine } from "./packfit.js";
+import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine, shownModels } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
@@ -62,7 +62,7 @@ export async function showPacks(view) {
         try { localStorage.setItem(MODEL_KEY, event.target.value); } catch { /* not remembered */ }
         showPacks(view);
       } }, [
-        ...models.map((entry) => el("option", { value: entry.id, text: entry.label, ...(entry.id === model ? { selected: "" } : {}) })),
+        ...shownModels(models).map((entry) => el("option", { value: entry.id, text: entry.label, ...(entry.id === model ? { selected: "" } : {}) })),
         el("option", { value: "none", text: "Not identified", ...(model === "none" ? { selected: "" } : {}) }),
       ])
     : null;

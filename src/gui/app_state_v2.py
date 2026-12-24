@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -84,7 +84,8 @@ class AppStateV2:
     queue_items: list[str] = field(default_factory=list)
     queue_jobs: list[UnifiedJobSummary] = field(default_factory=list)
     queue_dispatch_hold: str = ""
-    running_job: UnifiedJobSummary | None = None
+    running_job: UnifiedJobSummary | None = None  # the first of running_jobs
+    running_jobs: tuple[UnifiedJobSummary, ...] = ()  # at most one per computer, this PC's first
     runtime_status: RuntimeJobStatus | None = None  # Dynamic execution state for running job
     queue_status: str = "idle"
     history_items: list[JobHistoryEntry] = field(default_factory=list)
@@ -544,9 +545,19 @@ class AppStateV2:
             self._notify("queue_dispatch_hold")
 
     def set_running_job(self, job: UnifiedJobSummary | None) -> None:
-        if self.running_job != job:
-            self.running_job = job
+        """This job and no other runs now (``None``: nothing runs)."""
+        self.set_running_jobs(() if job is None else (job,))
+
+    def set_running_jobs(self, jobs: Iterable[UnifiedJobSummary]) -> None:
+        """These jobs run now. ``running_job`` is the first and tells its own listeners only when it changes."""
+        rows = tuple(jobs)
+        shown = rows[0] if rows else None
+        shown_changed, rows_changed = self.running_job != shown, self.running_jobs != rows
+        self.running_job, self.running_jobs = shown, rows
+        if shown_changed:
             self._notify("running_job")
+        if rows_changed:
+            self._notify("running_jobs")
 
     def set_runtime_status(self, status: RuntimeJobStatus | None) -> None:
         """Set the runtime execution status for the currently running job.

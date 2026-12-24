@@ -329,11 +329,11 @@ def test_the_catalog_names_what_the_phone_can_choose(parts) -> None:
     from src.app.review_gateway_actions import ASPECT_RATIOS, model_choice_id
 
     assert [entry["label"] for entry in body["models"]] == [
-        "ponyXL.safetensors",
         "juggernautXL.safetensors [abc123]",
+        "ponyXL.safetensors",
     ]
-    assert body["models"][1]["id"] == model_choice_id(MODELS[0])
-    assert body["models"][0]["warnings"] == [0] and body["models"][1]["warnings"] == []
+    assert body["models"][0]["id"] == model_choice_id(MODELS[0])
+    assert body["models"][1]["warnings"] == [0] and body["models"][0]["warnings"] == []
     assert body["warnings"][0]["title"] == "ponyXL.safetensors is not qualified."
     assert [ratio["id"] for ratio in body["ratios"]] == [entry[0] for entry in ASPECT_RATIOS]
     assert body["video"] == {"available": True, "label": "Wan2.2 I2V"}

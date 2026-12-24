@@ -217,6 +217,7 @@ def test_cancel_presentation_state_and_canonical_callback() -> None:
     controller = Mock()
     panel = object.__new__(RunningJobPanelV2)
     panel.controller = controller
+    panel._other_jobs = ()  # nothing runs beside the job shown
     panel._on_cancel()
     controller.on_cancel_current_job.assert_called_once_with()
 

@@ -24,7 +24,7 @@ from src.app.phone_control.plan import (
 )
 from src.app.phone_control.sections_recipes import MAX_RECIPES, MAX_SECTION_BYTES
 from src.app.review_gateway_protocol import ControlRequest, encode_json
-from src.controller.recipe_extras_service import RecipeFit
+from src.controller.recipe_extras_service import RecipeFit, recipe_model_name
 from src.generation_profiles.contract import (
     KIND_CUSTOM,
     GenerationProfile,
@@ -70,7 +70,7 @@ def _sendable(extras: RecipeExtras) -> bool:
 
 
 def is_favorite(service: Any, profile: GenerationProfile) -> bool:
-    used = service.recipe_in_use(profile.model.display_name)
+    used = service.recipe_in_use(recipe_model_name(profile.model))
     return used is not None and used.profile_id == profile.profile_id
 
 
@@ -78,11 +78,16 @@ def _model_entry(fit: RecipeFit, model: str) -> tuple[dict[str, Any], list[str]]
     """What ``model`` takes, still without LoRA names, and the names that fit it."""
 
     support = fit.support(model)
-    names, others = fit.fitting(model) if support.loras else ([], 0)
+    names, unlabelled, others = fit.fitting(model) if support.loras else ([], 0, 0)
+    notes = support.lines()
+    if unlabelled:
+        notes.append(
+            f"LoRAs hidden because their files do not clearly say which model they are for: {unlabelled}."
+        )
     entry = {
         "takes_loras": support.loras,
         "takes_negative": support.negative,
-        "notes": support.lines(),
+        "notes": notes,
         "loras": [],
         "not_listed": others,
     }
@@ -103,7 +108,7 @@ def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
     truncated = False
     size = 200
     for profile in service.store.list_latest(KIND_CUSTOM):
-        model = profile.model.display_name
+        model = recipe_model_name(profile.model)
         if not _sendable(profile.extras):
             truncated = True  # edited on the PC only
             continue
@@ -207,7 +212,7 @@ class RecipeExtrasHandler(ControlHandler):
             raise ActionRefused("choice_unavailable")
         if params.get("revision") != profile.revision:
             raise ActionRefused("settings_stale")
-        model = profile.model.display_name
+        model = recipe_model_name(profile.model)
         extras = profile.extras
         sent = {key: params[key] for key in _EXTRAS_KEYS if key in params}
         if sent:

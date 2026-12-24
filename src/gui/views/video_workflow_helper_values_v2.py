@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from tkinter import ttk
 from typing import Any
 
+from src.utils.picker_order import in_picker_order
 from src.video import experiment_helper_variants as helper_variants
 
 _HALVES = ("high", "low")
@@ -34,7 +35,7 @@ def build_helper_value(
         combo = ttk.Combobox(
             master,
             textvariable=variable,
-            values=list(ids),
+            values=in_picker_order(ids, top=(helper_variants.NONE_WORDS,)),
             state="readonly",
             style="Dark.TCombobox",
             width=30,

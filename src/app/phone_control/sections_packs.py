@@ -22,6 +22,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import product
+from operator import itemgetter
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -38,6 +39,7 @@ from src.pipeline.prompt_pack_parser import PackRow
 from src.promptpacks.model_sections import written_for
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.utils import review_gateway_flags as gateway_flags
+from src.utils.picker_order import in_picker_order
 from src.utils.prompt_packs import PromptPackInfo
 
 log = logging.getLogger(__name__)
@@ -408,6 +410,7 @@ def packs_section(packs: Sequence[tuple[Pack, int]]) -> Section:
             best, whole = listed, preview == PREVIEW_CHARS and rows == MAX_ROWS
         if len(listed) == len(packs):
             break
+    best = in_picker_order(best, key=itemgetter("label"))  # cut first, by the packs' own order
     whole = whole and all(len(pack.rows) <= MAX_ROWS for pack, _pages in packs)
     return Section("packs", {"packs": best}, not whole or len(best) < len(packs))
 

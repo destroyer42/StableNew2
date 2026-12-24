@@ -18,6 +18,7 @@ from src.learning import baseline_authoring as authoring
 from src.learning import baseline_exclusions as exclusions
 from src.learning.model_capabilities import variable_name
 from src.learning.resource_access import get_projected_resources
+from src.utils.picker_order import in_picker_order
 
 NOTE_VARIABLE = "set by this experiment's sweep"
 NOTE_MODEL = "fixed by the model profile"
@@ -182,7 +183,7 @@ class LearningBaselineEditor(ttk.Frame):
                 widget = self._widgets[spec.name]
                 if spec.resource and isinstance(widget, ttk.Combobox):
                     names = authoring.resource_names(resources, spec.resource)
-                    widget.configure(values=names)
+                    widget.configure(values=in_picker_order(names))
                 if var.get() != text:
                     var.set(text)
                 owner = authoring.field_ownership(spec, variable=variable)

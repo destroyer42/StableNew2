@@ -663,7 +663,7 @@ def test_preview_dialog_model_dropdown_selects_only_through_the_owner(journey):
     j.flow.owner = owner
     dialog = j.flow.open_preview()
     assert dialog is not None and not calls
-    assert list(dialog.model_box.cget("values")) == ["Qwen3.5-4B Q4_K_M", "LFM3-1.7B Q4_K_M"]
+    assert list(dialog.model_box.cget("values")) == ["LFM3-1.7B Q4_K_M", "Qwen3.5-4B Q4_K_M"]
     assert dialog.model_var.get() == "Qwen3.5-4B Q4_K_M"  # the active model is selected
     assert "b11840-cpu" in dialog.model_detail_var.get()
     assert dialog.model_box.instate(["!disabled"])

@@ -48,7 +48,7 @@ from src.controller.pipeline_controller_services.state_batch_settings import (
 from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 from src.controller.ports.runtime_ports import ImageRuntimePorts
 from src.controller.recipe_extras_service import build_with_recipes, preview_failed
-from src.controller.running_rows import RunningRows, running_summary
+from src.controller.running_rows import RunningRows, show_rows
 from src.controller.runtime_state import CancellationError, GUIState, PipelineState
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.webui_connection_controller import (
@@ -1103,17 +1103,7 @@ class PipelineController(CorePipelineController):
     def _set_running_job(self, job: Job | None, *, ended: Job | None = None) -> None:
         if not self._app_state:
             return
-        progress_over = job is None and self._running_rows.owns_progress(ended)
-        job = self._running_rows.update(job, ended)
-        if job is None:
-            self._app_state.set_running_job(None)
-        if progress_over and hasattr(self._app_state, "set_runtime_status"):
-            self._app_state.set_runtime_status(None)
-        if job is None:
-            return
-        summary = running_summary(job)
-        if summary is not None:
-            self._app_state.set_running_job(summary)
+        show_rows(self._app_state, self._running_rows, job, ended)
 
     # ------------------------------------------------------------------
     # GUI callbacks for preview + job controls

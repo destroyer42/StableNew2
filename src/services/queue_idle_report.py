@@ -33,7 +33,12 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
     if update_hold is not None:
         return f"held for an app update ({update_hold.get('reason') or 'no reason given'})"
     admission_hold = getattr(queue, "admission_hold_info", lambda: None)()
-    if admission_hold is not None and queue.dispatch_summary()["eligible"] == 0:
+    # Only a hold that keeps a waiting job back is the reason: one about this PC does not stop a job of the Mac.
+    if (
+        admission_hold is not None
+        and (now := queue.dispatch_summary())["eligible"] == 0
+        and now["held_admission"] > 0
+    ):
         reason = admission_hold.get("reason") or "no reason given"
         if admission_hold.get("owner") == GPU_PROBE_OWNER:
             return f"held because {reason}"
@@ -44,9 +49,9 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
     if queue.is_paused():
         return "the queue is paused"
     summary = queue.dispatch_summary()
-    if summary["eligible"] == 0 and summary["gpu_quarantine"] is not None:
+    if summary["eligible"] == 0 and summary["held_gpu_loss"] > 0:
         return "held after a GPU device loss until the operator confirms recovery"
-    if summary["eligible"] == 0 and summary["hold"] is not None:
+    if summary["eligible"] == 0 and summary["held_webui"] > 0:
         return f"held while the WebUI is unavailable ({summary['hold'].get('reason') or 'no reason given'})"
     if summary["eligible"] == 0 and summary.get("deferred_low"):
         return f"idle-batch work is waiting for the owner's work first ({summary['deferred_low_reason']})"
@@ -54,6 +59,8 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
         return "only held batches are waiting"
     if queue.list_jobs(status_filter=JobStatus.RUNNING):  # not this PC's, or nobody would ask
         return "a job is running on the Mac, and only one job runs at a time"
+    if summary["eligible"] == 0 and summary["held_worker"] > 0:
+        return "the waiting jobs are for the Mac: its route is off, its approval changed or it cannot be reached"
     if getattr(job_controller, "_deferred_autostart", False) is True:
         return "waiting for the WebUI to become ready after start-up"
     if not getattr(job_service, "auto_run_enabled", True):

@@ -5,6 +5,8 @@
 
 """Which QUEUED jobs wait because a runtime will not take them.
 
+Every hold is about this PC. A job of the Mac (``not_on_this_pc``) waits for one of them only: a runtime refusal that is
+not about the WebUI alone (a second StableNew runs, or the cause is unknown), because that is no engine's problem.
 The holds are independent, so several can be in force at once. ``JobQueue`` owns
 the one instance and calls it under its own lock; nothing here locks, persists or notifies.
 """

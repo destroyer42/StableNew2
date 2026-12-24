@@ -166,3 +166,39 @@ def test_core_config_refresh_triggered_on_ready(monkeypatch):
     window.app_controller = SimpleNamespace(webui_connection_controller=FakeConnectionController())
     _update_window_webui_manager(window, window.webui_process_manager)
     assert window.sidebar_panel_v2.refresh_calls == 1
+
+
+def test_the_model_list_mixes_the_engines_by_name_and_keeps_its_starting_choice(
+    tk_root, monkeypatch
+):
+    from src.image_backends import model_backend_routing
+
+    monkeypatch.setattr(
+        model_backend_routing,
+        "offered_backend_models",
+        lambda: (("Klein v10 (ComfyUI)", "klein10"), ("Klein v2 (ComfyUI)", "klein2")),
+    )
+    adapter = DummyAdapter(
+        models=["zebraXL", "alphaXL", "Mango (unqualified)"], samplers=["Euler", "DPM++ 2M"]
+    )
+    panel = BaseGenerationPanelV2(
+        tk_root,
+        include_vae=True,
+        include_refresh=True,
+        model_adapter=adapter,
+        vae_adapter=adapter,
+        sampler_adapter=adapter,
+    )
+
+    panel.refresh_from_adapters()
+
+    assert tuple(panel._model_combo["values"]) == (
+        "alphaXL",
+        "Klein v2 (ComfyUI)",
+        "Klein v10 (ComfyUI)",
+        "Mango (unqualified)",
+        "zebraXL",
+    )
+    assert tuple(panel._sampler_combo["values"]) == ("DPM++ 2M", "Euler")
+    assert panel.model_var.get() == "zebraXL"  # the backend's own first, as before
+    assert panel.sampler_var.get() == "Euler"

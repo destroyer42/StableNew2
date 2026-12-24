@@ -20,6 +20,7 @@ from src.training.style_lora_manager import (
     ResolvedStyleLoRA,
     classify_style_availability,
 )
+from src.utils.picker_order import in_picker_order
 
 NONE_LABEL = "(None)"
 SHOW_UNAVAILABLE_LABEL = "Show examples and unavailable styles"
@@ -84,7 +85,7 @@ def build_style_choices(
         saved_listed = saved_listed or is_saved
     if saved and not saved_listed:
         add(saved, f"{saved} (saved, not in the style catalog)", STYLE_NOT_INSTALLED)
-    return choices
+    return in_picker_order(choices, key=lambda choice: choice.label)
 
 
 def selector_empty_state(

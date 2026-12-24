@@ -153,7 +153,6 @@
   ],
   "services/review_gateway/review_gateway/static/features/recipes/extras.js": [
    "phone number Strength of LoRA: from -5; to 5; step 0.05",
-   "phone select LoRA: choices , Pick a LoRA",
    "phone words Added to the negative prompt: choices recipes.extras_negative",
    "phone words Added to the prompt: choices recipes.extras_positive"
   ],

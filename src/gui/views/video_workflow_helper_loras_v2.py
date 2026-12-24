@@ -15,6 +15,7 @@ from typing import Any
 
 from src.gui.help_tooltip import attach_help
 from src.gui.views.video_workflow_lora_library_v2 import LoraLibraryWindow
+from src.utils.picker_order import in_picker_order
 from src.video.wan_helper_loras import helper_lora_projection
 
 _NONE = "None"
@@ -83,7 +84,8 @@ class HelperLorasPanel(ttk.Frame):
         if not self._projection:
             self.grid_remove()
             return
-        labels = [_NONE, *(item["label"] for item in self._projection["helpers"])]
+        helpers = in_picker_order(item["label"] for item in self._projection["helpers"])
+        labels = [_NONE, *helpers]
         for combo in self.helper_combos:
             combo.configure(values=labels)
         self.note_var.set(

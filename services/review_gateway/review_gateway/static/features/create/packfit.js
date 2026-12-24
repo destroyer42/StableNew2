@@ -3,6 +3,7 @@
 import { savedListNote } from "../../core/backends.js";
 import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { byLabel } from "../../core/pickerorder.js";
 
 // PMF-1: the marks the PC worked out for each model family (section pack_fit), in the design's order. None from an
 // older PC or gateway: the list is then names only, as before.
@@ -38,6 +39,8 @@ export function negativeCostLine(settings, values) {
 // The pack list's model picker and, while its list is a saved one, the line that says so.
 export const modelRows = (picker) =>
   picker ? [el("label", { class: "pack-model" }, [el("span", { text: "Model " }), picker]), savedListNote()] : [];
+// Drawn by name; ``chosenModel`` starts on the PC's first one.
+export const shownModels = byLabel;
 export function chosenModel(models) {
   let saved = "";
   try { saved = localStorage.getItem(MODEL_KEY) || ""; } catch { saved = ""; }

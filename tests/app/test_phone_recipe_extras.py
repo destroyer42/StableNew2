@@ -17,10 +17,14 @@ from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.controller.recipe_extras_service import ModelSupport, RecipeFit, build_lookup
 from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
 from src.generation_profiles.extras import RecipeExtras
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.utils.lora_scanner import LoRAResource
 from tests.app.test_phone_control_flow import ControlEnv, _summary
 from tests.app.test_phone_control_packs import compiled, native, site  # noqa: F401 - fixtures
 from tests.app.test_phone_control_recipes import MODEL, service  # noqa: F401 - the fixture
+from tests.gui_v2.test_lora_menu_fit import _file
 from tests.helpers.review_gateway_fakes import validate_def
 
 EXTRAS = RecipeExtras("golden light", "blurry", (("detail", 0.6),))
@@ -40,14 +44,16 @@ def _fit(*names: str) -> RecipeFit:
 def world(service):  # noqa: F811 - the imported fixture
     profiles = SimpleNamespace(service=service, recipe_extras_enabled=True)
     saved = service.save_custom("Glow", MODEL, {"steps": 25}, extras=EXTRAS)
-    return SimpleNamespace(
+    made = SimpleNamespace(
         service=service,
         profiles=profiles,
         context=ControlContext(app=SimpleNamespace(generation_profiles=profiles)),
         handler=RecipeExtrasHandler(_fit("detail", "soft", "sub/odd")),
         saved=saved,
-        latest=lambda: service.store.load(ProfileRef(KIND_CUSTOM, saved.profile_id)),
     )
+    # Follows `saved`, so a test can put a recipe of its own there.
+    made.latest = lambda: service.store.load(ProfileRef(KIND_CUSTOM, made.saved.profile_id))
+    return made
 
 
 def _compile(world, **params) -> Any:
@@ -181,7 +187,7 @@ def test_every_model_of_many_is_offered_every_lora_that_fits_it(world):
     """45 models shared the room for 99 names, one copy each, so every recipe offered only the first 21."""
 
     names = [f"A name as long as downloaded LoRAs have, version {n:03}" for n in range(300)]
-    lists = {"sdxl": (names[:260], 40), "klein": (names[200:], 200)}
+    lists = {"sdxl": (names[:260], 0, 40), "klein": (names[200:], 0, 200)}
     fit = SimpleNamespace(
         support=lambda model: ModelSupport(True, "klein" not in model, ""),
         fitting=lambda model: lists["klein" if "klein" in model else "sdxl"],
@@ -200,15 +206,94 @@ def test_every_model_of_many_is_offered_every_lora_that_fits_it(world):
     assert len(section.body["models"]) == 2 and len(section.body["recipes"]) == 45
     for recipe, family in saved.items():
         model = section.body["models"][section.body["recipes"][recipe]["model"]]
-        assert (model["loras"], model["not_listed"]) == lists[family]
+        names, _unlabelled, others = lists[family]
+        assert (model["loras"], model["not_listed"]) == (names, others)
         assert model["takes_negative"] is (family == "sdxl")
+
+
+@pytest.mark.parametrize(
+    ("model", "fits", "other", "unclear"),
+    [
+        # Klein's rule names other FLUX models only; this Z-Image file has no registry family, so it is unclear there.
+        (KLEIN_PROFILE_V1.transformer.filename, "klein", 1, 2),
+        (latest_zimage_profile("").transformer.filename, "turbo", 2, 1),
+    ],
+)
+def test_a_recipe_of_an_exact_model_is_offered_its_own_loras_and_can_be_saved(
+    world, model, fits, other, unclear
+):
+    """The recipe holds the model's title ("FLUX.2 Klein 4B FP8"), which the fit check knew nothing about."""
+
+    files = [
+        _file("klein", "flux2_klein_4b"),
+        _file("turbo", "Z-Image-Turbo"),
+        _file("other", "flux1_dev"),
+        _file("silent"),
+    ]
+    found = {item.name: item for item in files}
+    fit = RecipeFit(scan=lambda: (found, SimpleNamespace(records_for=lambda _kind: ())))
+    world.handler = RecipeExtrasHandler(fit)
+    world.saved = world.service.save_custom("Exact", model, {"steps": 4})
+    assert world.saved.model.display_name != model
+
+    body = _section(world).body
+    offered = body["models"][body["recipes"][world.saved.profile_id]["model"]]
+    assert (offered["loras"], offered["not_listed"]) == ([fits], other)
+    assert any(note.endswith(f"which model they are for: {unclear}.") for note in offered["notes"])
+    assert len(files) == 1 + other + unclear
+
+    # The PC's save check agrees on every file: what is offered is taken, what is hidden is refused with its reason.
+    for name in found:
+        problems = fit.problems(model, RecipeExtras(loras=((name, 1.0),)))
+        assert bool(problems) is (name != fits)
+    for name in ("other", "silent"):
+        why = _refused(world, loras=[{"name": name, "strength": 1}]).result["why"]
+        assert f"LoRA '{name}' does not fit this model" in why
+    _compile(world, loras=[{"name": fits, "strength": 0.7}], favorite=True).apply("r1")
+    assert world.latest().extras.loras == ((fits, 0.7),)
+    assert world.latest().model == world.saved.model
+    assert world.service.recipe_in_use(model).profile_id == world.saved.profile_id
+    entry = _section(world).body["recipes"][world.saved.profile_id]
+    assert entry["favorite"] is True and entry["revision"] == 2
+
+
+def _only_silent() -> RecipeFit:
+    found = {"silent": _file("silent")}
+    return RecipeFit(scan=lambda: (found, SimpleNamespace(records_for=lambda _kind: ())))
+
+
+def test_a_held_lora_without_a_label_stays_in_the_recipe_and_can_be_removed(world):
+    world.handler = RecipeExtrasHandler(_only_silent())
+    extras = RecipeExtras(loras=(("silent", 0.5),))
+    model = KLEIN_PROFILE_V1.transformer.filename
+    world.saved = world.service.save_custom("Held", model, {"steps": 4}, extras=extras)
+    body = _section(world).body
+    held = body["recipes"][world.saved.profile_id]
+    assert held["loras"] == [{"name": "silent", "strength": 0.5}]
+    assert body["models"][held["model"]]["loras"] == []
+    _compile(world, loras=[]).apply("r1")
+    assert not world.latest().extras
+
+
+def test_a_model_known_by_family_only_still_offers_a_lora_without_a_label():
+    fit = _only_silent()
+    assert fit.fitting(MODEL) == (["silent"], 0, 0)
+    assert fit.problems(MODEL, RecipeExtras(loras=(("silent", 1.0),))) == []
+
+
+def test_a_recipe_of_klein_on_comfyui_says_that_it_takes_no_loras(world):
+    saved = world.service.save_custom("Comfy", KLEIN_COMFY_MODEL_NAME, {"steps": 4})
+    body = _section(world).body
+    model = body["models"][body["recipes"][saved.profile_id]["model"]]
+    assert model["takes_loras"] is False and model["loras"] == []
+    assert "This model takes no LoRAs." in model["notes"]
 
 
 def test_what_has_no_room_is_counted_and_shared_fairly(world):
     names = [f"{'n' * 150} {number:04}" for number in range(900)]
     fit = SimpleNamespace(
         support=lambda _model: ModelSupport(True, True, ""),
-        fitting=lambda model: (names, 1 if model == MODEL else 2),
+        fitting=lambda model: (names, 0, 1 if model == MODEL else 2),
     )
     world.service.save_custom("Other", "other.safetensors", {"steps": 20}, extras=EXTRAS)
 

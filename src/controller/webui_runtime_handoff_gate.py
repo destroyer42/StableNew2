@@ -34,6 +34,7 @@ from src.controller.webui_runtime_handoff import AssessmentState, StartStatus, W
 from src.controller.webui_runtime_probe import ProbeResult
 from src.queue.backend_dependency import classify_job
 from src.queue.job_queue import JobQueue
+from src.queue.serial_attempt import worker_of_job
 
 # ``prepare_next_dispatch`` results.
 NOT_APPLICABLE = (
@@ -203,10 +204,15 @@ class RuntimeHandoffGate:
             return False
 
     def _next_target(self) -> tuple[bool, str | None]:
-        """Whether a workload is next in queue order, and the frozen WebUI backend identity it needs (if any)."""
+        """Whether this PC has a next workload, and the frozen WebUI backend identity the queue's next job needs.
+
+        With a job of the Mac in front, no runtime is started here: that job needs none and must not wait for one.
+        """
 
         try:
             candidate = self._queue.peek_next_dispatch_candidate()
+            if candidate is not None and worker_of_job(candidate) == "mac":
+                return self._queue.peek_next_dispatch_candidate("local") is not None, None
         except Exception:  # noqa: BLE001
             return False, None
         if candidate is None:

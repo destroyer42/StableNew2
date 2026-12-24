@@ -25,7 +25,13 @@ MAX_INTERRUPTIONS = 2
 #: Work whose every generation request passes a transport that records it (``backend_dependency`` reason codes). Any
 #: other work (native SVD, training, movie assembly, unknown) can make files without a request, so it proves nothing.
 _RECORDED_WORK = frozenset(
-    {"webui_image_backend", "comfy_image", "diffusers_image", "comfy_video_workflow"}
+    {
+        "webui_image_backend",
+        "comfy_image",
+        "diffusers_image",
+        "comfy_video_workflow",
+        "serial_video",  # the Mac video pilot's job, which had the reason above before it had its own
+    }
 )
 
 

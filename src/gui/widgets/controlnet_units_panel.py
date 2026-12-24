@@ -77,6 +77,7 @@ from src.gui_v2.controlnet_guidance import (
     target_notice,
     unit_choice_label,
 )
+from src.utils.picker_order import in_picker_order, picker_key
 
 _NUMERIC = {
     "weight": (MIN_WEIGHT, MAX_WEIGHT),
@@ -989,7 +990,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                 for choice in model_choices(modality, self._models)
                 if self._visible(choice.name)
             ),
-            key=lambda choice: (not choice.compatible, choice.name.lower()),
+            key=lambda choice: (not choice.compatible, picker_key(choice.name)),
         )
         self.model_combo.configure(values=[choice.name for choice in ranked])
         recommended = recommended_model(modality, self._visible_models())
@@ -1013,7 +1014,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _render_face_resources(self, selected: dict[str, Any]) -> None:
         installed = [c.key for c in self._faces if c.available]
-        self.model_combo.configure(values=installed)
+        self.model_combo.configure(values=in_picker_order(installed))
         self.use_recommended_button.configure(state="disabled")
         if not self._loaded:
             hint = "Refresh to list the installed face-reference models."

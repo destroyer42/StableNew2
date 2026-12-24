@@ -168,6 +168,7 @@ from src.pipeline.policy_warnings import CODE_VIDEO_LICENCE_RESTRICTION, PolicyW
 from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
 )
+from src.utils.picker_order import in_picker_order
 from src.video.conditioning_inspection import build_inspection_context
 from src.video.driver_intent import (
     DEFAULT_BETWEEN_PROMPT,
@@ -934,7 +935,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         choices = workflow_choices(specs)
         self._workflow_label_to_id = {choice.label: choice.workflow_id for choice in choices}
         self._workflow_id_to_label = {choice.workflow_id: choice.label for choice in choices}
-        self.workflow_combo["values"] = list(self._workflow_label_to_id)
+        self.workflow_combo["values"] = in_picker_order(self._workflow_label_to_id)
         if not self.workflow_var.get() and choices:
             with self._pins.applying():
                 self.workflow_var.set(choices[0].workflow_id)
@@ -2593,11 +2594,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # N13: only offered engines (Show experimental decides the unrated arms), plus the selected one.
         records = self._offered_records(self.workflow_var.get().strip())
         eligible = {record["workflow_id"] for record in eligible_workflows(self._task, records)}
-        self.workflow_combo["values"] = [
-            label
-            for label, workflow_id in self._workflow_label_to_id.items()
-            if workflow_id in eligible
-        ]
+        self.workflow_combo["values"] = in_picker_order(
+            label for label, found in self._workflow_label_to_id.items() if found in eligible
+        )
         self.task_selector.set_availability(
             {
                 task.task_id: "" if choose_workflow(task.task_id, records) else NO_ENGINE_MESSAGE

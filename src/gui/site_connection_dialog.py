@@ -35,6 +35,7 @@ from src.controller.app_controller_services.run_submission_service import (
     PreviewWitness,
     same_preview,
 )
+from src.controller.running_rows import jobs_in_runner
 from src.gui.site_phone_dialog import PhoneReviewDialog
 from src.learning.learning_paths import get_learning_records_path
 from src.pipeline.job_models_v2 import UnifiedJobSummary, WorkloadKind
@@ -330,7 +331,7 @@ class SiteConnectionDialog:
         runner = getattr(getattr(app, "job_service", None), "runner", None)
 
         def preview_idle() -> bool:
-            return not getattr(runner, "current_job_id", None)
+            return not jobs_in_runner(runner)
 
         self._preview_idle = preview_idle
         self._phone = SitePhoneConnector(

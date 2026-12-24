@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from src.pipeline.job_facts import facts_of
 from src.utils.process_inspector_v2 import (
     collect_process_risk_snapshot,
     format_process_brief,
@@ -284,7 +285,12 @@ class DiagnosticsReadModel:
         listed = (
             {}
             if running_jobs is None
-            else {"running_jobs": [_serialize_job_summary(job) for job in running_jobs]}
+            else {
+                "running_jobs": [
+                    {**(_serialize_job_summary(job) or {}), "worker": facts_of(job).worker}
+                    for job in running_jobs
+                ]
+            }
         )
         return {
             **listed,

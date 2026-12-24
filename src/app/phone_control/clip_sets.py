@@ -14,7 +14,7 @@ from src.app.phone_control.clip_helpers import arms as helper_arms
 from src.app.phone_control.continue_sets import continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import ActionRefused
-from src.app.phone_control.sections_engines import Engine, engine_catalog
+from src.app.phone_control.sections_engines import Engine, engine_catalog, shown_engines
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput
 from src.video.finishing_controls import (
@@ -127,7 +127,7 @@ def make_video_set(
             "workflow_id",
             LABELS["workflow_id"],
             "choice",
-            choices=[choice_entry(item.key, item.label) for item in engines],
+            choices=[choice_entry(item.key, item.label) for item in shown_engines(engines)],
             default=default,
         ),
         length_entry(minimum, maximum),

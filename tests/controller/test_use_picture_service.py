@@ -98,7 +98,7 @@ def test_hidden_and_unusable_checkpoints_are_left_out(desk) -> None:
         item for item in _source(desk).form("pose")["settings"] if item["key"] == "checkpoint"
     )
 
-    assert [choice["label"] for choice in entry["choices"]] == [OTHER, MODEL]
+    assert [choice["label"] for choice in entry["choices"]] == [MODEL, OTHER]
 
 
 def test_a_greyed_tools_request_is_refused_with_its_reason(desk) -> None:

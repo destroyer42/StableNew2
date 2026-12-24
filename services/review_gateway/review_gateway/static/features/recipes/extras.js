@@ -6,6 +6,7 @@ import { section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
+import { searchBox, showNames } from "../../core/lorapicker.js";
 import { route } from "../../core/router.js";
 import { askPc, extrasShown, sync } from "./book.js";
 
@@ -48,34 +49,66 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
   const negative = words("Added to the negative prompt", held.negative, "recipes.extras_negative");
   const rows = el("div", { class: "recipe-loras" });
   const picked = held.loras.map((lora) => ({ ...lora }));
+  let choosing = null; // the LoRA whose list of names is open
   const more = el("button", {
     type: "button",
     text: "Add a LoRA",
     hook: "recipes.extras_add",
     onclick: () => {
-      picked.push({ name: "", strength: 1 });
+      choosing = { name: "", strength: 1 };
+      picked.push(choosing);
       draw();
     },
   });
 
+  // The names a LoRA can be changed to: what fits the model and is not in the recipe yet.
+  function chooser(lora) {
+    const taken = new Set(picked.map((other) => other.name.toLowerCase()));
+    const names = model.loras.filter((name) => !taken.has(name.toLowerCase()));
+    if (!names.length) return el("p", { class: "muted", text: "There is no other LoRA to pick for this model." });
+    const list = el("div", { class: "lora-list", hook: "lora.list" });
+    const show = () =>
+      showNames(list, names, find.value, (name) => {
+        lora.name = name;
+        choosing = null;
+        draw();
+      });
+    const find = searchBox(show);
+    show();
+    return el("div", { class: "lora-picker" }, [find, list]);
+  }
   function row(lora, at) {
-    const names = lora.name && !model.loras.includes(lora.name) ? [lora.name, ...model.loras] : model.loras;
-    const name = el("select", { "aria-label": `LoRA ${at + 1}`, hook: "recipes.extras_lora" }, ["", ...names].map((value) => el("option", { value, text: value || "Pick a LoRA" })));
-    name.value = lora.name;
-    name.addEventListener("change", () => (lora.name = name.value));
+    const open = lora === choosing;
+    const name = el("button", {
+      type: "button",
+      class: "recipe-lora-name",
+      text: lora.name || "Pick a LoRA",
+      "aria-label": `LoRA ${at + 1}: ${lora.name || "pick one"}`,
+      "aria-expanded": String(open),
+      hook: "recipes.extras_lora",
+      onclick: () => {
+        choosing = open ? null : lora;
+        draw();
+      },
+    });
     const strength = el("input", { type: "number", inputmode: "decimal", step: "0.05", min: "-5", max: "5", "aria-label": `Strength of LoRA ${at + 1}`, hook: "recipes.extras_strength", value: String(lora.strength) });
     strength.addEventListener("input", () => (lora.strength = strength.value.trim() === "" ? NaN : Number(strength.value)));
     const drop = el("button", {
       type: "button",
       text: "Remove",
       "aria-label": `Remove LoRA ${at + 1}`,
+      hook: "recipes.extras_remove",
       onclick: () => {
         picked.splice(at, 1);
         draw();
       },
     });
     const help = (node, id) => (at ? node : helped(node, id)); // one button for the list, not one a row
-    return el("div", { class: "tools" }, [help(name, "prompts.recipe.extra_lora"), help(strength, "prompts.lora_strength"), drop]);
+    return el("div", {}, [
+      el("div", { class: "tools" }, [help(name, "prompts.recipe.extra_lora")]),
+      open ? chooser(lora) : null,
+      el("div", { class: "tools" }, [help(strength, "prompts.lora_strength"), drop]),
+    ].filter(Boolean));
   }
   function draw() {
     rows.replaceChildren(...picked.map(row));

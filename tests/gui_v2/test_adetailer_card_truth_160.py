@@ -244,3 +244,16 @@ def test_the_projection_says_no_correction_will_run_when_both_passes_are_off(tk_
     assert "No correction will run" in card.effective_summary()
     card.enable_hands_pass_var.set(True)
     assert "No correction will run" not in card.effective_summary()
+
+
+@pytest.mark.gui
+def test_a_sorted_sampler_box_still_falls_back_to_the_backends_first(tk_root, monkeypatch):
+    card = make(tk_root, monkeypatch)
+    card.face_sampler_var.set("gone")
+    card.apply_webui_resources({"samplers": ["Zeta", "alpha"]})
+    assert list(card._sampler_combo["values"]) == ["alpha", "Zeta"]
+    assert card.face_sampler_var.get() == "Zeta"
+
+    card.face_sampler_var.set("gone again")
+    card.apply_webui_resources({"samplers": []})  # nothing came: the last list still counts
+    assert card.face_sampler_var.get() == "Zeta"

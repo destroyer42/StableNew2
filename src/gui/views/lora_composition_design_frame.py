@@ -15,6 +15,7 @@ from typing import Any, cast
 from src.gui.gui_invoker import GuiInvoker
 from src.learning import lora_composition as lc
 from src.learning.lora_inventory import InventoryRow, discover_loras, inventory_rows
+from src.utils.picker_order import in_picker_order
 
 NONE_CHOICE = "(none: the tested position starts empty)"
 Loader = Callable[[Callable[[], bool]], Mapping[str, Any]]
@@ -178,7 +179,7 @@ class LoraCompositionDesignFrame(ttk.LabelFrame):
     def _render(self) -> None:
         tested = self._tested()
         self._original_names = {self._label(n): n for n, _ in self._baseline}
-        self.original_box.configure(values=(NONE_CHOICE, *self._original_names))
+        self.original_box.configure(values=(NONE_CHOICE, *in_picker_order(self._original_names)))
         if tested and tested not in [n for n, _ in self._baseline]:
             self.original_var.set(NONE_CHOICE)
             tested = None

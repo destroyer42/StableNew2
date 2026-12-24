@@ -18,6 +18,7 @@ from src.image_backends.forge_klein_lora import (
 from src.image_backends.model_policy import EVIDENCE_REGISTRY, ModelPolicy
 from src.image_backends.model_policy_lora import assess_lora_selection, lora_off_sentence
 from src.utils.lora_scanner import LoRAResource
+from src.utils.picker_order import in_picker_order
 
 PAGE_SIZE = 4
 _KNOWN_FAMILIES = frozenset({"sd1", "sd2", "sdxl", "sd3", "flux", "qwen_image", "z_image"})
@@ -52,7 +53,7 @@ def browser_page(
 ) -> tuple[list[LoRAResource], int, int]:
     matches = [
         value
-        for name, value in sorted(resources.items(), key=lambda item: item[0].casefold())
+        for name, value in in_picker_order(resources.items(), key=lambda item: item[0])
         if visible_resource(value, mode) and query.casefold() in name.casefold()
     ]
     pages = max(1, (len(matches) + PAGE_SIZE - 1) // PAGE_SIZE)
