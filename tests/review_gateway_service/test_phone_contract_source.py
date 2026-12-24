@@ -195,6 +195,10 @@ def test_the_pc_flag_names_are_the_gateway_flags() -> None:
 NOT_GATEWAY_FLAGS = {"controlnet_openpose"}
 
 
+#: PC files the gateway keeps a copy of (it never imports ``src``, so they write the flag out; a parity test holds the copies).
+GATEWAY_COPIES = ("src/video/movement_setup.py",)
+
+
 def literal_flags(code: str) -> list[int]:
     """The lines of ``code`` that write a gateway flag out instead of using its generated name."""
 
@@ -238,6 +242,20 @@ def test_the_pc_writes_no_flag_out() -> None:
     found = [
         f"{path.relative_to(tool.ROOT).as_posix()}:{line}"
         for path in sorted((tool.ROOT / "src").rglob("*.py"))
+        if path.relative_to(tool.ROOT).as_posix() not in GATEWAY_COPIES
         for line in literal_flags(path.read_text(encoding="utf-8"))
     ]
     assert found == [], "use the names in src/utils/review_gateway_flags.py"
+
+
+def test_a_file_the_gateway_copies_still_names_a_real_flag() -> None:
+    for name in GATEWAY_COPIES:
+        tree = ast.parse((tool.ROOT / name).read_text(encoding="utf-8"))
+        values = [
+            node.value.value
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(one, ast.Name) and one.id == "FEATURE" for one in node.targets)
+            and isinstance(node.value, ast.Constant)
+        ]
+        assert values and set(values) <= pc_flags.ALL_FLAGS, name

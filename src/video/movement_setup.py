@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.utils import review_gateway_flags as gateway_flags
 from src.video.movement_paths import (
     MovementPathsError,
     compile_movement_paths,
@@ -17,7 +16,7 @@ from src.video.movement_paths import (
 )
 
 FORM = "setup"
-FEATURE = gateway_flags.MOVEMENT_SETUP
+FEATURE = "movement_setup"
 MIN_SETUPS, MAX_SETUPS = 4, 12
 MAX_PER_ITEM = 2
 MAX_PROMPT = 500
