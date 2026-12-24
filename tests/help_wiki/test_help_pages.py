@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,8 @@ import pytest
 from src.help_wiki import as_dict, build, checks, find, get, page_of
 from src.help_wiki.facts import fact
 from src.help_wiki.pages import load_pages
+from src.pipeline.adetailer_limits import ADETAILER_NUMBERS
+from src.pipeline.adetailer_profiles import suggested_profile
 from src.video.finishing_controls import NUMBER_KNOBS
 
 DEFLICKER = Path("video/deflicker.md")
@@ -96,6 +100,49 @@ def test_the_range_and_default_come_from_the_code() -> None:
     assert deflicker and deflicker.lines[-1] == "Default: off."
 
 
+def test_a_draft_may_be_long_and_a_finished_page_may_not(pages: Path) -> None:
+    path = pages / "faces/adetailer-mask.md"
+    assert checks.problems(pages) == []
+
+    path.write_text(path.read_text(encoding="utf-8").replace("draft: true\n", ""), encoding="utf-8")
+
+    said = checks.problems(pages)
+    assert any("'when' is a required property" in problem for problem in said)
+    assert any("settings.0.what" in problem and "is too long" in problem for problem in said)
+
+
+def test_a_draft_shows_its_old_text_alone() -> None:
+    denoise = get("faces.adetailer.denoise")
+    assert denoise and len(denoise.lines) == 1
+    page = page_of("faces.adetailer.mask_filter")
+    assert page and page.id == "faces.adetailer.mask_blur"
+    assert all(len(row.lines) == 1 for row in page.settings)
+
+
+def test_the_adetailer_facts_are_the_cards_numbers() -> None:
+    for row in ADETAILER_NUMBERS:
+        face, hands = fact(f"adetailer.{row.key}"), fact(f"adetailer.hands.{row.key}")
+        assert face and (face.low, face.high, face.step, face.default) == (
+            row.low,
+            row.high,
+            row.step,
+            row.face,
+        )
+        assert hands and hands.default == row.hands
+    profile = suggested_profile("single")
+    numbers = {row.key: row for row in ADETAILER_NUMBERS}
+    for key, face_name, hands_name in (
+        ("confidence", "adetailer_confidence", "adetailer_hands_confidence"),
+        ("denoising", "adetailer_denoise", "adetailer_hands_denoise"),
+        ("padding", "adetailer_padding", "ad_hands_padding"),
+        ("mask_blur", "ad_mask_blur", "ad_hands_mask_blur"),
+        ("dilate_erode", "ad_dilate_erode", "ad_hands_dilate_erode"),
+        ("mask_min_ratio", "ad_mask_min_ratio", "ad_hands_mask_min_ratio"),
+        ("mask_max_ratio", "ad_mask_max_ratio", "ad_hands_mask_max_ratio"),
+    ):
+        assert (profile[face_name], profile[hands_name]) == (numbers[key].face, numbers[key].hands)
+
+
 def test_the_phone_file_holds_the_same_words_as_the_pc_reads() -> None:
     text = (build.STATIC_HELP / "video.js").read_text(encoding="utf-8")
     rows = dict(re.findall(r'^  "([\w.]+)": (\{.*\}),$', text, re.MULTILINE))
@@ -123,3 +170,8 @@ def test_looking_up_and_searching() -> None:
     assert find("flicker")[0].id.startswith("video.deflicker")
     assert "video.clip_upscale" in [entry.id for entry in find("SeedVR2")]
     assert find("  ") == []
+
+
+def test_the_help_and_the_limits_load_without_tk() -> None:
+    code = "import sys, src.help_wiki, src.pipeline.adetailer_limits; sys.exit('tkinter' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], cwd=checks.HELP_DIR.parent).returncode == 0

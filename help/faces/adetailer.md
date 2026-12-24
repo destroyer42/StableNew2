@@ -22,6 +22,7 @@ settings:
 - id: faces.adetailer.confidence
   name: Confidence
   what: Minimum detection confidence before ADetailer accepts a face or hand region. Raise it to reduce false positives, lower it if the target region is being missed. Around 0.3-0.5 is a common practical range.
+  facts: adetailer.confidence
 - id: faces.adetailer.prompt
   name: Positive prompt
   what: Positive prompt override used only for this pass. Add it when the cleanup pass needs stronger local guidance than the main stage prompt provides.
