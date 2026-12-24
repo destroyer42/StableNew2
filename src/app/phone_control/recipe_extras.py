@@ -78,11 +78,16 @@ def _model_entry(fit: RecipeFit, model: str) -> tuple[dict[str, Any], list[str]]
     """What ``model`` takes, still without LoRA names, and the names that fit it."""
 
     support = fit.support(model)
-    names, others = fit.fitting(model) if support.loras else ([], 0)
+    names, unlabelled, others = fit.fitting(model) if support.loras else ([], 0, 0)
+    notes = support.lines()
+    if unlabelled:
+        notes.append(
+            f"LoRAs hidden because their files do not clearly say which model they are for: {unlabelled}."
+        )
     entry = {
         "takes_loras": support.loras,
         "takes_negative": support.negative,
-        "notes": support.lines(),
+        "notes": notes,
         "loras": [],
         "not_listed": others,
     }
