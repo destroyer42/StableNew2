@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, hook, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import RUN, decisions, hook, pair, ready, release_held, swipe, wait_for
 from tests.phone_e2e.sizes import PHONE, SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes
@@ -250,7 +250,7 @@ def test_a_held_item_in_its_lane_can_be_decided_there(phone, gateway) -> None:
     # PHONE-UX-09A-2: the item screen hides the app header; the stage keeps 75% of the viewport.
     assert picture["height"] >= 0.75 * SIZE[1], picture
 
-    view.get_by_role("button", name="Keep", exact=True).click()
+    swipe(phone, 220, 0)  # a held item keeps its right swipe: Keep
 
     expect(phone.locator("#toast")).to_contain_text("Immich waits until it leaves Rework")
     release_held(phone)
