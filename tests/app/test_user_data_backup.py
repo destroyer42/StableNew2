@@ -537,3 +537,99 @@ def test_the_care_pass_reports_the_off_pc_copy(tmp_path, monkeypatch):
     chosen[0] = str(_share(tmp_path))
     assert "also copied off this PC" in one_pass()
     assert warnings == []
+
+
+# --- a network share as the folder -------------------------------------------------------------------------------------
+
+_LONG_NAME = "r" * 230 + ".json"
+_FORMS = [
+    (r"\\server\share\folder", r"\\?\UNC\server\share\folder"),
+    (r"\\?\UNC\server\share\folder", r"\\?\UNC\server\share\folder"),
+    (r"C:\folder", r"\\?\C:\folder"),
+    (r"\\?\C:\folder", r"\\?\C:\folder"),
+]
+
+
+def _same_path(found: Path | str, windows: str, elsewhere: str) -> bool:
+    """Off Windows there is no prefix: the path stays what it was."""
+
+    wanted = windows if os.name == "nt" else elsewhere
+    return os.path.abspath(found) == os.path.abspath(wanted)
+
+
+@pytest.mark.parametrize(("plain", "extended"), _FORMS)
+def test_only_a_long_path_gets_the_windows_form_of_its_kind(plain, extended):
+    assert backup._long(Path(plain)) == Path(plain)
+    long = backup._long(Path(f"{plain}\\{_LONG_NAME}"))
+    assert _same_path(long, f"{extended}\\{_LONG_NAME}", f"{plain}\\{_LONG_NAME}")
+
+
+@pytest.mark.parametrize(("plain", "extended"), _FORMS)
+def test_the_clean_up_always_uses_the_windows_form_of_its_kind(monkeypatch, plain, extended):
+    removed = []
+    with monkeypatch.context() as patch:  # nothing is looked up: these places do not exist
+        patch.setattr(Path, "is_dir", lambda _path: True)
+        patch.setattr(Path, "is_symlink", lambda _path: False)
+        patch.setattr(Path, "is_junction", lambda _path: False)
+        patch.setattr(backup.shutil, "rmtree", removed.append)
+        backup._remove(Path(plain))
+
+    assert len(removed) == 1 and _same_path(removed[0], extended, plain)
+
+
+def _network_form(folder: Path) -> Path:
+    """``folder`` through this PC's own administrative share; off Windows the folder itself."""
+
+    if os.name != "nt":
+        return folder
+    drive, rest = os.path.splitdrive(folder.resolve())
+    share = Path(f"\\\\localhost\\{drive[0]}${rest}")
+    if not os.path.isdir(share):
+        pytest.skip("this account cannot reach the PC's own administrative share")
+    return share
+
+
+def test_a_share_gets_the_whole_copy_and_loses_only_the_backups_own_leftovers(tmp_path):
+    share = _network_form(_share(tmp_path))
+    target = share / backup.OFF_PC_FOLDER_NAME
+    long_file = Path("records") / ("r" * 60) / ("s" * 150 + ".json")
+    old = target / "user-data-20200105T000000Z"
+    _write(old / backup.MANIFEST_NAME, b'{"made": "20200105T000000Z", "sources": {}}')
+    _write(backup._long(old / long_file), b"old")
+    partial = target / "user-data-20200106T000000Z.partial"
+    _write(backup._long(partial / long_file), b"half")
+    _write(target / "mine.partial" / "file.txt", b"theirs")
+    home = tmp_path / "home"
+    _write(home / "short.json", b"short")
+    _write(backup._long(home / long_file), b"long")
+    made = _run(tmp_path, [Source("packs", home)])
+
+    outcome = _off(tmp_path, share)
+
+    assert (outcome.status, outcome.detail) == ("made", "")
+    assert {path.name for path in target.iterdir()} == {"mine.partial", outcome.path.name}
+    assert _names(outcome.path) == {"packs/short.json", f"packs/{long_file.as_posix()}"}
+    for folder in (made.path, outcome.path):
+        assert (folder / "packs" / "short.json").read_bytes() == b"short"
+        assert backup._long(folder / "packs" / long_file).read_bytes() == b"long"
+    assert _off(tmp_path, share).status == "recent"
+
+
+def test_a_clean_up_that_fails_costs_neither_the_new_copy_nor_an_older_one(tmp_path, monkeypatch):
+    share, sources = _share(tmp_path), _photos(tmp_path)
+    first = _run(tmp_path, sources).path
+    older = _off(tmp_path, share).path
+    leftover = _write(older.parent / "user-data-20200106T000000Z.partial" / "half.txt", b"x")
+    newer = _run(tmp_path, sources, now=NOW + timedelta(days=1)).path
+    before = _tree(first), _tree(newer), _tree(older)
+
+    def refuse(*_args, **_kwargs):
+        raise OSError("the network name is gone")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backup.shutil, "rmtree", refuse)
+        outcome = _off(tmp_path, share)
+
+    assert outcome.status == "made" and _tree(outcome.path) == _tree(newer)
+    assert (_tree(first), _tree(newer), _tree(older)) == before
+    assert leftover.is_file()
