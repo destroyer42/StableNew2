@@ -16,7 +16,7 @@ BATCH = 25
 KEEPS_NEEDED = 50
 #: Training early is allowed from here, with a warning.
 KEEPS_EARLY = 25
-#: The tools a row can be made with. A second edit tool is one more line here and in ``training_pictures.BUILDERS``.
+#: The tools a row can be made with. A second edit tool is one more line here and in ``picture_jobs.BUILDERS``.
 KLEIN = "klein_edit"
 TOOL_LABELS = {KLEIN: "Klein edit"}
 

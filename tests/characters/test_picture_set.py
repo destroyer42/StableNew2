@@ -12,6 +12,7 @@ import pytest
 
 from src.characters import coaching, picture_export
 from src.characters.dataset.plan import PlanRefused
+from src.characters.picture_jobs import EXPRESSIONS, LIGHTS
 from src.characters.picture_rows import BATCH, count
 from src.characters.picture_set import (
     RATE_CEILING,
@@ -23,7 +24,6 @@ from src.characters.picture_set import (
     reasons_used,
 )
 from src.characters.step_runs import StepRefused, StepRun
-from src.characters.training_pictures import EXPRESSIONS, LIGHTS
 from tests.characters.test_training_pictures import Bench
 
 SPEC = {"trigger": "chr_a", "class_word": "woman", "traits": ["average build"]}
