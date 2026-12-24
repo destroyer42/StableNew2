@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
+from src.analytics.catalogue_refresh import SOURCE_SETTING as CATALOGUE_SOURCE_SETTING
 from src.api.webui_runtime_identity import (
     A1111_DEFAULT_BASE_URL,
     A1111_WEBUI_IDENTITY,
@@ -146,6 +147,7 @@ class EngineSettingsDialog(ttk.Frame):
         self._output_dir_var = tk.StringVar()
         self._model_dir_var = tk.StringVar()
         self._off_pc_dir_var = tk.StringVar()
+        self._catalogue_source_var = tk.StringVar()
         self._frame_cleanup_var = tk.BooleanVar()
         self._content_visibility_mode_var = tk.StringVar(
             value=normalize_content_visibility_mode(content_visibility_mode).value
@@ -176,6 +178,7 @@ class EngineSettingsDialog(ttk.Frame):
             "output_dir": self._output_dir_var,
             "model_dir": self._model_dir_var,
             "user_data_off_pc_dir": self._off_pc_dir_var,
+            CATALOGUE_SOURCE_SETTING: self._catalogue_source_var,
             "video_frame_cleanup_enabled": self._frame_cleanup_var,
         }
 
@@ -281,6 +284,22 @@ class EngineSettingsDialog(ttk.Frame):
             wraplength=420,
             justify="left",
         ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self._add_label_entry(
+            paths_frame, "Model catalogue folder:", self._catalogue_source_var, row=6
+        )
+        ttk.Button(paths_frame, text="Browse…", command=self._choose_catalogue_source).grid(
+            row=6, column=2, padx=(4, 0)
+        )
+        ttk.Label(
+            paths_frame,
+            text=(
+                "The folder with your model research files. Analytics reads it again when a file in it is newer "
+                "than the app's copy. Empty: off."
+            ),
+            style="Muted.TLabel",
+            wraplength=420,
+            justify="left",
+        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         ttk.Radiobutton(
             visibility_frame,
@@ -633,6 +652,13 @@ class EngineSettingsDialog(ttk.Frame):
         open_review_lists_window(
             self, records_path=lambda: get_learning_records_path(create_parent=False)
         )
+
+    def _choose_catalogue_source(self) -> None:
+        folder = filedialog.askdirectory(
+            parent=self, initialdir=self._catalogue_source_var.get() or None, mustexist=True
+        )
+        if folder:
+            self._catalogue_source_var.set(folder)
 
     def _add_label_entry(
         self,

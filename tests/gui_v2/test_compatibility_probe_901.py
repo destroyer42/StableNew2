@@ -179,6 +179,7 @@ def review_window(tk_root, tmp_path, monkeypatch, *, confirm=True):
     window._verify_selected = lambda: verified.append(True)
     window._review_probe()
     pump(tk_root, lambda: window._verdict_dialog is not None)
+    window._verdict_dialog.runs.set("works")  # nothing is chosen until the operator does
     return window, window._verdict_dialog, model, asked, verified
 
 

@@ -95,3 +95,28 @@ def test_engine_settings_dialog_applies_content_visibility_mode_on_save(
     dialog._handle_save()
 
     assert app_state.content_visibility_mode == "sfw"
+
+
+def test_the_model_catalogue_folder_is_off_until_named_and_can_be_cleared(
+    tmp_path, tk_root, monkeypatch
+):
+    manager = ConfigManager(tmp_path / "presets")
+    dialog = _build_dialog(tk_root, manager)
+    assert dialog.collect_values()["analytics_catalogue_source"] == ""
+    monkeypatch.setattr(
+        "src.gui.engine_settings_dialog.filedialog.askdirectory", lambda **_kw: str(tmp_path)
+    )
+    dialog._choose_catalogue_source()
+    assert dialog.collect_values()["analytics_catalogue_source"] == str(tmp_path)
+    monkeypatch.setattr("src.gui.engine_settings_dialog.filedialog.askdirectory", lambda **_kw: "")
+    dialog._choose_catalogue_source()  # cancelled: the folder stays
+    assert dialog._catalogue_source_var.get() == str(tmp_path)
+    dialog.master.destroy()
+
+    manager.update_settings({"analytics_catalogue_source": str(tmp_path)})
+    dialog = _build_dialog(tk_root, manager)
+    assert dialog._catalogue_source_var.get() == str(tmp_path)
+    dialog._catalogue_source_var.set("")
+    manager.update_settings(dialog.collect_values())
+    assert manager.get_setting("analytics_catalogue_source") == ""
+    dialog.master.destroy()
