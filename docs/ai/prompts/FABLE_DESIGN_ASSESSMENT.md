@@ -1,7 +1,7 @@
 # StableNew — Fable Frontier Architecture Assessment
 
 **Preferred model:** Claude Fable 5.2, High effort\
-**Fallback:** Opus 5.5 High, explicitly labeled as an Opus assessment\
+**Fallback:** Opus 5.6 High, explicitly labeled as an Opus assessment\
 **Mode:** Read-only research and architectural design\
 **Authorization:** No implementation, runtime or Git mutation
 

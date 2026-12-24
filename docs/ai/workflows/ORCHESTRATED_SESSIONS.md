@@ -6,6 +6,9 @@ keeps its state and stops. It applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SEL
 
 ## Every child gets its own model and effort
 
+Default: Sonnet 5.6 or Opus 5.6 at Medium; Haiku 5.5 for really simple jobs; Low for docs, small fixes, scripts and GPU
+runs; High only for tricky work such as the queue, saved data or the Mac (owner, 2026-12-21).
+
 An orchestrator applies the model matrix to every child session and subagent it starts. A
 child never inherits the orchestrator's model or effort by default; the brief sets both and names them, and the
 child's report states what it ran on. For Codex children use the [Codex column](../../AI_MODEL_SELECTION.md#selection-matrix-starting-heuristic)
@@ -14,11 +17,11 @@ by difficulty, including for handoffs from Claude. Check availability before lau
 | Typical orchestrated task | Claude Code |
 |---|---|
 | Read-only lookup, inventory, log or ledger reading | Haiku 5.5 Medium |
-| CI or test fix, doc, seed or fixture change, merge or restack help | Sonnet 5.5 Medium |
-| Known-root-cause bug with clear evidence; a small UI change in an established pattern | Sonnet 5.5 Medium/High |
-| A feature package inside known architecture | Sonnet 5.5 High |
-| GPU or evaluation runs through existing harnesses, CI watching, other script-running jobs (mostly waiting) | Sonnet 5.5 Medium |
-| Protocol, persistence, sequence-admission or ownership design; large refactors | Opus 5.5 High |
+| CI or test fix, doc, seed or fixture change, merge or restack help | Sonnet 5.6 Low |
+| Known-root-cause bug with clear evidence; a small UI change in an established pattern | Sonnet 5.6 Medium |
+| A feature package inside known architecture | Sonnet 5.6 Medium |
+| GPU or evaluation runs through existing harnesses, CI watching, other script-running jobs (mostly waiting) | Sonnet 5.6 Low |
+| Protocol, persistence, sequence-admission or ownership design; large refactors | Opus 5.6 High |
 
 Rework is the largest avoidable cost of parallel work. On 2026-11-28/29 every child inherited Opus at full effort, and
 several phone packages ran in parallel that each added the same `REVIEW_GATEWAY.md` section and `STATUS.md` line. The
