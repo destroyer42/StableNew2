@@ -44,14 +44,16 @@ def _fit(*names: str) -> RecipeFit:
 def world(service):  # noqa: F811 - the imported fixture
     profiles = SimpleNamespace(service=service, recipe_extras_enabled=True)
     saved = service.save_custom("Glow", MODEL, {"steps": 25}, extras=EXTRAS)
-    return SimpleNamespace(
+    made = SimpleNamespace(
         service=service,
         profiles=profiles,
         context=ControlContext(app=SimpleNamespace(generation_profiles=profiles)),
         handler=RecipeExtrasHandler(_fit("detail", "soft", "sub/odd")),
         saved=saved,
-        latest=lambda: service.store.load(ProfileRef(KIND_CUSTOM, saved.profile_id)),
     )
+    # Follows `saved`, so a test can put a recipe of its own there.
+    made.latest = lambda: service.store.load(ProfileRef(KIND_CUSTOM, made.saved.profile_id))
+    return made
 
 
 def _compile(world, **params) -> Any:
