@@ -17,7 +17,7 @@
   "test_clip_back.py": 3,
   "test_clip_dispositions.py": 31,
   "test_clip_groups.py": 5,
-  "test_clip_helpers.py": 35,
+  "test_clip_helpers.py": 22,
   "test_clip_lab.py": 44,
   "test_clip_review.py": 15,
   "test_compare_and_actions.py": 7,
