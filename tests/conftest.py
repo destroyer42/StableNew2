@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from src.utils.log_paths import TEST_LOG_DIR_ENV
 from src.utils.settings_storage import resolve_settings_dir
 from tests.helpers import checkout_write_guard, hidden_test_windows, host_isolation
 
@@ -57,6 +58,13 @@ os.environ["STABLENEW_SETTINGS_DIR"] = str(
     Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}"
 )
 
+
+# --- Test runs never log into a live log folder ---------------------------------------------------------------------
+# Every log writer asks ``src.utils.log_paths.resolve_log_path``; with this set, a checkout's ``logs`` and the per-user
+# StableNew folder are replaced by this temporary one. Set at import; child processes and the quiet-run child inherit it.
+os.environ.setdefault(
+    TEST_LOG_DIR_ENV, str(Path(tempfile.gettempdir()) / f"stablenew-test-logs-{os.getpid()}")
+)
 
 # Hidden for the whole session, before collection: module-level ``skipif`` checks must see what the runner would see.
 _HIDDEN_TOOLS = pytest.MonkeyPatch()

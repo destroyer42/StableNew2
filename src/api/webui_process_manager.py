@@ -25,7 +25,7 @@ from src.api.webui_runtime_identity import (
     resolve_configured_webui_runtime_identity,
     resolve_effective_webui_base_url,
 )
-from src.utils import LogContext, get_logger, log_with_ctx
+from src.utils import LogContext, get_logger, log_with_ctx, resolve_log_path
 from src.utils.atomic_io import atomic_write_json
 from src.utils.logging_helpers_v2 import build_run_session_id, format_launch_message
 from src.utils.managed_process import (
@@ -886,7 +886,7 @@ class WebUIProcessManager:
             logger.warning("WebUI stdout/stderr capture unavailable (no pipes attached)")
             return
 
-        log_dir = _WEBUI_LOG_DIR
+        log_dir = resolve_log_path(_WEBUI_LOG_DIR)
         log_dir.mkdir(parents=True, exist_ok=True)
         # Leave room for the launch about to start; rotated siblings (".log.1") are pruned on their own pattern.
         for pattern in ("webui_stdout_*.log", "webui_stderr_*.log"):

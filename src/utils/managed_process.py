@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, BinaryIO
 
+from src.utils.log_paths import resolve_log_path
 from src.utils.process_container_v2 import (
     NullProcessContainer,
     ProcessContainer,
@@ -762,7 +763,7 @@ class RotatingTextLog:
     """A size-capped text log: at ``max_bytes`` the file rotates to ``.1`` (older ones shift, ``backups`` are kept)."""
 
     def __init__(self, path: Path, *, max_bytes: int, backups: int) -> None:
-        self._path = Path(path)
+        self._path = resolve_log_path(path)
         self._max_bytes = max(1024, int(max_bytes))
         self._backups = max(0, int(backups))
         self._lock = threading.Lock()
