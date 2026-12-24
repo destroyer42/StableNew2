@@ -2,8 +2,8 @@
 
 Status: open
 
-**Today no picture can be sent to the Mac.** Package 1 is code that nothing calls yet. The full route needs a
-second Mac helper that the owner approves on the Mac, and a decision on queue ownership (section 2).
+**Today no picture can be sent to the Mac.** Packages 1 to 4 are code that nothing calls yet. Package 5 and the owner's
+approval of the Mac helper are left.
 
 ## 1. Goal
 
@@ -66,8 +66,10 @@ A second slot or worker would be a second queue authority.
    hash is read just before the durable send mark. The send carries our own `prompt_id`. A lost answer becomes a read-only
    lookup of that id. "Not found" keeps the job held for the owner: it does not prove that the send never arrived. Nothing
    is sent twice. The SSH connector follows package 2.
-4. **Collection.** Private staging beside the output folder, then one atomic publication to the job's normal output
-   place, then the existing fenced History write. A publication that is already there is verified, never overwritten.
+4. **Collection** (done, not wired): `src/services/mac_image_collector.py`. The picture is read once, bounded, and checked
+   against the receipt. It goes to the PC's own run folder and file name, computed from the job's stored start. Staging is
+   beside the output folder. The manifest is written first; the picture then appears in one step that never replaces a
+   file. A picture that is already there is verified and completes without the Mac. A refusal is not retried by itself.
 5. **Switch.** One setting, `mac_image`, absent means off. A test that with it off the runner, queue and settings behave as
    before. The setup section in `tools/mac_node/SETUP.md` is completed.
 

@@ -240,6 +240,8 @@ def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
     """True while an attempt still needs an answer that a read can bring. Read-only."""
     route = queue.serial_pilot
     target = getattr(route, "target_id", TARGET)
+    if job_id in getattr(route, "refused", ()):
+        return False
     try:
         attempt = (
             SerialAttemptService(queue.repository, authorized_target_id=target, enabled=True)
