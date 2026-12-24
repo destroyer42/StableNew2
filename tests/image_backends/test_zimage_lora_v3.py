@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -256,7 +257,11 @@ def test_forge_must_serve_the_pinned_bytes_under_that_name(tmp_path):
         verify_zimage_loras(
             profile, ("tiny",), client=_client({"name": "tiny", "path": shadow["path"]})
         )
+    before = path.stat()
     path.write_bytes(b"other--bytes")
+    # A verified file is remembered by size and file times. A same-size rewrite within one clock tick can leave both
+    # as they were, so the change is stamped here: the check is that a change that shows is hashed again.
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
     with pytest.raises(KleinProfileError, match="SHA-256"):
         verify_zimage_loras(profile, ("tiny",), client=_client(entry))
 
