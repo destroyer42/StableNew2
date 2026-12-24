@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from src.controller.gpu_loss_coordinator import GpuLossCoordinator
 from src.controller.video_backend_hold import NOT_HELD
 from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
+from src.utils.stray_engine_process import GONE, StrayEngine
 
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
@@ -68,6 +69,22 @@ def try_video_backend_again(service: JobService) -> str:
     coordinator = getattr(service, "webui_outage", None)
     again = getattr(coordinator, "try_video_backend_again", None)
     return again() if callable(again) else NOT_HELD
+
+
+def stray_engine(service: JobService) -> StrayEngine | None:
+    """The leftover engine to offer beside a memory hold, for the PC's hold row and the phone alike. Reads memory only."""
+
+    first_aid = getattr(getattr(service, "webui_outage", None), "first_aid", None)
+    return first_aid.stray() if first_aid is not None else None
+
+
+def stop_stray_engine(service: JobService, stray: StrayEngine) -> str:
+    """Stop the leftover engine the operator confirmed; it is proven again first. Blocks, so not on the GUI thread.
+
+    Returns ``stray_engine_process.STOPPED``, ``GONE`` or ``FAILED``."""
+
+    first_aid = getattr(getattr(service, "webui_outage", None), "first_aid", None)
+    return first_aid.stop_stray(stray.pid, stray.created) if first_aid is not None else GONE
 
 
 def gpu_snapshot(service: JobService) -> dict[str, Any]:

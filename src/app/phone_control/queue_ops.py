@@ -45,6 +45,7 @@ from src.app.phone_control.sections_queue import (
     INBOX_FEATURE,
     ORDER_FEATURE,
     RUNTIME_HOLD_FEATURE,
+    STRAY_FEATURE,
     VIDEO_HOLD_FEATURE,
     QueueSectionSource,
     _words,
@@ -56,7 +57,11 @@ from src.app.phone_control.sections_queue import (
 from src.app.review_gateway_protocol import ControlRequest
 from src.controller.batch_operations_service import BatchOperationsService
 from src.controller.engine_failure_brake import engine_hold_info
-from src.controller.job_service_outage import try_video_backend_again
+from src.controller.job_service_outage import (
+    stop_stray_engine,
+    stray_engine,
+    try_video_backend_again,
+)
 from src.controller.job_service_queue_batch import remove_queued_jobs
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
@@ -71,6 +76,7 @@ from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_member
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
 from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt, mac_picture_words
+from src.utils.stray_engine_process import GONE, STOPPED
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
 JOB_OPS = frozenset({"cancel", "run_next", "retry", "move_up", "move_down", "move_back"})
@@ -90,7 +96,8 @@ QUEUE_OPS = frozenset({"pause", "resume"})
 DECIDE_OPS: Mapping[str, str] = {"inbox_approve": "approve", "inbox_cancel": "cancel"}
 INBOX_OPS = frozenset({"hold", "resume", *DECIDE_OPS})
 #: VIDEO-BACKEND-HOLD-RECHECK: release the video-backend hold; the whole queue's, so no target.
-HOLD_OPS = frozenset({"try_again"})
+#: OOM-FIRST-AID: ``stop_stray`` stops the leftover engine named beside a memory hold.
+HOLD_OPS = frozenset({"try_again", "stop_stray"})
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
@@ -206,6 +213,28 @@ def _try_again(service: Any) -> CompiledAction:
         f"If {held['engine']} still fails, its jobs are held again and nothing is lost.",
     )
     return _change("try_again", f"Try {held['engine']} again", lines, ("video",), apply)
+
+
+def _stop_stray(service: Any) -> CompiledAction:
+    """Stop the leftover engine beside a memory hold: the same call as the PC's Stop it button."""
+
+    stray = stray_engine(service) if engine_hold_info(service.job_queue) is not None else None
+    if stray is None:
+        raise ActionRefused("choice_unavailable")
+
+    def apply() -> None:
+        outcome = stop_stray_engine(service, stray)
+        if outcome != STOPPED:
+            raise ActionRefused(
+                "choice_unavailable" if outcome == GONE else "operation_unsupported"
+            )
+
+    lines = (
+        f"{stray.engine} of an earlier StableNew, process {stray.pid}, {stray.pc_mib} MB PC memory.",
+        "The StableNew that started it no longer runs. Waiting jobs stay in the queue.",
+    )
+    state = (str(stray.pid), str(stray.created))
+    return _change("stop_stray", "Stop the leftover engine", lines, state, apply)
 
 
 def _mac_cancel(job: Job, words: str) -> CompiledAction:
@@ -566,7 +595,7 @@ class QueueOpHandler(ControlHandler):
             service = getattr(context.app, "job_service", None)
             if service is None:
                 raise ActionRefused("app_busy")
-            return _try_again(service)
+            return _try_again(service) if op == "try_again" else _stop_stray(service)
         if batch_id:
             offered = job_id == "" and (op == "cancel" or op in INBOX_OPS)
         else:
@@ -646,6 +675,22 @@ class QueueOpHandler(ControlHandler):
                 ),
                 BUILD_EVERY,
                 feature=INBOX_DECIDE_FEATURE,
+                without=STRAY_FEATURE,
+            ),
+            # OOM-FIRST-AID: ``stray`` and the ``stop_stray`` op, for a gateway that lists it.
+            SectionSource(
+                QueueSectionSource(
+                    context,
+                    batch=True,
+                    runtime=True,
+                    inbox=True,
+                    video=True,
+                    order=True,
+                    decide=True,
+                    stray=True,
+                ),
+                BUILD_EVERY,
+                feature=STRAY_FEATURE,
             ),
         )
 

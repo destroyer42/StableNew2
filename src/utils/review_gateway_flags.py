@@ -87,6 +87,7 @@ PHONE_UPLOAD: Final = "phone_upload"
 PICTURE_LORAS: Final = "picture_loras"
 PUSH_SWITCH: Final = "push_switch"
 QUEUE_INBOX_DECIDE: Final = "queue_inbox_decide"
+QUEUE_STRAY_STOP: Final = "queue_stray_stop"
 RATING_OUTLOOK: Final = "rating_outlook"
 RATING_PARTIAL: Final = "rating_partial"
 RATING_THUMBS: Final = "rating_thumbs"
@@ -178,6 +179,7 @@ ALL_FLAGS: Final = frozenset(
         PICTURE_LORAS,
         PUSH_SWITCH,
         QUEUE_INBOX_DECIDE,
+        QUEUE_STRAY_STOP,
         RATING_OUTLOOK,
         RATING_PARTIAL,
         RATING_THUMBS,
