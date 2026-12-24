@@ -28,7 +28,7 @@ from src.pipeline.image_edit_inputs import (
     freeze_outpaint_inputs,
     read_source,
 )
-from src.pipeline.image_engine_choice import followup_engine_id
+from src.pipeline.image_engine_choice import picture_work_engine
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.outpaint_canvas import OPERATION, Extents, aligned_extents, assess_pressure
 from src.pipeline.policy_warnings import pending_warnings
@@ -64,7 +64,10 @@ def describe_support(
     """Whether the selected target can run an outpaint, with an operator-facing sentence (read-only projection)."""
     try:
         options = normalize_image_backend_options(dict(backend_options), model_name=model)
-        options = {"image": {"backend_id": followup_engine_id(options, model, ("img2img",))}}
+        work = picture_work_engine(model, ("img2img",), options)
+        if work.refusal is not None:
+            return False, work.refusal.explain()
+        options = {"image": {"backend_id": work.engine}}
         target = require_mask_target(
             model, options, family_lookup=family_lookup, operation=OP_OUTPAINT
         )
