@@ -21,6 +21,7 @@ from src.queue.serial_attempt import (
     AttemptState,
     SerialAttempt,
     fixture_policy,
+    read_choice,
 )
 from src.utils.njr_identity import fingerprint_of_serialized
 
@@ -191,6 +192,12 @@ def _guard_target(row: sqlite3.Row, identity: AttemptIdentity) -> None:
     snapshot = _frozen_snapshot(row)
     try:
         job = snapshot["normalized_job"]
+        # A job that names a worker goes to that worker only. An offline fixture names none.
+        if read_choice(job["provenance"]["metadata"], identity.job_id) not in (
+            "",
+            identity.target_id,
+        ):
+            raise AttemptConflict("Job names another worker")
         if identity.target_id == IMAGE_TARGET:
             consent = job["provenance"]["metadata"][CONSENT_KEY]
             stages = [item["stage_type"] for item in job["stages"] if item["enabled"]]

@@ -19,7 +19,14 @@ from src.pipeline.policy_warnings import (
     with_accepted_warnings,
     with_provenance_metadata,
 )
-from src.queue.serial_attempt import CONSENT_KEY, IMAGE_TARGET
+from src.queue.serial_attempt import (
+    CHOICE_KEY,
+    CONSENT_KEY,
+    IMAGE_TARGET,
+    chosen_worker,
+    read_choice,
+    worker_choice,
+)
 from src.services.mac_image_request import (
     MacCheckpoint,
     MacImageRefusal,
@@ -41,6 +48,11 @@ WARNING = PolicyWarning(
     "Queue sends this one picture to the Mac once. The PC does not render it if the Mac fails.",
     "The queue waits until the Mac's result is known. Close or Cancel cannot recall a sent picture. "
     "StableNew cannot see the Mac's free memory or its other AI programs: close those first.",
+)
+#: Said at Queue for a copy or replay of a job that names the Mac. It is refused, never run on this PC.
+MAC_COPY_REFUSED = (
+    "This job was approved for one send to the Mac. A copy or replay does not keep that choice. Queue it "
+    "again from the Mac summary, or build it again for this PC."
 )
 _FIELDS = frozenset(
     {
@@ -88,9 +100,11 @@ def consent(approval: MacImageApproval, job_id: str) -> dict[str, str]:
 
 def consented(record: NormalizedJobRecord, approval: MacImageApproval) -> bool:
     metadata = record.extra_metadata
-    return metadata.get(CONSENT_KEY) == consent(
-        approval, record.job_id
-    ) and WARNING.key in accepted_warning_keys(metadata)
+    return (
+        chosen_worker(record) == IMAGE_TARGET
+        and metadata.get(CONSENT_KEY) == consent(approval, record.job_id)
+        and WARNING.key in accepted_warning_keys(metadata)
+    )
 
 
 def _pinned_family(_model: str) -> CompatibilityProfile:
@@ -101,9 +115,11 @@ def _pinned_family(_model: str) -> CompatibilityProfile:
 def bind_mac_image(snapshot: Mapping[str, Any], job_id: str, attempt_id: str) -> MacImageRequest:
     """The exact request for one stored, consented job. The picture route's ``bind_fixture``."""
     try:
-        found = snapshot["normalized_job"]["provenance"]["metadata"][CONSENT_KEY]
+        metadata = snapshot["normalized_job"]["provenance"]["metadata"]
+        found = metadata[CONSENT_KEY]
         if (
-            not isinstance(found, Mapping)
+            read_choice(metadata, job_id) != IMAGE_TARGET
+            or not isinstance(found, Mapping)
             or set(found) != _FIELDS
             or found["target"] != IMAGE_TARGET
             or found["job_id"] != job_id
@@ -126,12 +142,9 @@ def bind_mac_image(snapshot: Mapping[str, Any], job_id: str, attempt_id: str) ->
 
 
 def require_mac_image_admission(record: NormalizedJobRecord, *, serial: bool) -> None:
-    """Queue-time check. A copy or replay of a consented job is refused, not run on this PC."""
+    """Queue-time check of the exact request."""
     if serial is not True:
-        # ValueError, like every other admission refusal, so a replay shows it as one.
-        raise ValueError(
-            "This job was approved for one send to the Mac. Queue it again from the Mac picture summary."
-        )
+        raise ValueError(MAC_COPY_REFUSED)
     bind_mac_image(snapshot_envelope(record.job_id, record.to_dict()), record.job_id, "admit")
 
 
@@ -160,7 +173,7 @@ def build_mac_image_preview(
     model_sha256: Callable[[str], str | None],
 ) -> MacImagePreview:
     """Freeze the consent into a candidate and prove that the exact request can be built from it."""
-    if CONSENT_KEY in record.extra_metadata:
+    if chosen_worker(record):
         raise MacImageRefusal("This job already carries a Mac consent")
     selected = model_sha256(str(record.base_model or ""))
     if selected is None:
@@ -171,7 +184,12 @@ def build_mac_image_preview(
         raise MacImageRefusal("The job's model is not the checkpoint approved for the Mac")
     frozen = with_accepted_warnings(record, (WARNING,), surface="desktop")
     frozen = with_provenance_metadata(
-        frozen, {**frozen.extra_metadata, CONSENT_KEY: consent(approval, record.job_id)}
+        frozen,
+        {
+            **frozen.extra_metadata,
+            CONSENT_KEY: consent(approval, record.job_id),
+            CHOICE_KEY: worker_choice(IMAGE_TARGET, record.job_id),
+        },
     )
     require_mac_image_admission(frozen, serial=True)
     return MacImagePreview(frozen, approval.checkpoint.file)

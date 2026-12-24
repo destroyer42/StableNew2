@@ -9,7 +9,13 @@ from pathlib import Path
 
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PolicyWarning, with_accepted_warnings
-from src.queue.serial_attempt import fixture_policy
+from src.queue.serial_attempt import (
+    CHOICE_KEY,
+    CONSENT_KEY,
+    VIDEO_TARGET,
+    fixture_policy,
+    worker_choice,
+)
 from src.utils.njr_identity import snapshot_envelope
 from src.video.serial_attempt_binding import FIXTURE_WORKFLOW, bind_fixture
 from src.video.serial_mac_forward import MacApproval
@@ -18,8 +24,8 @@ from src.video.serial_result_contract import canonical_bytes, sha256
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_warnings import accepted_workflow_warnings
 
-TARGET = "mac_pilot"
-CONSENT = "serial_mac_consent"
+TARGET = VIDEO_TARGET
+CONSENT = CONSENT_KEY
 # Exact registered monochrome PNG, independent of the platform image encoder.
 PREPARED = b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAeAAAANAAQAAAADbLIP/AAAASElEQVR4nO3BAQ0AAADCoPdPbQ43o"
@@ -97,6 +103,7 @@ def build_preview(
     for stage in (data["workload"]["config"]["video_workflow"], data["stages"][0]["extra"]):
         stage["video_execution"]["admission_contract"]["target_policy"] = fixture_policy(TARGET)
     data["provenance"]["metadata"][CONSENT] = consent(approval, data["job_id"])
+    data["provenance"]["metadata"][CHOICE_KEY] = worker_choice(TARGET, data["job_id"])
     record = with_accepted_warnings(
         NormalizedJobRecord.from_dict(data), warnings, surface="desktop"
     )

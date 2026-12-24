@@ -113,7 +113,7 @@ def composed(desk, tmp_path):  # noqa: F811 - pytest fixture
 
 def test_composed_roots_are_accepted_by_the_real_collector(composed):
     turn_on(composed)
-    pilot = composed.queue.serial_pilot
+    pilot = composed.queue.serial_routes.get("mac_pilot")
     collector = SerialResultCollector(
         contract(), staging_root=pilot.staging_root, output_root=pilot.output_root
     )
@@ -213,12 +213,12 @@ def test_a_shared_existing_folder_is_refused(tmp_path, monkeypatch):
 def test_an_open_job_says_why_the_pilot_cannot_start(composed, caplog):
     turn_on(composed)
     send(composed)
-    composed.queue.serial_pilot = None
+    composed.queue.serial_routes.switch("mac_pilot", None)
     staging = composed.output.parent / STAGING_NAME
     staging.rename(staging.with_name("moved"))
     staging.write_bytes(b"")
     restarted = start_mac_pilot(composed.app)
-    assert restarted is not None and composed.queue.serial_pilot is None
+    assert restarted is not None and composed.queue.serial_routes.get("mac_pilot") is None
     shown = restarted.open_job()
     assert composed.job_id in shown and STAGING_NAME in shown and plain(shown)
     with pytest.raises(AttemptConflict, match=STAGING_NAME):
@@ -297,7 +297,7 @@ def test_a_job_sent_by_the_old_composition_is_explained_then_collected(composed)
     old = sorted((composed.output / "mac_pilot_staging").rglob("*"))
     assert [p.name for p in old if p.is_file()] == ["prepared.png"]
     render(composed)
-    composed.queue.serial_pilot = None
+    composed.queue.serial_routes.switch("mac_pilot", None)
     composed.compose()
     assert composed.desk.attach()
     join(composed)

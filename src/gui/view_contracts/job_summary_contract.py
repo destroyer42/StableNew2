@@ -36,6 +36,7 @@ from src.pipeline.job_facts import (
     JobFacts,
     facts_of,
 )
+from src.queue.serial_attempt import read_choice, worker_words
 
 _GENERIC_SOURCE_NAMES = {"video workflow", "svd", "cli", "reprocess", "image edit", "training"}
 _VIDEO_STAGES = ("video_workflow", "svd_native", "animatediff")
@@ -295,6 +296,10 @@ def summarize_job(
     njr = _njr(snapshot)
     res = _m(result)
     kind, label = _kind(njr)
+    worker = worker_words(
+        read_choice(_m(njr.get("provenance")).get("metadata"), str(njr.get("job_id") or job_id))
+    )
+    label = f"{label} · {worker}" if worker else label
     source = _m(njr.get("source"))
     return JobSummary(
         kind=kind,

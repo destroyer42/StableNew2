@@ -22,7 +22,7 @@ from src.queue.serial_attempt import (
     targeted,
 )
 from src.queue.serial_attempt_repository import read_attempt, read_binding_snapshot
-from src.queue.serial_attempt_runtime import SerialRoute, take_slot
+from src.queue.serial_attempt_runtime import SerialRoute, SerialRoutes
 from src.queue.video_backend_failure import runs_on_comfy
 from src.services import mac_image_collector, mac_image_link
 from src.services.mac_image_consent import (
@@ -156,7 +156,7 @@ def stack(tmp_path, monkeypatch):
     )
     opened, local, history = [], [], []
 
-    def open_stack(slot=route):
+    def open_stack(*slots):
         repo = JobRepository(tmp_path / "jobs.sqlite")
         mac.repo = repo
         repo.register_callback(history.append)
@@ -165,16 +165,16 @@ def stack(tmp_path, monkeypatch):
             run_callable=lambda job: local.append(job.job_id) or {"success": True},
             on_status_change=lambda *_: None,
             poll_interval=0.02,
-            serial_pilot=slot,
+            serial_routes=tuple(filter(None, slots or (route,))),
         )
         opened.append((repo, runner))
         return JobService(queue, runner, repo, require_normalized_records=True)
 
-    def reopen(slot=route):
+    def reopen(*slots):
         repo, runner = opened[-1]
         runner.stop()
         repo.close()
-        service = open_stack(slot)
+        service = open_stack(*slots)
         join(service.runner)
         return service
 
@@ -516,20 +516,19 @@ def test_an_ordinary_picture_job_is_not_a_mac_job() -> None:
     assert serial_stages(record) == ["video_workflow"]
 
 
-def test_the_two_mac_routes_are_never_on_together(stack) -> None:
+def test_both_mac_routes_are_on_and_switch_alone(stack) -> None:
     class Video(SerialRoute):
         target_id = "mac_pilot"
 
-    queue = stack.service.job_queue
-    with pytest.raises(AttemptConflict, match="other Mac route"):
-        take_slot(queue, "mac_pilot", Video())
-    take_slot(queue, "mac_pilot", None)  # the pilot's own Off leaves the picture route alone
-    assert queue.serial_pilot is stack.route
-    take_slot(queue, "mac_image", None)
-    video = Video()
-    take_slot(queue, "mac_pilot", video)
-    with pytest.raises(AttemptConflict, match="other Mac route"):
-        take_slot(queue, "mac_image", stack.route)
-    assert queue.serial_pilot is video
-    take_slot(queue, "mac_pilot", None)
-    assert queue.serial_pilot is None
+    routes, video = SerialRoutes(), Video()
+    assert not routes and routes.for_record(_record()) is None
+    routes.switch("mac_image", stack.route)
+    routes.switch("mac_pilot", video)
+    assert routes.get("mac_image") is stack.route and routes.get("mac_pilot") is video
+    with pytest.raises(AttemptConflict, match="another worker"):
+        routes.switch("mac_pilot", stack.route)
+    with pytest.raises(AttemptConflict, match="another worker"):
+        routes.switch("somewhere", video)
+    routes.switch("mac_pilot", None)
+    assert routes.get("mac_image") is stack.route and routes.get("mac_pilot") is None
+    assert not stack.mac.calls

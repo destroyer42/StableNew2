@@ -114,7 +114,7 @@ def stack(tmp_path, monkeypatch):
             run_callable=lambda job: local.append(job.job_id) or {"success": True},
             on_status_change=lambda *_: None,
             poll_interval=0.02,
-            serial_pilot=config,
+            serial_routes=tuple(filter(None, (config,))),
         )
         service = JobService(queue, runner, repo, require_normalized_records=True)
         opened.append((repo, runner))

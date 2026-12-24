@@ -39,6 +39,7 @@ from src.gui.view_contracts.workspace_density_contract import (
     preview_panel_stacked,
 )
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
+from src.gui.worker_choice_bar import WorkerChoiceBar
 from src.gui_v2.effective_settings import EffectiveContext, project_effective_settings
 from src.gui_v2.prompt_optimizer_view import compiled_prompt_lines
 from src.pipeline.job_models_v2 import JobUiSummary, NormalizedJobRecord, UnifiedJobSummary
@@ -306,6 +307,10 @@ class PreviewPanelV2(ttk.Frame):
         )
         self.learning_metadata_label.pack(anchor=tk.W)
 
+        self.worker_bar = WorkerChoiceBar(
+            left_frame, self._mac_picture_desk, label_style=STATUS_LABEL_STYLE
+        )
+        self.worker_bar.pack(fill=tk.X, pady=(12, 0))
         self.actions_frame = ttk.Frame(
             left_frame, style=SURFACE_FRAME_STYLE
         )  # PR-GUI-FIX: parent is left_frame
@@ -1063,6 +1068,10 @@ class PreviewPanelV2(ttk.Frame):
         if cache_attr_name:
             setattr(self, cache_attr_name, value)
 
+    def _mac_picture_desk(self) -> Any | None:
+        """The app's Mac picture desk, made at startup after this panel."""
+        return getattr(getattr(self.controller, "mac_pilot_desk", None), "picture", None)
+
     def _on_add_to_queue(self) -> None:
         """Move the draft job into the queue."""
         if not self.controller:
@@ -1072,6 +1081,8 @@ class PreviewPanelV2(ttk.Frame):
             self.app_state.preview_jobs,
         ):
             return
+        if self.worker_bar.take():
+            return  # this job names the Mac; it is queued for the Mac or not at all
         try:
             add_to_queue_v2 = getattr(self.controller, "on_add_job_to_queue_v2", None)
             if callable(add_to_queue_v2):

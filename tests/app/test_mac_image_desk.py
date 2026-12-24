@@ -34,7 +34,7 @@ from src.services import mac_image_ssh as ssh
 from src.services.mac_image_consent import CHECKPOINT_FILES, CHECKPOINT_SHA256
 from src.services.mac_image_desk import LazyRunner, MacImageDesk
 from src.services.mac_image_route import MacImageRoute
-from src.services.mac_pilot_desk import BOTH_ON, MacPilotDesk, start_mac_pilot
+from src.services.mac_pilot_desk import MacPilotDesk, start_mac_pilot
 from src.video.serial_mac_forward import MacLinkHold
 from tests.services.test_mac_image_request import JOB, _png, _record
 from tools.mac_node import stablenew_mac_image as helper
@@ -234,7 +234,7 @@ def send(app) -> None:
 
 
 def test_off_builds_contacts_and_writes_nothing(app) -> None:
-    assert app.desk.attach() is False and app.queue.serial_pilot is None
+    assert app.desk.attach() is False and app.queue.serial_routes.get("mac_image") is None
     off = {"enabled": False, "settings_path": "", "approval": ""}
     assert app.desk.stored() == off and app.desk.open_job() == ""
     app.desk.save(**off)  # Save with nothing changed
@@ -257,15 +257,21 @@ def test_startup_with_an_empty_or_a_broken_setting_leaves_the_slot_empty(app) ->
     app.config.data["output_dir"] = str(app.output)
     before = dict(app.config.data)
     desk = start_mac_pilot(shell)
-    assert isinstance(desk.picture, MacImageDesk) and app.queue.serial_pilot is None
+    assert (
+        isinstance(desk.picture, MacImageDesk) and app.queue.serial_routes.get("mac_image") is None
+    )
     assert app.config.data == before
     app.config.data["mac_image"] = {"enabled": True, "settings_path": "x", "approval": "broken"}
-    assert start_mac_pilot(shell) is not None and app.queue.serial_pilot is None and not made
+    assert (
+        start_mac_pilot(shell) is not None
+        and app.queue.serial_routes.get("mac_image") is None
+        and not made
+    )
 
 
 def test_a_confirmed_picture_goes_to_the_mac_once_and_lands_here(app) -> None:
     turn_on(app)
-    assert isinstance(app.queue.serial_pilot, MacImageRoute)
+    assert isinstance(app.queue.serial_routes.get("mac_image"), MacImageRoute)
     assert not app.mac.spawned  # switching on contacts nothing
     preview = app.desk.preview()
     assert "seed" in preview.summary() and "free memory" in preview.summary()
@@ -285,20 +291,16 @@ def test_only_one_shown_job_can_be_sent(app, count) -> None:
         app.desk.preview()
 
 
-def test_both_settings_on_refuses_both(app) -> None:
+def test_one_broken_setting_leaves_the_other_route_on(app) -> None:
     turn_on(app)
-    app.queue.serial_pilot = None  # the next start
     app.config.data["mac_pilot"] = {"enabled": True, "settings_path": "x", "approval": "y"}
     video = MacPilotDesk(app.service, app.config, None, None, output_root=app.output)
-    for desk in (video, app.desk):
-        with pytest.raises(AttemptConflict, match="both switched on"):
-            desk.attach()
-        assert app.queue.serial_pilot is None and desk.open_job() == BOTH_ON
+    with pytest.raises((AttemptConflict, OSError, ValueError)):
+        video.attach()
+    assert isinstance(app.queue.serial_routes.get("mac_image"), MacImageRoute)
     video.save(enabled=False, settings_path="x", approval="y")
-    app.desk.save(**app.desk.stored())  # Save for the other one starts it
-    assert isinstance(app.queue.serial_pilot, MacImageRoute)
-    with pytest.raises(AttemptConflict, match="Switch it off first"):
-        video.save(enabled=True, settings_path="x", approval="y")
+    assert isinstance(app.queue.serial_routes.get("mac_image"), MacImageRoute)
+    assert video.open_job() == "" and not app.mac.spawned
 
 
 def test_an_unanswered_send_is_explained_on_desk_and_phone(app) -> None:

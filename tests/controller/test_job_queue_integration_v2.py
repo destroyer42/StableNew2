@@ -9,6 +9,7 @@ from src.controller.job_service import JobService
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_repository import JobRepository
+from src.queue.serial_attempt_runtime import SerialRoutes
 from tests.helpers.njr_factory import make_pipeline_njr
 
 
@@ -32,7 +33,7 @@ class FakeJobService:
         self._paused = False
         self.queue = self
         # The serial Mac pilot is off unless the runtime wires one, as on the real queue.
-        self.serial_pilot = None
+        self.serial_routes = SerialRoutes()
         # Queue authority contract: every queue is backed by one JobRepository.
         self.repository = JobRepository(":memory:")
 

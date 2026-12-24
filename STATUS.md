@@ -12,7 +12,7 @@ Current state only: baseline, capabilities, decisions, next steps, holds and deb
   replay makes a new NJR with lineage, and nothing creates a second runner. Authority: `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md`.
 - CPython 3.14 standard-GIL only. Windows pins: `constraints/windows-py314-cu130.txt`; dev/CI tools: `requirements-dev.txt`. Managed Forge Neo and managed Comfy are pinned separately and never share the application environment.
 - Version is 1.1 plus the commits since `.stableNew_version.txt` changed, shown in the title bar and About box and recorded in each job's provenance.
-- Single-node, same-process execution. App settings are per-user in `%LOCALAPPDATA%\StableNew\Settings`.
+- Same-process execution, one serial slot. Each job runs on its named worker: this PC (default) or the approved Mac (off by default, never a fallback). Windows solely owns queue, SQLite, History and final media (architecture 5.1). App settings are per-user in `%LOCALAPPDATA%\StableNew\Settings`.
 - Approved (production) video: native SVD XT, Wan2.2 I2V-A14B 4-step and its full-picture workflows, TI2V-5B 1.2.0 and 1.3.0, TI2V-5B 720p. Every other workflow is experimental: Queue warns and records the job's own opt-in.
 - Warn, don't block: no VRAM or RAM number refuses or stops a production job; a real out-of-memory failure names the warning. Only unreadable figures, no CUDA device and `not_qualified` refuse
   (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4.4). Unqualified checkpoints run with a warning; SDXL-only features refuse a positively identified other family.

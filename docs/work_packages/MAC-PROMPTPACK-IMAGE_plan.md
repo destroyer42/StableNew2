@@ -53,7 +53,7 @@ Approved: one queue, one slot, one attempt record, existing code widened by targ
 1. `targeted()` also recognises an explicit image consent that is frozen in the job, as the pilot's consent is.
 2. `run_njr` accepts the serial handler for `["txt2img"]` when that consent is present.
 3. `SerialAttemptService.bind` picks the binder by target: `bind_fixture` or `compile_mac_image`.
-4. `JobQueue.serial_pilot` stays one slot. The video pilot and the picture route cannot both be on.
+4. `JobQueue.serial_pilot` stays one slot. The video pilot and the picture route cannot both be on. (Superseded by FARM-1A: architecture section 5.1.)
 
 A second slot or worker would be a second queue authority.
 

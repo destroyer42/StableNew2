@@ -16,7 +16,13 @@ from uuid import uuid4
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import accepted_warning_keys
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt import AttemptConflict, AttemptState
+from src.queue.serial_attempt import (
+    CONSENT_KEY,
+    UNREADABLE,
+    AttemptConflict,
+    AttemptState,
+    chosen_worker,
+)
 from src.queue.serial_attempt_repository import (
     owns_serial_attempt,
     read_attempt,
@@ -26,6 +32,7 @@ from src.queue.serial_attempt_repository import (
 from src.queue.serial_attempt_runtime import (
     SerialRecoveryAdapters,
     SerialRoute,
+    attempt_route,
     reconcile_serial_attempts,
     refresh_serial_projection,
 )
@@ -35,7 +42,6 @@ from src.video.serial_attempt_binding import fixture_output_prefix, fixture_payl
 from src.video.serial_mac_forward import MacApproval, MacConnector, MacLinkHold
 from src.video.serial_mac_link import SerialMacLink
 from src.video.serial_preview import (
-    CONSENT,
     PREPARED,
     TARGET,
     SerialPreview,
@@ -114,7 +120,8 @@ class SerialPilot(SerialRoute):
     def accepts(self, record: NormalizedJobRecord) -> bool:
         return (
             self.enabled is True
-            and record.extra_metadata.get(CONSENT) == consent(self.approval, record.job_id)
+            and chosen_worker(record) == TARGET
+            and record.extra_metadata.get(CONSENT_KEY) == consent(self.approval, record.job_id)
             and ("serial_synthetic_mac", TARGET) in accepted_warning_keys(record.extra_metadata)
         )
 
@@ -124,7 +131,7 @@ class SerialPilot(SerialRoute):
     def queue_preview(
         self, service: JobService, preview: SerialPreview, *, confirmed: bool
     ) -> list[str]:
-        if confirmed is not True or service.job_queue.serial_pilot is not self:
+        if confirmed is not True or service.job_queue.serial_routes.get(TARGET) is not self:
             raise AttemptConflict("Queue requires the PC pilot summary")
         return service.submit_njrs([preview.record], serial_preview=preview)
 
@@ -238,17 +245,12 @@ class SerialPilot(SerialRoute):
 
 def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
     """True while an attempt still needs an answer that a read can bring. Read-only."""
-    route = queue.serial_pilot
-    target = getattr(route, "target_id", TARGET)
-    if job_id in getattr(route, "refused", ()):
-        return False
     try:
-        attempt = (
-            SerialAttemptService(queue.repository, authorized_target_id=target, enabled=True)
-            .recovery(job_id)
-            .attempt
-        )
+        attempt = read_attempt(queue.repository, job_id)
+        route = attempt_route(queue, job_id)
     except (AttemptConflict, OSError, TypeError, ValueError, sqlite3.Error):
+        return False
+    if route is None or job_id in getattr(route, "refused", ()):
         return False
     if attempt.state == AttemptState.DISPATCH_UNKNOWN:
         return getattr(route, "finds_lost_send", False) is True
@@ -258,12 +260,30 @@ def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
     )
 
 
-def open_mac_jobs(queue: JobQueue) -> list[str]:
+def _concerns(record: object, target: str | None) -> bool:
+    """A job that names no readable target may be anybody's, so it concerns both routes."""
+    return target is None or chosen_worker(record) in (target, UNREADABLE, "")
+
+
+def held_mac_jobs(queue: JobQueue, target: str | None = None) -> list[str]:
+    """Jobs with an unfinished attempt, all of them or those of one route. Projection only."""
+    return sorted(
+        job_id
+        for job_id in queue._serial_attempt_ids
+        if _concerns(getattr(queue.get_job(job_id), "_normalized_record", None), target)
+    )
+
+
+def open_mac_jobs(queue: JobQueue, target: str | None = None) -> list[str]:
     """Queued or unfinished Mac jobs. They are tied to the approval values they were queued with."""
-    found = set(queue._serial_attempt_ids)
+    found = set(held_mac_jobs(queue, target))
     for job in queue.list_jobs():
-        extra = getattr(job._normalized_record, "extra_metadata", None) or {}
-        if job.status in (JobStatus.QUEUED, JobStatus.RUNNING) and CONSENT in extra:
+        record = job._normalized_record
+        if (
+            job.status in (JobStatus.QUEUED, JobStatus.RUNNING)
+            and chosen_worker(record)
+            and _concerns(record, target)
+        ):
             found.add(job.job_id)
     return sorted(found)
 
@@ -272,8 +292,8 @@ def release_mac_job(queue: JobQueue, job_id: str, *, confirmed: bool) -> None:
     """The owner checked the Mac: record the attempt as failed and free the queue. No Mac contact."""
     if confirmed is not True:
         raise AttemptConflict("Release needs the owner's confirmation")
-    pilot = queue.serial_pilot
-    busy = pilot.busy if isinstance(pilot, SerialRoute) else threading.Lock()
+    route = attempt_route(queue, job_id)
+    busy = route.busy if route is not None else threading.Lock()
     if not busy.acquire(blocking=False):
         raise AttemptConflict("StableNew is talking to the Mac right now. Try again in a moment.")
     try:
@@ -289,9 +309,15 @@ def settle_serial(
     queue: JobQueue, job: Job, stopping: Callable[[], bool], *, recovery: bool = False
 ) -> None:
     """Contain errors at the ownership boundary. Never feed them to local retry or outage policy."""
-    pilot = queue.serial_pilot
+    pilot: SerialRoute | None = None
     try:
-        if not isinstance(pilot, SerialRoute) or pilot.enabled is not True:
+        # A new send follows the job's own choice, a read the attempt that was sent. No other route stands in.
+        pilot = (
+            attempt_route(queue, job.job_id)
+            if recovery
+            else queue.serial_routes.for_record(job._normalized_record)
+        )
+        if pilot is None or pilot.enabled is not True:
             raise AttemptConflict("Pilot disabled")
         with pilot.busy:
             try:

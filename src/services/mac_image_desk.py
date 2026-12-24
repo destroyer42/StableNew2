@@ -1,7 +1,7 @@
 """The owner's controls for one picture on the Mac: the setting ``mac_image``. Off by default.
 
 Off builds nothing, writes nothing and contacts nothing. It has the video pilot's controls, for its own
-setting, settings file and approval. The two are never on together.
+setting, settings file and approval. Both may be on; each job names its own worker.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from src.services.mac_image_ssh import (
     check_image,
     parse_image_approval,
 )
-from src.services.mac_pilot_desk import IMAGE_SETTING, SETTING, MacPilotDesk
+from src.services.mac_pilot_desk import IMAGE_SETTING, MacPilotDesk
 from src.services.serial_pilot import open_mac_jobs
 
 if TYPE_CHECKING:
@@ -40,7 +40,6 @@ class MacImageDesk(MacPilotDesk):
     """Every method may block on a file, the database or ssh: never call one on the Tk thread."""
 
     setting = IMAGE_SETTING
-    other_setting = SETTING
     target = IMAGE_TARGET
     name = "Mac picture route"
 
@@ -85,7 +84,7 @@ class MacImageDesk(MacPilotDesk):
         return "\n".join(["The Mac is ready." if good else "The Mac is NOT ready.", *lines])
 
     def _route(self) -> MacImageRoute:
-        route = self.service.job_queue.serial_pilot
+        route = self.service.job_queue.serial_routes.get(IMAGE_TARGET)
         if not isinstance(route, MacImageRoute) or route.enabled is not True:
             raise AttemptConflict(self._hold or "The Mac picture route is switched off")
         return route

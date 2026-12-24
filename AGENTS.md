@@ -36,7 +36,10 @@ The canonical outer path is:
   payloads, mutate queue persistence, or call the runner. Controllers
   coordinate services; pipeline modules compile and execute typed work; backend
   details remain behind adapters.
-- MVP execution is same-process and single-node. Production video backends
+- MVP execution is same-process with one serial slot: one job at a time, on this
+  PC or on the approved Mac the job itself names, never as a fallback. Windows
+  solely owns queue, SQLite, History and final media (architecture section 5.1).
+  Production video backends
   are native SVD XT and the Comfy workflows the catalog marks `approved`
   (owner decision D2, 2026-10-20); an `experimental` workflow runs only with
   the job's own recorded opt-in, never a global switch, and that opt-in is the

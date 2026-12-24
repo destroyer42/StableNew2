@@ -46,8 +46,8 @@ from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
-from src.queue.serial_attempt import AttemptConflict
-from src.queue.serial_attempt_runtime import refresh_serial_projection
+from src.queue.serial_attempt import AttemptConflict, chosen_worker
+from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -156,7 +156,7 @@ class JobQueue(DispatchSlot):
         self._state_notifications_pending = False
         # The job the application close re-queued, as it was while running (see ``requeued_on_close``).
         self._requeued_on_close: Job | None = None
-        self.serial_pilot: Any | None = None
+        self.serial_routes = SerialRoutes()
         self._serial_attempt_ids: frozenset[str] = frozenset()
         self._restore_repository_projection()
         refresh_serial_projection(self)
@@ -524,12 +524,18 @@ class JobQueue(DispatchSlot):
     def _held_by_gpu_loss_locked(self, job: Job) -> bool:
         return self._gpu_quarantine is not None and self._assessment_locked(job).held_by_gpu_loss
 
-    def _held_by_admission_locked(self, job: Job) -> bool:
+    def _held_by_worker_locked(self, job: Job) -> bool:
+        """The job names a worker whose route is off, or that route's approval changed. It waits; it never runs here."""
         record = job._normalized_record
-        if "serial_mac_consent" in (getattr(record, "extra_metadata", None) or {}):
-            if self.serial_pilot is None or not self.serial_pilot.accepts(record):
-                return True
-        return self._admission.holds(self._assessment_locked(job), job)
+        if not chosen_worker(record):
+            return False
+        route: Any = self.serial_routes.for_record(record)
+        return route is None or not route.accepts(record)
+
+    def _held_by_admission_locked(self, job: Job) -> bool:
+        return self._held_by_worker_locked(job) or self._admission.holds(
+            self._assessment_locked(job), job
+        )
 
     def _is_held_locked(self, job: Job) -> bool:
         return (
@@ -577,7 +583,10 @@ class JobQueue(DispatchSlot):
                 "held_serial": len(queued) if self._serial_attempt_ids else 0,
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
-                "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
+                "held_worker": sum(1 for job in queued if self._held_by_worker_locked(job)),
+                "held_admission": sum(
+                    1 for job in queued if self._admission.holds(self._assessment_locked(job), job)
+                ),
                 **self._admission.summary([(self._assessment_locked(job), job) for job in queued]),
                 "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
                 "held_batches": sorted(self._held_batches),
