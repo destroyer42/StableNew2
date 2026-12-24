@@ -32,3 +32,13 @@ def attach_help(widget: tk.Widget, help_id: str) -> Tooltip | None:
 
     text = hover_text(help_id)
     return attach_tooltip(widget, text) if text else None
+
+
+def attach_setting_help(
+    tooltips: dict[str, Tooltip], key: str, help_id: str, *widgets: tk.Widget | None
+) -> None:
+    """Show the help on a setting's label and controls; ``tooltips`` keeps the first one under ``key``."""
+
+    shown = [attach_help(widget, help_id) for widget in widgets if widget is not None]
+    if shown and shown[0] is not None:
+        tooltips[key] = shown[0]

@@ -15,7 +15,7 @@ from tkinter import filedialog, ttk
 from typing import Any
 
 from src.gui.help_text.workflow_guidance_v2 import build_movie_clips_guidance
-from src.gui.help_tooltip import attach_help
+from src.gui.help_tooltip import attach_setting_help
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_listbox_widget
 from src.gui.tooltip import attach_tooltip
@@ -541,13 +541,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self._attach_setting_help(help_key, f"motion.movie_clips.{help_key}", label, widget)
 
     def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
-        live_widgets = [widget for widget in widgets if widget is not None]
-        if not live_widgets:
-            return
-        primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_help(primary, help_id)
-        for widget in live_widgets[1:]:
-            attach_help(widget, help_id)
+        attach_setting_help(self._setting_tooltips, key, help_id, *widgets)
 
     # ------------------------------------------------------------------
     # Event handlers

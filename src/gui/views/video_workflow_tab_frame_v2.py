@@ -20,7 +20,7 @@ from typing import Any
 
 from src.app.clip_recipe_library import library_of
 from src.app.motion_prompts import source_for as motion_prompt_source_for
-from src.gui.help_tooltip import attach_help
+from src.gui.help_tooltip import attach_setting_help
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.view_contracts.motion_library_contract import (
     MotionLibraryPorts,
@@ -923,13 +923,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return widget
 
     def _attach_setting_help(self, key: str, help_id: str, *widgets: tk.Widget | None) -> None:
-        live_widgets = [widget for widget in widgets if widget is not None]
-        if not live_widgets:
-            return
-        primary = live_widgets[0]
-        self._setting_tooltips[key] = attach_help(primary, help_id)
-        for widget in live_widgets[1:]:
-            attach_help(widget, help_id)
+        attach_setting_help(self._setting_tooltips, key, help_id, *widgets)
 
     def _refresh_workflow_choices(self) -> None:
         controller = getattr(self, "app_controller", None)
