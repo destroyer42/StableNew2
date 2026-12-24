@@ -68,10 +68,18 @@ class Bench:
     def due(self, group: str = "next") -> list[str]:
         return [row["id"] for row in self.pictures.view(self.run())[group]]
 
-    def queue(self, *, retry: bool = False) -> StepRun:
-        rows = self.due("failed" if retry else "next")
-        batch = self.pictures.prepare(self.cid, self.run().run_id, rows, retry=retry)
+    def queue(self, act: str = "queue") -> StepRun:
+        if act == "missing":
+            rows = [row["id"] for row in self.set()["missing"]]
+        else:
+            rows = self.due("failed" if act == "retry" else "next")
+        batch = self.pictures.prepare(self.cid, self.run().run_id, rows, act)
         return self.pictures.queue(batch, self.submit)
+
+    def set(self) -> dict[str, Any]:
+        shown = self.pictures.set_view(self.run())
+        assert shown is not None
+        return shown
 
     def finish(self, *failed: int) -> None:
         waiting = [(key, job) for key, job in self.jobs.items() if job.status == "queued"]
@@ -80,8 +88,22 @@ class Bench:
                 job.status, job.error_message = "failed", "Out of memory in C:/private/place.py"
                 continue
             path = self.tmp / f"{key}.png"
-            Image.new("RGB", (8, 8), (index, 0, 0)).save(path)
+            Image.new("RGB", (8, 8), (list(self.jobs).index(key), 0, 0)).save(path)
             job.status, job.result = "completed", {"output_paths": [str(path)]}
+
+    def rate(self, *reasons: str, act: str = "queue") -> StepRun:
+        """Queue a batch, let it end and answer it: the first ones are rejected for ``reasons``, the rest kept."""
+
+        self.queue(act)
+        self.finish()
+        run = self.pictures.sync(self.cid)
+        assert run is not None
+        [task] = self.pictures.open_tasks(run)
+        ids = [item["item_id"] for item in self.pictures.sitting(run, task).items]
+        given = dict.fromkeys(ids, ("keep", ""))
+        given.update({key: ("reject", why) for key, why in zip(ids, reasons, strict=False)})
+        self.pictures.answer(self.cid, task, given)
+        return self.run()
 
     def walk(self) -> coaching.Walk:
         character = self.shelf.latest(self.cid)
@@ -200,7 +222,7 @@ def test_a_refused_batch_frees_its_rows_and_a_stop_in_between_shows_retry(
     monkeypatch.setattr(bench.shelf.store, "now", lambda: "2099-01-01T00:00:00+00:00")
     failed = bench.pictures.view(bench.run())["failed"]
     assert len(failed) == 25 and "no longer in job history" in failed[0]["reason"]
-    bench.queue(retry=True)
+    bench.queue("retry")
     assert len(bench.jobs) == 25
 
 
@@ -213,7 +235,7 @@ def test_a_failed_row_is_listed_with_the_reason_and_can_be_tried_again(bench: Be
     [first, _second] = bench.pictures.view(run)["failed"]
     assert first["reason"] == "Out of memory in"  # the place on this PC is left out
 
-    assert count(bench.queue(retry=True).rows).queued == 2
+    assert count(bench.queue("retry").rows).queued == 2
     assert len(bench.jobs) == 27
     bench.finish()
     run = bench.pictures.sync(bench.cid)
