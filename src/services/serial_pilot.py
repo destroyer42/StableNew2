@@ -52,6 +52,30 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_FOLDERS_REFUSED = (
+    "The clip cannot be collected: the output folder and the private folder for unfinished Mac clips "
+    "must be two separate, real folders on one drive of this PC. Correct the output folder, restart "
+    "StableNew, then press 'Check again'."
+)
+
+
+def _collect_refusal(exc: Exception) -> str:
+    """What the owner can do. Never the exception's own text: it may hold paths or remote words."""
+    if isinstance(exc, OSError) and exc.errno is not None:
+        return (
+            "The clip could not be saved on this PC. Check the free space and that StableNew may write "
+            "in the output folder, then press 'Check again'."
+        )
+    if isinstance(exc, RuntimeError):
+        return (
+            "The frames arrived, but the video could not be made or checked. Check that FFmpeg and "
+            "FFprobe work on this PC, then press 'Check again'."
+        )
+    return (
+        "The clip did not pass StableNew's checks, so it was not published. Press 'Check again' once; "
+        "if this stays, look at the clip in ComfyUI on the Mac before you release the job."
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class SerialPilot:
@@ -73,6 +97,12 @@ class SerialPilot:
     receipt_poll_seconds: float = 5.0
     # Held for one dispatch or read pass, so an owner release never lands in the middle of one.
     busy: threading.Lock = field(default_factory=threading.Lock, compare=False)
+    # Job id -> one plain line on why the last pass could not collect it. For the desk to show.
+    holds: dict[str, str] = field(default_factory=dict, compare=False)
+
+    def _hold(self, job_id: str, line: str) -> None:
+        self.holds[job_id] = line
+        logger.warning("Serial attempt %s: %s", job_id, line)
 
     def preview(self) -> SerialPreview:
         if self.enabled is not True:
@@ -154,6 +184,7 @@ class SerialPilot:
         link: SerialMacLink | None = None,
     ) -> None:
         """One bounded evidence pass. No reservation, submission or local runtime transition."""
+        self.holds.pop(job_id, None)
         service = SerialAttemptService(queue.repository, authorized_target_id=TARGET, enabled=True)
         attempt = service.recovery(job_id).attempt
         ack = attempt.acknowledgement
@@ -174,11 +205,14 @@ class SerialPilot:
                 )
                 self.recover(queue, job_id, stopping, link=fresh)
             return
-        collector = SerialResultCollector(
-            PilotResultContract(ack, fixture_output_prefix(job_id, identity.attempt_id)),
-            staging_root=self.staging_root,
-            output_root=self.output_root,
-        )
+        contract = PilotResultContract(ack, fixture_output_prefix(job_id, identity.attempt_id))
+        try:
+            collector = SerialResultCollector(
+                contract, staging_root=self.staging_root, output_root=self.output_root
+            )
+        except (OSError, ValueError):
+            self._hold(job_id, _FOLDERS_REFUSED)
+            raise
         adapters = SerialRecoveryAdapters(TARGET, link, collector, enabled=True)
         # Resolve a failed receipt or an existing validated publication first.
         reconcile_serial_attempts(queue, adapters)
@@ -189,7 +223,14 @@ class SerialPilot:
             return
         if attempt.receipt is not None and link.read_receipt(ack) != current.receipt:
             raise MacLinkHold("Pinned receipt unavailable")
-        collector.collect(current, current.receipt, link.frame_evidence(), link)
+        evidence = link.frame_evidence()
+        try:
+            collector.collect(current, current.receipt, evidence, link)
+        except MacLinkHold:
+            raise  # the connection, not this PC
+        except (OSError, RuntimeError, ValueError, TypeError, LookupError, AttributeError) as exc:
+            self._hold(job_id, _collect_refusal(exc))
+            raise
         reconcile_serial_attempts(queue, adapters)
 
 
