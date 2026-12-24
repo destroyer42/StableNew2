@@ -912,3 +912,92 @@ def test_a_ranking_grid_of_pictures_is_sent_with_small_copies(env: Env, takes_th
         with Image.open(io.BytesIO(reply.content)) as small:
             assert max(small.size) == THUMB_EDGE
         assert first["thumb"]["bytes"] == len(reply.content)
+
+
+@pytest.mark.parametrize("pictures,small", [(8, True), (6, False)])
+def test_a_large_probe_sitting_is_sent_with_small_copies(
+    env: Env, pictures: int, small: bool
+) -> None:
+    clips = []
+    for number in range(pictures):
+        Image.new("RGB", (900, 600), (number * 30, 80, 120)).save(env.root / f"{number}.png")
+        clips.append({"clip_id": f"c{number}", "label": f"c{number}", "path": f"{number}.png"})
+    register_rating_task(
+        {
+            "schema": "stablenew.rating-set.v1",
+            "task_id": "probe",
+            "title": "Probe",
+            "kind": "choice",
+            "form": "probe",
+            "created_at": NOW,
+            "root": str(env.root),
+            "criteria": [
+                {
+                    "criterion_id": "best",
+                    "label": "Best",
+                    "type": "enum",
+                    "required": True,
+                    "options": [
+                        {"value": "yes", "label": "Yes"},
+                        {"value": "no", "label": "No"},
+                    ],
+                }
+            ],
+            "items": [{"item_id": "s01", "clips": clips}],
+            "result": {"adapter": "answer_file", "path": "answers.json"},
+        },
+        env.folder,
+    )
+    env.phone()
+
+    env.step()
+
+    [item] = env.task("probe")["items"]
+    assert [("thumb" in clip) for clip in item["clips"]] == [small] * pictures
+
+
+@pytest.mark.parametrize("takes_thumbs", [True, False])
+def test_a_ranking_items_source_picture_is_sent_with_a_small_copy(
+    env: Env, takes_thumbs: bool
+) -> None:
+    for name in ("source", "one", "two"):
+        colour = {"source": "#113355", "one": "#335577", "two": "#775533"}[name]
+        Image.new("RGB", (900, 600), colour).save(env.root / f"{name}.png")
+    register_rating_task(
+        {
+            "schema": "stablenew.rating-set.v1",
+            "task_id": "ranked",
+            "title": "Ranked",
+            "kind": "ranking",
+            "created_at": NOW,
+            "root": str(env.root),
+            "criteria": [
+                {"criterion_id": "rank", "label": "Best first", "type": "rank", "required": True}
+            ],
+            "items": [
+                {
+                    "item_id": "s01",
+                    "reference": "source.png",
+                    "clips": [
+                        {"clip_id": "A", "label": "A", "path": "one.png"},
+                        {"clip_id": "B", "label": "B", "path": "two.png"},
+                    ],
+                }
+            ],
+            "result": {"adapter": "answer_file", "path": "answers.json"},
+        },
+        env.folder,
+    )
+    env.phone()
+    if not takes_thumbs:  # an older gateway's schema refuses the member
+        env.client.features = env.client.features - {"rating_reference_thumbs"}
+
+    env.step()
+
+    [item] = env.task("ranked")["items"]
+    assert ("reference_thumb" in item) is takes_thumbs
+    if takes_thumbs:
+        reply = env.rig.phone.get(f"/rating-media/ranked/{item['reference_thumb']['sha256']}")
+        assert reply.status_code == 200
+        with Image.open(io.BytesIO(reply.content)) as small:
+            assert max(small.size) == THUMB_EDGE

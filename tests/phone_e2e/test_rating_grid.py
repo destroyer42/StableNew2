@@ -9,11 +9,19 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import pair, wait_for
 from tests.phone_e2e.test_rating_kinds import ANSWERS, UNSENT, open_task, submit
-from tests.review_gateway_service.rating_samples import grid_task, publish
+from tests.review_gateway_service.rating_samples import (
+    grid_picture,
+    grid_task,
+    media,
+    pair_task,
+    publish,
+    ranking_task,
+)
 
 TITLE = "Demo grid"
 
@@ -220,3 +228,76 @@ def test_the_grid_loads_the_small_copies_and_a_hold_opens_the_full_picture(phone
     phone.wait_for_timeout(700)
     phone.mouse.up()
     expect(phone.locator(".rt-zoom img")).to_have_attribute("src", re.compile(full))
+
+
+def picture(item_id: str, clip: str) -> dict[str, Any]:
+    return media(grid_picture(item_id, clip), "image/png")
+
+
+def probe_sitting(thumbs: bool) -> dict[str, Any]:
+    """Eight pictures of one large probe sitting; another picture's bytes stand in for each small copy."""
+
+    task = pair_task("demo-probe", kind="choice", title="Demo probe", form="probe")
+    task["criteria"] = [
+        {
+            "criterion_id": "best",
+            "label": "Best",
+            "type": "enum",
+            "required": True,
+            "options": [{"value": "one", "label": "One"}, {"value": "two", "label": "Two"}],
+        }
+    ]
+    clips = [
+        {"clip_id": letter, "label": letter, "media": picture("s01", letter)}
+        | ({"thumb": picture("s02", letter)} if thumbs else {})
+        for letter in "ABCDEFGH"
+    ]
+    task["items"] = [{"item_id": "s01", "clips": clips}]
+    return task
+
+
+def open_published(phone: Any, gateway: Any, task: dict[str, Any]) -> None:
+    publish(gateway, task)
+    pair(phone, gateway)
+    open_task(phone, task["title"])
+
+
+@pytest.mark.parametrize("thumbs", [True, False])
+def test_a_large_probe_sitting_loads_small_copies_and_a_tap_opens_the_full_picture(
+    phone, gateway, thumbs: bool
+) -> None:
+    task = probe_sitting(thumbs)
+    open_published(phone, gateway, task)
+    first = task["items"][0]["clips"][0]
+    full = first["media"]["sha256"]
+    shown = first["thumb"]["sha256"] if thumbs else full
+    image = phone.locator(".rt-clips.many img").first
+    expect(image).to_have_attribute("src", re.compile(shown))
+    expect(image).to_have_js_property("complete", True)
+    if not thumbs:
+        return
+    assert not [path for path in gateway.requests if full in path]
+
+    image.click()
+    zoom = phone.locator(".rt-zoom")
+    expect(zoom.locator("img")).to_have_attribute("src", re.compile(full))
+    zoom.locator(".rt-zoom-close").click()
+    expect(zoom).to_have_count(0)
+
+
+def test_a_ranking_source_picture_loads_the_small_copy_until_it_is_opened(phone, gateway) -> None:
+    task = ranking_task()
+    full, small = picture("s03", "A"), picture("s04", "A")
+    task["items"][0] |= {"reference": full, "reference_thumb": small}
+    open_published(phone, gateway, task)
+    source = phone.locator(".rt-reference")
+    expect(source).to_have_attribute("src", re.compile(small["sha256"]))
+    expect(source).to_have_js_property("complete", True)
+    assert not [path for path in gateway.requests if full["sha256"] in path]
+
+    source.click()
+    zoom = phone.locator(".rt-zoom")
+    expect(zoom.locator("img")).to_have_attribute("src", re.compile(full["sha256"]))
+    zoom.locator(".rt-zoom-close").click()
+    expect(zoom).to_have_count(0)
+
