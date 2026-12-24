@@ -300,4 +300,3 @@ def test_a_ranking_source_picture_loads_the_small_copy_until_it_is_opened(phone,
     expect(zoom.locator("img")).to_have_attribute("src", re.compile(full["sha256"]))
     zoom.locator(".rt-zoom-close").click()
     expect(zoom).to_have_count(0)
-
