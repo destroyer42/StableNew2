@@ -18,7 +18,8 @@ files point here instead of copying it. This is a starting heuristic, not a rout
   `python tools/usage_report.py --since <task-start> --until <closeout-end> --session codex:<id> --line`.
   Repeat `--session claude:<id>` or `--session codex:<id>` for all participating sessions; run on the machine holding the logs.
   Tokens only: never estimate missing telemetry or convert to a price. The PR body is the record; no commit just for this line.
-
+  With the PR open, `python tools/usage_report.py --pr <number>` writes it from this session's records (rerun after later work);
+  the weekly ledger (`tools/ci/usage_ledger.py`) totals these lines, and the PR evidence check fails without one.
 - A **package-specific measurement** needs a documented start/end boundary, all participating sessions and no unrelated work inside it.
   `--session` selects an exact host-qualified union; `--match` still filters cwd (default `stablenew`; `--match ''` disables it; still pass `--since` or `--since-commit`).
   IDs: Claude `sessionId` (including subagent streams sharing it); Codex `session_meta.payload.id`; absent IDs use filename stems.
