@@ -443,7 +443,7 @@
       "broad_excepts": 3
     },
     "src/gui/preview_panel_v2.py": {
-      "broad_excepts": 12
+      "broad_excepts": 11
     },
     "src/gui/prompt_ai_suggestions.py": {
       "broad_excepts": 25
