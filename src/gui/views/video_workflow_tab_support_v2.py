@@ -20,7 +20,7 @@ VIDEO_FILETYPES = [
 
 
 def sync_length_times(
-    tab: Any, source_size: tuple[int, int] | None = None, *, resized=False
+    tab: Any, source_size: tuple[int, int] | None = None, *, resized: bool = False
 ) -> None:
     """CLIP-LENGTH-COST: the expected time beside each length (cached history; nothing is read here).
 
