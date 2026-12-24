@@ -14,7 +14,6 @@ from tests.phone_e2e.test_recipe_editor import clip, publish_editor, recipes_scr
 from tests.phone_e2e.test_recipes import (
     DESK,
     control,
-    controls,
     open_fix_face,
     publish_recipes,
     recipe_summary,
@@ -100,11 +99,10 @@ def test_a_move_on_each_tab_keeps_the_other_kinds_places(phone, gateway) -> None
         phone.locator(f"[data-recipe='{recipe['id']}'] .recipe-handle").focus()
         phone.keyboard.press("ArrowUp")
 
-    def save(order: list[dict[str, Any]], before: int, sent_before: int) -> None:
+    def save(order: list[dict[str, Any]], before: int) -> None:
         phone.locator(".recipe-order-save .primary").click()
-        sent = wait_for(
-            lambda: controls(gateway, "queue")[sent_before:], what="the order", page=phone
-        )[0]
+        # An answered request leaves the outbox, so the one listed is this one.
+        sent = control(phone, gateway, "queue")
         assert sent["control_request"]["params"] == {
             "step": "queue",
             "order": [recipe["id"] for recipe in order],
@@ -123,12 +121,12 @@ def test_a_move_on_each_tab_keeps_the_other_kinds_places(phone, gateway) -> None
     tab(phone, "clips").click()
     tab(phone, "images").click()
     expect(names(phone)).to_have_text(["B", "A"])  # a look at the other tab keeps an unsaved move
-    save([b, x, a, y], 4, 0)
+    save([b, x, a, y], 4)
 
     tab(phone, "clips").click()
     move_up(y)
     expect(names(phone)).to_have_text(["Y", "X"])
-    save([b, y, a, x], 5, 1)
+    save([b, y, a, x], 5)
     chosen(phone, "clips")
     expect(names(phone)).to_have_text(["Y", "X"])
 
