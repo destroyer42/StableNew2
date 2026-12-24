@@ -32,7 +32,6 @@ from src.pipeline.config_contract_v26 import (
     extract_adaptive_refinement_intent,
     validate_train_lora_execution_config,
 )
-from src.pipeline.forge_module_record import start_job_manifest_record
 from src.pipeline.image_admission import IMAGE_STAGE_NAMES, require_image_plan
 from src.pipeline.image_performance import (
     METADATA_KEY as IMAGE_PERFORMANCE_KEY,
@@ -42,6 +41,7 @@ from src.pipeline.image_performance import (
     observe_cleanup,
     timed_step,
 )
+from src.pipeline.job_manifest_record import start_job_manifest_record
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.no_output_reason import fallback_reason

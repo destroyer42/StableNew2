@@ -26,7 +26,6 @@ from src.api.types import GenerateError, GenerateErrorCode
 from src.api.webui_process_manager import get_global_webui_process_manager
 from src.config import app_config  # noqa: F401 - patched here by the ADetailer trace tests
 from src.pipeline.backend_setting_evidence import setting_values
-from src.pipeline.forge_module_record import manifest_extras
 from src.pipeline.generation_dispatcher import (
     EXTERNAL_WEBUI_STALL_ACTION_REQUIRED,  # noqa: F401 - imported from here by the stall tests
     DispatchPorts,
@@ -42,6 +41,7 @@ from src.pipeline.image_performance import (
     ImagePerformanceTrace,
     trace_image_stage,
 )
+from src.pipeline.job_manifest_record import manifest_extras
 from src.pipeline.model_synchronizer import (
     A1111ModelSynchronizer,
     ModelSynchronizationError,

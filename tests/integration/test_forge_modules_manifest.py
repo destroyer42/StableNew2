@@ -14,7 +14,7 @@ import pytest
 
 from src.api.client import SDWebUIClient
 from src.api.forge_client import ForgeWebUIClient
-from src.pipeline.forge_module_record import (
+from src.pipeline.job_manifest_record import (
     OBSERVED_MODULES_KEY,
     manifest_extras,
     start_job_manifest_record,
