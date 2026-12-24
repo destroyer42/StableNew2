@@ -1,4 +1,4 @@
-"""RECIPES-TABS: Create > Recipes > Images, the desktop's list of the image recipes of every model.
+"""RECIPES-TABS: Create > Recipes > Pictures, the desktop's list of the image recipes of every model.
 
 A view over ``src.app.image_recipe_library``, with what the phone offers for an image recipe: find, rename, delete with
 Undo, order, and the recipe's text and LoRAs (the ``RecipeExtrasDialog`` of the Pipeline tab). Its sampler, steps and size
@@ -28,7 +28,7 @@ from src.gui.view_contracts.recipe_library_contract import (
 logger = logging.getLogger(__name__)
 
 EMPTY_TEXT = (
-    "No image recipes yet. Save one with Save as Custom in the Pipeline tab, or on the phone."
+    "No picture recipes yet. Save one with Save as Custom in the Pipeline tab, or on the phone."
 )
 _COLUMNS = (
     ("purpose", "For", 130, False),
@@ -39,7 +39,7 @@ _COLUMNS = (
 
 
 class ImageRecipesFrameV2(ttk.Frame):
-    """The Images page. ``library_provider`` gives the app's ``ImageRecipeLibrary`` (``None`` without a store)."""
+    """The Pictures page. ``library_provider`` gives the app's ``ImageRecipeLibrary`` (``None`` without a store)."""
 
     def __init__(
         self,

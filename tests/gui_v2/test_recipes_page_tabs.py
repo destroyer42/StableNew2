@@ -1,4 +1,4 @@
-"""RECIPES-TABS: Create > Recipes as two tabs, and the Images tab over a real profile store.
+"""RECIPES-TABS: Create > Recipes as two tabs, and the Pictures tab over a real profile store.
 
 Real Tk widgets over a store in a temporary folder; workers run on a manual runner, so every step is deterministic. No
 GPU, network or live app; name questions and the extras dialog are injected callables, never modal boxes.
@@ -154,13 +154,13 @@ def test_each_tab_lists_its_own_recipes_and_says_how_many(env) -> None:
     one, two = env.image("Portrait"), env.image("Street")
     clip = env.clip("Walk")
     page = env.page()
-    assert titles(page) == ["Images (2)", "Clips (1)"]
+    assert titles(page) == ["Pictures (2)", "Clips (1)"]
     assert page.current_tab() == IMAGES
     assert set(page.images.list_ids()) == {one.profile_id, two.profile_id}
     assert page.clips.list_ids() == (clip.recipe_id,)
-    env.clip("Run")  # written elsewhere while Images is shown: the hidden tab's count follows
+    env.clip("Run")  # written elsewhere while Pictures is shown: the hidden tab's count follows
     env.settle()
-    assert titles(page) == ["Images (2)", "Clips (2)"]
+    assert titles(page) == ["Pictures (2)", "Clips (2)"]
 
 
 def test_the_first_time_without_image_recipes_shows_clips_and_remembers_nothing(env) -> None:
@@ -322,7 +322,7 @@ def test_delete_can_be_undone_with_every_revision(env) -> None:
     page.images.delete_selected()
     env.settle()
     assert env.stored(made.profile_id) is None
-    assert titles(page)[0] == "Images (0)"
+    assert titles(page)[0] == "Pictures (0)"
     assert page.current_tab() == IMAGES
     page.images.undo()
     env.settle()

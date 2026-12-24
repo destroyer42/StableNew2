@@ -1,6 +1,6 @@
-"""RECIPES-TABS: Create > Recipes as two tabs, Images and Clips, each with its count.
+"""RECIPES-TABS: Create > Recipes as two tabs, Pictures and Clips, each with its count.
 
-Clips is the recipe library's own page (``RecipesTabFrameV2``), unchanged; Images is ``ImageRecipesFrameV2``. This frame
+Clips is the recipe library's own page (``RecipesTabFrameV2``), unchanged; Pictures is ``ImageRecipesFrameV2``. This frame
 holds only the two tabs: which one is shown, the counts, and the tab remembered on this PC. Whoever opens a recipe from
 elsewhere in the app calls this frame, which shows the recipe's tab first. Changing tabs hides a page and never rebuilds
 it, so an edit that is not saved stays in the clip editor.
@@ -70,7 +70,7 @@ class RecipesPageFrameV2(ttk.Frame):
             IMAGES: self.images,
             CLIPS: self.clips,
         }
-        self._titles = {IMAGES: "Images", CLIPS: "Clips"}
+        self._titles = {IMAGES: "Pictures", CLIPS: "Clips"}
         for name, frame in self._frames.items():
             self.tabs.add(frame, text=self._titles[name])
         #: Nothing remembered and nothing chosen yet: Clips is shown when there are no image recipes.
