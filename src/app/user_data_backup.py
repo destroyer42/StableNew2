@@ -116,13 +116,14 @@ def default_sources(repo_root: Path | None = None) -> list[Source]:
     from src.generation_profiles.store import GenerationProfileStore
     from src.prompting.global_prompt_paths import resolve_global_prompt_dir
     from src.promptpacks.paths import resolve_prompt_pack_dir
-    from src.review.archive import configured_output_root
+    from src.review.archive import archive_root, configured_output_root
     from src.state.workspace_paths import WorkspacePaths
     from src.utils.settings_storage import resolve_settings_dir
 
     root = repo_root or Path(__file__).resolve().parents[2]
     workspace = WorkspacePaths(root)
     packs = resolve_prompt_pack_dir()
+    output = configured_output_root()
     sources = [
         Source("settings", resolve_settings_dir()),
         Source("global-prompts", resolve_global_prompt_dir()),
@@ -134,12 +135,14 @@ def default_sources(repo_root: Path | None = None) -> list[Source]:
         Source("learning", workspace.learning_discovered_root(create=False)),
         Source("photo-optimize", workspace.photo_optimize_root(create=False), "originals"),
         Source("photo-optimize-old", workspace.legacy_photo_optimize_root(), "originals"),
-        Source("phone-uploads", configured_output_root() / "phone_uploads", "all"),
+        Source("phone-uploads", output / "phone_uploads", "all"),
         Source(
             "identity-references",
             workspace.state_dir(create=False) / "identity_references",
             "all",
         ),
+        # Review's Discard moves an upload here; last, so the picture bound drops these first.
+        Source("phone-uploads-archived", archive_root(output) / "phone_uploads", "all"),
     ]
     local = os.environ.get("LOCALAPPDATA")
     if local:

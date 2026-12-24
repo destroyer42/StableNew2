@@ -8,7 +8,8 @@ daily, while no job runs.
 - `D:\StableNew-Backups\user-data\user-data-<UTC stamp>\`: 7 kept. While D: cannot be used:
   `state\backups\user-data\`, 2 kept. Only this app's account, SYSTEM and Administrators can open them.
 - Holds text, JSON, SQLite, ZIP and `.dpapi` files of the folders in `default_sources`, and source pictures: Photo
-  Optimize originals, phone uploads, identity references. Never generated pictures, clips, models or Motion Library videos.
+  Optimize originals, phone uploads (also archived ones), identity references. Never generated pictures, clips, models or
+  Motion Library videos. A file that cannot be read is left out and tried again in the next copy.
 - Unchanged pictures are hard links to the previous copy: never edit a file inside a copy.
 - Limits: 1.5 GB a file, 2 GB a copy, 5 GB of pictures. `manifest.json` lists what was left out, every file's size and
   SHA-256, and in `sources` where each top folder came from.
