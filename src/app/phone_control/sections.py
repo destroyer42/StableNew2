@@ -22,6 +22,7 @@ from src.app.phone_control import (
     picture_loras,
     registry,
     sections_analytics,
+    sections_backends,
     sections_models,
 )
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
@@ -202,6 +203,7 @@ def section_sources(
         ),
         *sections_analytics.section_sources(MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *sections_models.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
+        *sections_backends.section_sources(context),  # BACKEND-STATUS-PHONE
         *picture_loras.section_sources(context),  # PHONE-LORA-PICKER
         *(source for handler in found for source in handler.section_sources(context)),
     )
