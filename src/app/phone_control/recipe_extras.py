@@ -33,9 +33,10 @@ from src.generation_profiles.contract import (
 )
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
+from src.utils import review_gateway_flags as gateway_flags
 
 CONTROL = "recipe_extras"
-FEATURE = "recipe_extras"
+FEATURE = gateway_flags.RECIPE_EXTRAS
 _LINE_MAX = 200
 _WHY_MAX = 1000
 _LORA_NAMES_MAX = 1000

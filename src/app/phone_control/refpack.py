@@ -19,15 +19,16 @@ from typing import Any
 from src.app.phone_control.plan import ActionRefused, Section, SectionSource
 from src.conditioning import identity_unit
 from src.conditioning.openpose import MAX_WEIGHT, MIN_WEIGHT
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 #: The gateway feature that takes the section and ``run_pack``'s ``row_units``.
-FEATURE = "row_units"
+FEATURE = gateway_flags.ROW_UNITS
 MAX_PICTURES = 300
 MAX_ROW_UNITS = 20
 #: The gateway feature that takes the ``face_models`` section and a face entry's ``model`` and ``values``.
-MODELS_FEATURE = "face_models"
+MODELS_FEATURE = gateway_flags.FACE_MODELS
 POSE_PREFIX = "app_made/"
 
 #: Tests replace this with a registry that points at a temporary library.

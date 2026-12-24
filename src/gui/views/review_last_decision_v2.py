@@ -1,14 +1,15 @@
 """The Review tab's last-decision strip: the PC match of the phone's bar (PHONE-UX-08).
 
-One line under the picture for the decision Undo would take back next: a small thumbnail of that image, the decision in
-one coloured word, its reasons and Undo. It is hidden while there is no decision to undo. It only shows what the
+One line under the picture for the decision Undo would take back next: a small thumbnail of that image or clip, the
+decision in one coloured word (the lane's name when it is not the usual lane), its reasons and Undo. No countdown: the
+PC records a decision at once, so it holds none. It is hidden while there is no decision to undo. It only shows what the
 workspace session holds; Undo is the tab's own.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from tkinter import ttk
@@ -21,7 +22,11 @@ from src.gui.ui_tokens import TOKENS
 from src.gui.view_contracts.media_inspector_contract import VIDEO_SUFFIXES
 from src.gui.view_contracts.review_workspace_contract import STATE_LABELS, LastDecision
 from src.gui.widgets.media_viewer_controls import ViewerStrip
+from src.review.clip_poster import clip_poster
+from src.review.review_desk_lanes import action_label
 from src.review.review_evidence import DISPOSITION_HOLD
+from src.review.review_lanes import media_of
+from src.review.review_lists import ReviewLists
 
 THUMBNAIL_EDGE = 40
 
@@ -49,11 +54,38 @@ _WORDS = {
     DISPOSITION_HOLD: ("Not decided", TOKENS.colors.surface_tertiary, TOKENS.colors.text_primary),
     "rework": ("Rework", TOKENS.colors.status_warning, "#000000"),
 }
+#: A lane other than the usual one: the phone's accent colour.
+_LANE_COLOURS = ("#2f6fe6", "#ffffff")
 #: A decision that left the image with none (Restore).
 _CLEARED = ("Restored", TOKENS.colors.surface_tertiary, TOKENS.colors.text_muted)
 
 
-def _decode_thumbnail(path: Path) -> Image.Image:
+def lane_word(lists: ReviewLists, lane: Mapping[str, Any], path: Path) -> str:
+    """The phone's word for a lane other than the usual one (``chips.js`` and ``laneText``); else ``""``."""
+
+    lane_id = str(lane.get("id") or "")
+    action, album = str(lane.get("action") or ""), str(lane.get("album") or "")
+    usual = lists.default_lane_for(media_of(str(path)))
+    if not lane_id or (lane_id == usual and not album and not action):
+        return ""
+    found = lists.lane(lane_id)
+    label = found.label if found is not None else lane_id
+    detail = ""
+    if action:
+        detail = "on the desk" if action == "desk" else action_label(action)
+    elif album:
+        detail = next((entry.label for entry in lists.albums if entry.id == album), album)
+    return f"{label} · {detail}" if detail else label
+
+
+def _decode_thumbnail(path: Path, source_path: Path) -> Image.Image | None:
+    """The small picture: of the image, or of the still a clip's run saved (``None`` when it saved none)."""
+
+    if path.suffix.lower() in VIDEO_SUFFIXES:
+        poster = clip_poster(source_path)
+        if poster is None:
+            return None
+        path = poster
     with Image.open(path) as source:
         source.draft("RGB", (THUMBNAIL_EDGE * 2, THUMBNAIL_EDGE * 2))
         source.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE))
@@ -126,6 +158,7 @@ class LastDecisionStrip(ttk.Frame):
             tab._lanes._reason_label,
             tab._content_visibility_mode != "sfw",
             undoes_rating=bool(order) and order[-1] == "rating",
+            lists=tab._lanes.lists,
         )
 
     def refresh(
@@ -134,6 +167,7 @@ class LastDecisionStrip(ttk.Frame):
         label: Callable[[str], str],
         thumbnail: bool,
         undoes_rating: bool = False,
+        lists: ReviewLists | None = None,
     ) -> None:
         """Show ``last`` (the session's ``last_decision()``), or hide the strip when there is none.
 
@@ -144,42 +178,63 @@ class LastDecisionStrip(ttk.Frame):
         if last is None:
             self.hide()
             return
+        word = ""
+        if lists is not None and last.disposition != "discard":
+            word = lane_word(lists, last.lane_ref, last.path)
+        reasons = [label(r) for r in last.reasons]
+        if last.disposition == DISPOSITION_HOLD:
+            # The lane takes the word's place, so "Not decided" moves beside it.
+            reasons = (
+                [_WORDS[DISPOSITION_HOLD][0]] if word else [last.lane] if last.lane else reasons
+            )
         self.show(
             last.path,
             last.disposition,
-            [last.lane] if last.lane else [label(r) for r in last.reasons],
+            reasons,
             thumbnail=thumbnail,
+            word=word,
+            source=last.source,
         )
         self.undo_button.configure(text=UNDO_RATING_TEXT if undoes_rating else UNDO_TEXT)
         self._undo_tooltip.text = UNDO_RATING_TIP if undoes_rating else UNDO_TIP
 
     def show(
-        self, path: Path, disposition: str, reasons: Sequence[str], *, thumbnail: bool = True
+        self,
+        path: Path,
+        disposition: str,
+        reasons: Sequence[str],
+        *,
+        thumbnail: bool = True,
+        word: str = "",
+        source: Path | None = None,
     ) -> None:
         text, background, foreground = _WORDS.get(disposition, _CLEARED)
+        if word:
+            text, (background, foreground) = word, _LANE_COLOURS
         self.word.configure(text=text, background=background, foreground=foreground)
         joined = ", ".join(reasons)
         self.reasons.configure(text=joined)
         self._reasons_tooltip.text = f"{path.name}: {joined}" if joined else path.name
-        self._show_thumbnail(path if thumbnail else None)
+        self._show_thumbnail(path if thumbnail else None, source or path)
         self.grid()
 
     def hide(self) -> None:
         self._show_thumbnail(None)
         self.grid_remove()
 
-    def _show_thumbnail(self, path: Path | None) -> None:
+    def _show_thumbnail(self, path: Path | None, source: Path | None = None) -> None:
         if path == self._thumbnail_path:
             return
         self._thumbnail_path = path
         self._photo = None
         clip = path is not None and path.suffix.lower() in VIDEO_SUFFIXES
-        self.thumbnail.configure(image="", text="▶" if clip else "")
-        if path is None or clip:
+        # A clip keeps its mark over the frame, and alone when its run saved no still.
+        self.thumbnail.configure(image="", text="▶" if clip else "", compound="center")
+        if path is None:
             return
 
-        def ready(image: Image.Image) -> None:
-            if path == self._thumbnail_path and self.winfo_exists():
+        def ready(image: Image.Image | None) -> None:
+            if image is not None and path == self._thumbnail_path and self.winfo_exists():
                 self._photo = ImageTk.PhotoImage(image, master=self)
                 self.thumbnail.configure(image=self._photo)
 
@@ -189,7 +244,7 @@ class LastDecisionStrip(ttk.Frame):
 
         self._runner.submit(
             "review:last-decision-thumbnail",
-            lambda: _decode_thumbnail(path),
+            lambda: _decode_thumbnail(path, source or path),
             on_result=ready,
             on_error=failed,
             name="review-last-decision-thumbnail",
@@ -202,5 +257,6 @@ __all__ = [
     "THUMBNAIL_EDGE",
     "LastDecisionStrip",
     "build_viewer_rating",
+    "lane_word",
     "viewer_rating_status",
 ]

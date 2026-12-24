@@ -27,6 +27,7 @@ from src.learning.probe_verdict import (
     probe_sha256,
 )
 from src.review.review_evidence import file_sha256, normalize_digest
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.video_eval_rating_task import (
     PROBE_FORM,
     PROBE_VERDICT,
@@ -37,7 +38,7 @@ from src.video.video_eval_rating_task import (
 )
 
 #: The gateway feature that accepts the ``probe`` form; a probe review is sent only to a gateway that lists it.
-FEATURE = "probe_review"
+FEATURE = gateway_flags.PROBE_REVIEW
 INDEX_SCHEMA = "stablenew.probe-rating-index.v1"
 ITEM = "i01"
 RUNS, LINEAGE, RECIPE = "runs", "lineage", "recipe"

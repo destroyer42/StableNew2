@@ -3,7 +3,8 @@
 The source is ``docs/schemas/phone_contract/``: ``base.json`` (the payloads every feature shares) and one file a
 feature under ``features/``. A new control, action or catalog section is declared there and nowhere else.
 From it come the files in ``OUTPUTS``, which are committed: the phone, the gateway and the PC
-have no build step, and the gateway (which never imports ``src/``) gets a copy of its own.
+have no build step, and the gateway (which never imports ``src/``) gets a copy of its own. The PC names a flag by
+its constant in ``PC_FLAGS``, never by a string (a test holds it to that).
 
     python tools/phone_contract.py            # write the files
     python tools/phone_contract.py --check    # exit 1 when one of them is not what the source says
@@ -43,7 +44,9 @@ SCHEMA = "docs/schemas/stablenew.review-gateway-sync.v1.json"
 PC = "src/app/review_gateway_contract.py"
 GATEWAY = "services/review_gateway/review_gateway/phone_contract.py"
 PAGE = "services/review_gateway/review_gateway/static/core/contract.js"
-OUTPUTS = (SCHEMA, PC, GATEWAY, PAGE)
+#: In ``utils``: the video, review and learning layers name flags too, and none of them imports ``app``.
+PC_FLAGS = "src/utils/review_gateway_flags.py"
+OUTPUTS = (SCHEMA, PC, GATEWAY, PAGE, PC_FLAGS)
 
 MEDIA = ("image", "video", "either")
 #: How the PC treats an action; each is a set of its own in ``review_gateway_protocol``.
@@ -367,6 +370,23 @@ def pc_module(source: Source) -> str:
     )
 
 
+def pc_flags_module(source: Source) -> str:
+    flags = source.ordered("gateway_features", source.gateway_features)
+    names = [flag.upper() for flag in flags]
+    if len(set(names)) != len(names) or "ALL_FLAGS" in names:
+        raise SourceError("two gateway features have the same constant name")
+    head = (
+        '"""The PC\'s names for the flags a gateway lists in ``/sync/health``.\n\n'
+        f"Written by ``tools/phone_contract.py`` from ``{SOURCE.as_posix()}/``. Do not edit: change the"
+        ' source and run the tool.\n"""\n\nfrom __future__ import annotations\n\nfrom typing import Final\n\n'
+    )
+    constants = "".join(
+        f'{name}: Final = "{flag}"\n' for name, flag in zip(names, flags, strict=True)
+    )
+    members = "".join(f"        {name},\n" for name in names)
+    return f"{head}{constants}\n#: Every flag above.\nALL_FLAGS: Final = frozenset(\n    {{\n{members}    }}\n)\n"
+
+
 def gateway_module(source: Source) -> str:
     video = [name for name in _control_names(source) if "media" in source.controls[name]]
     flags = source.ordered("gateway_features", source.gateway_features)
@@ -424,6 +444,7 @@ def build(source: Source) -> dict[str, str]:
         PC: pc_module(source),
         GATEWAY: gateway_module(source),
         PAGE: page_module(source),
+        PC_FLAGS: pc_flags_module(source),
     }
 
 

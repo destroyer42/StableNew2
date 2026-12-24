@@ -47,6 +47,7 @@ from src.controller.motion_scene_service import (
     SceneDraft,
 )
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.motion_library.scenes import MotionScene, MotionSceneError, ScenePart
 from src.video.motion_library.store import LibraryError
 from src.video.sequence_plan import ROOT_PARENT
@@ -54,7 +55,7 @@ from src.video.workflow_warnings import accepted_workflow_warnings
 
 log = logging.getLogger(__name__)
 
-FEATURE: Final = "motion_scene"
+FEATURE: Final = gateway_flags.MOTION_SCENE
 ACTION: Final = "motion_scene"
 CONTROL: Final = "motion_scene_save"
 SECTION: Final = "motion_scenes"

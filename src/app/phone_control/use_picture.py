@@ -33,12 +33,13 @@ from src.app.phone_control.prep_worker import PrepWorker
 from src.app.phone_control.validate import SettingError, plain_words, validate_settings
 from src.app.review_gateway_protocol import ActionInput
 from src.conditioning.reference_map.contracts import MapRequest, PreparedMap, ReferenceMapError
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
 ACTION = "use_picture"
-FEATURE = "use_picture"
+FEATURE = gateway_flags.USE_PICTURE
 SETTINGS_VERSION = 1
 MAX_MODELS = 200
 KEEP_MAPS = 8
