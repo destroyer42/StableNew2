@@ -111,6 +111,8 @@ PAGE_LIMIT = 500
 #: ``queue_op`` ``move_up``, ``move_down`` and ``move_back`` with a ``{job}`` target.
 #: ``queue_inbox_decide`` (PHONE-IDLE-BATCH-OK): a batch's ``can_approve`` and ``can_cancel`` in that section, and
 #: ``queue_op`` ``inbox_approve`` and ``inbox_cancel`` with a ``{batch}`` target (an inbox batch id).
+#: ``queue_stray_stop`` (OOM-FIRST-AID): that section's ``stray`` (a leftover engine of ours, beside a memory hold) and
+#: ``queue_op`` ``stop_stray`` (no target).
 #: ``queue_mac_hold`` (FARM-6A): the ``queue`` section's ``mac_hold`` (the job open on the Mac) and ``queue_op``
 #: ``mac_check``, ``mac_release`` and ``mac_release_unreadable`` with a ``{job}`` target.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC

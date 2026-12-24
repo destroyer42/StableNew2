@@ -69,6 +69,8 @@ class JobExecutionMetadata:
     interrupt: InterruptMarks | None = None
     #: The job's one free return after a failed ComfyUI start is used (``video_backend_hold``).
     free_start_return_used: bool = False
+    #: OOM-FIRST-AID: the job already had its one retry after a memory error (kept across an app restart).
+    memory_retry_used: bool = False
 
 
 def _utcnow() -> datetime:

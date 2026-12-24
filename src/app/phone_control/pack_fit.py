@@ -77,11 +77,16 @@ def shown_fit(fit: PackFit) -> dict[str, Any]:
 
 
 def pack_fits(
-    pack: Any, models: Sequence[tuple[str, ModelPolicy, str]], backend_id: str | None, resolver: Any
+    pack: Any,
+    models: Sequence[tuple[str, ModelPolicy, str]],
+    backend_id: str | None,
+    resolver: Any,
+    negatives: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     fits: dict[str, Any] = {}
     for family, policy, checkpoint in models:
-        key = (pack.digest, _policy_key(policy), backend_id)
+        words = dict(negatives or {})
+        key = (pack.digest, _policy_key(policy), backend_id, tuple(sorted(words.items())))
         found = _CACHE.get(key)
         if found is None:
             fit = pack_model_fit(
@@ -93,6 +98,7 @@ def pack_fits(
                 model_name=checkpoint,
                 backend_id=backend_id,
                 lora_resolver=resolver,
+                **words,
             )
             found = shown_fit(fit)
             if len(_CACHE) >= _CACHE_SIZE:
@@ -100,6 +106,21 @@ def pack_fits(
             _CACHE[key] = found
         fits[family] = found
     return fits
+
+
+def _negatives(context: Any) -> dict[str, str]:
+    """The PC's global negative and default negative, which a new job adds around a pack's own."""
+
+    from src.prompting.pack_target_readiness import job_negatives
+    from src.utils.config import ConfigManager
+
+    try:
+        policy = context.host.global_prompt_policy()
+        switch = {"enabled": policy["negative_enabled"], "text": policy["negative_text"]}
+        return job_negatives(ConfigManager(), switch)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+        log.debug("No global negative for the pack marks (%s)", type(error).__name__)
+        return {}
 
 
 def _checkpoints(context: Any) -> list[str]:
@@ -155,13 +176,24 @@ def fit_body(
 
     if context.host is None:
         return {"models": [], "packs": []}, False
-    from src.image_backends.image_backend_types import configured_image_backend_id
+    from src.image_backends.image_backend_types import new_job_image_backend_id
 
     models = family_policies(_checkpoints(context), resolve or _resolve)
-    backend_id = configured_image_backend_id()
+    backends = {model[2]: new_job_image_backend_id(model[2]) for model in models}
     lora = resolver if resolver is not None else (_resolver() if models else None)
+    negatives = _negatives(context) if models else {}
     listed = [
-        {"id": pack.id, "digest": pack.digest, "fits": pack_fits(pack, models, backend_id, lora)}
+        {
+            "id": pack.id,
+            "digest": pack.digest,
+            "fits": {
+                family: found
+                for model in models
+                for family, found in pack_fits(
+                    pack, [model], backends[model[2]], lora, negatives
+                ).items()
+            },
+        }
         for pack in packs
     ]
     body = {

@@ -18,9 +18,10 @@ from src.app.phone_control.pack_fit import pack_fits
 from src.app.phone_control.sections_packs import Pack, read_pack
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, TEXT_MUTED
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.image_backends.image_backend_types import configured_image_backend_id
+from src.image_backends.image_backend_types import new_job_image_backend_id
 from src.image_backends.model_policy import ModelPolicy
 from src.prompting.pack_model_fit import MARK_CANNOT_RUN, PackFit, left_out_text, sort_key
+from src.prompting.pack_target_readiness import job_negatives
 from src.utils.prompt_packs import PromptPackInfo
 
 logger = logging.getLogger(__name__)
@@ -138,9 +139,10 @@ class SidebarPackFit:
         if policy is None:
             return {}
         family = str(policy.family or "")
-        backend_id = configured_image_backend_id()
+        backend_id = new_job_image_backend_id(self._model_name)
         if self._resolver is None:
             self._resolver = _lora_resolver()
+        negatives = self._negatives()
         found: dict[str, PackFit] = {}
         for summary in summaries:
             try:
@@ -148,7 +150,7 @@ class SidebarPackFit:
                 if pack is None:
                     continue
                 models = [(family, policy, self._model_name)]
-                shown = pack_fits(pack, models, backend_id, self._resolver)[family]
+                shown = pack_fits(pack, models, backend_id, self._resolver, negatives)[family]
             except _UNREADABLE as error:
                 logger.debug("No mark for a pack (%s)", type(error).__name__)
                 continue
@@ -160,6 +162,16 @@ class SidebarPackFit:
                 tuple(shown.get("reasons", ())),
             )
         return found
+
+    def _negatives(self) -> dict[str, str]:
+        """The sidebar's global negative and the default negative, which a new job adds to a pack's own."""
+
+        try:
+            panel = self._panel
+            return job_negatives(panel.config_manager, panel.get_global_negative_config())
+        except _UNREADABLE as error:
+            logger.debug("No global negative for the pack marks (%s)", type(error).__name__)
+            return {}
 
     def _read(self, summary: Any) -> Pack | None:
         path = summary.path

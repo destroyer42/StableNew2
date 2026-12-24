@@ -30,6 +30,13 @@ from src.image_backends.comfy_ideogram46_edit import (
     verify_edit_source,
 )
 from src.image_backends.comfy_klein_edit import runs_klein_edit
+from src.image_backends.comfy_qwen_edit import (
+    QwenEditProfile,
+    require_qwen_edit_files,
+    runs_qwen_edit,
+)
+from src.image_backends.comfy_qwen_edit import edit_source_from_njr as qwen_source_from_njr
+from src.image_backends.comfy_qwen_edit import verify_edit_source as verify_qwen_source
 from src.image_backends.comfy_sdxl_img2img import (
     ADETAILER,
     IMG2IMG,
@@ -151,6 +158,12 @@ def _require_fixed_recipe(
         require_klein_comfy_files(klein)
         return
     options = thaw_json(getattr(record, "backend_options", None) or {})
+    if runs_qwen_edit(options, stage_names):
+        qwen_profile = resolve_model_profile(options)
+        assert isinstance(qwen_profile, QwenEditProfile)
+        verify_qwen_source(qwen_source_from_njr(qwen_profile, record))
+        require_qwen_edit_files(qwen_profile)
+        return
     if runs_ideogram46_edit(options, stage_names):
         # A picture that is gone or changed is refused here, not after a wait in the queue.
         edit_profile = resolve_model_profile(options)

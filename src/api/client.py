@@ -23,6 +23,7 @@ from src.api.healthcheck import (
     wait_for_webui_ready,
 )
 from src.api.types import GenerateError, GenerateErrorCode, GenerateOutcome, GenerateResult
+from src.api.upscaler_requests import UpscalerRequestsMixin
 from src.api.webui_runtime_identity import WebUIRuntimeIdentity, probe_runtime_identity
 from src.utils import LogContext, get_logger, log_with_ctx
 from src.utils.api_failure_store_v2 import record_api_failure
@@ -316,7 +317,7 @@ def _extract_http_500_application_signature(response_snippet: str | None) -> str
     return " | ".join(part for part in parts if part).lower()
 
 
-class SDWebUIClient:
+class SDWebUIClient(UpscalerRequestsMixin):
     """Client for interacting with Stable Diffusion WebUI API"""
 
     _option_keys: set[str] | None
@@ -2085,9 +2086,8 @@ class SDWebUIClient:
     def _unavailable_upscaler_reason(self, upscaler: str) -> str | None:
         """Why the extras upscale cannot use ``upscaler``, or ``None`` (also when the endpoint's list is unreadable).
 
-        The product default is "4xUltrasharp_4xUltrasharpV10"; "R-ESRGAN 4x+" is A1111's name and the managed Forge lists
-        it only when a file named ``R-ESRGAN 4x+.pth`` is in models/ESRGAN (the managed Forge names upscalers by filename;
-        LIM-ZUP listed Lanczos, Nearest, 4xUltrasharp_4xUltrasharpV10, ESRGAN_4x). Nothing is substituted.
+        "R-ESRGAN 4x+" is A1111's name; the managed Forge names upscalers by filename and lists it only when a file named
+        ``R-ESRGAN 4x+.pth`` is in models/ESRGAN. Nothing is substituted.
         """
 
         try:

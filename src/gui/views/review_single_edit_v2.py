@@ -1,4 +1,4 @@
-"""The Review tab's two edits of one picture (FLUX.2 Klein and Ideogram 4.6): their check boxes and form values."""
+"""The Review tab's three edits of one picture (FLUX.2 Klein, Ideogram 4.6 and Qwen): their check boxes and form values."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.image_backends.operation_compatibility import OperationAssessment
 from src.review.workflow_adapter import ReviewWorkflowAdapter
 
 
@@ -34,6 +35,7 @@ class SingleEditChoice:
 
     klein_edit_var: tk.BooleanVar
     ideogram46_edit_var: tk.BooleanVar
+    qwen_edit_var: tk.BooleanVar
     stage_img2img_var: tk.BooleanVar
     stage_adetailer_var: tk.BooleanVar
     stage_upscale_var: tk.BooleanVar
@@ -50,6 +52,26 @@ class SingleEditChoice:
     _workflow_adapter: ReviewWorkflowAdapter
     _get_text: Callable[[tk.Text], str]
     _sync_edit_box_to_mode: Callable[[str], None]
+
+    _refresh_effective_settings: Callable[[], None]
+
+    def _make_single_edit_vars(self) -> None:
+        self.klein_edit_var = tk.BooleanVar(value=False)
+        self.ideogram46_edit_var = tk.BooleanVar(value=False)
+        self.qwen_edit_var = tk.BooleanVar(value=False)
+        self._klein_snapshot = None
+
+    def _watch_single_edits(self) -> None:
+        for variable in (self.klein_edit_var, self.ideogram46_edit_var, self.qwen_edit_var):
+            variable.trace_add("write", lambda *_, chosen=variable: self._on_edit_toggled(chosen))
+            variable.trace_add("write", lambda *_: self._refresh_effective_settings())
+
+    def _comfy_edit_readiness(self) -> OperationAssessment | None:
+        """The readiness of the checked edit on ComfyUI, or ``None`` when neither is checked."""
+
+        if self.ideogram46_edit_var.get():
+            return self._workflow_adapter.assess_ideogram46_edit()
+        return self._workflow_adapter.assess_qwen_edit() if self.qwen_edit_var.get() else None
 
     def _build_single_edit_checks(self, run_box: Any) -> None:
         klein_check = ttk.Checkbutton(
@@ -80,6 +102,21 @@ class SingleEditChoice:
             "No negative prompt, LoRA or mask.",
         )
         self.ideogram46_check = ideogram46_check
+        qwen_check = ttk.Checkbutton(
+            run_box,
+            text="Qwen edit of one picture (ComfyUI)",
+            variable=self.qwen_edit_var,
+            style="Dark.TCheckbutton",
+        )
+        qwen_check.grid(row=8, column=0, sticky="w", pady=(6, 0))
+        attach_tooltip(
+            qwen_check,
+            f"Change exactly one selected image with Qwen Image Edit 2511 on ComfyUI (fixed 4 steps), by an instruction "
+            f"such as 'make the bicycle red'. Type it in the prompt box; it replaces the prompt. The image needs "
+            f"{self._workflow_adapter.QWEN_EDIT_LIMITS}; the result's sides are in steps of 16 pixels. "
+            "No negative prompt, LoRA or mask.",
+        )
+        self.qwen_check = qwen_check
 
     def _single_edit(self) -> SingleEdit | None:
         """The checked edit, or ``None`` for an ordinary re-work."""
@@ -97,20 +134,23 @@ class SingleEditChoice:
                 "An Ideogram 4.6 edit needs exactly one selected image.",
                 self._workflow_adapter.with_ideogram46_edit_request,
             )
+        if self.qwen_edit_var.get():
+            return SingleEdit(
+                "Qwen edit",
+                "A Qwen edit needs exactly one selected image.",
+                self._workflow_adapter.with_qwen_edit_request,
+            )
         return None
 
-    def _on_klein_edit_toggled(self) -> None:
-        if self.klein_edit_var.get() and self.ideogram46_edit_var.get():
-            self.ideogram46_edit_var.set(False)  # one edit at a time; this restores the form first
-        self._apply_edit_toggle(bool(self.klein_edit_var.get()))
-
-    def _on_ideogram46_edit_toggled(self) -> None:
-        if self.ideogram46_edit_var.get() and self.klein_edit_var.get():
-            self.klein_edit_var.set(False)
-        self._apply_edit_toggle(bool(self.ideogram46_edit_var.get()))
+    def _on_edit_toggled(self, chosen: tk.BooleanVar) -> None:
+        if chosen.get():
+            for other in (self.klein_edit_var, self.ideogram46_edit_var, self.qwen_edit_var):
+                if other is not chosen and other.get():
+                    other.set(False)  # one edit at a time; this restores the form first
+        self._apply_edit_toggle(bool(chosen.get()))
 
     def _apply_edit_toggle(self, checked: bool) -> None:
-        """Both single-picture edits (Klein, Ideogram 4.6) fix the same form values and give them back afterwards."""
+        """The single-picture edits (Klein, Ideogram 4.6, Qwen) fix the same form values and give them back afterwards."""
 
         if checked:
             if self._klein_snapshot is not None:

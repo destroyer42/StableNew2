@@ -1,7 +1,7 @@
 """PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone.
 
-Three modes. **Edit** (IMG-IDEOGRAM46-EDIT) is Review's Ideogram 4.6 edit of this exact picture: ``positive`` is then
-the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
+Four modes. **Edit** (IMG-IDEOGRAM46-EDIT) and **Qwen edit** (QWEN-EDIT-APP) are Review's Ideogram 4.6 and Qwen edits of
+this exact picture: ``positive`` is then the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
 recorded recipe with the same seed (``HistoryVariationDraft`` and ``compile_history_variation``). **Rework** is Review's
 img2img re-work of this exact picture with the prompt replaced. A mode left unnamed is the first of these two the
 picture allows. Settings on ``prompt_tweak`` and ``more_like_this`` stay refused (``setting_unknown``).
@@ -34,6 +34,8 @@ from src.app.phone_control.plan import (
     ControlHandler,
 )
 from src.app.phone_control.prompt_batch import edited_words, take_edits
+from src.app.phone_control.prompt_words import shown_words as shown_words
+from src.app.phone_control.prompt_words import unchanged_words as unchanged_words
 from src.app.phone_control.validate import (
     SEED_MAX,
     SettingError,
@@ -58,6 +60,7 @@ from src.app.review_gateway_settings import (
 )
 from src.app.site_media_files import SiteOutputError, open_scoped
 from src.image_backends.comfy_ideogram46_edit import EDIT_LIMITS_TEXT
+from src.image_backends.comfy_qwen_edit import EDIT_LIMITS_TEXT as QWEN_LIMITS_TEXT
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import (
     PHONE_BATCH_KEY,
@@ -80,22 +83,25 @@ SETTINGS_VERSION = 1
 LIMITS = {"positive": ranges.MAX_PROMPT, "negative": ranges.MAX_NEGATIVE_PROMPT}
 _LABELS = {"positive": "Prompt", "negative": "Negative prompt"}
 EDIT = "edit"
+QWEN_EDIT = "qwen_edit"
+#: The modes that change this exact picture by an instruction.
+EDITS = (EDIT, QWEN_EDIT)
 MODES = {
     "regenerate": "Regenerate",
     "rework": "Rework this picture",
     EDIT: "Edit with Ideogram 4.6",
+    QWEN_EDIT: "Edit with Qwen",
 }
 #: The rework's own settings are the Review img2img ones, under the same keys and bounds.
 _REWORK = "another_model"
 _SOURCE_BYTES = 256 * 1024 * 1024
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
-#: A drive or share path inside a prompt. A prompt's own ``\(`` escapes are not paths and stay.
-_PATH = re.compile(r"(?<!\w)[A-Za-z]:[\\/][^\s,;\"'()]*|\\\\[^\s,;\"'()\\]+\\[^\s,;\"'()]*")
 _ESCAPE = re.compile(r"\\([()\[\]{}])")
 _HINTS = {
     "regenerate": "A fresh picture from the same recipe. Keep the seed to see what only your words changed.",
     "rework": "Not enough change? Raise Denoise. Lost the face or pose? Lower Denoise or raise Steps.",
     EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {EDIT_LIMITS_TEXT}.",
+    QWEN_EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {QWEN_LIMITS_TEXT}.",
 }
 
 
@@ -106,23 +112,6 @@ class _Source:
     record: NormalizedJobRecord
     snapshot: str
     seed: int
-
-
-def unchanged_words(sent: str, recorded: str, limit: int) -> bool:
-    """Whether ``sent`` says what the picture recorded, or what the phone was shown of it."""
-
-    def line(text: str) -> str:
-        return " ".join(text.split())
-
-    seen = (recorded, shown_words(recorded, len(recorded)), shown_words(recorded, limit))
-    return line(sent) in {line(text) for text in seen}
-
-
-def shown_words(text: str, limit: int) -> str:
-    """A recorded prompt as the phone is sent it: no drive or share path, within the transport bound."""
-
-    reduced = _PATH.sub(lambda found: PureWindowsPath(found.group(0)).name, text)
-    return reduced[:limit]
 
 
 def _edit(
@@ -243,7 +232,7 @@ def _descriptor_set(
         entry("positive", _LABELS["positive"], "text", max_length=LIMITS["positive"]),
         entry("negative", _LABELS["negative"], "text", max_length=LIMITS["negative"]),
     ]
-    if mode == EDIT:
+    if mode in EDITS:
         shown[1]["label"] = "What to change"
     elif mode == "rework":
         rework = descriptors(_REWORK, samplers=samplers, defaults=values, locked=locked)
@@ -323,7 +312,7 @@ class PromptEditHandler(ControlHandler):
         return [
             _descriptor_set("regenerate"),
             _descriptor_set("rework", samplers=samplers, target=f"{ACTION}_rework"),
-            _descriptor_set(EDIT, target=f"{ACTION}_{EDIT}"),
+            *(_descriptor_set(mode, target=f"{ACTION}_{mode}") for mode in EDITS),
         ]
 
     def compile_action(
@@ -351,21 +340,21 @@ class PromptEditHandler(ControlHandler):
         edits, requested = take_edits(requested)
         if edits is not None and words:
             raise ActionRefused("setting_invalid")
-        if mode == EDIT and edits is not None:
+        if mode in EDITS and edits is not None:
             raise ActionRefused("setting_invalid")  # word edits change a prompt, not an instruction
         batch = _Batch.of(options.batch) if edits is not None else None
         source, why_not = self._source(context, path, digest)
         mode = mode or ("regenerate" if source is not None else "rework")
-        modes = tuple(MODES) if source is not None else ("rework", EDIT)
+        modes = tuple(MODES) if source is not None else ("rework", *EDITS)
         # A model that cannot img2img its own picture is not offered "Rework this picture"; the note says why.
         unreworkable = source is not None and _img2img_refused(context.host, path)
         if unreworkable:
-            modes = ("regenerate", EDIT)
+            modes = ("regenerate", *EDITS)
         try:
-            if mode == EDIT:
-                from src.app.phone_control.prompt_picture_edit import ideogram46_edit
+            if mode in EDITS:
+                from src.app.phone_control.prompt_picture_edit import picture_edit
 
-                return ideogram46_edit(context, path, digest, words, requested, modes)
+                return picture_edit(mode, context, path, digest, words, requested, modes)
             if mode == "rework":
                 return self._rework(
                     context, path, digest, words, requested, modes, why_not, edits, batch

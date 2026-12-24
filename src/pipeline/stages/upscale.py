@@ -16,10 +16,17 @@ from requests import HTTPError  # type: ignore[import-untyped]
 from src.api.client import WebUIGenerationOutcomeUnknownError, WebUIUnavailableError
 from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.controller.runtime_state import CancellationError
+from src.pipeline.card_settings import (
+    BATCH_REQUEST_KEY,
+    FACE_RESTORER_KEY,
+    REDRAW_UPSCALER_KEY,
+    UPSCALER_TILE_KEY,
+)
 from src.pipeline.image_performance import observe_cleanup
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason
 from src.pipeline.runtime_admission import PipelineStageError, attach_runtime_warning
 from src.pipeline.stage_artifact_writer import extract_stage_history, unique_image_path
+from src.pipeline.stages.upscale_extras import send_extras_upscale
 from src.prompting.prompt_optimizer_registry import (
     build_prompt_optimizer_analysis_record,
     build_prompt_optimizer_v3_record_from_prompts,
@@ -122,6 +129,7 @@ def run_upscale_stage(
         pressure_assessment: dict[str, Any] | None = None
         runtime_admission: dict[str, Any] | None = None
         entry_drift_warning: dict[str, Any] | None = None
+        setting_warnings: list[dict[str, Any]] = []
 
         # Pre-upscale memory management (upscale is memory-intensive)
         try:
@@ -216,6 +224,13 @@ def run_upscale_stage(
             if requested_vae:
                 payload["sd_vae"] = requested_vae
                 override_settings["sd_vae"] = requested_vae
+            if config.get(REDRAW_UPSCALER_KEY):
+                override_settings["upscaler_for_img2img"] = config[REDRAW_UPSCALER_KEY]
+            if config.get(UPSCALER_TILE_KEY):
+                override_settings["ESRGAN_tile"] = int(config[UPSCALER_TILE_KEY])
+            if config.get(FACE_RESTORER_KEY):
+                payload["restore_faces"] = True
+                override_settings["face_restoration_model"] = config[FACE_RESTORER_KEY]
             if override_settings:
                 payload["override_settings"] = override_settings
             entry_drift_warning = self._check_model_drift(
@@ -339,15 +354,20 @@ def run_upscale_stage(
             # upscale above (pressure, launch policy, runtime admission with its connection probe and recovery)
             # and the entry drift check; the client applies UPSCALE_RETRY_POLICY and its own timeout. The parts it
             # skips do not apply to extras: the txt2img/img2img payload validator and /progress stall polling.
-            response = self.client.upscale_image(
+            extras_request = {
+                "upscaler": upscaler,
+                "upscaling_resize": upscaling_resize,
+                "gfpgan_visibility": gfpgan_vis,
+                "codeformer_visibility": codeformer_vis,
+                "codeformer_weight": codeformer_weight,
+            }
+            response, setting_warnings = send_extras_upscale(
+                self,
+                config=config,
+                input_path=input_image_path,
                 image_base64=input_image_b64,
-                upscaler=upscaler,
-                upscaling_resize=upscaling_resize,
-                gfpgan_visibility=gfpgan_vis,
-                codeformer_visibility=codeformer_vis,
-                codeformer_weight=codeformer_weight,
-                timeout=300.0,
-                raise_on_error=True,
+                size=(orig_width, orig_height) if orig_width and orig_height else None,
+                request=extras_request,
             )
             stage_duration_ms = int((time.monotonic() - stage_start) * 1000)
             response_key = "image"
@@ -380,11 +400,12 @@ def run_upscale_stage(
             # Single-image mode doesn't have full payload - include all relevant params
             # BUGFIX: Include steps, sampler, scheduler, denoise in manifest for single mode
             config_dict = {
-                "upscaler": upscaler,
-                "upscaling_resize": upscaling_resize,
-                "gfpgan_visibility": gfpgan_vis,
-                "codeformer_visibility": codeformer_vis,
-                "codeformer_weight": codeformer_weight,
+                **extras_request,
+                **{
+                    key: config[key]
+                    for key in (UPSCALER_TILE_KEY, FACE_RESTORER_KEY, BATCH_REQUEST_KEY)
+                    if config.get(key)
+                },
                 "steps": config.get("steps", 20),
                 "denoising_strength": config.get("denoising_strength", 0.35),
                 "sampler_name": config.get("sampler_name", "Euler a"),
@@ -459,6 +480,8 @@ def run_upscale_stage(
             else None,
         )
         attach_runtime_warning(metadata, entry_drift_warning)
+        for setting_warning in setting_warnings:
+            attach_runtime_warning(metadata, setting_warning)
         attach_runtime_warning(
             metadata,
             self._check_model_drift(

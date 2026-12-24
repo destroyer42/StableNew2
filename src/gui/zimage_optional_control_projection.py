@@ -15,6 +15,7 @@ from typing import Any
 
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_IDS
 from src.prompting.pack_model_settings import uses_global_negative
+from src.prompting.pack_target_readiness import job_negatives
 
 
 class ZImageOptionalControlProjection:
@@ -25,6 +26,11 @@ class ZImageOptionalControlProjection:
         self._lora_slot = False
         self._upscale_slot = False
         self._clip_draft: Any = None
+        if prompt_tab is not None and hasattr(sidebar, "get_global_negative_config"):
+            # The Prompt tab's pack check judges the negative a new job would send, sidebar words included.
+            prompt_tab.job_negatives = lambda: job_negatives(
+                sidebar.config_manager, sidebar.get_global_negative_config()
+            )
 
     def _roots(self, lora_slot: bool, upscale_slot: bool = False) -> list[Any]:
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)

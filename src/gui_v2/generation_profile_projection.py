@@ -83,25 +83,26 @@ def _option_index(options: tuple[ProfileOption, ...], ref: ProfileRef | None) ->
 
 
 def evidence_text(profile: GenerationProfile) -> str:
-    """Per-setting source classes and reasons, with the values that are deliberately missing."""
+    """The profile's values, one line per source, and one line for everything it says nothing about."""
 
     lines = [f"{profile.name} (revision {profile.revision})"]
+    groups: dict[str, list[str]] = {}
     for key in SETTING_KEYS:
-        name = _SETTING_NAMES[key]
-        if key in profile.settings:
-            value = profile.settings[key]
-            shown = "model default" if value == "" else str(value)
-            note = profile.evidence_for(key)
-            if note is None:
-                lines.append(f"  {name}: {shown}")
-                continue
-            label = SOURCE_LABELS.get(note.source_class, note.source_class)
-            citation = f" - {note.citation}" if note.citation else ""
-            lines.append(f"  {name}: {shown} [{label}]{citation}")
-            if note.rationale:
-                lines.append(f"      {note.rationale}")
-        elif key in profile.unavailable:
-            lines.append(f"  {name}: no recommendation - {profile.unavailable[key]}")
+        if key not in profile.settings:
+            continue
+        value = profile.settings[key]
+        note = profile.evidence_for(key)
+        source = ""
+        if note is not None:
+            why = note.citation or note.rationale
+            source = f" [{SOURCE_LABELS.get(note.source_class, note.source_class)}]"
+            source += f" - {why}" if why else ""
+        shown = "model default" if value == "" else value
+        groups.setdefault(source, []).append(f"{_SETTING_NAMES[key]}: {shown}")
+    lines.extend(f"{', '.join(values)}{source}" for source, values in groups.items())
+    silent = [_SETTING_NAMES[key] for key in SETTING_KEYS if key in profile.unavailable]
+    if silent:
+        lines.append(f"No recommendation, yours stay: {', '.join(silent)}.")
     reviewed = sorted({note.reviewed_on for note in profile.evidence if note.reviewed_on})
     if reviewed:
         lines.append(f"Sources reviewed {', '.join(reviewed)}.")

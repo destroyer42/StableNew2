@@ -6,6 +6,7 @@ import hashlib
 import json
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image, ImageDraw
@@ -495,3 +496,25 @@ def test_a_job_goes_through_the_queue_and_its_pass_record_is_read_back(
     assert row["facepass"] == {"seen": engine}
     assert Path(row["output"]).name.endswith("-adetailer.png")
     assert Path(row["output"]).is_relative_to(tmp_path / "output")
+
+
+@pytest.mark.parametrize("port", [7871, 8000])
+def test_a_running_engine_is_seen_on_its_configured_port(
+    tmp_path: Path, monkeypatch, port: int
+) -> None:
+    import psutil
+
+    from src.video import comfy_process_manager
+
+    monkeypatch.setattr(
+        comfy_process_manager,
+        "build_default_comfy_process_config",
+        lambda: SimpleNamespace(base_url="http://127.0.0.1:8000"),
+    )
+    listening = [SimpleNamespace(status="LISTEN", laddr=SimpleNamespace(port=port))]
+    monkeypatch.setattr(psutil, "net_connections", lambda kind: listening)
+    engines = run_mod.AppEngines({}, tmp_path, {"endpoint": "http://127.0.0.1:7871"})
+    with pytest.raises(plan_mod.PlanRefused, match=str(port)):
+        engines.require_stopped()
+    listening.clear()
+    engines.require_stopped()

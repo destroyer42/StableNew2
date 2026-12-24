@@ -31,6 +31,7 @@ from src.pipeline import adetailer_character_lora, config_contract_v26
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.batch_extras_fit import ExtrasFit
+from src.pipeline.card_settings import hires_request_settings, upscale_stage_extra
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
@@ -40,6 +41,7 @@ from src.pipeline.config_contract_v26 import (
 )
 from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
+from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2, config_mapping, stage_prompt_info
 from src.pipeline.job_models_v2 import (
@@ -602,11 +604,12 @@ class PromptPackNormalizedJobBuilder:
         matrix_variant_index, matrix_variant_count = prepared.matrix_index, prepared.matrix_count
         randomizer_metadata = entry.randomizer_metadata or {}
         pack_config = {"version": prepared.revision}
+        policy = evidence.policy_for_job(
+            self._selected_model_name(prepared.source_config), prepared.source_config
+        )
         adapted = adapt_pack_intent(
             prepared.intent,
-            evidence.policy_for_job(
-                self._selected_model_name(prepared.source_config), prepared.source_config
-            ),
+            policy,
             lora_resolver=evidence.lora_evidence,
             optimizer_enabled=self._optimizer_enabled(prepared.source_config),
             lora_selection=prepared.selection,
@@ -672,6 +675,9 @@ class PromptPackNormalizedJobBuilder:
         ):
             # LORA-ID-08: the face pass keeps the character LoRA; recorded so a result can be read back.
             provenance_metadata[adetailer_character_lora.PROVENANCE_KEY] = True
+        global_words = record_global_negative(
+            provenance_metadata, policy, adapted.intent, prompt_resolution, entry
+        )
         if prepared.matrix_expansion is not None:
             provenance_metadata["matrix_expansion"] = copy.deepcopy(prepared.matrix_expansion)
         config_for_builder = self._build_config_payload(
@@ -729,7 +735,7 @@ class PromptPackNormalizedJobBuilder:
             record_config = prepared.policy.project_flat(
                 prepare_effective_config(config_mapping(item.config)).config
             )
-            prompt_info = stage_prompt_info(record_config)
+            prompt_info = with_global_negative(stage_prompt_info(record_config), global_words)
             # The expansion numbers variants within one Matrix variant; combine them with the Matrix position.
             inner_variant_total = max(1, int(item.variant_total))
             final_variant_total = max(1, matrix_variant_count) * inner_variant_total
@@ -1174,6 +1180,7 @@ class PromptPackNormalizedJobBuilder:
             "hr_resize_y": txt2img.get("hr_resize_y"),
             "hires_use_base_model": txt2img.get("hires_use_base_model"),
             "hr_checkpoint_name": txt2img.get("hr_checkpoint_name"),
+            **hires_request_settings(txt2img),
             # Add refiner settings only if use_refiner is True
             "use_refiner": txt2img.get("use_refiner", False),
             **(
@@ -1289,16 +1296,7 @@ class PromptPackNormalizedJobBuilder:
                     }
                 )
             if stage == "upscale":
-                extra.update(
-                    {
-                        "upscaler": data.get("upscaler"),
-                        "upscale_mode": data.get("upscale_mode"),
-                        "upscaling_resize": data.get("upscaling_resize"),  # Keep original key name
-                        "gfpgan_visibility": data.get("gfpgan_visibility"),
-                        "codeformer_visibility": data.get("codeformer_visibility"),
-                        "codeformer_weight": data.get("codeformer_weight"),
-                    }
-                )
+                extra.update(upscale_stage_extra(data))
             if stage == "animatediff":
                 # Inert placeholder settings only: they keep the persisted stage entry byte-compatible.
                 extra.update(

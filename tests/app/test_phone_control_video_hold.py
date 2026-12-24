@@ -14,6 +14,7 @@ from src.app.phone_control import queue_ops
 from src.app.phone_control.plan import ControlContext
 from src.app.phone_control.sections import envelope
 from src.app.phone_control.sections_queue import (
+    STRAY_FEATURE,
     VIDEO_HOLD_FEATURE,
     _held,
     queue_section,
@@ -25,6 +26,7 @@ from src.controller.video_backend_hold import (
     HOLD_REMEDY,
     VideoBackendHold,
 )
+from src.utils.stray_engine_process import STOPPED, StrayEngine
 from tests.app.test_phone_control_queue import QueueEnv, refused
 from tests.helpers.review_gateway_fakes import validate_def
 
@@ -131,3 +133,59 @@ def test_the_video_tier_is_for_gateways_that_list_the_feature(env):
     assert tiers[VIDEO_HOLD_FEATURE].build._video is True
     older = [source for source in sources if source.without == VIDEO_HOLD_FEATURE]
     assert len(older) == 1 and older[0].build._video is False
+
+
+STRAY = StrayEngine("Forge", 4711, 1000.0, 2048)
+
+
+def offer_a_leftover_engine(env, outcome: str = STOPPED) -> list[tuple[int, float]]:
+    hold_the_video_backend(env)
+    stopped: list[tuple[int, float]] = []
+
+    def stop(pid: int, created: float) -> str:
+        stopped.append((pid, created))
+        return outcome
+
+    env.jobs.webui_outage.first_aid = SimpleNamespace(stray=lambda: STRAY, stop_stray=stop)
+    return stopped
+
+
+def stray_body(env, *, stray: bool) -> dict:
+    section = queue_section(env.app, batch=True, runtime=True, inbox=True, video=True, stray=stray)
+    payload = envelope(section, utc_now())
+    validate_def(payload["body"], "section_body_queue")
+    return payload["body"]
+
+
+def test_the_leftover_engine_is_shown_beside_the_hold_to_a_gateway_that_takes_it(env):
+    env.add("clip")
+    assert "stray" not in stray_body(env, stray=True)
+    offer_a_leftover_engine(env)
+
+    assert "Forge left over from an earlier StableNew" in stray_body(env, stray=True)["stray"]
+    assert "stray" not in stray_body(env, stray=False)
+    sources = queue_ops.HANDLER.section_sources(ControlContext(app=env.app, ledger=env.ledger))
+    (source,) = [source for source in sources if source.feature == STRAY_FEATURE]
+    assert "stray" in source.build()[0].body
+
+
+def test_stop_stray_stops_the_shown_engine_once_confirmed_and_keeps_the_hold(env):
+    env.add("clip")
+    stopped = offer_a_leftover_engine(env)
+
+    record = env.control("queue_op", {}, op="stop_stray")
+    env.answer(record)
+    assert stopped == []  # prepared only
+
+    env.do("stop_stray")
+    assert stopped == [(4711, 1000.0)]
+    assert env.jobs.job_queue.admission_hold_info() is not None
+
+
+def test_stop_stray_with_nothing_left_over_is_refused(env):
+    env.add("clip")
+    hold_the_video_backend(env)
+
+    record = env.control("queue_op", {}, op="stop_stray")
+
+    assert refused(env.answer(record))[1] == "choice_unavailable"

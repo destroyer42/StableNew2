@@ -19,6 +19,7 @@ from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
 from src.controller.engine_failure_brake import engine_hold_info
+from src.controller.job_service_outage import stray_engine
 from src.gui.view_contracts.job_summary_contract import (
     estimate_job,
     format_estimate,
@@ -52,6 +53,8 @@ INBOX_DECIDE_FEATURE = gateway_flags.QUEUE_INBOX_DECIDE
 #: VIDEO-BACKEND-HOLD-RECHECK: the gateway part that takes ``held: "video"`` (with ``held_reason``) and the ``try_again``
 #: queue op. An older gateway is sent ``held: "gpu"``, the line it knows.
 VIDEO_HOLD_FEATURE = gateway_flags.QUEUE_VIDEO_HOLD
+#: OOM-FIRST-AID: the gateway part that takes ``stray`` and the ``stop_stray`` op.
+STRAY_FEATURE = gateway_flags.QUEUE_STRAY_STOP
 #: PHONE-QUEUE-REORDER: the gateway part that takes ``moves``, ``chip`` and each waiting job's ``time`` in the queue
 #: section. ``moves`` says that this PC takes the ``move_up``, ``move_down`` and ``move_back`` queue ops.
 ORDER_FEATURE = gateway_flags.QUEUE_ORDER
@@ -267,6 +270,7 @@ def queue_section(
     video: bool = False,
     order: bool = False,
     decide: bool = False,
+    stray: bool = False,
     mac: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
@@ -277,6 +281,7 @@ def queue_section(
     ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again.
     ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``.
     ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``.
+    ``stray``: the gateway takes the leftover engine named beside a memory hold.
     ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
@@ -346,6 +351,8 @@ def queue_section(
             shown = engine_hold_info(queue) or {}
             reason = f"{shown.get('reason') or reason}. {shown.get('remedy') or ''}"
         body["held_reason"] = _words(reason, _REASON_LIMIT)
+        if stray and body["held"] == "video" and (left := stray_engine(service)) is not None:
+            body["stray"] = _words(left.label, _DETAIL_LIMIT)
     if inbox and (controls := inbox_controls(app)) is not None:
         found = inbox_batches(controls, decide)
         if found is not None:
@@ -375,6 +382,7 @@ class QueueSectionSource:
         video: bool = False,
         order: bool = False,
         decide: bool = False,
+        stray: bool = False,
         mac: bool = False,
     ) -> None:
         self._context = context
@@ -384,6 +392,7 @@ class QueueSectionSource:
         self._video = video
         self._order = order
         self._decide = decide
+        self._stray = stray
         self._mac = mac
         self._clock = clock
         self._built: datetime | None = None
@@ -411,6 +420,7 @@ class QueueSectionSource:
             video=self._video,
             order=self._order,
             decide=self._decide,
+            stray=self._stray,
             mac=self._mac,
         )
         if section is None:
@@ -427,6 +437,7 @@ __all__ = [
     "MAC_HOLD_FEATURE",
     "ORDER_FEATURE",
     "RUNTIME_HOLD_FEATURE",
+    "STRAY_FEATURE",
     "VIDEO_HOLD_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",

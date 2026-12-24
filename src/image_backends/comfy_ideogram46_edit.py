@@ -23,6 +23,7 @@ from src.image_backends.comfy_ideogram46_profile import (
     validate_ideogram46_config,
 )
 from src.image_backends.comfy_klein_edit import KleinReference, file_sha256, runs_klein_edit
+from src.image_backends.comfy_qwen_edit import runs_qwen_edit
 from src.image_backends.ideogram4_caption import is_authored_caption
 from src.image_backends.image_backend_types import resolve_image_backend_id
 
@@ -196,10 +197,14 @@ def runs_ideogram46_edit(backend_options: Any, stages: Iterable[str]) -> bool:
 
 
 def runs_comfy_edit(backend_options: Any, stages: Iterable[str]) -> bool:
-    """The exceptions to ComfyUI's text-to-image-only stage list: a frozen Klein or Ideogram 4.6 edit."""
+    """The exceptions to ComfyUI's text-to-image-only stage list: a frozen Klein, Ideogram 4.6 or Qwen edit."""
 
     names = tuple(stages)
-    return runs_klein_edit(backend_options, names) or runs_ideogram46_edit(backend_options, names)
+    return (
+        runs_klein_edit(backend_options, names)
+        or runs_ideogram46_edit(backend_options, names)
+        or runs_qwen_edit(backend_options, names)
+    )
 
 
 def edit_output_size(source: KleinReference, *, snapback: bool) -> tuple[int, int]:

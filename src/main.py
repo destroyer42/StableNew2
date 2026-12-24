@@ -49,7 +49,7 @@ from .controller.webui_start_policy import (
     decide_webui_start,
 )
 from .services.runtime_transition_service import webui_endpoint_present
-from .utils import attach_jsonl_log_handler, setup_logging
+from .utils import attach_jsonl_log_handler, resolve_log_path, setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
 from .utils.startup_timing import log_startup_timings
@@ -742,7 +742,7 @@ def main() -> None:
     log_file = os.environ.get("STABLENEW_LOG_FILE")
     debug_shutdown_enabled = os.environ.get("STABLENEW_DEBUG_SHUTDOWN") == "1"
     if log_file is None and debug_shutdown_enabled:
-        diag_dir = Path("logs") / "gui-shutdown"
+        diag_dir = resolve_log_path(Path("logs") / "gui-shutdown")
         diag_dir.mkdir(parents=True, exist_ok=True)
         timestamp = time.strftime("%Y%m%d-%H%M%S")
         log_file = str(diag_dir / f"gui-shutdown-{timestamp}.log")
@@ -756,7 +756,7 @@ def main() -> None:
     # Optional V2.5 file-access logging, controlled by env var
     file_access_logger = None
     if os.environ.get("STABLENEW_FILE_ACCESS_LOG") == "1":
-        logs_dir = Path("logs") / "file_access"
+        logs_dir = resolve_log_path(Path("logs") / "file_access")
         logs_dir.mkdir(parents=True, exist_ok=True)
         log_path = logs_dir / f"file_access-{int(time.time())}.jsonl"
         file_access_logger = FileAccessLogger(log_path)

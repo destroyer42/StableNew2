@@ -9,25 +9,25 @@ where: "PC: Pipeline tab, Upscale card."
 settings:
   - id: image.upscale.mode
     name: Mode
-    what: "single or batch. At present both enlarge each picture the same way."
+    what: "single enlarges one picture at a time. batch sends up to 8 of the same size together; they look the same. img2img redraws the picture at the new size."
   - id: image.upscale.steps
     name: Steps
-    what: "Steps for a redraw while upscaling. The single and batch modes of this card do not redraw, so it has no effect there."
+    what: "Steps of the redraw in img2img mode. single and batch do not redraw, so it is off there."
   - id: image.upscale.denoise
     name: Denoise
-    what: "How much a redraw may change while upscaling. The single and batch modes of this card do not redraw, so it has no effect there."
+    what: "How much the redraw in img2img mode may change. single and batch do not redraw, so it is off there."
   - id: image.upscale.scale
     name: Scale
     what: "The overall upscale multiplier: how many times wider and higher the picture gets. Large ones use much more memory, so check Final size."
   - id: image.upscale.tile_size
     name: Tile size
-    what: "Meant to set the size of the pieces the picture is enlarged in. The job does not read it at present."
+    what: "The size in pixels of the pieces the picture is enlarged in. 0 keeps the engine's own. Smaller needs less graphics memory but takes longer."
   - id: image.upscale.face_restore
     name: Face restore
-    what: "Meant to repair faces after enlarging. The job does not read this choice at present, so nothing changes."
+    what: "Repairs faces in the enlarged picture. Forge does this only in img2img mode; in single and batch it ignores it and the job says so."
   - id: image.upscale.face_restore_method
     name: Face restore method
-    what: "CodeFormer or GFPGAN. The job does not read this choice at present."
+    what: "The repair model: CodeFormer or GFPGAN. Used only with Face restore on."
   - id: image.upscale.final_size
     name: Final size
     what: "Read only: the size after the scale. Check it before queueing a big job."

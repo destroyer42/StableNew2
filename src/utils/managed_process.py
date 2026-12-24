@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, BinaryIO
 
+from src.utils.log_paths import resolve_log_path
 from src.utils.process_container_v2 import (
     NullProcessContainer,
     ProcessContainer,
@@ -303,7 +304,7 @@ def launch_contained(
     provably start inside the job. Where ``required`` and containment cannot be established (no container, no
     suspended-start support when ``require_suspended``, an assignment the OS refuses or that raises, a resume the OS
     refuses) the child is not left running and ``ContainmentError`` is raised. ``popen_kwargs`` go to ``subprocess.Popen``
-    unchanged.
+    unchanged, but for the owner token in ``env``: this application's own, never one inherited from another launch.
 
     Raises ``OSError`` when the child cannot launch at all."""
 
@@ -331,6 +332,10 @@ def launch_contained(
     if suspended:
         creationflags |= _CREATE_SUSPENDED
     popen_kwargs["creationflags"] = creationflags if os.name == "nt" else 0
+    env = popen_kwargs.get("env")
+    if env is not None and not str(env.get(OWNER_TOKEN_ENV, "")).startswith(f"{os.getpid()}-"):
+        # Once this application is gone, the proof that the child was its own (``stray_engine_process``).
+        popen_kwargs["env"] = {**env, OWNER_TOKEN_ENV: f"{os.getpid()}-{uuid.uuid4().hex}"}
 
     process: subprocess.Popen[Any] | None = None
     created: list[Any] = []
@@ -762,7 +767,7 @@ class RotatingTextLog:
     """A size-capped text log: at ``max_bytes`` the file rotates to ``.1`` (older ones shift, ``backups`` are kept)."""
 
     def __init__(self, path: Path, *, max_bytes: int, backups: int) -> None:
-        self._path = Path(path)
+        self._path = resolve_log_path(path)
         self._max_bytes = max(1024, int(max_bytes))
         self._backups = max(0, int(backups))
         self._lock = threading.Lock()

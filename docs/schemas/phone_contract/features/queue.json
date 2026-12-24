@@ -7,6 +7,7 @@
     "queue_inbox",
     "queue_order",
     "queue_inbox_decide",
+    "queue_stray_stop",
     "queue_mac_hold"
   ],
   "controls": {
@@ -82,6 +83,7 @@
             "resume",
             "hold",
             "try_again",
+            "stop_stray",
             "inbox_approve",
             "inbox_cancel",
             "mac_check",
@@ -208,6 +210,13 @@
             "runtime",
             "video"
           ]
+        },
+        "stray": {
+          "description": "OOM-FIRST-AID: beside a memory hold, a leftover engine of an earlier StableNew that stop_stray may stop.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[^\\\\/]*$"
         },
         "held_reason": {
           "type": "string",

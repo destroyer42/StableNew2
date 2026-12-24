@@ -9,17 +9,24 @@ so. This row names that, and its button is the one "Try again" call the phone's 
 again, and a start that fails once more puts the hold back. The repeated-failure
 hold (``engine_failure_brake``) shows here too. The row reads only the queue's in-memory hold record, so it
 is hidden for every other hold and while a GPU quarantine is in force (that one is released in Readiness).
+
+After a hold for memory (``memory_first_aid``) the row also names a leftover engine of an earlier StableNew, if there is
+one, with "Stop it". That asks first, and runs beside the window; the next refresh tells how it went.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from typing import Any
 
 from src.controller.engine_failure_brake import engine_hold_info
-from src.controller.job_service_outage import try_video_backend_again
+from src.controller.job_service_outage import (
+    stop_stray_engine,
+    stray_engine,
+    try_video_backend_again,
+)
 from src.controller.video_backend_hold import (
     GPU_QUARANTINED,
     TRIED,
@@ -30,12 +37,23 @@ from src.gui.theme_v2 import (
     SURFACE_FRAME_STYLE,
 )
 from src.gui.tooltip import attach_tooltip
+from src.utils.stray_engine_process import FAILED, GONE, STOPPED, StrayEngine
+from src.utils.thread_registry import get_thread_registry
 
 REFRESH_MS = 2000
 MESSAGES = {
     TRIED: "Trying again with the next waiting job",
     GPU_QUARANTINED: "The GPU is quarantined; confirm recovery in Readiness first",
 }
+STRAY_MESSAGES = {
+    STOPPED: "The leftover engine was stopped",
+    GONE: "The leftover engine was already gone",
+    FAILED: "The leftover engine could not be stopped",
+}
+
+
+def _ask(parent: tk.Misc, title: str, message: str) -> bool:
+    return bool(messagebox.askyesno(title, message, parent=parent))
 
 
 class BackendHoldRow(ttk.Frame):
@@ -48,11 +66,16 @@ class BackendHoldRow(ttk.Frame):
         controller: Any | None,
         anchor: tk.Misc | None = None,
         on_message: Callable[[str, str], None] | None = None,
+        confirm: Callable[[tk.Misc, str, str], bool] = _ask,
     ) -> None:
         super().__init__(master, style=SURFACE_FRAME_STYLE)
         self.controller = controller
         self._anchor = anchor
         self._on_message = on_message
+        self._confirm = confirm
+        self._stray: StrayEngine | None = None
+        self._stopping = False
+        self._stopped: list[str] = []  # filled beside the window, read by refresh
         self._visible = False
         self._after_id: str | None = None
         self.title = ttk.Label(
@@ -72,6 +95,18 @@ class BackendHoldRow(ttk.Frame):
             "Let the next waiting job try again. If it still fails the same way, the jobs are held again "
             "and nothing else is lost. This does not touch a GPU quarantine.",
         )
+        self.stop_stray_button = ttk.Button(
+            self,
+            text="Stop it",
+            style=SECONDARY_BUTTON_STYLE,
+            width=10,
+            command=self._on_stop_stray,
+        )
+        attach_tooltip(
+            self.stop_stray_button,
+            "Stop the leftover engine named here. It was started by a StableNew that no longer runs. "
+            "StableNew asks first and checks again that it is the same process.",
+        )
         self.bind("<Destroy>", self._on_destroy, add="+")
 
     # -- state -----------------------------------------------------------------------------------
@@ -89,8 +124,21 @@ class BackendHoldRow(ttk.Frame):
         """Show or hide the row from the queue's hold; returns whether it is shown."""
 
         info = self.read()
+        if self._stopped:
+            outcome = self._stopped.pop()
+            self._stopping = False
+            self._say(STRAY_MESSAGES[outcome], "info" if outcome == STOPPED else "warning")
+        service = self._service()
+        self._stray = stray_engine(service) if info is not None and service is not None else None
         if info is not None:
-            self.title.configure(text=f"{info['reason']}. {info['remedy']}.")
+            text = f"{info['reason']}. {info['remedy']}."
+            if self._stray is not None:
+                text += f"\n{self._stray.label}."
+            self.title.configure(text=text)
+        if self._stray is not None and not self._stopping:
+            self.stop_stray_button.pack(side="right", padx=(0, 6))
+        else:
+            self.stop_stray_button.pack_forget()
         self._set_visible(info is not None)
         return info is not None
 
@@ -149,6 +197,24 @@ class BackendHoldRow(ttk.Frame):
             "info" if outcome == TRIED else "warning",
         )
         self.refresh()
+
+    def _on_stop_stray(self) -> None:
+        service, stray = self._service(), self._stray
+        if service is None or stray is None or self._stopping:
+            return
+        if not self._confirm(self, "Stop the leftover engine", f"Stop {stray.label}?"):
+            return
+        self._stopping = True
+        self.stop_stray_button.pack_forget()
+
+        def stop() -> None:
+            outcome = FAILED
+            try:
+                outcome = stop_stray_engine(service, stray)
+            finally:
+                self._stopped.append(outcome)
+
+        get_thread_registry().spawn(target=stop, name="stop-leftover-engine", purpose="stop stray")
 
 
 __all__ = ["BackendHoldRow"]

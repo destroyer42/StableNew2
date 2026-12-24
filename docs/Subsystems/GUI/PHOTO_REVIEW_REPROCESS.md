@@ -42,7 +42,7 @@ Nothing in these surfaces may build a backend payload, call a runner, or add a q
 
 `VALID_REPROCESS_STAGES` also lists `svd_native` and `video_workflow` (a request for `animatediff` is refused with `AnimateDiffRetiredError`; its execution is retired): this builder is shared with the video paths (`src/controller/svd_controller.py`, `src/video/video_workflow_njr_builder.py`, `src/curation/curation_workflow_builder.py`). The Review path restricts stages to `adetailer`, `upscale`, `img2img` before calling it.
 
-An edit is explicit, never inferred: `with_klein_edit_request` marks sources with `KLEIN_EDIT_METADATA_KEY`; `prepare_klein_edit_item` (`klein_edit_reprocess.py`) freezes `latest_klein_profile()` (one image, img2img only, empty config and negative, source SHA-256) and forces group size 1. The [Ideogram 4.6 edit](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md) is its sibling.
+An edit is explicit: `with_klein_edit_request` sets `KLEIN_EDIT_METADATA_KEY`; `prepare_klein_edit_item` (`klein_edit_reprocess.py`) freezes `latest_klein_profile()` (one image, img2img, no config or negative, source SHA-256), group size 1. Siblings: [Ideogram 4.6](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md), [Qwen](../../work_packages/QWEN-EDIT-APP_one_picture_edit.md).
 
 ### 2.2 Who calls it
 

@@ -28,12 +28,13 @@ const DONE = {
   inbox_approve: "Batch approved",
   inbox_cancel: "Batch cancelled",
   try_again: "Trying again",
+  stop_stray: "Leftover engine stopped",
   mac_check: "The PC is looking at the Mac",
   mac_release: "Released",
   mac_release_unreadable: "Released",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch", mac_check: "Check again", mac_release: "Release", mac_release_unreadable: "Release anyway" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", stop_stray: "Stop it", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch", mac_check: "Check again", mac_release: "Release", mac_release_unreadable: "Release anyway" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -70,6 +71,12 @@ const REFUSED_MAC = {
   operation_unsupported: "The PC cannot do that for this job now. Look at ComfyUI on the Mac.",
 };
 
+// OOM-FIRST-AID: the leftover engine is always shown first; stopping it cannot be undone.
+const REFUSED_STRAY = {
+  choice_unavailable: "That engine is already gone.",
+  operation_unsupported: "The PC could not stop that engine.",
+};
+
 const refusal = (answer, table = null) =>
   (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -79,7 +86,7 @@ export async function run({ op, then, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
   const deciding = Object.hasOwn(REFUSED_DECIDE, op);
   const releasing = op.startsWith("mac_release");
-  const table = op.startsWith("mac_") ? REFUSED_MAC : cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : null;
+  const table = op.startsWith("mac_") ? REFUSED_MAC : cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : op === "stop_stray" ? REFUSED_STRAY : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},
@@ -128,7 +135,7 @@ export async function run({ op, then, job, batch, alive, asking, settled }) {
       type: "button",
       class: "primary",
       text: cancelling ? "Cancel waiting jobs" : then ? "Continue" : GO[op],
-      hook: releasing ? "queue.mac-go" : deciding ? "queue.batch-go" : undefined,
+      hook: releasing ? "queue.mac-go" : deciding ? "queue.batch-go" : op === "stop_stray" ? "queue.stray-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();
@@ -153,7 +160,7 @@ export async function run({ op, then, job, batch, alive, asking, settled }) {
     const summary = answer.receipt && answer.receipt.action_summary;
     if (answer.state === "refused" || !summary) return fail(refusal(answer, table));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || cancelling || deciding || releasing || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || cancelling || deciding || releasing || op === "stop_stray" || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }

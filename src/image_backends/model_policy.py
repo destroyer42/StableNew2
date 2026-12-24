@@ -46,6 +46,7 @@ from src.image_backends.comfy_klein_profile import (
     KleinComfyProfile,
     klein_comfy_profile_for_model,
 )
+from src.image_backends.comfy_qwen_edit import QwenEditProfile
 from src.image_backends.comfy_qwen_image_profile import (
     LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
     QwenImageProfile,
@@ -431,6 +432,10 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
         return _ideogram46_policy(profile)
     if isinstance(profile, KleinComfyProfile):
         return _klein_comfy_policy(profile)
+    if isinstance(profile, QwenEditProfile):
+        from src.image_backends.qwen_edit_policy import qwen_edit_policy  # it uses this module
+
+        return qwen_edit_policy(profile)
     if isinstance(profile, Ideogram4Profile):
         return _ideogram4_policy(profile)
     if isinstance(profile, QwenImageProfile):
@@ -649,7 +654,7 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        global_negative_applies=False,
+        global_negative_applies=profile.supports_negative_prompt,
         negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "

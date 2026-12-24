@@ -174,9 +174,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         self.stage_img2img_var = tk.BooleanVar(value=False)
         self.stage_adetailer_var = tk.BooleanVar(value=True)
         self.stage_upscale_var = tk.BooleanVar(value=False)
-        self.klein_edit_var = tk.BooleanVar(value=False)
-        self.ideogram46_edit_var = tk.BooleanVar(value=False)
-        self._klein_snapshot: dict[str, Any] | None = None
+        self._make_single_edit_vars()
         self.prompt_mode_var = tk.StringVar(value="append")
         self.negative_mode_var = tk.StringVar(value="append")
         self._prompt_prev_mode = "append"
@@ -317,10 +315,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         self.stage_img2img_var.trace_add("write", lambda *_: self._refresh_effective_settings())
         self.stage_adetailer_var.trace_add("write", lambda *_: self._refresh_effective_settings())
         self.stage_upscale_var.trace_add("write", lambda *_: self._refresh_effective_settings())
-        self.klein_edit_var.trace_add("write", lambda *_: self._on_klein_edit_toggled())
-        self.klein_edit_var.trace_add("write", lambda *_: self._refresh_effective_settings())
-        self.ideogram46_edit_var.trace_add("write", lambda *_: self._on_ideogram46_edit_toggled())
-        self.ideogram46_edit_var.trace_add("write", lambda *_: self._refresh_effective_settings())
+        self._watch_single_edits()
         self.prompt_text.bind("<KeyRelease>", lambda _e: self._on_prompt_edited())
         self.negative_text.bind("<KeyRelease>", lambda _e: self._on_prompt_edited())
         self._set_readonly_text(self.current_prompt_text, "")
@@ -1191,7 +1186,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         )
         self._build_single_edit_checks(run_box)
         single_note = ttk.Label(run_box, textvariable=self._single_note_var, style="Dark.TLabel")
-        single_note.grid(row=8, column=0, sticky="ew", pady=(6, 0))
+        single_note.grid(row=9, column=0, sticky="ew", pady=(6, 0))
         bind_wraplength(single_note)
         self.rework_button = ttk.Button(
             run_box,
@@ -1199,14 +1194,14 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
             style="Primary.TButton",
             command=self._start_rework,
         )
-        self.rework_button.grid(row=9, column=0, sticky="ew", pady=(8, 0))
+        self.rework_button.grid(row=10, column=0, sticky="ew", pady=(8, 0))
         self._rework_tooltip = attach_tooltip(
             self.rework_button,
             "Preview the marked images with the checked stages and prompt edits, then queue them through the "
             "existing Review path. Nothing is queued until you confirm the preview.",
         )
         reason = ttk.Label(run_box, textvariable=self._rework_reason_var, style="Dark.TLabel")
-        reason.grid(row=10, column=0, sticky="ew", pady=(4, 0))
+        reason.grid(row=11, column=0, sticky="ew", pady=(4, 0))
         bind_wraplength(reason)
         rework.grid_remove()
 
@@ -3424,12 +3419,8 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         if self._active_handoff is not None:
             direct_queue_preview = self._active_handoff.direct_queue_preview
         try:
-            readiness = (
-                self._workflow_adapter.assess_ideogram46_edit()
-                if self.ideogram46_edit_var.get()
-                else self._workflow_adapter.assess_readiness(
-                    preview, single_reference_edit=bool(self.klein_edit_var.get())
-                )
+            readiness = self._comfy_edit_readiness() or self._workflow_adapter.assess_readiness(
+                preview, single_reference_edit=bool(self.klein_edit_var.get())
             )
         except Exception:  # advisory only; the admission boundary still validates
             readiness = None

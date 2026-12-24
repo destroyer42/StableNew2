@@ -17,7 +17,6 @@ from typing import Any
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.comfy_facepass import plan as plan_mod
 
-COMFY_ENDPOINT = "http://127.0.0.1:8188"
 TIMEOUT_SECONDS = 900.0
 
 
@@ -219,6 +218,17 @@ def find_block(node: Any, key: str) -> Any:
     return None
 
 
+def comfy_endpoint() -> str:
+    """Where the app's settings put ComfyUI; the image backend starts it there."""
+
+    from src.video.comfy_process_manager import build_default_comfy_process_config
+
+    config = build_default_comfy_process_config()
+    if config is None or not config.base_url:
+        raise plan_mod.PlanRefused("ComfyUI is not configured on this PC")
+    return config.base_url
+
+
 class AppEngines:
     """Forge under the app's WebUI process manager; ComfyUI is started and released by its own image backend."""
 
@@ -232,7 +242,7 @@ class AppEngines:
 
         ports = {
             int(url.rsplit(":", 1)[1].strip("/"))
-            for url in (self.profile["endpoint"], COMFY_ENDPOINT)
+            for url in (self.profile["endpoint"], comfy_endpoint())
         }
         busy = sorted(
             c.laddr.port

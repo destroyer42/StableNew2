@@ -143,7 +143,9 @@ def test_decision_table(rig, failure, host_state, held, quarantined):
     incident.drain_until_quiet()
     assert _held(incident.queue) is held
     assert incident.queue.is_gpu_quarantined() is quarantined
-    assert incident.statuses(ids) == ["failed", "queued" if held or quarantined else "failed"]
+    # OOM-FIRST-AID: the second memory error in a row holds Forge itself, not the graphics card.
+    waits = held or quarantined or failure is OOM_500
+    assert incident.statuses(ids) == ["failed", "queued" if waits else "failed"]
 
 
 @pytest.mark.parametrize("fault", [None, *AcceleratorFault])

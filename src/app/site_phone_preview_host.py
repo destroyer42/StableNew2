@@ -32,8 +32,10 @@ from src.controller.app_controller_services.pack_run_settings import (
 )
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
+from src.controller.qwen_edit_job import prepare_qwen_edit
 from src.controller.review_batch_service import (
     AdetailerPasses,
+    ReviewBatchPreview,
     prepare_review_batch,
     review_output_dir,
 )
@@ -519,6 +521,18 @@ class PhonePreviewHost:
             ),
             extra_metadata=dict(metadata),
         )
+        return self._one_edit(preview, path, digest)
+
+    def compile_gateway_qwen_edit(
+        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+    ) -> PhonePreviewInput:
+        """QWEN-EDIT-APP: Review's Qwen edit of exactly the image at ``path``, by ``instruction``."""
+
+        preview = prepare_qwen_edit(self._app, path, instruction, metadata=metadata)
+        return self._one_edit(preview, path, digest)
+
+    @staticmethod
+    def _one_edit(preview: ReviewBatchPreview, path: Path, digest: str) -> PhonePreviewInput:
         if preview.blocked or len(preview.jobs) != 1:
             raise SiteOutputError("compile_failed")
         job = preview.jobs[0]

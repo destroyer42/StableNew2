@@ -8,7 +8,7 @@ where: "PC: Pipeline tab, img2img card."
 settings:
   - id: image.denoise.mask_mode
     name: Mask mode
-    what: "The card offers this choice, but the job does not read it at present: changing it has no effect."
+    what: "Only for masks painted in Review with Edit Mask. keep keeps the painted part and changes the rest. The others change the painted part."
 related: [faces.adetailer.denoise, image.hires]
 checked: "2026-12-24"
 ---

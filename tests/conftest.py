@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from src.utils.log_paths import TEST_LOG_DIR_ENV
 from src.utils.settings_storage import resolve_settings_dir
 from tests.helpers import checkout_write_guard, hidden_test_windows, host_isolation
 
@@ -57,6 +58,13 @@ os.environ["STABLENEW_SETTINGS_DIR"] = str(
     Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}"
 )
 
+
+# --- Test runs never log into a live log folder ---------------------------------------------------------------------
+# Every log writer asks ``src.utils.log_paths.resolve_log_path``; with this set, a checkout's ``logs`` and the per-user
+# StableNew folder are replaced by this temporary one. Set at import; child processes and the quiet-run child inherit it.
+os.environ.setdefault(
+    TEST_LOG_DIR_ENV, str(Path(tempfile.gettempdir()) / f"stablenew-test-logs-{os.getpid()}")
+)
 
 # Hidden for the whole session, before collection: module-level ``skipif`` checks must see what the runner would see.
 _HIDDEN_TOOLS = pytest.MonkeyPatch()
@@ -607,6 +615,33 @@ def _hermetic_auto_fit_detection(monkeypatch: pytest.MonkeyPatch) -> None:
         "AutoFitDetector",
         lambda: AutoFitDetector(keypoints=_no_dwpose, library_root=lambda: ""),
     )
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_memory_first_aid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OOM-FIRST-AID: no test unloads or restarts this PC's engines, or reads its processes for a leftover one.
+
+    The first aid then behaves as for an engine StableNew does not own. Its own tests pass a fake ``care``.
+    """
+
+    try:
+        import src.controller.memory_first_aid as first_aid_module
+    except Exception:  # pragma: no cover - isolation must never break collection
+        return
+
+    class _NothingOwned:
+        def __init__(self, *_args: object) -> None: ...
+
+        def unload(self, _engine: str) -> bool:
+            return False
+
+        restart = unload
+
+        def free_mib(self) -> None:
+            return None
+
+    monkeypatch.setattr(first_aid_module, "EngineCare", _NothingOwned)
+    monkeypatch.setattr(first_aid_module, "find_stray_engine", lambda: None)
 
 
 @pytest.fixture(autouse=True)

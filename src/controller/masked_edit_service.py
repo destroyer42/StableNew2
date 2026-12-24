@@ -290,3 +290,11 @@ def build_frozen_edit_preview(
     validate_zimage_njr(job)  # a size it cannot take is said at Preview, not after queueing
     verified_inputs(job.config["img2img"], job.input_image_paths[0], check_original=True)
     return MaskEditPreview(job, source_path)
+
+
+def keeps_painted_part(controller: Any) -> bool:
+    """Whether the img2img card's Mask mode is "keep"; Review's mask editor opens with that choice."""
+
+    read_cards = getattr(controller, "_collect_current_stage_configs", None)
+    card = (read_cards().get("img2img") if read_cards else None) or {}
+    return str(card.get("mask_mode") or "").strip().lower() == "keep"

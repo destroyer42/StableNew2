@@ -67,6 +67,8 @@ from src.image_backends.comfy_image_readiness import (
 )
 from src.image_backends.comfy_klein_leg import KleinComfyLegMixin
 from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
+from src.image_backends.comfy_qwen_edit import frozen_qwen_edit_profile, validate_qwen_edit_njr
+from src.image_backends.comfy_qwen_edit_leg import QwenEditLegMixin
 from src.image_backends.comfy_qwen_image_lora import (
     lora_shape_problem,
     qwen_lora_selection,
@@ -182,7 +184,7 @@ def _sdxl_graph(plan: SdxlComfyPlan) -> ComfySdxlGraph:
     return SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
 
 
-class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin):
+class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin, FacePassLegMixin):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -254,6 +256,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin
     def validate_njr_intent(self, njr: Any, stage_names: list[str]) -> None:
         """Reject work this backend cannot run before the runner dispatches any stage (pure)."""
 
+        if frozen_qwen_edit_profile(getattr(njr, "backend_options", None)) is not None:
+            validate_qwen_edit_njr(njr, list(stage_names))
+            return
         if is_ideogram46_selection(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         ):
@@ -357,6 +362,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin
     # -- execution ---------------------------------------------------------------------------------------------
 
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
+        if frozen_qwen_edit_profile(request.backend_options) is not None:
+            return self._execute_qwen_edit(pipeline, request)
         if is_ideogram46_selection(request.backend_options, request.selected_model):
             return self._execute_ideogram46(pipeline, request)
         if is_klein_comfy_selection(request.backend_options, request.selected_model):
@@ -1182,11 +1189,13 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, FacePassLegMixin
     # -- outputs ----------------------------------------------------------------------------------------------
 
     @staticmethod
-    def _fetch_output(client: Any, entry: Mapping[str, Any], job_dir: Path) -> Path:
+    def _fetch_output(
+        client: Any, entry: Mapping[str, Any], job_dir: Path, *, save_node: str = SAVE_NODE_ID
+    ) -> Path:
         from src.video.comfy_workflow_backend import _is_generated_output
 
         outputs = entry.get("outputs")
-        node = outputs.get(SAVE_NODE_ID) if isinstance(outputs, Mapping) else None
+        node = outputs.get(save_node) if isinstance(outputs, Mapping) else None
         images = node.get("images") if isinstance(node, Mapping) else None
         generated = [
             item for item in images or () if isinstance(item, Mapping) and item.get("filename")

@@ -1,5 +1,5 @@
 // The prompt editor: the picture's full prompt and negative prompt with the settings under them, Regenerate or Rework,
-// or an instruction for an Ideogram 4.6 edit of this exact picture.
+// or an instruction for an Ideogram 4.6 or Qwen edit of this exact picture.
 // The PC compiles and decides. The one request flow (core/flow.js) shows its summary with the prompt diff; only "Queue"
 // admits it.
 // With the PC away the same editor saves the request to wait. Everything from the server is put on screen as text.
@@ -17,16 +17,18 @@ import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
 const OFFER_AFTER_MS = 10000;
-const MODES = { regenerate: "Regenerate", rework: "Rework this picture", edit: "Edit with Ideogram 4.6" };
+const MODES = { regenerate: "Regenerate", rework: "Rework this picture", edit: "Edit with Ideogram 4.6", qwen_edit: "Edit with Qwen" };
+const EDITS = new Set(["edit", "qwen_edit"]); // an instruction for this exact picture
 const ABOUT = {
   regenerate: "A fresh picture from the same settings and seed, with your prompt.",
   rework: "img2img of this picture with your prompt; it keeps the composition.",
   edit: "Ideogram 4.6 changes this exact picture as you say.",
+  qwen_edit: "Qwen changes this exact picture as you say.",
 };
 const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 // An edit takes an instruction, not the picture's prompt: neither box's words belong in the other.
-const crosses = (from, to) => (from === "edit") !== (to === "edit");
+const crosses = (from, to) => EDITS.has(from) !== EDITS.has(to);
 const OWN = new Set(["mode", "positive", "negative"]); // drawn by this editor, not by the settings form
 
 const button = (text, onclick, primary = false) =>
@@ -59,19 +61,19 @@ function answered(item, answer) {
     hint: set.hint || "",
     resolved: answer.receipt.action_summary && answer.receipt.action_summary.settings_resolved,
   };
-  if (found.mode !== "edit") keepPrompts(item, found);
+  if (!EDITS.has(found.mode)) keepPrompts(item, found);
   return { ...found, words: { ...found.base }, values: {} };
 }
 
 // The PC is away: what was last read from it, or empty boxes that keep the picture's own.
 function offline(item, from = {}) {
-  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)), edit: without(settingsFor(`${ACTION}_edit`)) };
+  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)), edit: without(settingsFor(`${ACTION}_edit`)), qwen_edit: without(settingsFor(`${ACTION}_qwen_edit`)) };
   if (!sets.regenerate || !sets.rework) {
     return say("Edit prompt", "The PC is away, and it has not offered prompt editing to this phone yet.");
   }
   const kept = keptPrompts(item);
   const mode = sets[from.mode] ? from.mode : "regenerate";
-  const edit = mode === "edit";
+  const edit = EDITS.has(mode);
   const base = kept && !edit ? kept.base : { positive: "", negative: "" };
   editor({
     item,
@@ -128,7 +130,7 @@ function field(state, name) {
   if (name === "negative" && !state.editable) input.disabled = true;
   input.addEventListener("input", () => (state.words[name] = input.value));
   return el("label", { class: "prompt-field" }, [
-    el("span", { text: state.mode === "edit" ? "What to change" : NAMES[name] }),
+    el("span", { text: EDITS.has(state.mode) ? "What to change" : NAMES[name] }),
     input,
     name === "negative" && !state.editable ? el("span", { class: "muted", text: "This model takes none." }) : null,
   ]);
@@ -166,7 +168,7 @@ function editor(state) {
   const read = () => {
     if (adjust) state.values = adjust.read();
     state.recipe = adjust ? adjust.recipe() : null; // PHONE-CONTROL P5: named for provenance
-    if (state.mode === "edit" && state.words.positive.trim() === "") {
+    if (EDITS.has(state.mode) && state.words.positive.trim() === "") {
       error.textContent = "Say what to change.";
       return null;
     }
@@ -195,7 +197,7 @@ function editor(state) {
       editor({ ...next, words: { ...next.words, ...words } });
     });
   };
-  const edit = state.mode === "edit";
+  const edit = EDITS.has(state.mode);
   const positive = field(state, "positive");
   sheet(
     heading(),
