@@ -41,6 +41,7 @@ from .api.webui_process_manager import (
 )
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
+from .config.app_config import get_jsonl_log_config
 from .controller.job_service_outage import arm_runtime_handoff
 from .controller.webui_start_policy import (
     StartDecision,
@@ -48,7 +49,6 @@ from .controller.webui_start_policy import (
     decide_webui_start,
 )
 from .services.runtime_transition_service import webui_endpoint_present
-from .config.app_config import get_jsonl_log_config
 from .utils import attach_jsonl_log_handler, setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
