@@ -19,6 +19,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from src.pipeline.card_settings import upscale_request_settings
 from src.pipeline.sampling_lock import lock_summary
 from src.utils import image_metadata
 from src.utils.reused_model import reused_model_and_vae
@@ -111,7 +112,14 @@ def fill_reprocess_stage_config(
             "upscale_by": upscale.get("upscale_by") or upscale.get("upscale_factor", 2.0),
             "tile_size": upscale.get("tile_size", 512),
             "denoising_strength": upscale.get("denoising_strength", 0.35),
+            **upscale_request_settings(upscale),
         }
+        if (
+            upscale.get("upscale_mode") == "img2img"
+        ):  # the redraw reads these; the other modes do not
+            for key in ("upscale_mode", "upscaling_resize", "steps", "sampler_name", "scheduler"):
+                if upscale.get(key) is not None:
+                    config["upscale"][key] = upscale[key]
         config["upscale_denoising_strength"] = config["upscale"]["denoising_strength"]
         config["upscaler"] = config["upscale"]["upscaler"]
         config["upscale_factor"] = config["upscale"]["upscale_by"]

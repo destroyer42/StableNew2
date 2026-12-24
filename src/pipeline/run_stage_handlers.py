@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.experiment_naming import build_learning_filename_prefix
+from src.pipeline.card_settings import BATCH_REQUEST_KEY, BATCH_UPCOMING_KEY
 from src.pipeline.image_performance import ImagePerformanceTrace, observe_cleanup
 from src.pipeline.njr_core_v26 import thaw_json
 from src.utils.file_io import build_safe_image_name
@@ -277,9 +278,13 @@ class PerImageStageHandler(StageHandler):
                 )
 
             stage_config = config_dict
+            extra = config_dict.get("extra") or {}
+            if extra.get(BATCH_REQUEST_KEY) and not refinement_enabled:
+                upcoming = {BATCH_UPCOMING_KEY: [str(path) for path in paths[img_idx + 1 :]]}
+                stage_config = {**config_dict, "extra": {**extra, **upcoming}}
             image_refinement_payload: dict[str, Any] | None = None
             if spec.refinement_modes:
-                stage_config = dict(config_dict)
+                stage_config = dict(stage_config)
                 if refinement_enabled:
                     decision_bundle = refinement_service.build_bundle(
                         mode=refinement_mode,

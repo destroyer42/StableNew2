@@ -86,6 +86,8 @@ def module_set_key(names: Sequence[str] | None) -> list[str]:
 class ForgeWebUIClient(SDWebUIClient):
     """``SDWebUIClient`` with Forge Neo's VAE/module contract."""
 
+    extras_face_restore_supported = False
+
     @staticmethod
     def _get_default_adetailer_models() -> list[str]:
         """Detectors to advertise when the endpoint's own list is unavailable: only the managed runtime's accepted set.

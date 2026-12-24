@@ -12,7 +12,7 @@ settings:
     what: "How the picture is enlarged before the second pass. They differ in speed, sharpness and texture."
   - id: image.hires.model
     name: Hires model
-    what: "Meant to use another model for the second pass. The job does not send it at present, so the same model is used."
+    what: "Another model for the second pass. It counts only with Use base model during hires off. Pick one of the same family; loading it takes extra time."
   - id: image.hires.factor
     name: Upscale factor
     what: "How many times wider and higher the second pass makes the picture. More pixels cost more time and memory."
@@ -24,7 +24,7 @@ settings:
     what: "How much the second pass may redraw. Low keeps the picture, high adds detail but can change face, pose or clothes."
   - id: image.hires.use_base_model
     name: Use base model during hires
-    what: "The job does not send this choice at present; the second pass uses the same model either way."
+    what: "On: the second pass uses the same model as the first. Off: it uses the Hires model chosen here."
 related: [image.size, image.upscale]
 checked: "2026-12-24"
 ---

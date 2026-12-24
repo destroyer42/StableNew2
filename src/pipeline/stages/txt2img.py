@@ -14,6 +14,7 @@ from src.conditioning.openpose import ConditioningError
 from src.controller.runtime_state import CancellationError
 from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
 from src.pipeline.backend_setting_evidence import setting_values
+from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.pipeline.global_prompt_policy import txt2img_global_switches
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason
 from src.pipeline.runtime_admission import PipelineStageError
@@ -312,6 +313,10 @@ def run_txt2img_stage(
                     "hr_resize_y": txt2img_config.get("hr_resize_y", 0),
                 }
             )
+            if txt2img_config.get(HIRES_MODEL_KEY):
+                payload["hr_checkpoint_name"] = txt2img_config[HIRES_MODEL_KEY]
+                # Forge: keep the VAE / text encoders of the first pass.
+                payload["hr_additional_modules"] = ["Use same choices"]
             denoising_strength = txt2img_config.get("denoising_strength")
             if denoising_strength is not None:
                 payload["denoising_strength"] = denoising_strength

@@ -310,6 +310,8 @@ class Pipeline:
         self._model_sync_failure_message: str | None = None
         # The first concrete reason a stage of this run produced nothing (N11; see take_no_output_reason).
         self._no_output_reason: str | None = None
+        # Batch upscale: pictures that came back with an earlier one, by input path, with the request that made them.
+        self._upscale_batch_results: dict[str, tuple[dict[str, Any], str]] = {}
         self._stage_policy_engine = StagePolicyEngine()
         # Ports are read at call time, so a test that replaces the client or patches this module's
         # get_global_webui_process_manager / collect_* names is honoured (slice 5).
@@ -333,6 +335,7 @@ class Pipeline:
         self._run_vae_switch_count = 0
         self._model_sync_failure_message = None
         self._no_output_reason = None
+        self._upscale_batch_results.clear()
 
     def take_model_sync_failure(self) -> str | None:
         """Return (and clear) the operator-readable checkpoint-mismatch reason recorded during this run.

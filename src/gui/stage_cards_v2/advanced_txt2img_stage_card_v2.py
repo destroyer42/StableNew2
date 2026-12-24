@@ -20,6 +20,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
+from src.pipeline.card_settings import USE_BASE_MODEL_LABEL
 from src.utils import shared_ranges as ranges
 from src.utils.webui_resource_names import normalize_vae_config_value, vae_names_match
 
@@ -727,7 +728,14 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         return upscalers or ["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"]
 
     # PR-GUI-E: Hires model values builder
-    USE_BASE_MODEL_LABEL = "Use base model"
+    USE_BASE_MODEL_LABEL = USE_BASE_MODEL_LABEL
+
+    def _hires_model_name(self) -> str:
+        """The chosen second-pass model by its real name; as shown while the base model is used, which ignores it."""
+        shown = self.hires_model_var.get().strip()
+        if self.hires_use_base_model_var.get():
+            return shown
+        return self._model_name_map.get(shown, shown)
 
     def _build_hires_model_values(self) -> list[str]:
         """Build list of models for hires selector, with 'Use base model' as default."""
@@ -926,7 +934,15 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         # Hires model override
         hires_model = data.get("hr_checkpoint_name", "")
         if hires_model:
-            self.hires_model_var.set(hires_model)
+            self.hires_model_var.set(
+                next((d for d, n in self._model_name_map.items() if n == hires_model), hires_model)
+            )
+        elif not self.hires_use_base_model_var.get():
+            # Not the model of the pack loaded before this one.
+            self.hires_model_var.set(self.USE_BASE_MODEL_LABEL)
+        self._hires_model_combo.configure(
+            state="disabled" if self.hires_use_base_model_var.get() else "readonly"
+        )
 
     def load_from_config(self, cfg: dict[str, Any]) -> None:
         section = (cfg or {}).get("txt2img", {}) or {}
@@ -1009,9 +1025,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 "hr_second_pass_steps": int(self.hires_steps_var.get() or 0),
                 "denoising_strength": float(self.hires_denoise_var.get() or 0.3),
                 "hires_use_base_model": bool(self.hires_use_base_model_var.get()),
-                "hr_checkpoint_name": self.hires_model_var.get().strip()
-                if self.hires_model_var.get()
-                else "",
+                "hr_checkpoint_name": self._hires_model_name(),
             }
         }
 
@@ -1044,9 +1058,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 "hr_second_pass_steps": int(self.hires_steps_var.get() or 0),
                 "denoising_strength": float(self.hires_denoise_var.get() or 0.3),
                 "hires_use_base_model": bool(self.hires_use_base_model_var.get()),
-                "hr_checkpoint_name": self.hires_model_var.get().strip()
-                if self.hires_model_var.get()
-                else "",
+                "hr_checkpoint_name": self._hires_model_name(),
             }
         }
 

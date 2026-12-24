@@ -8,6 +8,7 @@ from uuid import uuid4
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import apply_model_compile_policy
 from src.pipeline.adetailer_profiles import compile_adetailer
+from src.pipeline.card_settings import hires_request_settings, upscale_request_settings
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
     extract_adaptive_refinement_intent,
@@ -49,6 +50,8 @@ def _stage_config_from_section(stage_type: str, section: dict[str, object] | Non
     )
     if stage_type == "txt2img" and not _txt2img_hires_enabled(data):
         denoising_strength = None
+    if stage_type == "upscale":
+        data.update(upscale_request_settings(data))
     return StageConfig(
         stage_type=stage_type,
         enabled=True,
@@ -69,6 +72,7 @@ def _flatten_txt2img_config(config: dict[str, object]) -> dict[str, object]:
     if not _txt2img_hires_enabled(txt2img):
         for key in _TXT2IMG_INACTIVE_HIRES_KEYS:
             flattened.pop(key, None)
+    flattened.update(hires_request_settings(txt2img))
     for key in ("pipeline", "aesthetic"):
         value = config.get(key)
         if isinstance(value, dict):
