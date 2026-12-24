@@ -9,9 +9,10 @@ from typing import Any
 
 from src.app import phone_upload_media as media
 from src.app.phone_control.plan import Section, SectionSource
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.motion_library.config import load_library_root
 
-FEATURE = "phone_upload"
+FEATURE = gateway_flags.PHONE_UPLOAD
 SECTION = "uploads"
 #: What each purpose takes; the checker holds the bytes to it.
 MEDIA_TYPES: dict[str, tuple[str, ...]] = {

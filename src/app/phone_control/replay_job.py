@@ -42,13 +42,14 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
 )
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 
 log = logging.getLogger(__name__)
 
 ACTION = "replay_job"
 #: The gateway feature (``sync_app.FEATURES``): a PC offers Run again only to a gateway that lists it.
-FEATURE = "replay_job"
+FEATURE = gateway_flags.REPLAY_JOB
 SECTION = "replay"
 SETTINGS_VERSION = 1
 #: What a Variation may change.

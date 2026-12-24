@@ -77,6 +77,7 @@ from src.app.site_video_playback import VIDEO_LIMIT
 from src.pipeline.artifact_contract import OUTPUT_ROLE_RETAINED_SOURCE
 from src.review.stage_groups import EARLIER, FINAL_ONLY
 from src.state.output_routing import ARCHIVE_DIR_NAME
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
@@ -497,7 +498,7 @@ class GatewayPublisher:
     def _batch(self, client: GatewayClient, path: Path) -> Mapping[str, Any] | None:
         """The item's batch, only for a gateway that groups by it (an older one's schema refuses the field)."""
 
-        if self._batch_of is None or "item_batch" not in client.features:
+        if self._batch_of is None or gateway_flags.ITEM_BATCH not in client.features:
             return None
         try:
             return self._batch_of(path)
@@ -510,7 +511,7 @@ class GatewayPublisher:
     ) -> Mapping[str, Any] | None:
         """The item's "More info", only for a gateway that takes it (an older one's schema refuses the field)."""
 
-        if self._info_of is None or "item_info" not in client.features:
+        if self._info_of is None or gateway_flags.ITEM_INFO not in client.features:
             return None
         try:
             info = dict(self._info_of(path, item))
@@ -518,15 +519,15 @@ class GatewayPublisher:
             log.debug("Review gateway publish could not describe an item")
             return None
         # A gateway that knows ``info`` but not the file name would refuse the whole manifest.
-        if "item_file_name" not in client.features:
+        if gateway_flags.ITEM_FILE_NAME not in client.features:
             info.pop("file_name", None)
-        if "rework_settings" not in client.features:  # PHONE-REWORK-KNOBS, likewise
+        if gateway_flags.REWORK_SETTINGS not in client.features:  # PHONE-REWORK-KNOBS, likewise
             info.pop("phone_settings", None)
-        if "clip_helpers" not in client.features:  # PHONE-HELPERS, likewise
+        if gateway_flags.CLIP_HELPERS not in client.features:  # PHONE-HELPERS, likewise
             info.pop("helpers", None)
-        if "clip_source" not in client.features:  # CLIP-REVIEW CR-2, likewise
+        if gateway_flags.CLIP_SOURCE not in client.features:  # CLIP-REVIEW CR-2, likewise
             info.pop("source_image", None)
-        if "item_sound" not in client.features:  # AUDIO-DO-NOW, likewise
+        if gateway_flags.ITEM_SOUND not in client.features:  # AUDIO-DO-NOW, likewise
             info.pop("has_sound", None)
         return info
 
@@ -538,7 +539,7 @@ class GatewayPublisher:
         if (
             self._clip_group_of is None
             or item.kind != "video"
-            or "clip_groups" not in client.features
+            or gateway_flags.CLIP_GROUPS not in client.features
         ):
             return None
         try:
@@ -553,7 +554,7 @@ class GatewayPublisher:
 
         try:
             earlier = earlier_members(facts, self.root, self._ledger.published)
-            if earlier and "item_source" in client.features:
+            if earlier and gateway_flags.ITEM_SOURCE in client.features:
                 client.label_items(
                     [(library_id, source_of(rel, "video")) for library_id, rel, _body in earlier],
                     clip_groups={library_id: body for library_id, _rel, body in earlier},
@@ -621,7 +622,11 @@ class GatewayPublisher:
     ) -> tuple[ItemRef | None, bool]:
         """``(the item an image was made from, whether it had an input that cannot be found)``."""
 
-        if self._input_of is None or item.kind != "image" or "item_input" not in client.features:
+        if (
+            self._input_of is None
+            or item.kind != "image"
+            or gateway_flags.ITEM_INPUT not in client.features
+        ):
             return None, False
         input_path = self._input_of(path)
         if input_path is None:
@@ -849,7 +854,7 @@ class GatewayPublisher:
         Kept in steps, so a stop or an unreachable gateway resumes where it was.
         """
 
-        if "item_withdraw" not in client.features or not self.root.is_dir():
+        if gateway_flags.ITEM_WITHDRAW not in client.features or not self.root.is_dir():
             return
         if self._ledger.get_meta(_SWEEP_DONE) == "done":
             return
@@ -876,7 +881,7 @@ class GatewayPublisher:
         """Once per ledger: tell the gateway the sections of items published before it kept them. Resumes like
         ``withdraw_unpublishable``."""
 
-        if "item_source" not in client.features:
+        if gateway_flags.ITEM_SOURCE not in client.features:
             return
         if self._ledger.get_meta("sections_labelled") == "done":
             return
@@ -903,7 +908,10 @@ class GatewayPublisher:
         carried them, through the sections route. Nothing is published again. Resumes like ``label_published``."""
 
         features = client.features
-        if self._stage_of is None or not {"item_stage_group", "item_source"} <= features:
+        if (
+            self._stage_of is None
+            or not {gateway_flags.ITEM_STAGE_GROUP, gateway_flags.ITEM_SOURCE} <= features
+        ):
             return
         if self._ledger.get_meta(_GROUPS_LABELLED) == "done":
             return
@@ -941,7 +949,10 @@ class GatewayPublisher:
         versions sent so far. Not a decision: the gateway leaves an item with a decision or a waiting request as it
         is, and the files stay on the PC."""
 
-        if self._ledger.stage_versions() != FINAL_ONLY or "item_withdraw" not in client.features:
+        if (
+            self._ledger.stage_versions() != FINAL_ONLY
+            or gateway_flags.ITEM_WITHDRAW not in client.features
+        ):
             return
         if self._ledger.get_meta(EARLIER_WITHDRAWN) == "done":
             return
@@ -1047,7 +1058,7 @@ class GatewayPublisher:
         """Images published before inputs were linked: those made from one are sent again, a few at a time when
         idle, so the gateway can show them side by side."""
 
-        if self._input_of is None or "item_input" not in client.features:
+        if self._input_of is None or gateway_flags.ITEM_INPUT not in client.features:
             return
         for key in self._ledger.without_input_check(limit):
             if cancel.is_set():
@@ -1289,15 +1300,19 @@ class GatewayPublisher:
                 display=_display(item),
                 batch=self._batch(client, path),
                 # Only for a gateway that takes it: an older one's schema refuses the field.
-                parent=ItemRef(*parent) if parent and "item_parent" in client.features else None,
-                source=source_of(item.path, item.kind) if "item_source" in client.features else "",
+                parent=ItemRef(*parent)
+                if parent and gateway_flags.ITEM_PARENT in client.features
+                else None,
+                source=source_of(item.path, item.kind)
+                if gateway_flags.ITEM_SOURCE in client.features
+                else "",
                 made_from=made_from,
                 made_from_missing=missing_input,
                 info=self._info(client, path, item),
                 # REVIEW-LANES: only for a gateway that groups them; an older one's schema refuses the field.
                 stage_group=(
                     member.manifest()
-                    if member is not None and "item_stage_group" in client.features
+                    if member is not None and gateway_flags.ITEM_STAGE_GROUP in client.features
                     else None
                 ),
                 # CLIP-REVIEW CR-3: likewise, only for a gateway that lists clip_groups.
@@ -1320,7 +1335,7 @@ class GatewayPublisher:
         if item.kind == "image":
             self._ledger.set_stage_member(key, member)
             self._ledger.set_rendition(key)
-            if "item_input" in client.features:
+            if gateway_flags.ITEM_INPUT in client.features:
                 self._ledger.set_input_checked(key)
         else:
             self._record_clip(key, digest, extra, reused)

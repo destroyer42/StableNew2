@@ -19,6 +19,7 @@ from typing import Any, Final
 
 from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import ActionRefused
+from src.utils import review_gateway_flags as gateway_flags
 from src.video.wan_helper_loras import (
     HALVES,
     HELPER_WORKFLOWS,
@@ -29,7 +30,7 @@ from src.video.wan_helper_loras import (
 )
 
 #: The gateway part that takes the catalog in the ``engines`` section and ``info.helpers``.
-HELPERS_FEATURE: Final = "clip_helpers"
+HELPERS_FEATURE: Final = gateway_flags.CLIP_HELPERS
 #: The step the phone's strength controls move in.
 STRENGTH_STEP: Final = 0.1
 NO_HELPER: Final = "none"
