@@ -51,6 +51,10 @@ from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projec
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
+#: What a job forgets when it goes back to waiting.
+_NOT_RUN: dict[str, Any] = {"progress": 0.0} | dict.fromkeys(
+    ("eta_seconds", "error_message", "error_envelope", "result")
+)
 
 #: Repository setting that persists the GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180).
 GPU_QUARANTINE_SETTING = "gpu_dispatch_quarantine"
@@ -998,15 +1002,7 @@ class JobQueue(DispatchSlot):
             self._queue = kept
 
     def _commit_return(self, job: Job, action: str, *, counter: int | None, **reset: Any) -> None:
-        candidate = self._candidate(
-            job,
-            progress=0.0,
-            eta_seconds=None,
-            error_message=None,
-            error_envelope=None,
-            result=None,
-            **reset,
-        )
+        candidate = self._candidate(job, **_NOT_RUN, **reset)
         candidate.execution_metadata.last_control_action = action
         candidate.execution_metadata.return_to_queue_count += 1
         self._commit_transition(

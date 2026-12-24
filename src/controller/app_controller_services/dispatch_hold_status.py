@@ -20,9 +20,7 @@ WEBUI_HINT = "waiting for the WebUI to prove ready again"
 FORGE_WAIT_HINT = "with autostart on, it starts by itself when their turn comes"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
-MAC_WAIT_HINT = (
-    "nothing was sent and they never run on this PC; StableNew asks again by itself, at most 10 minutes later"
-)
+MAC_WAIT_HINT = "nothing was sent and they never run on this PC; StableNew asks again by itself, at most 10 minutes later"
 WORKER_HINT = (
     "they never run on this PC. In Engine Settings, open Mac pilot and press Save to start the Mac route "
     "with the same approval, or cancel them"
