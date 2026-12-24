@@ -107,7 +107,6 @@ class WebUIOutageCoordinator:
         release_interval_s: float = 2.0,
         recovery_budget: int = DEFAULT_RECOVERY_BUDGET,
         admission_assess: AdmissionAssess | None = None,
-        memory_recorder: MemoryFailureRecorder | None = None,
     ) -> None:
         self._queue = job_queue
         self._probe = probe or default_webui_probe
@@ -116,7 +115,7 @@ class WebUIOutageCoordinator:
         )
         self._video = VideoBackendHold(job_queue)
         self._brake = EngineFailureBrake(job_queue)
-        self._memory = memory_recorder or MemoryFailureRecorder()
+        self._memory = MemoryFailureRecorder()
         self._manager_getter = manager_getter or _default_manager
         self._clock = clock
         self._release_interval_s = max(0.0, float(release_interval_s))
@@ -179,9 +178,8 @@ class WebUIOutageCoordinator:
     # -- assessment -------------------------------------------------------------------------------------------------
 
     def observe_success(self, job: Any) -> None:
-        self._video.observe_success(job)
-        self._brake.observe_success(job)
-        self._memory.note_finished(job)
+        for observer in (self._video, self._brake, self._memory):
+            observer.observe_success(job)
 
     def close(self, timeout_s: float = 2.0) -> None:  # terminal: ends the hold's re-check timer
         self._video.close(timeout_s)
@@ -198,20 +196,12 @@ class WebUIOutageCoordinator:
     ) -> OutageDecision:
         """Outages first; a failure no outage explains then counts towards the engine's failure brake."""
 
-        try:
-            return self._decide(job, result=result, exc=exc)
-        finally:
-            # Recording only, and after the decision: its seconds must not count towards the brake's time limit.
-            self._memory.record_failure(job, result=result, exc=exc)
-
-    def _decide(
-        self, job: Any, *, result: dict[str, Any] | None, exc: BaseException | None
-    ) -> OutageDecision:
-        decision = self._assess_outage(job, result=result, exc=exc)
-        if decision.requeue or decision.outage_confirmed or self._fenced():
-            return decision
-        returned = self._brake.assess(job, result=result, exc=exc)
-        return decision if returned is None else OutageDecision(returned, requeue=True)
+        with self._memory.recording_after(job, result=result, exc=exc):
+            decision = self._assess_outage(job, result=result, exc=exc)
+            if decision.requeue or decision.outage_confirmed or self._fenced():
+                return decision
+            returned = self._brake.assess(job, result=result, exc=exc)
+            return decision if returned is None else OutageDecision(returned, requeue=True)
 
     def _assess_outage(
         self, job: Any, *, result: dict[str, Any] | None, exc: BaseException | None
@@ -509,7 +499,6 @@ class WebUIOutageCoordinator:
         from src.controller.webui_runtime_handoff import WebUIRuntimeHandoff
         from src.controller.webui_runtime_handoff_gate import RuntimeHandoffGate
 
-        self._memory.read_driver_at_start()
         self._gate = RuntimeHandoffGate(
             self._queue,
             handoff or WebUIRuntimeHandoff(),

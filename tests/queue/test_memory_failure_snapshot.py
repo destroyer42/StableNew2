@@ -163,10 +163,8 @@ def test_holds_and_results_are_the_same_whatever_the_snapshot_does(make, trouble
 def test_the_snapshot_is_taken_after_the_decision(make) -> None:
     stack = make(lambda job: DONE, None)
     order: list[str] = []
-    stack.coordinator._decide = lambda job, **_: order.append("decided")
-    stack.coordinator._memory = SimpleNamespace(
-        record_failure=lambda job, **_: order.append("recorded")
-    )
+    stack.coordinator._brake.assess = lambda job, **_: order.append("decided")
+    stack.coordinator._memory.record_failure = lambda job, **_: order.append("recorded")
     stack.coordinator.assess(image("a"), result=forge_error())
     assert order == ["decided", "recorded"]
 

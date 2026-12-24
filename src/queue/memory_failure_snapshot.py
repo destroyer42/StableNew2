@@ -21,7 +21,8 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -282,9 +283,10 @@ class MemoryFailureRecorder:
         self._start_gate = ProbeGate()
         self._driver_at_start: str | None = None
         self._previous: dict[str, str] | None = None
+        self._read_driver_at_start()
 
-    def read_driver_at_start(self) -> None:
-        """Remember the driver version the app started with. Does not wait for it."""
+    def _read_driver_at_start(self) -> None:
+        """Remember the driver version the app started with (the queue is built then). Does not wait for it."""
 
         def read() -> None:
             try:
@@ -297,7 +299,7 @@ class MemoryFailureRecorder:
         if _probe_enabled():
             self._start_gate.launch(read)
 
-    def note_finished(self, job: Any) -> None:
+    def observe_success(self, job: Any) -> None:
         """Remember what ran, for the next job's snapshot. A cancelled job is not seen here."""
 
         try:
@@ -305,6 +307,17 @@ class MemoryFailureRecorder:
         except _ERRORS:  # recording must never touch the job's outcome
             self._previous = None
             logger.debug("Memory snapshot: the finished job could not be named", exc_info=True)
+
+    @contextmanager
+    def recording_after(
+        self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
+    ) -> Iterator[None]:
+        """Record once the body has decided: these seconds must not count towards the brake's time limit."""
+
+        try:
+            yield
+        finally:
+            self.record_failure(job, result=result, exc=exc)
 
     def record_failure(
         self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
@@ -317,7 +330,7 @@ class MemoryFailureRecorder:
                 self._record(job, kind, result, exc)
         except _ERRORS:  # recording must never touch the job's outcome
             logger.warning("The memory snapshot of a failed job could not be taken", exc_info=True)
-        self.note_finished(job)
+        self.observe_success(job)  # the previous job of the next one, though it failed
 
     def _record(
         self, job: Any, kind: str, result: dict[str, Any] | None, exc: BaseException | None
