@@ -135,6 +135,7 @@ def test_zero_one_and_two_running_jobs(tk_root: tk.Tk) -> None:
     assert show(pc) == "Queue: Running job..." and _marked(panel) == [True, False, False]
     assert show(pc, mac) == "Queue: Running 2 jobs..." and _marked(panel) == [True, True, False]
 
+    state.set_queue_jobs([mac, waiting])  # the queue has let go of the finished job
     state.log_events = [SimpleNamespace(event_type="COMPLETED", job_id="pc")]
     panel._on_lifecycle_event()
 
