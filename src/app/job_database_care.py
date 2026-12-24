@@ -2,8 +2,9 @@
 
 The check and the copy are ``src/queue/job_database_backup.py``. All scheduling and every warning stay on the Tk thread;
 only the database work runs on a registered worker. The first pass comes after the window is up: it checks the database,
-and copies are made only after that check passed, so a damaged database never replaces a good copy. Nothing restores
-anything.
+and copies are made only after that check passed, so a damaged database never replaces a good copy. A failed check is
+repeated a few hours later; until one passes, the other copies go on and the database is not copied. Nothing restores
+anything. The same pass warns when the output drive is filling up (``src/app/storage_notices.py``).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
 from src.app.off_pc_copy import copy_job_database_off_pc, copy_motion_library_off_pc
+from src.app.storage_notices import OffPcNotice, check_output_drive
 from src.app.user_data_backup import Source, back_up_user_data, copy_off_pc
 from src.queue.job_database_backup import (
     OFF_DISK_DIR,
@@ -42,6 +44,15 @@ RETRY_AFTER_FAILURE_SECONDS = (
 CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
 C_ONLY_TITLE = "Job database backup is on the main drive only"
+OUTPUT_LOW_TITLE = "The output drive is filling up"
+
+# What a pass can find besides a failed check: a warning with its window title, or the line that says it is over.
+_WARNING_TITLES = {"c_only": C_ONLY_TITLE, "output_low": OUTPUT_LOW_TITLE}
+_ALL_CLEAR = {
+    "c_only_cleared": "A backup copy reached the second drive again.",
+    "check_ok": "The job database passed its check now; it is backed up again.",
+    "output_ok": "The output drive has enough free space again.",
+}
 
 # The parts of the off-PC copy, by the name the operator log uses.
 _USER_DATA, _LIBRARY, _DATABASE = "user data", "Motion Library", "job database"
@@ -72,12 +83,14 @@ def schedule_job_database_care(
     user_data: Callable[[], list[Source]] | None = None,
     off_pc: Callable[[], str] | None = None,
     library_root: Callable[[], str] | None = None,
+    output_dir: Callable[[], str] | None = None,
 ) -> Callable[[], None]:
     """Check the database shortly after startup, then back it up when due; returns the call that stops it.
 
     ``user_data`` lists the files of the daily user data copy (USER-DATA-BACKUP); without it none is made.
     ``off_pc`` gives the folder outside this PC that also gets the newest one ("" when none is set). That folder also
     gets the newest verified database backup and, with ``library_root``, the Motion Library (OFF-PC-COPY-2).
+    ``output_dir`` gives the output folder, whose drive is watched for free space; without it none is.
     """
 
     queue = job_queue_of(app)
@@ -89,12 +102,15 @@ def schedule_job_database_care(
     remove_listener = get_thread_registry().add_shutdown_listener(stop.set)
     busy = threading.Lock()
     passed = threading.Event()  # the check on open succeeded, so copies may be made
-    damaged = threading.Event()
+    damaged = threading.Event()  # the last check failed; it is repeated from recheck_at on
+    recheck_at = [0.0]
     told: set[str] = set()
     retry_at = [0.0]
     user_retry_at = [0.0]
     off_pc_busy = threading.Lock()
     off_pc_retry_at: dict[str, float] = {}  # per part: one that failed does not hold up the others
+    off_pc_seen = [""]  # the folder of the last off-PC pass
+    off_pc_notice = OffPcNotice()
 
     def job_running() -> bool:
         try:
@@ -121,23 +137,37 @@ def schedule_job_database_care(
         elif before and not text:
             found.append(("c_only_cleared", ""))
 
+    def check_passed(found: list[tuple[str, str]]) -> bool:  # worker
+        if passed.is_set():
+            return True
+        # After a failed check: not every half hour (it reads the whole file), and not beside a job.
+        if damaged.is_set() and (time.monotonic() < recheck_at[0] or job_running()):
+            return False
+        started = time.perf_counter()
+        check = check_database(database, should_stop=stop.is_set)
+        if check.ok is None:
+            if not stop.is_set():
+                found.append(("unchecked", check.detail))
+            return False
+        if not check.ok:
+            recheck_at[0] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+            if damaged.is_set():  # the operator was told
+                logger.warning("The job database still fails its check: %s", check.detail)
+                return False
+            damaged.set()
+            found.append(
+                ("damaged", failed_check_warning(database, check.detail, OFF_DISK_BACKUP_DIR))
+            )
+            return False
+        logger.info("Job database check passed in %.0fs", time.perf_counter() - started)
+        if damaged.is_set():
+            damaged.clear()
+            found.append(("check_ok", ""))
+        passed.set()
+        return True
+
     def pass_once(found: list[tuple[str, str]], done_backup: list[BackupOutcome]) -> None:  # worker
-        if not passed.is_set():
-            started = time.perf_counter()
-            check = check_database(database, should_stop=stop.is_set)
-            if check.ok is None:
-                if not stop.is_set():
-                    found.append(("unchecked", check.detail))
-                return
-            if not check.ok:
-                damaged.set()
-                found.append(
-                    ("damaged", failed_check_warning(database, check.detail, OFF_DISK_BACKUP_DIR))
-                )
-                return
-            logger.info("Job database check passed in %.0fs", time.perf_counter() - started)
-            passed.set()
-        if time.monotonic() < retry_at[0]:
+        if not check_passed(found) or time.monotonic() < retry_at[0]:
             return
         done_backup.append(
             back_up(
@@ -147,6 +177,10 @@ def schedule_job_database_care(
                 off_disk_dir=OFF_DISK_BACKUP_DIR,
             )
         )
+
+    def pass_output_drive(found: list[tuple[str, str]]) -> None:  # worker
+        if output_dir is not None and (changed := check_output_drive(output_dir())):
+            found.append(changed)
 
     def pass_user_data(done_user: list[BackupOutcome]) -> None:  # worker
         if user_data is None or stop.is_set() or time.monotonic() < user_retry_at[0]:
@@ -189,6 +223,9 @@ def schedule_job_database_care(
 
     def report_off_pc(part: str, outcome: BackupOutcome) -> None:  # Tk thread
         key = f"off_pc:{part}:"
+        off_pc_notice.note(
+            part, outcome.status, source_damaged=part == _DATABASE and damaged.is_set()
+        )
         if outcome.status == "made":
             for said in [said for said in told if said.startswith(key) or said == "off_pc_off"]:
                 told.discard(said)
@@ -237,7 +274,11 @@ def schedule_job_database_care(
 
         def work() -> None:
             try:
-                for part, copy_part in off_pc_parts(off_pc()):
+                folder = off_pc()
+                if folder != off_pc_seen[0]:  # another folder: what failed in the old one is over
+                    off_pc_seen[0] = folder
+                    off_pc_retry_at.clear()
+                for part, copy_part in off_pc_parts(folder):
                     if stop.is_set():
                         break
                     if time.monotonic() < off_pc_retry_at.get(part, 0.0):
@@ -274,12 +315,12 @@ def schedule_job_database_care(
 
     def report(found: list[tuple[str, str]], outcomes: list[BackupOutcome]) -> None:  # Tk thread
         for kind, text in found:
-            if kind == "c_only":
+            if kind in _WARNING_TITLES:
                 logger.warning("%s", text)
                 operator_log(text)
-                warn(C_ONLY_TITLE, text)
-            elif kind == "c_only_cleared":
-                operator_log("A backup copy reached the second drive again.")
+                warn(_WARNING_TITLES[kind], text)
+            elif kind in _ALL_CLEAR:
+                operator_log(_ALL_CLEAR[kind])
             elif kind == "damaged":
                 logger.error("%s", text)
                 operator_log(text)
@@ -319,7 +360,7 @@ def schedule_job_database_care(
                 logger.debug("Job database backup: %s (%s)", outcome.status, outcome.detail)
 
     def start_pass() -> None:
-        if stop.is_set() or damaged.is_set() or not busy.acquire(blocking=False):
+        if stop.is_set() or not busy.acquire(blocking=False):
             return
         done = threading.Event()
         found: list[tuple[str, str]] = []
@@ -327,9 +368,12 @@ def schedule_job_database_care(
         user_outcomes: list[BackupOutcome] = []
 
         def work() -> None:
+            known_damaged = damaged.is_set()
             try:
+                pass_output_drive(found)
                 pass_once(found, outcomes)
-                _update_c_only(found)
+                if not known_damaged:  # else no new copy is due: the second drive is not to blame
+                    _update_c_only(found)
                 pass_user_data(user_outcomes)  # also when the database failed its check
             except Exception:  # noqa: BLE001 - housekeeping must never affect the app
                 logger.warning("Job database care failed", exc_info=True)
@@ -343,10 +387,10 @@ def schedule_job_database_care(
             if not done.is_set():
                 root.after(POLL_MS, collect)
                 return
+            start_off_pc()  # before the warnings: a window nobody closes must not hold up the copy
             report(found, outcomes)
             for outcome in user_outcomes:
                 report_user_data(outcome)
-            start_off_pc()
 
         try:
             get_thread_registry().spawn(

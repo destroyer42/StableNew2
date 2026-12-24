@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
+from src.app import backup_notice, runtime_stack
 from src.app import job_database_care as care
-from src.app import runtime_stack
 from src.queue.job_database_backup import back_up, backup_folder, verified_backups
 from src.queue.job_repository import JobRepository
 
@@ -41,6 +41,7 @@ class InlineThreads:
 def inline_threads(monkeypatch):
     monkeypatch.setattr(care, "get_thread_registry", InlineThreads)
     monkeypatch.setattr(care, "OFF_DISK_BACKUP_DIR", None)  # never the real D: drive
+    monkeypatch.setattr(backup_notice, "_notices", {})  # a notice must not reach another test
 
 
 def _start(database: Path | None, running: list[str] | None = None):
@@ -154,8 +155,6 @@ def test_a_database_too_damaged_to_open_names_the_backup_in_the_log(tmp_path, ca
 
 def test_the_pc_shows_the_c_only_notice_once_and_says_when_it_clears(tmp_path, monkeypatch) -> None:
     from datetime import UTC, datetime, timedelta
-
-    from src.app import backup_notice
 
     database = _database(tmp_path)
     off = tmp_path / "D" / "daily"

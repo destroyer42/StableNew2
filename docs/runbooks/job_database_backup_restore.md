@@ -11,6 +11,7 @@ Code: `src/queue/job_database_backup.py`, `src/app/job_database_care.py`.
 - Made at most daily, while no job runs, and verified.
 - `D:\StableNew-Backups\daily\jobs-<UTC stamp>.sqlite3`: 7 kept. `state\backups\`: the newest one.
 - If D: cannot be used, two stay in `state\backups\` and the app log says why. After 48 hours the PC and phone warn.
+- They also warn while the output folder's drive has under 100 GB free (`src/utils/disk_floor.py`), until it has 105 GB.
 - The app deletes only `jobs-<stamp>.sqlite3` files in those two folders.
 
 ## Restore (app closed)

@@ -15,7 +15,10 @@ gets three things, each on its own: one that fails does not stop the others.
 - A `.partial` file or folder is incomplete: never use it.
 - Nothing is copied while a job runs; a copy under way stops and starts again later. A missing folder is never created
   and is tried again every 30 minutes, a failed part after 6 hours. A part that does not fit is not copied, and without a
-  verified database backup that part is left out. The app log says why.
+  verified database backup that part is left out. The app log says why, and the phone's status line shows that the copy
+  is failing until that part succeeds. No folder set is not a failure. Another folder is tried at once.
+- When the live database fails its check, the check is repeated after 6 hours and the other parts go on. Until it passes,
+  only an older verified backup is there, and the phone says so.
 - **Not encrypted** (except `.dpapi`): whoever can open the folder can read it, and a synced folder uploads it.
 
 ## What counts as unchanged

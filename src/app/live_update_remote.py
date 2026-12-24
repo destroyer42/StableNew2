@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.app import live_update as lu
-from src.app.backup_notice import current_notice
+from src.app.backup_notice import current_notices
 from src.app.live_update_service import LiveUpdateService, Outcome
 from src.app.review_gateway_apply import Applied
 from src.app.review_gateway_protocol import AdminRecord, ProtocolError, pc_status, update_receipt
@@ -318,8 +318,8 @@ class RemoteUpdate:
                 update_record_id=record_id if in_progress else "",
                 last_result=self.service.last_result(),
             )
-            if text := current_notice():  # BACKUP-C-ONLY-NOTICE: one short line, never a path
-                status["notices"] = [text[:300]]
+            if notices := current_notices():  # BACKUP-C-ONLY-NOTICE: short lines, never a path
+                status["notices"] = [text[:300] for text in notices]
             if (runs := self._runs()) is not None:  # PHONE-NOTIFY: never raises
                 status["runs"] = runs
             return status
