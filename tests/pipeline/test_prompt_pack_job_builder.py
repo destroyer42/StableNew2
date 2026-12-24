@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,10 +48,10 @@ class StubConfigManager(ConfigManager):
         super().__init__(presets_dir=tmp_path / "presets")
         self.packs_dir = tmp_path / "packs"
         self.packs_dir.mkdir(parents=True, exist_ok=True)
-        self._config = dict(BASE_PACK_CONFIG)
+        self._config = copy.deepcopy(BASE_PACK_CONFIG)
 
     def load_pack_config(self, pack_id: str) -> dict[str, Any] | None:
-        return dict(self._config)
+        return copy.deepcopy(self._config)
 
     def resolve_config(
         self,
@@ -58,7 +59,7 @@ class StubConfigManager(ConfigManager):
         pack_overrides: dict[str, Any] | None = None,
         runtime_params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        merged: dict[str, Any] = dict(self._config)
+        merged: dict[str, Any] = copy.deepcopy(self._config)
         if pack_overrides:
             merged.update(pack_overrides)
         if runtime_params:
@@ -116,6 +117,17 @@ class SequentialIdGenerator:
     def __call__(self) -> str:
         self.counter += 1
         return f"job-{self.counter}"
+
+
+def test_stub_config_manager_keeps_nested_values_to_itself(tmp_path: Path) -> None:
+    first = StubConfigManager(tmp_path)
+    first._config["txt2img"]["model"] = "changed.safetensors"  # noqa: SLF001
+
+    second = StubConfigManager(tmp_path)
+    assert second.resolve_config()["txt2img"]["model"] == "model.safetensors"
+    second.load_pack_config("any")["txt2img"]["model"] = "changed.safetensors"
+    second.resolve_config()["txt2img"]["model"] = "changed.safetensors"
+    assert second.resolve_config()["txt2img"]["model"] == "model.safetensors"
 
 
 def test_prompt_pack_job_builder_creates_normalized_jobs(tmp_path: Path) -> None:
