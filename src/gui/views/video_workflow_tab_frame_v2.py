@@ -1785,6 +1785,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _on_queue(self) -> None:
         """The one Queue: the same submission the old Queue button of this mode called, and only that."""
 
+        label = self.workflow_label_var.get().strip()
+        if not self.helper_loras_panel.may_leave_out(label, self._ask):
+            return
         if self._queue_route() == ROUTE_BATCH:
             self.submission_notice.clear()
             self.batch_panel.queue()
