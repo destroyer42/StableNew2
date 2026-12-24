@@ -69,11 +69,15 @@ def start_job_watchdog(service: JobService, job: Job, watchdog: JobWatchdog) -> 
             raise
 
 
-def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
+def cancel_current_job(
+    service: JobService, *, return_to_queue: bool, job_id: str | None = None
+) -> Any:
     """Signal a fenced runner before persistence or child cleanup can delay its token.
 
     While the application is closing, the running job is re-queued for the next start rather than cancelled. This
     commits without waiting for the backend; the runner's own settlement makes the same idempotent transition.
+
+    With a ``job_id`` only that job is touched, and nothing happens (``None``) when it is not running.
     """
 
     def signal_runner(job_id: str | None = None) -> None:
@@ -88,7 +92,9 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
             cancel()
 
     shutting_down = is_shutting_down(service)
-    running = service._find_running_job()  # noqa: SLF001
+    running = next((job for job in service.running_jobs() if job_id in (None, job.job_id)), None)
+    if running is None and job_id is not None:
+        return None
     if running is None:
         running = getattr(service.runner, "current_job", None)
     if running and owns_serial_attempt(service.job_queue.repository, running.job_id):
@@ -96,7 +102,7 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
             running  # detach without signalling a remote cancellation or cleaning local processes
         )
     if shutting_down:
-        signal_runner()
+        signal_runner(job_id)
     if running and shutting_down:
         if service.job_queue.requeue_for_app_close(running.job_id) is not None:
             service.cleanup_external_processes(running.job_id, reason="app_close")

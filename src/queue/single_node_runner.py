@@ -1062,6 +1062,11 @@ class SingleNodeJobRunner:
     def current_job(self) -> Job | None:
         return self._current_job
 
+    def running_jobs(self) -> list[Job]:
+        """The jobs this runner executes now, this PC's first: none or one, while it has one worker."""
+        job = self._current_job
+        return [] if job is None else [job]
+
     def _forget_cancel(self) -> None:
         with self._cancel_lock:
             self._cancel_current.clear()
