@@ -21,6 +21,7 @@ from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_end_specs, phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
@@ -38,10 +39,10 @@ from src.video.workflow_tasks import (
 )
 
 #: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
-BATCH_FEATURE = "clip_batch"
+BATCH_FEATURE = gateway_flags.CLIP_BATCH
 #: The gateway part that takes a motion line for each picture of a ``clip_batch`` (PHONE-BATCH-MOTION).
-ITEM_MOTION_FEATURE = "clip_motion"
-LTX_LORA_FEATURE = "clip_ltx_lora"
+ITEM_MOTION_FEATURE = gateway_flags.CLIP_MOTION
+LTX_LORA_FEATURE = gateway_flags.CLIP_LTX_LORA
 MAX_BATCH_ITEMS = ranges.MAX_PHONE_ACTION_ITEMS
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16

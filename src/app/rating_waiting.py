@@ -13,13 +13,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.rating_prepared import SKIPPED, prepared_sets
 
 if TYPE_CHECKING:
     from src.app.review_gateway_client import GatewayClient
 
-OUTLOOK_FEATURE = "rating_outlook"
+OUTLOOK_FEATURE = gateway_flags.RATING_OUTLOOK
 #: Notes of a set that is on its way; every other note is one the phone does not get.
 _PREPARING = frozenset({"busy", "queued"})
 _NOT_SENT = {

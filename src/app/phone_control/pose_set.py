@@ -29,9 +29,10 @@ from src.app.phone_control.plan import (
 from src.app.review_gateway_protocol import ControlRequest
 from src.conditioning import pose_draw, pose_set_service
 from src.conditioning.openpose_library import OpenPoseInputError
+from src.utils import review_gateway_flags as gateway_flags
 
 #: The gateway feature that takes the control and the section; an older gateway is sent neither.
-POSE_SET_FEATURE = "pose_set"
+POSE_SET_FEATURE = gateway_flags.POSE_SET
 SECTION = "pose_set"
 BUILD_SECONDS = 30.0
 #: The most library pictures the section names (the set is 90 a size).

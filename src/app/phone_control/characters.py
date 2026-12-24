@@ -54,15 +54,16 @@ from src.generation_profiles.characters import (
 )
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
+from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 #: The gateway feature the section needs.
-FEATURE: Final = "characters"
+FEATURE: Final = gateway_flags.CHARACTERS
 #: The gateway feature the walkthrough and the control need.
-COACH_FEATURE: Final = "character_coach"
+COACH_FEATURE: Final = gateway_flags.CHARACTER_COACH
 CONTROL: Final = "character_plan"
-STARTS_FEATURE: Final = "character_starts"
+STARTS_FEATURE: Final = gateway_flags.CHARACTER_STARTS
 MAX_CHARACTERS: Final = 50
 _LABELS: Final[Mapping[str, str]] = {
     NOT_STARTED: "Not started",

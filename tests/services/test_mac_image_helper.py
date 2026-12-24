@@ -303,7 +303,9 @@ def test_describe_reports_the_name_and_the_hash_it_read_itself(mac) -> None:
     _refused(mac.ask("describe"), "does not list the approved checkpoint")
 
 
-@pytest.mark.parametrize("body", [MODEL + b"x", MODEL[:-1] + b"x", None])
+@pytest.mark.parametrize(
+    "body", [MODEL + b"x", MODEL[:-1] + b"x", None], ids=["longer", "same size", "missing"]
+)
 def test_a_missing_or_different_file_is_refused_and_nothing_is_sent(mac, body) -> None:
     assert mac.ask("describe")[0]["ok"] is True  # an older hash must not cover the new file
     mac.comfy.calls.clear()

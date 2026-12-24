@@ -597,7 +597,6 @@
   "tests/gui_v2/test_lora_composition_design_690.py": 1568,
   "tests/gui_v2/test_lora_menu_fit.py": 537,
   "tests/gui_v2/test_lora_picker_panel_v2.py": 598,
-  "tests/gui_v2/test_ltx25_attestation_ui.py": 797,
   "tests/gui_v2/test_main_window_persistence_regressions.py": 645,
   "tests/gui_v2/test_main_window_smoke_v2.py": 2923,
   "tests/gui_v2/test_mask_editor_300.py": 1561,
@@ -646,14 +645,12 @@
   "tests/gui_v2/test_pipeline_adetailer_toggle_v2.py": 657,
   "tests/gui_v2/test_pipeline_base_generation_ownership_v2.py": 2982,
   "tests/gui_v2/test_pipeline_composer_530.py": 3066,
-  "tests/gui_v2/test_pipeline_config_panel_lora_runtime.py": 518,
   "tests/gui_v2/test_pipeline_defaults_v2.py": 564,
   "tests/gui_v2/test_pipeline_dropdown_refresh_v2.py": 750,
   "tests/gui_v2/test_pipeline_layout_scroll_v2.py": 5190,
   "tests/gui_v2/test_pipeline_left_column_config_v2.py": 1494,
   "tests/gui_v2/test_pipeline_presentation_seam_700.py": 1015,
   "tests/gui_v2/test_pipeline_queue_working_state.py": 1860,
-  "tests/gui_v2/test_pipeline_stage_cards_v2.py": 596,
   "tests/gui_v2/test_pipeline_tab_callback_metrics_v2.py": 1799,
   "tests/gui_v2/test_pipeline_tab_layout_v2.py": 1360,
   "tests/gui_v2/test_pipeline_tab_runtime_status_isolation_v2.py": 516,
@@ -1411,7 +1408,6 @@
   "tests/safety/test_controller_core_no_gui_imports.py": 701,
   "tests/safety/test_forge_backend_isolation_safety.py": 733,
   "tests/safety/test_gui_v2_adapters_no_tk_imports.py": 1030,
-  "tests/safety/test_gui_v2_randomizer_ux_no_tk_imports.py": 703,
   "tests/safety/test_hidden_test_windows.py": 918,
   "tests/safety/test_host_isolation.py": 890,
   "tests/safety/test_no_archive_python_modules_under_src.py": 1025,
@@ -1996,5 +1992,5 @@
   "tests/video/test_workflow_tasks.py": 1651,
   "tests/video/test_workflow_warnings_image_size.py": 1000
  },
- "digest": "0b8c36bac7ceb4148c744d5af1348411ce62df28639f28baf07c77c3bf439636"
+ "digest": "a2f7cd4ccf6af22659b4e7d82b8d162241be3c0f463f90a1a4cb49e08f0b029c"
 }

@@ -37,6 +37,7 @@ from src.pipeline.matrix_expansion_plan import (
 from src.pipeline.prompt_pack_parser import PackRow
 from src.promptpacks.model_sections import written_for
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
+from src.utils import review_gateway_flags as gateway_flags
 from src.utils.prompt_packs import PromptPackInfo
 
 log = logging.getLogger(__name__)
@@ -50,9 +51,9 @@ MAX_PAGES = 999
 LABEL_CHARS = 60
 #: The gateway feature that lets a phone add variations to a run, and what of a pack's slots its page holds. A pack
 #: with more slots than this offers none; a slot the page cannot hold as it is stored is named, counted and ``fixed``.
-VARIATIONS_FEATURE = "pack_variations"
+VARIATIONS_FEATURE = gateway_flags.PACK_VARIATIONS
 #: PMF-1: the gateway feature for the ``pack_fit`` section (an older gateway would refuse the section's name).
-FIT_FEATURE = "pack_fit"
+FIT_FEATURE = gateway_flags.PACK_FIT
 MAX_SHOWN_SLOTS = 12
 MAX_SHOWN_VALUES = 64
 SHOWN_NAME_CHARS = 64
