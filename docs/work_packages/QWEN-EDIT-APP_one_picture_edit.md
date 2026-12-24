@@ -1,5 +1,7 @@
 # QWEN-EDIT-APP: Qwen edit of one picture
 
+Status: open
+
 Review (PC) and Edit prompt (phone) offer an edit of one picture by an instruction with Qwen Image Edit 2511 on ComfyUI.
 It is explicit, never a default and never reached by a model name. A picture takes one edit: Klein, Ideogram 4.6 or Qwen.
 

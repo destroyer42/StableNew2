@@ -18,7 +18,6 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
 | Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; [Ideogram 4.6](work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md); [Canny/Depth](work_packages/CNET-SDXL-QUAL_canny_depth.md), [Pose](work_packages/CNET-POSE-QUAL_openpose.md); [Klein](work_packages/KLEIN-COMFY-1_comfy_text_to_image.md) |
-| Qwen edit of one picture | [Qwen edit](work_packages/QWEN-EDIT-APP_one_picture_edit.md) |
 | Assets | `src/assets/registry.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
