@@ -83,6 +83,14 @@ Engine Settings > Mac pilot… (everything is off until you switch it on):
 - "No AI model running" only means none of the listed program names is running.
 - It is a snapshot: the Mac can become busy right after.
 
+## One PromptPack picture: not available yet
+
+There is no switch for this and nothing can be sent. The approved helper above knows only the
+three Wan model files, and changing it would undo its approval. Pictures will get a helper, a key
+line and an approval of their own, so the test clip keeps working as it is. The plan, how it will
+be switched on and what the live test must check are in
+`docs/work_packages/MAC-PROMPTPACK-IMAGE_plan.md`.
+
 ## Undo everything
 
 Mac: turn Remote Login off, delete the `stablenew-pilot` line from

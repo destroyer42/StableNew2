@@ -518,3 +518,5 @@ Exact final branch/SHA, acceptance verdict by contract section, focused/local/CI
 PR-IMG-110 should be a separate **Diffusers / Ideogram 4 runtime qualification**, not production integration. It should qualify model access/license, exact Diffusers version floor, local cache policy, VRAM/RAM/offload behavior on target hardware, 1024-class viability, latency, seed behavior, progress/cancellation, unload/reload, and coexistence with A1111/SVD GPU lifecycle.
 
 Production Diffusers/Ideogram support requires a separate owner acceptance decision after qualification evidence.
+
+The Mac route for one PromptPack picture is planned, not wired: [plan](../../work_packages/MAC-PROMPTPACK-IMAGE_plan.md).
