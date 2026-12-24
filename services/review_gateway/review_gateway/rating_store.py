@@ -393,6 +393,7 @@ class RatingStore:
                     submission_id,
                 ),
             )
+        self.store.events.raised("lists")  # an open To Rate list and Home are read again
         return "recorded"
 
     # --- the phone's view ---------------------------------------------------------------------------------------
