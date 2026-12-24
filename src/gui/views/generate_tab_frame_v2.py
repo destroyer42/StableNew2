@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 _SURFACE_KEYS: dict[str, tuple[str, ...]] = {
     "queue_jobs": ("queue",),
     "running_job": ("queue",),
+    "running_jobs": ("queue",),
     "queue_status": ("queue",),
     "is_queue_paused": ("queue",),
     "auto_run_queue": ("queue",),

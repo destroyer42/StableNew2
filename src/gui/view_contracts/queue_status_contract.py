@@ -17,8 +17,11 @@ def resolve_queue_status_display(
     has_running_job: bool,
     queue_count: int,
     dispatch_hold: str = "",
+    running_count: int = 1,
 ) -> QueueStatusState:
     count = max(0, int(queue_count))
+    if has_running_job and running_count > 1:
+        return QueueStatusState(text=f"Queue: Running {running_count} jobs...", severity="running")
     if has_running_job:
         return QueueStatusState(text="Queue: Running job...", severity="running")
     if dispatch_hold and count > 0:
