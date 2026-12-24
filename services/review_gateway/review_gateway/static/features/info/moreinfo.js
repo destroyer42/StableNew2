@@ -90,6 +90,8 @@ function clipNodes(found) {
     row("Length", length.join(" ")),
     row("Seed", found.seed),
     row("Helpers", helpers.join(", ")),
+    row("LTX LoRA", [found.ltx_lora?.name, found.ltx_lora?.strength].filter((value) => value !== undefined).join(" ")),
+    found.ltx_lora?.note ? el("p", { class: "muted", role: "status", text: found.ltx_lora.note }) : null,
     row("Start picture", found.source),
     row("Steps", found.steps),
     row("CFG", found.cfg),

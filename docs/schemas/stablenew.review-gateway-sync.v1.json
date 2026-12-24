@@ -4761,6 +4761,29 @@
           "type": "string",
           "pattern": "^[0-9]{1,19}$"
         },
+        "ltx_lora": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "strength": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        },
         "helpers": {
           "type": "array",
           "maxItems": 4,

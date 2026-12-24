@@ -268,7 +268,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   };
   const allHeld = () =>
     recipesEditable()
-      ? withoutOver({ ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }, ["motion", motion])
+      ? withoutOver({ ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all(), ...ltxLora.all() }, ["motion", motion])
       : withoutOver(values(), ["motion", motion]);
   const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
   // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
@@ -323,6 +323,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     }
     refresh();
     report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
+    ltxLora.apply(wanted, report, suggested);
     tries.sync();
   };
   const fields = [
@@ -341,7 +342,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     ...finishing.nodes,
     files.node,
     helped(end.node, "video.end_picture"),
-    helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"),
+    helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"), ltxLora.note,
     noHelpers,
     tries.node,
     total,
