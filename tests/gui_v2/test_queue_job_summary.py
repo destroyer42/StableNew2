@@ -51,6 +51,7 @@ def _video(job_id: str = "vid", frames: int = 121, fps: int = 24):
 
 def _entry(record, seconds: float):
     return SimpleNamespace(
+        job_id="job-1",
         duration_ms=int(seconds * 1000),
         snapshot={"normalized_job": record.to_dict()},
     )
