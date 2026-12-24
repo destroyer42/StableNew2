@@ -31,7 +31,7 @@
   "test_harvest.py": 16,
   "test_inbox_batches.py": 10,
   "test_installable.py": 13,
-  "test_lane_free.py": 26,
+  "test_lane_free.py": 25,
   "test_learned.py": 40,
   "test_learning_open.py": 30,
   "test_learning_tests.py": 34,

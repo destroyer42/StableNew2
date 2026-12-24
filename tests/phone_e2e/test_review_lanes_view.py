@@ -268,7 +268,7 @@ def test_a_right_swipe_on_a_lane_item_that_is_not_held_does_nothing(phone, gatew
     start(phone, gateway)
     open_rework(phone)
     rows(phone, "Waiting").nth(1).click()
-    expect(phone.get_by_role("button", name="Mark done")).to_be_visible()
+    expect(hook(phone, "lanes.done")).to_be_visible()
     watch_hint(phone)
 
     swipe(phone, 220, 0)
@@ -276,7 +276,7 @@ def test_a_right_swipe_on_a_lane_item_that_is_not_held_does_nothing(phone, gatew
     assert phone.evaluate("window.hints") == []
     assert decisions(gateway.outbox()) == []
     expect(hook(phone, "core.undo")).to_have_count(0)
-    expect(phone.get_by_role("button", name="Mark done")).to_be_visible()
+    expect(hook(phone, "lanes.done")).to_be_visible()
 
     swipe(phone, -220, 0)  # left still asks for the reasons of a Delete
 
