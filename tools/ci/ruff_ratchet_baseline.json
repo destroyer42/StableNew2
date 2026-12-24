@@ -80,7 +80,6 @@
       "src/pipeline/openpose_compile.py",
       "src/pipeline/pipeline_runner.py",
       "src/pipeline/replay_input_verification.py",
-      "src/prompting/pack_target_readiness.py",
       "src/prompting/prompt_adaptation.py",
       "src/prompting/prompt_compatibility.py",
       "src/queue/backend_dependency.py",

@@ -63,11 +63,13 @@ def pack_of(folder, rows, preset=None):
     return found
 
 
-def phone_fit(pack) -> dict:
-    context = SimpleNamespace(
-        host=SimpleNamespace(gateway_resources=lambda: {"models": [KLEIN_COMFY_MODEL_NAME]}),
-        app=None,
+def phone_fit(pack, global_negative: str = "") -> dict:
+    words = {"negative_enabled": bool(global_negative), "negative_text": global_negative}
+    host = SimpleNamespace(
+        gateway_resources=lambda: {"models": [KLEIN_COMFY_MODEL_NAME]},
+        global_prompt_policy=lambda: words,
     )
+    context = SimpleNamespace(host=host, app=None)
     body, _ = pack_fit.fit_body(context, [pack], resolver=None)
     (fit,) = body["packs"][0]["fits"].values()
     return fit
@@ -116,6 +118,15 @@ def test_a_negative_too_long_for_comfy_is_said_before_queueing(tmp_path, negativ
     fit = phone_fit(pack_of(tmp_path, rows, preset))
     assert fit["mark"] == "cannot_run"
     assert fit["reasons"][0].startswith("row 2: ") and str(NAG_MAX_TEXT_CHARS) in fit["reasons"][0]
+
+
+def test_the_phone_pack_list_counts_the_global_words_for_the_limit(tmp_path) -> None:
+    rows = [{"text": "a paper lantern", "negative": "x" * (NAG_MAX_TEXT_CHARS - 40)}]
+    pack = pack_of(tmp_path, rows, {"txt2img": {"negative_prompt": ""}})
+    assert phone_fit(pack)["mark"] != "cannot_run"
+    fit = phone_fit(pack, global_negative="bad hands, extra fingers, watermark, text, logo")
+    assert fit["mark"] == "cannot_run", fit
+    assert fit["reasons"][0].startswith("row 1: ") and str(NAG_MAX_TEXT_CHARS) in fit["reasons"][0]
 
 
 def saved_pack(env, folder) -> None:

@@ -11,8 +11,9 @@ graphs live in ``comfy_klein_graphs``.
 
 Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
 identity, and since KLEIN-NAG-DEFAULT a model selection freezes it. Without a negative text it runs version 1's graph. A
-record or saved setting that names version 1 keeps it, and it still refuses a negative prompt. An empty negative field is
-how the negative prompt is switched off; the global negative terms are not added for this model.
+record or saved setting that names version 1 keeps it, and it still refuses a negative prompt. A new version 2 job gets the
+global negative words while that switch is on (frozen in the job at compile); an empty negative field with the switch off
+(or no words anywhere) sends no negative prompt.
 
 Version 3 (COMFY-KLEIN-EDIT) is version 1 plus one LoRA made for Klein 4B (``comfy_klein_lora``), reached in the same way:
 only by an explicit ``version: 3`` reference, until its pictures have been compared with Forge's.
@@ -155,7 +156,8 @@ class KleinComfyProfile:
 
 #: KLEIN-NAG-DEFAULT: said where a negative prompt is typed for FLUX.2 Klein on ComfyUI (measured: 1.2 s a picture).
 KLEIN_NEGATIVE_COST_NOTE = (
-    "A negative prompt adds about a second a picture. Leave it empty to switch it off."
+    "A negative prompt adds about a second a picture, and the global negative words count as one. For none, leave "
+    "the negative empty and switch the global negative off."
 )
 KLEIN_COMFY_PROFILE_V1 = KleinComfyProfile(
     profile_id=KLEIN_COMFY_PROFILE_ID,

@@ -127,8 +127,6 @@ def test_a_clip_workflow_is_held_alone_and_other_comfyui_work_runs(make) -> None
     "text",
     [
         "RuntimeError: CUDA error: device-side assert",
-        "OutOfMemoryError: CUDA out of memory. Tried to allocate 20.00 MiB",
-        "RuntimeError: CUDA out of memory while loading state_dict",
         "SafetensorError: Error while deserializing header: os error 1455",
         "RuntimeError: Error(s) in loading state_dict for ControlNet: size mismatch for x",
         "RuntimeError: something nobody has seen before",

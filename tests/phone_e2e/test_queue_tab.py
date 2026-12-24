@@ -439,3 +439,22 @@ def test_a_forge_hold_names_the_image_jobs_and_not_the_video_ones(phone, gateway
     expect(phone.locator("#view")).to_contain_text(
         "Picture jobs are waiting for Forge on the PC. Clip jobs still run."
     )
+
+
+def test_a_leftover_engine_is_named_and_stopped_only_after_a_look(phone, gateway) -> None:
+    left = "Forge left over from an earlier StableNew (12 min old, 2.0 GB PC memory)"
+    why = "Forge keeps running out of graphics card memory. In use: Forge 9.0 GB"
+    open_queue(phone, gateway, snapshot(held="video", held_reason=why, stray=left))
+    expect(hook(phone, "queue.stray")).to_have_text(f"{left}.")
+
+    hook(phone, "queue.stray-stop").click()
+    prepared = next_request(phone, gateway)
+    target, asked = params(prepared)
+    assert target == {} and (asked["step"], asked["op"]) == ("prepare", "stop_stray")
+    answer(gateway, prepared, "Stop the leftover engine")
+    expect(sheet(phone).get_by_role("heading")).to_have_text("Stop the leftover engine")
+    assert controls(gateway) == []  # nothing is confirmed until the button in the sheet
+
+    hook(sheet(phone), "queue.stray-go").click()
+    _target, confirmed = params(next_request(phone, gateway))
+    assert (confirmed["step"], confirmed["op"]) == ("confirm", "stop_stray")

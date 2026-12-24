@@ -49,7 +49,7 @@ PC_ONLY = {
     "zimage": (False, False),
     "flux1": (False, False),
     "klein": (False, True),  # Forge Klein: single-reference edit
-    "comfy_klein": (False, False),  # takes a pack negative (NAG), never the global one
+    "comfy_klein": (True, False),  # takes a pack negative (NAG) and the global one
     "qwen": (False, False),
     "ideogram": (False, False),
     "mystery": (True, True),
