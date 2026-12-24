@@ -13,6 +13,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from src.controller.running_rows import jobs_in_runner
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.thread_registry import get_thread_registry
@@ -77,7 +78,8 @@ def cancel_current_job(
     While the application is closing, the running job is re-queued for the next start rather than cancelled. This
     commits without waiting for the backend; the runner's own settlement makes the same idempotent transition.
 
-    With a ``job_id`` only that job is touched, and nothing happens (``None``) when it is not running.
+    With a ``job_id`` only that job is touched, and nothing happens (``None``) when it is not running. Without one,
+    Stop means the PC's job first, and closing means every running job.
     """
 
     def signal_runner(job_id: str | None = None) -> None:
@@ -92,24 +94,33 @@ def cancel_current_job(
             cancel()
 
     shutting_down = is_shutting_down(service)
-    running = next((job for job in service.running_jobs() if job_id in (None, job.job_id)), None)
-    if running is None and job_id is not None:
+    jobs = [job for job in service.running_jobs() if job_id in (None, job.job_id)]
+    if not jobs and job_id is not None:
         return None
-    if running is None:
-        running = getattr(service.runner, "current_job", None)
-    if running and owns_serial_attempt(service.job_queue.repository, running.job_id):
-        return (
-            running  # detach without signalling a remote cancellation or cleaning local processes
-        )
+    jobs = jobs or jobs_in_runner(service.runner)
+    running = jobs[0] if jobs else None
+    if not shutting_down:
+        jobs = jobs[:1]
+    # A sent Mac job is detached: no remote cancellation is signalled and no local process is cleaned for it.
+    ours = [
+        job for job in jobs if not owns_serial_attempt(service.job_queue.repository, job.job_id)
+    ]
+    if jobs and not ours:
+        return running
     if shutting_down:
-        signal_runner(job_id)
-    if running and shutting_down:
-        if service.job_queue.requeue_for_app_close(running.job_id) is not None:
-            service.cleanup_external_processes(running.job_id, reason="app_close")
-    elif running and not return_to_queue:
-        service.cancel_job(running.job_id, reason="cancel_requested")
-    if running and not shutting_down:
-        signal_runner(running.job_id)
+        if len(jobs) > 1:
+            for job in ours:
+                signal_runner(job.job_id)
+        else:
+            signal_runner(job_id)
+        for job in ours:
+            if service.job_queue.requeue_for_app_close(job.job_id) is not None:
+                service.cleanup_external_processes(job.job_id, reason="app_close")
+        return running
+    for job in ours:
+        if not return_to_queue:
+            service.cancel_job(job.job_id, reason="cancel_requested")
+        signal_runner(job.job_id)
     return running
 
 

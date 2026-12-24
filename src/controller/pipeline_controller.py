@@ -48,6 +48,7 @@ from src.controller.pipeline_controller_services.state_batch_settings import (
 from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 from src.controller.ports.runtime_ports import ImageRuntimePorts
 from src.controller.recipe_extras_service import build_with_recipes, preview_failed
+from src.controller.running_rows import RunningRows, running_summary
 from src.controller.runtime_state import CancellationError, GUIState, PipelineState
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.webui_connection_controller import (
@@ -630,6 +631,7 @@ class PipelineController(CorePipelineController):
         self._active_job_id: str | None = None
         self._last_run_config: dict[str, Any] | None = None
         self._app_state: Any | None = app_state
+        self._running_rows = RunningRows()
         self._app_state_queue_updates_managed_externally = bool(
             getattr(self, "_app_controller", None)
         )
@@ -1008,14 +1010,11 @@ class PipelineController(CorePipelineController):
         self._set_running_job(job)
 
     def _on_job_finished(self, job: Job) -> None:
-        if self._app_state_runtime_updates_managed_externally:
-            return
-        self._set_running_job(None)
+        if not self._app_state_runtime_updates_managed_externally:
+            self._set_running_job(None, ended=job)
 
     def _on_job_failed(self, job: Job) -> None:
-        if self._app_state_runtime_updates_managed_externally:
-            return
-        self._set_running_job(None)
+        self._on_job_finished(job)
 
     def _on_queue_empty(self) -> None:
         if self._app_state and not self._app_state_runtime_updates_managed_externally:
@@ -1101,30 +1100,20 @@ class PipelineController(CorePipelineController):
                 return []
         return []
 
-    def _set_running_job(self, job: Job | None) -> None:
+    def _set_running_job(self, job: Job | None, *, ended: Job | None = None) -> None:
         if not self._app_state:
             return
+        progress_over = job is None and self._running_rows.owns_progress(ended)
+        job = self._running_rows.update(job, ended)
         if job is None:
             self._app_state.set_running_job(None)
-            if hasattr(self._app_state, "set_runtime_status"):
-                self._app_state.set_runtime_status(None)
+        if progress_over and hasattr(self._app_state, "set_runtime_status"):
+            self._app_state.set_runtime_status(None)
+        if job is None:
             return
-        # Convert Job to UnifiedJobSummary via NJR
-        njr = getattr(job, "_normalized_record", None)
-        if njr:
-            try:
-                summary = UnifiedJobSummary.from_normalized_record(njr)
-                status_value = getattr(job, "status", None)
-                status_text = (
-                    status_value.value if hasattr(status_value, "value") else str(status_value or "")
-                ).strip()
-                if status_text:
-                    summary = replace(summary, status=status_text.upper(), started_at=getattr(job, "started_at", None))
-                self._app_state.set_running_job(summary)
-            except Exception as exc:
-                _logger.warning(f"Failed to convert running job {job.job_id} to UnifiedJobSummary: {exc}")
-        else:
-            _logger.warning(f"Running job {job.job_id} missing NJR, cannot display in GUI")
+        summary = running_summary(job)
+        if summary is not None:
+            self._app_state.set_running_job(summary)
 
     # ------------------------------------------------------------------
     # GUI callbacks for preview + job controls
@@ -1218,11 +1207,11 @@ class PipelineController(CorePipelineController):
     def on_resume_job_v2(self) -> None:
         queue_commands.pause_running_job(self, paused=False)
 
-    def on_cancel_job_v2(self) -> None:
-        queue_commands.cancel_running_job(self, return_to_queue=False)
+    def on_cancel_job_v2(self, job_id: str | None = None) -> None:
+        queue_commands.cancel_running_job(self, return_to_queue=False, job_id=job_id)
 
-    def on_cancel_job_and_return_v2(self) -> None:
-        queue_commands.cancel_running_job(self, return_to_queue=True)
+    def on_cancel_job_and_return_v2(self, job_id: str | None = None) -> None:
+        queue_commands.cancel_running_job(self, return_to_queue=True, job_id=job_id)
 
     def _refresh_preview_jobs_from_state(self) -> None:
         """Refresh preview jobs so GUI panels display the latest normalized records."""

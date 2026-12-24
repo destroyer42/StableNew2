@@ -404,7 +404,7 @@
         "BLE001": 12
       },
       "src/controller/pipeline_controller.py": {
-        "BLE001": 37,
+        "BLE001": 36,
         "S110": 19
       },
       "src/controller/pipeline_controller_services/history_handoff_service.py": {

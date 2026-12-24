@@ -13,6 +13,7 @@ from typing import Any
 
 from src.config.app_config import is_debug_shutdown_inspector_enabled
 from src.controller.job_service_shutdown import stop_with_timeout
+from src.controller.running_rows import jobs_in_runner
 from src.queue.repository_forced_close import close_within
 from src.services.persistence_worker import active_persistence_thread, shutdown_persistence_worker
 from src.utils.debug_shutdown_inspector import log_shutdown_state
@@ -184,11 +185,11 @@ def close_repository_for_forced_exit(controller: Any) -> bool:
     if store is None:
         return True
     requeued = getattr(getattr(job_service, "job_queue", None), "requeued_on_close", None)
-    current = getattr(getattr(job_service, "runner", None), "current_job", None)
+    executing = jobs_in_runner(getattr(job_service, "runner", None))
     requeued_id = getattr(requeued, "job_id", None)
     hung = (
         requeued_id is not None
-        and getattr(current, "job_id", None) == requeued_id
+        and any(getattr(job, "job_id", None) == requeued_id for job in executing)
         and bool(queue_workers(job_service))
     )
     logger.error("[shutdown] Closing the job repository before the forced exit")
