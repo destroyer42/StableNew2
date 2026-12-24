@@ -41,7 +41,7 @@ from src.pipeline.config_contract_v26 import (
 )
 from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
-from src.pipeline.global_negative_record import GLOBAL_NEGATIVE_KEY, added_global_negative
+from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2, config_mapping, stage_prompt_info
 from src.pipeline.job_models_v2 import (
@@ -675,15 +675,9 @@ class PromptPackNormalizedJobBuilder:
         ):
             # LORA-ID-08: the face pass keeps the character LoRA; recorded so a result can be read back.
             provenance_metadata[adetailer_character_lora.PROVENANCE_KEY] = True
-        global_words = added_global_negative(
-            policy.profile_ref,
-            adapted.intent,
-            positive=prompt_resolution.positive,
-            negative=prompt_resolution.negative,
-            row=f"PromptPack '{entry.pack_name or entry.pack_id}' row {(entry.pack_row_index or 0) + 1}",
+        global_words = record_global_negative(
+            provenance_metadata, policy, adapted.intent, prompt_resolution, entry
         )
-        if global_words:
-            provenance_metadata[GLOBAL_NEGATIVE_KEY] = {"terms": global_words}
         if prepared.matrix_expansion is not None:
             provenance_metadata["matrix_expansion"] = copy.deepcopy(prepared.matrix_expansion)
         config_for_builder = self._build_config_payload(
@@ -741,11 +735,7 @@ class PromptPackNormalizedJobBuilder:
             record_config = prepared.policy.project_flat(
                 prepare_effective_config(config_mapping(item.config)).config
             )
-            prompt_info = stage_prompt_info(record_config)
-            if global_words:
-                prompt_info = replace(
-                    prompt_info, global_negative_applied=True, global_negative_terms=global_words
-                )
+            prompt_info = with_global_negative(stage_prompt_info(record_config), global_words)
             # The expansion numbers variants within one Matrix variant; combine them with the Matrix position.
             inner_variant_total = max(1, int(item.variant_total))
             final_variant_total = max(1, matrix_variant_count) * inner_variant_total
