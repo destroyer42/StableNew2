@@ -105,7 +105,7 @@ def build_sets(
                     clean = Image.new("RGB", image.size)
                     clean.paste(image.convert("RGB"))
                 clean.save(target / name)
-                clips.append({"label": label, "path": name})
+                clips.append({"clip_id": label, "label": label, "path": name})
             items.append({"item_id": item_id, "clips": clips})
             key[task_id][item_id] = {
                 "pair": ident,
