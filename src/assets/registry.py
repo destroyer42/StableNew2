@@ -1008,6 +1008,7 @@ class AssetRegistry:
         entries = found.entries
         if found.state is CacheState.UNAVAILABLE:
             self._retry_at = time.monotonic() + RETRY_AFTER_SECONDS
+        if found.state in (CacheState.UNAVAILABLE, CacheState.UNREADABLE):
             known: CacheRead | None = last_good(self.cache_path)
             # Each entry is still checked against its file's size and time, so an older copy cannot vouch for new bytes.
             entries = known.entries if known is not None else {}

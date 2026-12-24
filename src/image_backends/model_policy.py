@@ -22,51 +22,54 @@ older concept (learning/style priors) and is deliberately not merged with this o
 from __future__ import annotations
 
 import copy
-import os
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
-from enum import Enum
+from dataclasses import dataclass
 from typing import Any
 
+# Names importers of this module could already take before the split.
+from src.assets.flux_variant import VARIANT_FLUX1_SCHNELL as VARIANT_FLUX1_SCHNELL
 from src.assets.flux_variant import (
-    VARIANT_FLUX1_SCHNELL,
     variant_from_architecture,
 )
-from src.assets.presence import records_with_present_file
+from src.assets.presence import records_with_present_file as records_with_present_file
+from src.image_backends.comfy_ideogram46_profile import Ideogram46Profile as Ideogram46Profile
 from src.image_backends.comfy_ideogram46_profile import (
-    Ideogram46Profile,
-    ideogram46_policy_note,
+    ideogram46_policy_note as ideogram46_policy_note,
+)
+from src.image_backends.comfy_ideogram46_profile import (
     ideogram46_profile_for_model,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_NEGATIVE_COST_NOTE,
-    KleinComfyProfile,
+    KLEIN_NEGATIVE_COST_NOTE as KLEIN_NEGATIVE_COST_NOTE,
+)
+from src.image_backends.comfy_klein_profile import KleinComfyProfile as KleinComfyProfile
+from src.image_backends.comfy_klein_profile import (
     klein_comfy_profile_for_model,
 )
-from src.image_backends.comfy_qwen_edit import QwenEditProfile
+from src.image_backends.comfy_qwen_edit import QwenEditProfile as QwenEditProfile
 from src.image_backends.comfy_qwen_image_profile import (
     LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
-    QwenImageProfile,
     apply_qwen_image_compile_policy,
     frozen_qwen_image_profile,
     qwen_image_profile_for_model,
     qwen_image_selected,
 )
+from src.image_backends.comfy_qwen_image_profile import QwenImageProfile as QwenImageProfile
 from src.image_backends.diffusers_ideogram4_profile import (
     IDEOGRAM4_PROFILE_LATEST,
-    Ideogram4Profile,
     apply_ideogram4_compile_policy,
     frozen_profile_is_ideogram4,
     ideogram4_selected,
     is_ideogram4_model_name,
 )
+from src.image_backends.diffusers_ideogram4_profile import Ideogram4Profile as Ideogram4Profile
 from src.image_backends.exact_model_profile import (
     ExactModelProfile,
     model_profile_for_model,
     resolve_model_profile,
 )
+from src.image_backends.forge_flux1_profile import Flux1Profile as Flux1Profile
 from src.image_backends.forge_flux1_profile import (
-    Flux1Profile,
     apply_flux1_compile_policy,
     flux1_profile_for_variant,
     flux1_selected,
@@ -81,8 +84,6 @@ from src.image_backends.forge_klein_profile import (
 )
 from src.image_backends.forge_zimage_profile import (
     FIXED_CLIP_SKIP,
-    ZIMAGE_TURBO_LOCK,
-    SamplingLock,
     ZImageProfile,
     apply_zimage_compile_policy,
     drop_seed_variation,
@@ -101,841 +102,252 @@ from src.image_backends.forge_zimage_profile import (
     zimage_selected,
     zimage_selected_profile,
 )
+from src.image_backends.forge_zimage_profile import ZIMAGE_TURBO_LOCK as ZIMAGE_TURBO_LOCK
+from src.image_backends.forge_zimage_profile import SamplingLock as SamplingLock
+from src.image_backends.image_backend_types import A1111_IMAGE_BACKEND_ID as A1111_IMAGE_BACKEND_ID
 from src.image_backends.image_backend_types import (
-    A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
     FORGE_IMAGE_BACKEND_ID,
     normalize_image_backend_options,
     resolve_image_backend_id,
 )
+from src.image_backends.model_policy_builders import (
+    _flux1_policy as _flux1_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _ideogram4_policy as _ideogram4_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _ideogram46_policy as _ideogram46_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _klein_comfy_policy as _klein_comfy_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _locked_controls as _locked_controls,
+)
+from src.image_backends.model_policy_builders import (
+    _qwen_image_policy as _qwen_image_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _qwen_steps_policy as _qwen_steps_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _sdxl_policy as _sdxl_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _size_control as _size_control,
+)
+from src.image_backends.model_policy_builders import (
+    _size_list as _size_list,
+)
+from src.image_backends.model_policy_builders import (
+    _unverified_policy as _unverified_policy,
+)
+from src.image_backends.model_policy_builders import (
+    _with_sampling_lock as _with_sampling_lock,
+)
+from src.image_backends.model_policy_builders import (
+    _zimage_lora_note as _zimage_lora_note,
+)
+from src.image_backends.model_policy_builders import (
+    _zimage_size_note as _zimage_size_note,
+)
+from src.image_backends.model_policy_builders import (
+    policy_for_profile as policy_for_profile,
+)
+from src.image_backends.model_policy_builders import (
+    sdxl_policy_with_evidence as sdxl_policy_with_evidence,
+)
+from src.image_backends.model_policy_builders import (
+    unclassified_policy as unclassified_policy,
+)
+from src.image_backends.model_policy_lookup import (
+    RegistryFamilyLookup as RegistryFamilyLookup,
+)
+from src.image_backends.model_policy_lookup import (
+    _model_key as _model_key,
+)
+from src.image_backends.model_policy_lookup import (
+    registry_variant_lookup as registry_variant_lookup,
+)
+from src.image_backends.model_policy_types import (
+    _CONFIGURABLE as _CONFIGURABLE,
+)
+from src.image_backends.model_policy_types import (
+    _NAMED_POLICIES as _NAMED_POLICIES,
+)
+from src.image_backends.model_policy_types import (
+    _SUPPORTED as _SUPPORTED,
+)
+from src.image_backends.model_policy_types import (
+    _UNSUPPORTED as _UNSUPPORTED,
+)
+from src.image_backends.model_policy_types import (
+    _UNVERIFIED as _UNVERIFIED,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_CFG as CONTROL_CFG,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_GEOMETRY as CONTROL_GEOMETRY,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_SAMPLER as CONTROL_SAMPLER,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_SCHEDULER as CONTROL_SCHEDULER,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_STEPS as CONTROL_STEPS,
+)
+from src.image_backends.model_policy_types import (
+    CONTROL_VAE as CONTROL_VAE,
+)
+from src.image_backends.model_policy_types import (
+    DIALECT_NATURAL_LANGUAGE as DIALECT_NATURAL_LANGUAGE,
+)
+from src.image_backends.model_policy_types import (
+    DIALECT_UNSPECIFIED as DIALECT_UNSPECIFIED,
+)
+from src.image_backends.model_policy_types import (
+    DIALECT_WEIGHTED_TAGS as DIALECT_WEIGHTED_TAGS,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_ACCEPTED_UNVERIFIED as EVIDENCE_ACCEPTED_UNVERIFIED,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_CONFLICTING as EVIDENCE_CONFLICTING,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_NONE as EVIDENCE_NONE,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_OBSERVED as EVIDENCE_OBSERVED,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_PROFILE as EVIDENCE_PROFILE,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_REGISTRY as EVIDENCE_REGISTRY,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_STRUCTURAL as EVIDENCE_STRUCTURAL,
+)
+from src.image_backends.model_policy_types import (
+    EVIDENCE_UNKNOWN as EVIDENCE_UNKNOWN,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_FLUX as FAMILY_FLUX,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_FLUX1 as FAMILY_FLUX1,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_FLUX2_KLEIN as FAMILY_FLUX2_KLEIN,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_IDEOGRAM4 as FAMILY_IDEOGRAM4,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_QWEN_IMAGE as FAMILY_QWEN_IMAGE,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_SDXL as FAMILY_SDXL,
+)
+from src.image_backends.model_policy_types import (
+    FAMILY_UNKNOWN as FAMILY_UNKNOWN,
+)
+from src.image_backends.model_policy_types import (
+    FEATURES as FEATURES,
+)
+from src.image_backends.model_policy_types import (
+    GENERIC_IMAGE_STAGES as GENERIC_IMAGE_STAGES,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICIES_NEVER_TRIMMED as LORA_POLICIES_NEVER_TRIMMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICIES_UNPROVEN_LEFT_OUT as LORA_POLICIES_UNPROVEN_LEFT_OUT,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_FLUX1_NAMED as LORA_POLICY_FLUX1_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_IDEOGRAM4_NAMED as LORA_POLICY_IDEOGRAM4_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_IDEOGRAM46_NAMED as LORA_POLICY_IDEOGRAM46_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_KLEIN_4B_EXPLICIT as LORA_POLICY_KLEIN_4B_EXPLICIT,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_QWEN_20B_NAMED as LORA_POLICY_QWEN_20B_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_QWEN_21_NAMED as LORA_POLICY_QWEN_21_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_ZIMAGE_NAMED as LORA_POLICY_ZIMAGE_NAMED,
+)
+from src.image_backends.model_policy_types import (
+    LORA_POLICY_ZIMAGE_PINNED as LORA_POLICY_ZIMAGE_PINNED,
+)
+from src.image_backends.model_policy_types import (
+    POLICY_ID_SDXL as POLICY_ID_SDXL,
+)
+from src.image_backends.model_policy_types import (
+    POLICY_ID_UNVERIFIED as POLICY_ID_UNVERIFIED,
+)
+from src.image_backends.model_policy_types import (
+    QUALIFIED_REGISTRY_POLICY_IDS as QUALIFIED_REGISTRY_POLICY_IDS,
+)
+from src.image_backends.model_policy_types import (
+    SDXL_RUN_EVIDENCE as SDXL_RUN_EVIDENCE,
+)
+from src.image_backends.model_policy_types import (
+    STAGE_ADETAILER as STAGE_ADETAILER,
+)
+from src.image_backends.model_policy_types import (
+    STAGE_IMG2IMG as STAGE_IMG2IMG,
+)
+from src.image_backends.model_policy_types import (
+    STAGE_TXT2IMG as STAGE_TXT2IMG,
+)
+from src.image_backends.model_policy_types import (
+    STAGE_UPSCALE as STAGE_UPSCALE,
+)
+from src.image_backends.model_policy_types import (
+    VALUE_CONTROLS as VALUE_CONTROLS,
+)
+from src.image_backends.model_policy_types import (
+    ControlMode as ControlMode,
+)
+from src.image_backends.model_policy_types import (
+    ControlPolicy as ControlPolicy,
+)
+from src.image_backends.model_policy_types import (
+    FamilyLookup as FamilyLookup,
+)
+from src.image_backends.model_policy_types import (
+    FeaturePolicy as FeaturePolicy,
+)
+from src.image_backends.model_policy_types import (
+    ModelPolicy as ModelPolicy,
+)
+from src.image_backends.model_policy_types import (
+    Support as Support,
+)
+from src.image_backends.model_policy_types import (
+    _controls as _controls,
+)
+from src.image_backends.model_policy_types import (
+    _features as _features,
+)
 from src.image_backends.zimage_base import unproven_zimage
 
-# -- broad model families (concept B) ---------------------------------------------------------------------------
-FAMILY_SDXL = "sdxl"
-FAMILY_FLUX2_KLEIN = "flux2_klein"
-FAMILY_IDEOGRAM4 = "ideogram4"
-FAMILY_QWEN_IMAGE = "qwen_image"
-#: FLUX.1 (dev/schnell) layouts (PR-IMG-FLUX-130); the coarse registry family stays ``flux``.
-FAMILY_FLUX1 = "flux1"
-FAMILY_FLUX = "flux"
-FAMILY_UNKNOWN = "unknown"
-
-EVIDENCE_PROFILE = "exact_profile"
-EVIDENCE_REGISTRY = "registry_evidence"
-EVIDENCE_NONE = "no_evidence"
-EVIDENCE_UNKNOWN = "unknown_evidence"
-EVIDENCE_CONFLICTING = "conflicting_evidence"
-#: A family profile admitted by the checkpoint's structural layout (PR-IMG-FLUX-130): a real profile, but never an
-#: exact-identity authority (Model Comparison and other exact-identity consumers keep refusing it).
-EVIDENCE_STRUCTURAL = "structural_profile"
-#: N1b: this exact checkpoint has completed the operation on this backend through the queue here (observed execution
-#: outranks registry classification; owner rule 2026-11-25). Only ``src/image_backends/sdxl_target.py`` assigns it.
-EVIDENCE_OBSERVED = "observed_execution"
-#: N1b: the registry could not classify the checkpoint (no snapshot, unknown or conflicting), and the operator ran an
-#: SDXL-only feature on it after a ``PolicyWarning``. Only ``src/image_backends/sdxl_target.py`` assigns it.
-EVIDENCE_ACCEPTED_UNVERIFIED = "accepted_unverified"
-#: Evidence tiers an SDXL-only feature (Learning studies, ControlNet, Review edits) runs as SDXL. Registry-verified is
-#: one of them, never the only one (N1b).
-SDXL_RUN_EVIDENCE: frozenset[str] = frozenset(
-    {EVIDENCE_REGISTRY, EVIDENCE_OBSERVED, EVIDENCE_ACCEPTED_UNVERIFIED}
-)
-
-POLICY_ID_SDXL = "sdxl"
-POLICY_ID_UNVERIFIED = "unverified_generic"
-
-#: Registry-evidenced (ordinary-checkpoint) policies whose capabilities an owner has qualified for studies that
-#: compare models. A family with evidence but no entry here (sd1, sd2, sd3, flux ...) stays labelled-but-unqualified;
-#: qualifying one means authoring its ``ModelPolicy`` and adding its id here, in this module, with owner approval.
-QUALIFIED_REGISTRY_POLICY_IDS: frozenset[str] = frozenset({POLICY_ID_SDXL})
-
-#: ``prompt_dialect`` hook values (guidance for later prompt packages; nothing rewrites a prompt here).
-DIALECT_WEIGHTED_TAGS = "sdxl_weighted_tags"
-DIALECT_NATURAL_LANGUAGE = "natural_language"
-DIALECT_UNSPECIFIED = "unspecified"
-
-#: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
-LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
-LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
-LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
-LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
-LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
-LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
-LORA_POLICY_IDEOGRAM4_NAMED = "ideogram4_explicit_metadata"
-LORA_POLICY_IDEOGRAM46_NAMED = "ideogram46_explicit_metadata"
-_NAMED_POLICIES = frozenset(
-    {
-        LORA_POLICY_ZIMAGE_NAMED,
-        LORA_POLICY_FLUX1_NAMED,
-        LORA_POLICY_QWEN_20B_NAMED,
-        LORA_POLICY_QWEN_21_NAMED,
-        LORA_POLICY_IDEOGRAM4_NAMED,
-        LORA_POLICY_IDEOGRAM46_NAMED,
-    }
-)
-#: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
-LORA_POLICIES_NEVER_TRIMMED = _NAMED_POLICIES | {LORA_POLICY_ZIMAGE_PINNED}
-#: A pack LoRA whose file does not say which model it is for is left out with a visible note, so the job still runs. (Klein's
-#: published contract keeps such a LoRA and refuses the job.) One typed into the prompt text is always refused instead.
-LORA_POLICIES_UNPROVEN_LEFT_OUT = _NAMED_POLICIES
-
-STAGE_TXT2IMG = "txt2img"
-STAGE_IMG2IMG = "img2img"
-STAGE_ADETAILER = "adetailer"
-STAGE_UPSCALE = "upscale"
-GENERIC_IMAGE_STAGES = (STAGE_TXT2IMG, STAGE_IMG2IMG, STAGE_ADETAILER, STAGE_UPSCALE)
-
-#: Value controls a policy governs (Base Generation panel).
-CONTROL_SAMPLER = "sampler"
-CONTROL_SCHEDULER = "scheduler"
-CONTROL_STEPS = "steps"
-CONTROL_CFG = "cfg_scale"
-CONTROL_VAE = "vae"
-CONTROL_GEOMETRY = "geometry"
-VALUE_CONTROLS = (
-    CONTROL_SAMPLER,
-    CONTROL_SCHEDULER,
-    CONTROL_STEPS,
-    CONTROL_CFG,
-    CONTROL_VAE,
-    CONTROL_GEOMETRY,
-)
-
-#: Optional features a policy states a position on.
-FEATURES = (
-    "negative_prompt",
-    "prompt_optimizer",
-    "embeddings",
-    "lora",
-    "hires",
-    "refiner",
-    "adetailer",
-    "controlnet",
-    "upscale",
-)
-
-
-class ControlMode(str, Enum):
-    CONFIGURABLE = "configurable"
-    FIXED = "fixed"  # supported at exactly one authoritative value
-    UNSUPPORTED = "unsupported"
-
-
-class Support(str, Enum):
-    SUPPORTED = "supported"
-    UNSUPPORTED = "unsupported"
-    #: StableNew's generic WebUI path still allows it as before, but no qualification claims it for this model.
-    UNVERIFIED = "unverified"
-
-
-@dataclass(frozen=True, slots=True)
-class ControlPolicy:
-    mode: ControlMode = ControlMode.CONFIGURABLE
-    #: The authoritative value when ``FIXED``.
-    value: Any = None
-    #: Restricted choices (geometry: qualified (width, height) pairs; the first is the default); empty = unrestricted.
-    allowed: tuple[Any, ...] = ()
-    #: Why the value is fixed, when something other than the model's profile decides it (a sampling lock). Display only:
-    #: never part of a frozen Learning policy context.
-    reason: str = ""
-    #: Geometry only: sizes the picker lists without restricting the choice (the first is the default) ...
-    offered: tuple[Any, ...] = ()
-    #: ... and the rule a typed size must satisfy (``size_range.SizeRange``).
-    size_rule: Any = None
-
-
-@dataclass(frozen=True, slots=True)
-class FeaturePolicy:
-    support: Support = Support.SUPPORTED
-    #: Upper bound where one exists (for example one LoRA); ``None`` means no bound.
-    limit: int | None = None
-    #: Reference to an existing, separately owned compatibility policy (LoRA); never a copy of its rules.
-    compatibility_policy: str = ""
-    #: Empty means every model-supported stage; otherwise support is stage-local.
-    stages: tuple[str, ...] = ()
-
-    @property
-    def supported(self) -> bool:
-        return self.support is Support.SUPPORTED
-
-
-_CONFIGURABLE = ControlPolicy()
-_SUPPORTED = FeaturePolicy()
-_UNSUPPORTED = FeaturePolicy(Support.UNSUPPORTED)
-_UNVERIFIED = FeaturePolicy(Support.UNVERIFIED)
-
-
-@dataclass(frozen=True, slots=True)
-class ModelPolicy:
-    """Read-only capability/operator policy of one model selection (concept D)."""
-
-    policy_id: str
-    family: str
-    display_name: str
-    #: Where the family came from (``exact_profile``, ``registry_evidence``, ``no_evidence``, ``unknown_evidence``,
-    #: ``conflicting_evidence``): an ordinary-model family is evidence, never a qualification.
-    evidence: str
-    controls: Mapping[str, ControlPolicy]
-    features: Mapping[str, FeaturePolicy]
-    #: Backend ids this policy may run on; empty means "whatever WebUI-family backend is configured".
-    allowed_backends: tuple[str, ...] = ()
-    required_backend: str | None = None
-    #: The exact qualified executable profile reference (``{"id", "version"}``), when one exists.
-    profile_ref: Mapping[str, Any] | None = None
-    stages: tuple[str, ...] = GENERIC_IMAGE_STAGES
-    #: Qualified generation modes (a profile's named modes); defaults to the stages for generic work.
-    modes: tuple[str, ...] = GENERIC_IMAGE_STAGES
-    prompt_dialect: str = DIALECT_UNSPECIFIED
-    #: Operator-facing explanation of fixed/unsupported behavior (policy-authored; the GUI only shows it).
-    note: str = ""
-    stage_controls: Mapping[str, Mapping[str, ControlPolicy]] = field(default_factory=dict)
-    #: Non-empty when StableNew refuses this model outright (shown as the blocking sentence; the backend refuses
-    #: independently). Not part of a frozen Learning policy context.
-    refusal: str = ""
-    #: What was measured for this exact file although it has no profile (the Klein 9B files); it then has no refusal.
-    tested_note: str = ""
-    global_negative_applies: bool = True
-    negative_prompt_note: str = ""
-
-    def control(self, name: str, stage: str | None = None) -> ControlPolicy:
-        if stage is not None and name in self.stage_controls.get(stage, {}):
-            return self.stage_controls[stage][name]
-        return self.controls.get(name, _CONFIGURABLE)
-
-    def feature(self, name: str, stage: str | None = None) -> FeaturePolicy:
-        feature = self.features.get(name, _UNVERIFIED)
-        if stage is not None and feature.stages and stage not in feature.stages:
-            return _UNSUPPORTED
-        return feature
-
-    @property
-    def qualified(self) -> bool:
-        """An exact executable profile exists; this never establishes broad hardware qualification."""
-
-        return self.profile_ref is not None
-
-    @property
-    def exact_identity_authority(self) -> bool:
-        """The canonical exact profile, not a local byte hash, is this selection's checkpoint-identity authority."""
-
-        return self.profile_ref is not None and self.evidence == EVIDENCE_PROFILE
-
-    @property
-    def explicit_capabilities(self) -> bool:
-        """Whether the policy takes an explicit position on every optional feature.
-
-        False only for the conservative generic projection (``unverified_generic``): a family label backed by evidence,
-        but no qualification states what the model can execute, so nothing may be built on it. Derived from the
-        policy's own content, so a frozen policy context needs no new field and an old frozen arm resolves exactly as
-        it did before.
-        """
-
-        return bool(self.features) and all(
-            feature.support is not Support.UNVERIFIED for feature in self.features.values()
-        )
-
-    @property
-    def constrained(self) -> bool:
-        """Whether any value control is fixed or unsupported (the Base Generation panel must project it)."""
-
-        return any(
-            self.control(name).mode is not ControlMode.CONFIGURABLE
-            or bool(self.control(name).allowed)
-            for name in VALUE_CONTROLS
-        )
-
-    def learning_variables(self) -> tuple[str, ...]:
-        """Settings a Learning experiment may vary for this model (read-only hook for PR-LEARN-130D).
-
-        Derived, never declared: unrestricted configurable value controls, plus the LoRA strength where LoRA is
-        supported. Fixed or unsupported controls, qualified-choice geometry and unsupported features are never varied.
-        """
-
-        names = [
-            name
-            for name in VALUE_CONTROLS
-            if self.control(name).mode is ControlMode.CONFIGURABLE
-            and not self.control(name).allowed
-        ]
-        if self.feature("lora").supported:
-            names.append("lora_strength")
-        return tuple(names)
-
-
-def _controls(**overrides: ControlPolicy) -> dict[str, ControlPolicy]:
-    return {name: overrides.get(name, _CONFIGURABLE) for name in VALUE_CONTROLS}
-
-
-def _features(default: FeaturePolicy, **overrides: FeaturePolicy) -> dict[str, FeaturePolicy]:
-    return {name: overrides.get(name, default) for name in FEATURES}
-
-
-def _zimage_size_note(profile: ZImageProfile) -> str:
-    width, height = profile.geometries[0]
-    if profile.size_range is None:
-        return f"one {width}x{height} image"
-    return f"one image ({width}x{height} by default; {profile.size_range.describe()})"
-
-
-def _zimage_lora_note(profile: ZImageProfile) -> str:
-    if not profile.max_loras:
-        return ""
-    low, high = profile.lora_strength_range
-    names = " and ".join(asset.logical_name for asset in profile.loras)
-    return (
-        f"Up to {profile.max_loras} LoRA tags are admitted: {names}, each at strength {low:g} to {high:g} and "
-        f"{profile.lora_combined_strength_max:g} together; "
-        + (
-            "so is any LoRA whose own file says it was made for Z-Image-Turbo. "
-            if profile.admits_named_loras
-            else "anything else is refused. "
-        )
-    )
-
-
-def _locked_controls(lock: SamplingLock) -> dict[str, ControlPolicy]:
-    return {
-        control: ControlPolicy(ControlMode.FIXED, value, reason=lock.note)
-        for control, value in (
-            (CONTROL_SAMPLER, lock.sampler),
-            (CONTROL_SCHEDULER, lock.scheduler),
-            (CONTROL_STEPS, lock.steps),
-            (CONTROL_CFG, lock.cfg_scale),
-        )
-    }
-
-
-def _with_sampling_lock(policy: ModelPolicy, lock: SamplingLock) -> ModelPolicy:
-    """``policy`` with the locked sampling controls fixed and the negative channel off; nothing else changes.
-
-    Stages, evidence, backends and refusals are untouched, so admission of the checkpoint is exactly as before.
-    """
-
-    note = f"{lock.note[:1].upper()}{lock.note[1:]}: {lock.reason}"
-    return replace(
-        policy,
-        controls={**policy.controls, **_locked_controls(lock)},
-        features={**policy.features, "negative_prompt": _UNSUPPORTED},
-        note=f"{note}\n{policy.note}" if policy.note else note,
-    )
-
-
-# -- policies ---------------------------------------------------------------------------------------------------
-
-
-def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
-    """The policy of one exact qualified profile version (v1 admits no LoRA, v2 admits one)."""
-
-    fixed = ControlMode.FIXED
-    if isinstance(profile, Ideogram46Profile):
-        return _ideogram46_policy(profile)
-    if isinstance(profile, KleinComfyProfile):
-        return _klein_comfy_policy(profile)
-    if isinstance(profile, QwenEditProfile):
-        from src.image_backends.qwen_edit_policy import qwen_edit_policy  # it uses this module
-
-        return qwen_edit_policy(profile)
-    if isinstance(profile, Ideogram4Profile):
-        return _ideogram4_policy(profile)
-    if isinstance(profile, QwenImageProfile):
-        return _qwen_image_policy(profile)
-    if isinstance(profile, Flux1Profile):
-        return _flux1_policy(profile)
-    if isinstance(profile, ZImageProfile):
-        return ModelPolicy(
-            policy_id=profile.profile_id,
-            family="z_image",
-            display_name=profile.display_name,
-            evidence=EVIDENCE_PROFILE,
-            allowed_backends=(profile.backend_id,),
-            required_backend=profile.backend_id,
-            profile_ref=profile.reference(),
-            stages=(
-                STAGE_TXT2IMG,
-                *((STAGE_ADETAILER,) if "adetailer" in profile.modes else ()),
-                *((STAGE_UPSCALE,) if "upscale" in profile.modes else ()),
-            ),
-            modes=profile.modes,
-            controls=_controls(
-                **_locked_controls(ZIMAGE_TURBO_LOCK),
-                vae=ControlPolicy(fixed, ""),
-                # A version with a size range restricts no choice here; its validator judges the size.
-                geometry=_CONFIGURABLE
-                if profile.size_range is not None
-                else ControlPolicy(fixed, profile.geometries[0], allowed=profile.geometries),
-            ),
-            # ADetailer only after txt2img in the same job (v2): never a stage of its own, so not in Learning.
-            features=_features(
-                _UNSUPPORTED,
-                adetailer=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
-                if "adetailer" in profile.modes
-                else _UNSUPPORTED,
-                # FP8 v6 / full precision v4: an upscaler-model upscale (never a sampling pass) ends the chain.
-                upscale=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
-                if "upscale" in profile.modes
-                else _UNSUPPORTED,
-                lora=FeaturePolicy(
-                    Support.SUPPORTED,
-                    limit=profile.max_loras,
-                    compatibility_policy=LORA_POLICY_ZIMAGE_NAMED
-                    if profile.admits_named_loras
-                    else LORA_POLICY_ZIMAGE_PINNED,
-                    stages=(STAGE_TXT2IMG,),
-                )
-                if profile.max_loras
-                else _UNSUPPORTED,
-            ),
-            prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-            note=(
-                f"Limited support for {profile.transformer.filename}: exact three-file bundle, managed pinned Forge, "
-                "txt2img "
-                "(ADetailer may follow in the same job); "
-                f"{_zimage_size_note(profile)}, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
-                + _zimage_lora_note(profile)
-                + "PromptPack compilation adapts weighted prose and omits "
-                + ("other structured LoRAs" if profile.max_loras else "structured LoRAs")
-                + ", embeddings, negative prompts and the global negative; PromptPack, generic Pipeline and Model Comparison compilation compose enabled global positive "
-                "terms into the prompt and replace inherited sampling, CLIP skip and prompt-optimizer settings with the "
-                "profile's own (manual prompts are validated, not adapted). "
-                "Saved packs are preserved; adaptation is recorded in the queued job. "
-                + (
-                    "An upscaler-model upscale (Forge extras, no checkpoint run, so no sampling lock) may be the last "
-                    "stage; diffusion upscale and hires fix are not admitted. "
-                    if "upscale" in profile.modes
-                    else ""
-                )
-                + "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
-                + (
-                    "No GPU qualification of this file yet. "
-                    + ("Its LoRA slot has not been run on the GPU. " if profile.max_loras else "")
-                    if profile.qualification_status.startswith("not_gpu_qualified")
-                    else "One physical generation was observed; clean-shutdown qualification and repeated-run stability "
-                    "remain incomplete. "
-                )
-                + "Below 32-GB-class total RAM it warns and runs anyway; available RAM/commit are observational, without floors."
-            ),
-        )
-    lora = (
-        FeaturePolicy(
-            Support.SUPPORTED,
-            limit=profile.max_loras,
-            compatibility_policy=LORA_POLICY_KLEIN_4B_EXPLICIT,
-            stages=(STAGE_TXT2IMG,),
-        )
-        if profile.max_loras > 0
-        else _UNSUPPORTED
-    )
-    note = (
-        f"{profile.display_name} uses fixed distilled settings ({profile.sampler}, {profile.scheduler}, "
-        f"{profile.steps} steps, CFG {profile.cfg_scale:g}) and the qualified 768x1024 / 1024x1024 sizes "
-        "only. The qualified distilled path uses no standard negative prompt (CFG 1.0 ignores negative text), "
-        "so describe what you want positively instead."
-    )
-    if profile.max_loras > 0:
-        note += (
-            f" Up to {profile.max_loras} LoRA is supported, and only one whose metadata explicitly names "
-            "FLUX.2 Klein 4B; other adapters are shown as not verified and are rejected before generation."
-        )
-    return ModelPolicy(
-        policy_id=profile.profile_id,
-        family=FAMILY_FLUX2_KLEIN,
-        display_name=profile.display_name,
-        evidence=EVIDENCE_PROFILE,
-        allowed_backends=(profile.backend_id,),
-        required_backend=profile.backend_id,
-        profile_ref=profile.reference(),
-        stages=(
-            STAGE_TXT2IMG,
-            STAGE_IMG2IMG,
-        ),  # img2img only as the single-reference edit mode, never free-form
-        modes=tuple(profile.modes),
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler),
-            scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps),
-            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(
-                fixed, ""
-            ),  # the profile loads its own VAE module; no separate selection
-            # A restricted choice, not a single value: the qualified sizes are selectable; the first is the default.
-            geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=tuple(profile.geometries)),
-        ),
-        features=_features(
-            _UNSUPPORTED,
-            lora=lora,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=note,
-        stage_controls={
-            STAGE_IMG2IMG: {
-                "denoise_strength": ControlPolicy(fixed, profile.edit_denoising_strength),
-            }
-        },
-    )
-
-
-def _size_list(sizes: tuple[tuple[int, int], ...]) -> str:
-    names = [f"{w}x{h}" for w, h in sizes]
-    return ", ".join(names[:-1]) + " and " + names[-1]
-
-
-def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
-    """Ideogram 4.6 dev int8 on the managed Comfy backend (IMG-IDEOGRAM46): txt2img (v3: one edit), fixed sampling."""
-
-    fixed = ControlMode.FIXED
-    return ModelPolicy(
-        policy_id=profile.profile_id,
-        family=FAMILY_IDEOGRAM4,
-        display_name=profile.display_name,
-        evidence=EVIDENCE_PROFILE,
-        allowed_backends=(profile.backend_id,),
-        required_backend=profile.backend_id,
-        profile_ref=profile.reference(),
-        stages=(STAGE_IMG2IMG if profile.edits else STAGE_TXT2IMG,),
-        modes=profile.modes,
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler),
-            scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps),
-            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""),
-            # An edit has the size of its picture, whose limits are checked when the picture is frozen.
-            **({} if profile.edits else {"geometry": _size_control(profile)}),
-        ),
-        features=_features(
-            _UNSUPPORTED,
-            lora=FeaturePolicy(
-                Support.SUPPORTED,
-                limit=profile.max_loras,
-                stages=(STAGE_TXT2IMG,),
-                compatibility_policy=LORA_POLICY_IDEOGRAM46_NAMED,
-            )
-            if profile.max_loras
-            else _UNSUPPORTED,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=ideogram46_policy_note(profile, _size_list(profile.geometries)),
-    )
-
-
-def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
-    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img and (v4) edits."""
-
-    fixed = ControlMode.FIXED
-    return ModelPolicy(
-        policy_id=profile.profile_id,
-        family=FAMILY_FLUX2_KLEIN,
-        display_name=profile.display_name,
-        evidence=EVIDENCE_PROFILE,
-        allowed_backends=(profile.backend_id,),
-        required_backend=profile.backend_id,
-        profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG, *((STAGE_IMG2IMG,) if profile.max_references else ())),
-        modes=profile.modes,
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler),
-            scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps),
-            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""),
-            geometry=_size_control(profile),
-        ),
-        features=_features(
-            _UNSUPPORTED,
-            negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
-            lora=FeaturePolicy(
-                Support.SUPPORTED,
-                limit=profile.max_loras,
-                stages=(STAGE_TXT2IMG,),
-                compatibility_policy=LORA_POLICY_KLEIN_4B_EXPLICIT,
-            )
-            if profile.max_loras
-            else _UNSUPPORTED,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        global_negative_applies=profile.supports_negative_prompt,
-        negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
-        note=(
-            "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
-            f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
-            "image per job. "
-            + (
-                "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
-                if profile.supports_negative_prompt
-                else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
-                if profile.max_loras
-                else "No negative prompt (it has no effect at CFG 1), LoRA, "
-            )
-            + (
-                "embeddings or extra stages. An explicit edit takes one or two reference pictures and no LoRA (not yet "
-                "compared). Forge stays the default."
-                if profile.max_references
-                else "embeddings, editing or extra stages yet. Forge stays the default."
-            )
-        ),
-    )
-
-
-def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
-    """Ideogram 4 NF4 via Diffusers (PR-IMG-120): txt2img only, the official presets, the 110R-tested sizes."""
-
-    fixed = ControlMode.FIXED
-    return ModelPolicy(
-        policy_id=profile.profile_id,
-        family=FAMILY_IDEOGRAM4,
-        display_name=profile.display_name,
-        evidence=EVIDENCE_PROFILE,
-        allowed_backends=(profile.backend_id,),
-        required_backend=profile.backend_id,
-        profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
-        modes=profile.modes,
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler),
-            scheduler=ControlPolicy(fixed, profile.scheduler),
-            # A restricted choice: each allowed step count is one official preset (the first listed is the default).
-            steps=ControlPolicy(
-                ControlMode.CONFIGURABLE,
-                allowed=(
-                    profile.default_steps,
-                    *(s for s in profile.allowed_steps if s != profile.default_steps),
-                ),
-            ),
-            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""),
-            geometry=_size_control(profile),
-        ),
-        features=_features(
-            _UNSUPPORTED,
-            lora=FeaturePolicy(
-                Support.SUPPORTED,
-                limit=profile.max_loras,
-                stages=(STAGE_TXT2IMG,),
-                compatibility_policy=LORA_POLICY_IDEOGRAM4_NAMED,
-            )
-            if profile.max_loras
-            else _UNSUPPORTED,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=(
-            "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
-            "its own Forge/A1111, Comfy and SVD runtimes. Steps choose the official preset: 12 Turbo, 20 Default, "
-            f"48 Quality; tested sizes are {_size_list(profile.geometries)}"
-            + (
-                f" (other sizes run too: {profile.size_range.describe()}, with a warning above the tested ones)"
-                if profile.size_range
-                else ""
-            )
-            + "; 1-4 images per job. "
-            "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
-            "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "
-            "grey 'blocked by safety filter' card. "
-            + (
-                f"Takes {profile.max_loras} LoRA made for Ideogram 4 (not 4.6). No negative prompt, "
-                if profile.max_loras
-                else "No negative prompt, LoRA, "
-            )
-            + "embeddings or extra stages. Each job loads "
-            "the model again "
-            "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
-        ),
-    )
-
-
-def _size_control(profile: Any) -> ControlPolicy:
-    """A version with a size range lists its sizes without restricting the choice; its validator judges the size."""
-
-    if profile.size_range is not None:
-        return ControlPolicy(
-            ControlMode.CONFIGURABLE, offered=profile.geometries, size_rule=profile.size_range
-        )
-    return ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries)
-
-
-def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
-    """FLUX.1 txt2img family policy with fixed sampling and verified separate modules."""
-
-    fixed = ControlMode.FIXED
-    return ModelPolicy(
-        policy_id=profile.profile_id,
-        family=FAMILY_FLUX1,
-        display_name=profile.display_name,
-        evidence=EVIDENCE_STRUCTURAL,
-        allowed_backends=(profile.backend_id,),
-        required_backend=profile.backend_id,
-        profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
-        modes=profile.modes,
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler),
-            scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps)
-            if profile.steps_range is None
-            else ControlPolicy(
-                ControlMode.CONFIGURABLE,
-                reason=f"{profile.steps} steps is the default; other counts are not tested",
-            ),
-            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""),
-            geometry=_size_control(profile),
-        ),
-        features=_features(
-            _UNSUPPORTED,
-            lora=FeaturePolicy(
-                Support.SUPPORTED,
-                limit=profile.max_loras,
-                compatibility_policy=LORA_POLICY_FLUX1_NAMED,
-                stages=(STAGE_TXT2IMG,),
-            )
-            if profile.max_loras
-            else _UNSUPPORTED,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=(
-            f"{profile.display_name} on managed Forge: {profile.sampler} / {profile.scheduler} / "
-            f"{profile.steps} steps{' by default' if profile.steps_range else ''} / CFG {profile.cfg_scale:g}, "
-            "one image, txt2img only. "
-            f"Requires {', '.join(asset.filename for asset in profile.modules)}. "
-            "The transformer SHA-256 is recorded at dispatch. "
-            + (
-                f"Up to {profile.max_loras} LoRAs, each with a file that says it was made for FLUX.1. "
-                "No negative prompt, embeddings or extra stages. "
-                if profile.max_loras
-                else "No negative prompt, LoRA, embeddings or extra stages. "
-            )
-            + (
-                "Apache-2.0. "
-                if profile.transformer_variant == VARIANT_FLUX1_SCHNELL
-                else f"Distilled guidance {profile.distilled_cfg_scale:g}"
-                + (" by default" if profile.guidance_range else "")
-                + ". Non-commercial licence. "
-            )
-            + "Physical qualification is pending."
-        ),
-    )
-
-
-def _qwen_steps_policy(profile: QwenImageProfile) -> ControlPolicy:
-    if profile.steps_range is None:
-        return ControlPolicy(ControlMode.FIXED, profile.steps)
-    low, high = profile.steps_range
-    return ControlPolicy(
-        ControlMode.CONFIGURABLE, reason=f"{low} to {high} steps (default {profile.steps})"
-    )
-
-
-def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
-    """Qwen-Image txt2img on the managed Comfy backend with immutable graph values."""
-
-    fixed = ControlMode.FIXED
-    return ModelPolicy(
-        policy_id=profile.profile_id, family=FAMILY_QWEN_IMAGE, display_name=profile.display_name,
-        evidence=EVIDENCE_STRUCTURAL if profile.structural_transformer else EVIDENCE_PROFILE, allowed_backends=(profile.backend_id,), required_backend=profile.backend_id,
-        profile_ref=profile.reference(), stages=(STAGE_TXT2IMG,), modes=profile.modes,
-        controls=_controls(
-            sampler=ControlPolicy(fixed, profile.sampler), scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=_qwen_steps_policy(profile), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""), geometry=_size_control(profile),
-        ),
-        features=_features(
-            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
-            lora=FeaturePolicy(
-                Support.SUPPORTED, limit=profile.max_loras, stages=(STAGE_TXT2IMG,),
-                compatibility_policy=LORA_POLICY_QWEN_20B_NAMED if profile.structural_transformer
-                else LORA_POLICY_QWEN_21_NAMED,
-            ) if profile.max_loras else _UNSUPPORTED,
-        ),
-        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
-        note=(f"{profile.display_name} runs on StableNew's own managed ComfyUI, one image per job, after StableNew "
-              f"releases its own Forge/A1111 and SVD runtimes; ComfyUI is stopped after each job, so each job loads the "
-              f"model again. "
-              + (
-                  f"Steps {profile.steps_range[0]}-{profile.steps_range[1]} (default {profile.steps}), "
-                  if profile.steps_range else f"Fixed {profile.steps} steps, "
-              )
-              + f"cfg {profile.cfg_scale:g}; listed sizes are "
-              + (
-                  "the model card's own: 1328x1328, 1664x928, 928x1664, 1584x1056 and 1056x1584. "
-                  if profile.structural_transformer and profile.version > 1
-                  else "the 1-megapixel set (1024x1024 and six aspect ratios). "
-              )
-              + (
-                  f"Other sizes run too ({profile.size_range.describe()}), with a warning above the listed ones. "
-                  if profile.size_range else ""
-              )
-              + "Plain natural-language prompts only: "
-              + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
-              + (f"up to {profile.max_loras} LoRAs made for this model, no embeddings" if profile.max_loras
-                 else "no LoRA, embeddings")
-              + " or extra stages. Weights are never downloaded by StableNew. "
-              + (
-                  f"Requires {profile.text_encoder.filename} and {profile.vae.filename}. "
-                  f"Licence: {profile.licence}. "
-                  if profile.structural_transformer else "Non-commercial licence (Qwen Research License). "
-              )
-              + "Not yet physically qualified in StableNew."),
-    )  # fmt: skip
-
-
-def _sdxl_policy(evidence: str) -> ModelPolicy:
-    """Existing StableNew behavior for an SDXL-family checkpoint: nothing narrowed, nothing newly claimed qualified.
-
-    ``comfyui`` is allowed for txt2img and img2img: the backend itself refuses hires fix, refiner, ADetailer,
-    upscale and ControlNet there with guidance to switch to Forge (never a silent fallback)."""
-
-    return ModelPolicy(
-        policy_id=POLICY_ID_SDXL,
-        family=FAMILY_SDXL,
-        display_name="SDXL",
-        evidence=evidence,
-        allowed_backends=(FORGE_IMAGE_BACKEND_ID, A1111_IMAGE_BACKEND_ID, COMFY_IMAGE_BACKEND_ID),
-        controls=_controls(),
-        features=_features(
-            _SUPPORTED, controlnet=_UNSUPPORTED
-        ),  # the image path exposes no ControlNet
-        prompt_dialect=DIALECT_WEIGHTED_TAGS,
-    )
-
-
-def sdxl_policy_with_evidence(evidence: str) -> ModelPolicy:
-    """The ordinary SDXL policy carrying ``evidence`` (N1b: observed execution or an accepted unverified family).
-
-    The capability contract is exactly the registry SDXL one; only the evidence tier differs.
-    """
-
-    if evidence not in SDXL_RUN_EVIDENCE:
-        raise ValueError(f"'{evidence}' is not an SDXL run evidence tier")
-    return _sdxl_policy(evidence)
-
-
-def unclassified_policy(evidence: str = EVIDENCE_UNKNOWN) -> ModelPolicy:
-    """The conservative projection for a checkpoint whose family evidence does not count (for example a name hint)."""
-
-    return _unverified_policy(FAMILY_UNKNOWN, evidence)
-
-
-def _unverified_policy(family: str, evidence: str) -> ModelPolicy:
-    """Conservative projection: generic WebUI usability exactly as before, no capability claims, no family guess."""
-
-    return ModelPolicy(
-        policy_id=POLICY_ID_UNVERIFIED
-        if family == FAMILY_UNKNOWN
-        else f"{POLICY_ID_UNVERIFIED}:{family}",
-        family=family,
-        display_name="Unclassified model"
-        if family == FAMILY_UNKNOWN
-        else f"{family.upper()} (unqualified)",
-        evidence=evidence,
-        allowed_backends=(FORGE_IMAGE_BACKEND_ID, A1111_IMAGE_BACKEND_ID),
-        controls=_controls(),
-        features=_features(_UNVERIFIED, controlnet=_UNSUPPORTED),
-        prompt_dialect=DIALECT_UNSPECIFIED,
-    )
-
-
 # -- resolution -------------------------------------------------------------------------------------------------
-
-#: ``family lookup``: model name -> registry ``CompatibilityProfile`` (or ``None`` when nothing is known).
-FamilyLookup = Callable[[str], Any]
 
 
 def policy_for_model_profile_reference(backend_options: Any) -> ModelPolicy | None:
@@ -1048,113 +460,6 @@ def _resolve_checkpoint_policy(
     return _unverified_policy(
         family_value, EVIDENCE_REGISTRY
     )  # sd1/sd2/sd3/flux: labelled, never qualified
-
-
-def _model_key(name: str) -> str:
-    base = os.path.basename(str(name or "").strip().replace("\\", "/"))
-    if base.endswith("]") and " [" in base:
-        base = base[: base.rindex(" [")]
-    lowered = base.strip().lower()
-    for ext in (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".gguf"):
-        if lowered.endswith(ext):
-            return lowered[: -len(ext)]
-    return lowered
-
-
-class RegistryFamilyLookup:
-    """Family evidence from ``AssetRegistry``'s persisted snapshot only (no scan, no hashing; safe on a UI thread).
-
-    A checkpoint is matched by file name. Names that match records with different compatibility outcomes are
-    reported as conflicting rather than resolved by picking one. Model Comparison
-    readiness can instead bind runtime selections to exact served paths; that
-    bounded lookup never falls back to another file with the same basename.
-    """
-
-    def __init__(
-        self, registry: Any | None = None, *, model_paths: dict[str, Any] | None = None
-    ) -> None:
-        self._registry = registry
-        self._model_paths = model_paths
-
-    def _get_registry(self) -> Any:
-        if self._registry is None:
-            from src.assets import AssetRegistry
-
-            self._registry = AssetRegistry()
-        return self._registry
-
-    def __call__(self, model_name: str) -> Any:
-        from src.assets import AssetKind
-        from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus
-
-        registry = self._get_registry()
-        if self._model_paths is None and getattr(registry, "webui_root", None) is None:
-            return None
-        from pathlib import Path
-
-        exact = self._model_paths.get(model_name) if self._model_paths is not None else None
-        if self._model_paths is not None and exact is None:
-            return None
-        key = _model_key(model_name)
-        records = registry.cached_snapshot().records_for(AssetKind.CHECKPOINT)
-        named = records_with_present_file(
-            [record for record in records if record.compatibility is not None],
-            AssetKind.CHECKPOINT,
-            lambda path: path == Path(exact) if exact is not None else _model_key(path.name) == key,
-        )
-        found = [record.compatibility for record in named]
-        if not found:
-            return None
-        outcomes = {
-            (
-                item.status,
-                item.family,
-                item.checkpoint_architecture in ("sdxl_refiner", "sdxl_inpaint"),
-                bool(item.structural_error),
-                # Two same-named files of different FLUX layouts are a conflict, never a pick.
-                variant_from_architecture(item.checkpoint_architecture),
-                item.checkpoint_architecture
-                if item.family and item.family.value in ("qwen_image", "z_image")
-                else None,
-            )
-            for item in found
-        }
-        if len(outcomes) > 1:
-            return CompatibilityProfile(CompatibilityStatus.CONFLICTING, None, ())
-        return found[0]
-
-    def verified_sha256(self, model_name: str) -> str | None:
-        """The digest the registry already holds for the one unchanged file this name means; never hashes."""
-
-        from pathlib import Path
-
-        from src.generation_profiles.identity import RegistryShaLookup
-
-        registry = self._get_registry()
-        if self._model_paths is None:
-            return RegistryShaLookup(registry)(model_name)
-        exact = self._model_paths.get(model_name)
-        return None if exact is None else registry.verified_sha256(Path(exact))
-
-
-def registry_variant_lookup(
-    family_lookup: FamilyLookup,
-) -> Callable[[str], tuple[str, bool] | None]:
-    """Adapt a family lookup to the FLUX structural-variant seam ``forge_flux1_profile.install_variant_lookup`` takes.
-
-    Only a resolved FLUX family with a recorded layout answers; conflicting or unknown evidence answers ``None``.
-    """
-
-    def lookup(model_name: str) -> tuple[str, bool] | None:
-        compat = family_lookup(model_name)
-        family = getattr(compat, "family", None)
-        if compat is None or getattr(getattr(compat, "status", None), "value", "") != "resolved":
-            return None
-        if str(getattr(family, "value", family)) != FAMILY_FLUX:
-            return None
-        return variant_from_architecture(getattr(compat, "checkpoint_architecture", None))
-
-    return lookup
 
 
 # -- compiler seam ----------------------------------------------------------------------------------------------
