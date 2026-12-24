@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 from src.queue.job_repository import JobRepository
 from src.queue.serial_attempt import (
+    IMAGE_TARGET,
     AttemptAcknowledgement,
     AttemptConflict,
     AttemptIdentity,
@@ -73,10 +74,14 @@ class SerialAttemptService:
             raise AttemptConflict("Reconnect requires the originally authorized target")
 
     def bind(self, job_id: str, attempt_id: str) -> AttemptIdentity:
-        """Derive identity only from the stored offline fixture, never a live queue projection."""
+        """Derive identity only from the stored job, never a live queue projection. The target picks the binder."""
+        snapshot = read_binding_snapshot(self._repository, job_id)
+        if self._target_id == IMAGE_TARGET:
+            from src.services.mac_image_consent import bind_mac_image
+
+            return bind_mac_image(snapshot, job_id, attempt_id).identity
         from src.video.serial_attempt_binding import bind_fixture
 
-        snapshot = read_binding_snapshot(self._repository, job_id)
         return bind_fixture(snapshot, job_id, attempt_id, self._target_id)
 
     def _verify_binding(self, identity: AttemptIdentity) -> None:

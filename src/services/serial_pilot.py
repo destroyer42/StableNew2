@@ -10,7 +10,7 @@ from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 from uuid import uuid4
 
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -25,6 +25,7 @@ from src.queue.serial_attempt_repository import (
 )
 from src.queue.serial_attempt_runtime import (
     SerialRecoveryAdapters,
+    SerialRoute,
     reconcile_serial_attempts,
     refresh_serial_projection,
 )
@@ -78,9 +79,10 @@ def _collect_refusal(exc: Exception) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class SerialPilot:
+class SerialPilot(SerialRoute):
     """Trusted dependencies only. Never discover a target or use the Windows Comfy client."""
 
+    target_id: ClassVar[str] = TARGET
     pipeline: PipelineRunner
     builder: VideoWorkflowNjrBuilder
     approval: MacApproval
@@ -235,15 +237,19 @@ class SerialPilot:
 
 
 def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
-    """True while an acknowledged attempt still needs a receipt or publication. Read-only."""
+    """True while an attempt still needs an answer that a read can bring. Read-only."""
+    route = queue.serial_pilot
+    target = getattr(route, "target_id", TARGET)
     try:
         attempt = (
-            SerialAttemptService(queue.repository, authorized_target_id=TARGET, enabled=True)
+            SerialAttemptService(queue.repository, authorized_target_id=target, enabled=True)
             .recovery(job_id)
             .attempt
         )
     except (AttemptConflict, OSError, TypeError, ValueError, sqlite3.Error):
         return False
+    if attempt.state == AttemptState.DISPATCH_UNKNOWN:
+        return getattr(route, "finds_lost_send", False) is True
     return attempt.acknowledgement is not None and attempt.state in (
         AttemptState.ACKNOWLEDGED,
         AttemptState.RECEIPT_READY,
@@ -265,7 +271,7 @@ def release_mac_job(queue: JobQueue, job_id: str, *, confirmed: bool) -> None:
     if confirmed is not True:
         raise AttemptConflict("Release needs the owner's confirmation")
     pilot = queue.serial_pilot
-    busy = pilot.busy if isinstance(pilot, SerialPilot) else threading.Lock()
+    busy = pilot.busy if isinstance(pilot, SerialRoute) else threading.Lock()
     if not busy.acquire(blocking=False):
         raise AttemptConflict("StableNew is talking to the Mac right now. Try again in a moment.")
     try:
@@ -283,7 +289,7 @@ def settle_serial(
     """Contain errors at the ownership boundary. Never feed them to local retry or outage policy."""
     pilot = queue.serial_pilot
     try:
-        if not isinstance(pilot, SerialPilot) or pilot.enabled is not True:
+        if not isinstance(pilot, SerialRoute) or pilot.enabled is not True:
             raise AttemptConflict("Pilot disabled")
         with pilot.busy:
             try:
@@ -292,6 +298,8 @@ def settle_serial(
                 else:
                     pilot.execute(queue, job, stopping)
             except PublicationProbeUnavailable:
+                if not isinstance(pilot, SerialPilot):
+                    raise
                 pilot._hold(
                     job.job_id,
                     "StableNew needs FFprobe to check the clip on this PC. Restore FFprobe, "
@@ -314,7 +322,8 @@ def settle_serial(
                 status=JobStatus.FAILED,
                 result={"success": False},
                 stage_checkpoints=[],
-                error_message="Mac pilot unavailable before dispatch",
+                error_message=getattr(pilot, "holds", {}).get(job.job_id)
+                or "Mac pilot unavailable before dispatch",
             )
         else:
             logger.warning("Serial attempt %s remains held for reconciliation", job.job_id)
