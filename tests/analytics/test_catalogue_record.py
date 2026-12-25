@@ -146,7 +146,7 @@ def test_recorded_results_reach_the_export() -> None:
         recorded_features=rows["features"],
     )
     assert any(t["source"].endswith("made-up/report.md") for t in doc["timings"])
-    rating = next(r for r in doc["ratings"] if r["result"] == "Yes in 3 of 4")
+    rating = next(r for r in doc["ratings"] if r["result"] == "Yes in 3 of 4 (4 rated)")
     assert rating["score"] is None and rating["model_id"]
     hires = [
         f for f in doc["features"] if f["feature"] == "hires" and "engine says no" in f["evidence"]
