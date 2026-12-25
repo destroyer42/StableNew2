@@ -6,25 +6,21 @@ are the ones Forge would get (``stages/adetailer_request``), and its answer is t
 ``verify_and_composite`` proves here too that nothing outside the masks changed.
 
 Nothing here calls an engine: ``plan_passes`` checks the work, ``run_passes`` is the loop over the masks.
-``comfy_face_pass_leg`` gives ``ComfyImageBackend`` the rest.
+``comfy_face_pass_leg`` gives ``ComfyImageBackend`` the rest. What differs per model (SDXL, FLUX.2 Klein) is behind
+``PassRules`` and ``FacePassEngine`` (``comfy_face_pass_sdxl``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 
+from src.image_backends.comfy_face_pass_sdxl import PassRules, SdxlPassRules
 from src.image_backends.comfy_sdxl_img2img import SdxlImg2ImgError, img2img_start_step
-from src.image_backends.comfy_sdxl_mapping import (
-    ComfySdxlMappingError,
-    LoraRequest,
-    SamplingMap,
-    map_sampling,
-    translate_prompt,
-)
+from src.image_backends.comfy_sdxl_mapping import LoraRequest, SamplingMap
 from src.pipeline.adetailer_localized import (
     LOCALIZED_ONLY,
     SCHEMA,
@@ -40,7 +36,6 @@ if TYPE_CHECKING:
     from src.pipeline.stages.adetailer_request import PassArguments, PassPrompts
 
 COMPANION_VERSION = "comfy-facepass/1"
-_SAME_SCHEDULER = "Use same scheduler"
 _FILL_IN = "[PROMPT]"
 PASS_LABELS = {"face": "face pass", "hands": "hand pass"}
 _CORE_KEYS = frozenset(
@@ -78,9 +73,14 @@ class PassPlan:
     steps: int
     cfg: float
     denoise: float
+    runs_all_steps: bool = False
+    #: Settings of the pass that this model does not use, as they were given.
+    not_used: tuple[tuple[str, Any], ...] = ()
 
     @property
     def start_step(self) -> int:
+        if self.runs_all_steps:
+            return 0
         return img2img_start_step(self.steps, self.denoise)
 
 
@@ -91,35 +91,27 @@ def _pass_text(args: Mapping[str, Any], key: str, stage_text: str) -> str:
     return own.replace(_FILL_IN, stage_text) if own.strip() else stage_text
 
 
-def _setting_problems(args: Mapping[str, Any]) -> list[str]:
-    from src.image_backends.comfy_sdxl_profile import MAX_STEPS
+def _setting_problems(args: Mapping[str, Any], rules: PassRules) -> list[str]:
     from src.pipeline.adetailer_contract import schema_issues
     from src.pipeline.face_pass_detector import DetectorUnavailable, load_specs
 
     problems = list(schema_issues(args))
     try:
         if args.get("ad_model") not in load_specs():
-            problems.append(f"detector {args.get('ad_model')!r} needs Forge")
+            problems.append(f"detector {args.get('ad_model')!r} {rules.cannot}")
     except DetectorUnavailable as exc:
         problems.append(str(exc))
     if not args.get("ad_inpaint_only_masked", True):
-        problems.append("redrawing with the whole picture as context needs Forge")
+        problems.append(f"redrawing with the whole picture as context {rules.cannot}")
     if args.get("ad_x_offset") or args.get("ad_y_offset"):
-        problems.append("a mask offset needs Forge")
+        problems.append(f"a mask offset {rules.cannot}")
     extra = sorted(key for key in args if key not in _CORE_KEYS and args[key] not in _OFF)
     problems.extend(f"{key} is unsupported" for key in extra)
     if args.get("ad_use_inpaint_width_height"):
-        size = (args.get("ad_inpaint_width"), args.get("ad_inpaint_height"))
-        if any(type(side) is not int or side <= 0 or side % 8 for side in size):
-            problems.append(f"redraw size {size[0]}x{size[1]} is not a multiple of 8")
-    steps, cfg, denoise = (
-        args.get(key) for key in ("ad_steps", "ad_cfg_scale", "ad_denoising_strength")
-    )
-    if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
-        problems.append(f"steps {steps!r} must be a whole number from 1 to {MAX_STEPS}")
-    for name, value, high in (("CFG", cfg, 100), ("denoise", denoise, 1)):
-        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= high:
-            problems.append(f"{name} {value!r} must be a number from 0 to {high}")
+        size = rules.size_problem(args.get("ad_inpaint_width"), args.get("ad_inpaint_height"))
+        if size:
+            problems.append(size)
+    problems.extend(rules.value_problems(args))
     return problems
 
 
@@ -127,21 +119,15 @@ def plan_passes(
     prompts: PassPrompts,
     passes: PassArguments,
     *,
-    model: Any,
-    lora_resolver: Any = None,
-    embedding_names: Iterable[str] = (),
-    negative_embedding_names: Iterable[str] = (),
+    rules: PassRules,
 ) -> tuple[PassPlan, ...]:
-    """Every requested pass as ComfyUI will run it; refuses, naming each reason, what only Forge can do."""
-
-    from src.image_backends.comfy_sdxl_profile import MAX_LORAS, SdxlComfyError, _enforce_fit
-    from src.pipeline.stages.adetailer_request import normalize_scheduler
+    """Every requested pass as ComfyUI will run it; refuses, naming each reason, what it cannot do."""
 
     config = prompts.config
     problems: list[str] = []
     try:
         if passes.requested and execution_mode(config) != LOCALIZED_ONLY:
-            problems.append("a job made before the masks-only mode stays on Forge")
+            problems.append(f"a job made before the masks-only mode {rules.cannot}")
     except LocalizedRefinementError as exc:
         problems.append(str(exc))
     problems.extend(localized_refusals(passes.requested))
@@ -149,60 +135,46 @@ def plan_passes(
     if config.get("subseed_strength") or resized:
         # The variation node ignores the mask on a latent, so it would redraw the whole crop.
         problems.append("a variation seed cannot be combined with a mask; set the variation to 0")
-    names, negative_names = tuple(embedding_names), tuple(negative_embedding_names)
     plans: list[PassPlan] = []
     for label, args in passes.requested:
         where = PASS_LABELS.get(label, label)
-        found = _setting_problems(args)
+        found = _setting_problems(args, rules)
         positive_text = _pass_text(args, "ad_prompt", prompts.positive)
         negative_text = _pass_text(args, "ad_negative_prompt", prompts.negative)
         for tag in ("[SEP]", "[SKIP]", _FILL_IN):
             if tag in positive_text or tag in negative_text:
-                found.append(f"{tag} in its prompt needs Forge")
-        try:
-            own_scheduler = args.get("ad_scheduler")
-            if own_scheduler == _SAME_SCHEDULER:
-                # As in Forge's payload: the stage's scheduler, or none when that says "inherit" too.
-                shared = normalize_scheduler(config.get("scheduler"))
-                own_scheduler = None if shared == _SAME_SCHEDULER else shared
-            sampling = map_sampling(args.get("ad_sampler"), own_scheduler)
-            positive = translate_prompt(
-                positive_text, embedding_names=names, what=f"{where} prompt"
-            )
-            negative = translate_prompt(
-                negative_text, embedding_names=negative_names, what=f"{where} negative prompt"
-            )
-            _enforce_fit(positive_text, lora_resolver, model)
-        except (ComfySdxlMappingError, SdxlComfyError) as exc:
-            problems.extend(f"{where}: {problem}" for problem in (*found, str(exc)))
-            continue
-        if not positive.text.strip():
-            found.append("the prompt has no text besides its LoRA tags")
-        if negative.loras:
-            found.append("the negative prompt carries a LoRA tag")
-        if len(positive.loras) > MAX_LORAS:
-            found.append(f"at most {MAX_LORAS} LoRAs are supported")
-        if found:
+                found.append(f"{tag} in its prompt {rules.cannot}")
+        values, text_problems = rules.values(
+            args,
+            positive=positive_text,
+            negative=negative_text,
+            where=where,
+            scheduler=config.get("scheduler"),
+        )
+        found.extend(text_problems)
+        if found or values is None:
             problems.extend(f"{where}: {problem}" for problem in found)
             continue
         plans.append(
             PassPlan(
                 label=label,
                 args=args,
-                positive=positive.text,
-                negative=negative.text,
-                loras=positive.loras,
-                sampling=sampling,
-                steps=int(args["ad_steps"]),
-                cfg=float(args["ad_cfg_scale"]),
-                denoise=float(args["ad_denoising_strength"]),
+                positive=values.positive,
+                negative=values.negative,
+                loras=values.loras,
+                sampling=values.sampling,
+                steps=values.steps,
+                cfg=values.cfg,
+                denoise=values.denoise,
+                runs_all_steps=values.runs_all_steps,
+                not_used=values.not_used,
             )
         )
     if problems:
         raise FacePassError(
             "The face and hand pass on the ComfyUI image backend cannot run this work: "
             + "; ".join(dict.fromkeys(problems))
-            + ". Choose Forge as the image engine for it."
+            + f". {rules.advice}"
         )
     return tuple(plans)
 
@@ -241,6 +213,7 @@ def validate_face_pass(
     negative_prompt: str,
     model: Any,
     lora_resolver: Any = None,
+    rules: PassRules | None = None,
 ) -> None:
     """Admission of an adetailer stage before the job starts (pure): the checks the pass repeats when it runs.
 
@@ -275,8 +248,7 @@ def validate_face_pass(
     plan_passes(
         prompts,
         build_pass_arguments(prompts, model_choice(model, None), width, height),
-        model=model,
-        lora_resolver=lora_resolver,
+        rules=rules or SdxlPassRules(model, lora_resolver),
     )
 
 
@@ -325,10 +297,10 @@ class PassRun:
     passes: list[dict[str, Any]] = field(default_factory=list)
 
 
-def latent_mask(crop: Crop) -> Image.Image:
+def latent_mask(crop: Crop, factor: int = 8) -> Image.Image:
     """The crop's mask at latent size, black and white only (Forge rounds its latent mask the same way)."""
 
-    size = (crop.mask.width // 8, crop.mask.height // 8)
+    size = (crop.mask.width // factor, crop.mask.height // factor)
     small = crop.mask.convert("L").resize(size, Image.Resampling.BICUBIC)
     return small.point(lambda value: 255 if value > 127 else 0)
 
@@ -386,6 +358,8 @@ def run_passes(
     detect: Callable[[PassPlan, Image.Image], Sequence[Any]],
     redraw: Callable[[Redraw], tuple[Image.Image, dict[str, Any]]],
     check_cancelled: Callable[[str], None],
+    latent_factor: int = 8,
+    black_advice: str = "",
 ) -> PassRun:
     """Run each pass over its masks in turn; a later mask and a later pass work on the picture so far.
 
@@ -417,12 +391,14 @@ def run_passes(
                 blur=int(args.get("ad_mask_blur", 4)),
                 padding=int(args.get("ad_inpaint_only_masked_padding", 32)),
             )
-            job = Redraw(plan, index, (seed + index) % 2**32, crop.image, latent_mask(crop))
+            job = Redraw(
+                plan, index, (seed + index) % 2**32, crop.image, latent_mask(crop, latent_factor)
+            )
             redrawn, report = redraw(job)
             if turned_black(job.image, redrawn, job.mask):
                 raise FacePassError(
                     f"ComfyUI returned a black {plan.label} redraw (mask {index + 1}), so nothing was published. "
-                    "The checkpoint may be damaged; choose Forge as the image engine for this picture."
+                    f"{black_advice}".rstrip()
                 )
             current = paste_back(current, redrawn, crop)
             masks.append(
@@ -455,6 +431,7 @@ def run_passes(
                 "comfy_scheduler": plan.sampling.scheduler,
                 "approximations": list(plan.sampling.approximations),
                 "masks": masks,
+                **({"settings_not_used": dict(plan.not_used)} if plan.not_used else {}),
             }
         )
     sampled = any(entry["mask_count"] for entry in reported)
