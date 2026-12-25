@@ -2,7 +2,7 @@
 // lanes (with the PC's lists) or the six reason tags and its workflows (without them).
 
 import { el, toast } from "../../core/dom.js";
-import { groupDecided, isStageGroup, memberHeld, membersOf } from "../../core/groups.js";
+import { groupDecided, isStageGroup, memberHeld, membersOf, wasRefused } from "../../core/groups.js";
 import { LABELS, t } from "../../core/labels.js";
 import { chooseLane, standing } from "../../core/lanefree.js";
 import { TAGS, laneChips, laneText, mediaOf, quickReasons, reviewLists } from "../../core/lists.js";
@@ -23,7 +23,8 @@ function heldText(member) {
 export function statusText(item) {
   const held = membersOf(item).find(memberHeld);
   if (held) return heldText(held);
-  if (item.state === "rework") return t("triage.sent_for_rework");
+  // The rework does not hide that the decision before it was not taken.
+  if (item.state === "rework") return `${t("triage.sent_for_rework")}${wasRefused(item) ? progress({ ...item, state: item.before }) : ""}`;
   if (isStageGroup(item)) {
     // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
     const decided = groupDecided(item);
@@ -54,7 +55,7 @@ export function showState(node, item) {
   const more = slots.render("item.status", { item }).join("");
   const said = statusText(item);
   node.textContent = said + more;
-  const failed = item.state === "refused" || item.state === "rejected";
+  const failed = wasRefused(item);
   node.className = failed ? "refused" : !more && said === t("triage.not_decided") ? "quiet" : "";
 }
 

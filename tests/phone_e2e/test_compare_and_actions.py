@@ -10,6 +10,7 @@ from tests.phone_e2e.harness import (
     hook,
     open_action,
     pair,
+    ready,
     release_held,
     swipe,
     wait_for,
@@ -125,3 +126,37 @@ def test_compare_has_neither_original_both_rework_and_a_swipe_decides_nothing(
     phone.wait_for_timeout(500)
     release_held(phone)
     assert decisions(gateway.outbox()) == [], "a swipe flips and decides nothing"
+
+
+def test_a_refused_keep_still_shows_as_refused_once_sent_for_rework(phone, gateway) -> None:
+    refused = gateway.publish("one")
+    gateway.publish("two", colour=2)
+    pair(phone, gateway, scopes=("review", "queue"))
+    phone.goto(f"/#/triage/{RUN}/{refused['library_id']}")
+    ready(phone)
+    hook(phone, "triage.keep").click()
+    release_held(phone)
+    (kept,) = wait_for(lambda: decisions(gateway.outbox()), what="the keep")
+    gateway.acknowledge(kept["record_id"], outcome="refused", reason_code="archive_failed")
+    phone.goto(f"/#/triage/{RUN}/{refused['library_id']}")
+    phone.reload()
+    ready(phone)
+    state = hook(phone, "triage.state")
+    expect(state).to_have_class("refused")
+
+    open_action(phone, "Fix face")
+    (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
+    gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary(gateway)})
+    hook(phone, "flow.go").click()
+    (confirmed,) = wait_for(lambda: actions(gateway, "confirm"), what="the confirm request")
+    gateway.acknowledge(
+        confirmed["record_id"], receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway)}
+    )
+    expect(phone.locator(".sheet h2")).to_have_text("Fix face: queued")
+    phone.locator(".sheet-actions button.primary").click()
+    expect(hook(phone, "triage.previous")).to_be_enabled()  # review moved on to the second item
+    ready(phone)
+    hook(phone, "triage.previous").click()
+    ready(phone)
+
+    expect(state).to_have_class("refused")

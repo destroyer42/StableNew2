@@ -16,7 +16,16 @@ from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_batch_clips import controls, publish_engines
 from tests.phone_e2e.test_batch_clips import select as select_tiles
 from tests.phone_e2e.test_batch_fixes import fixes
-from tests.phone_e2e.test_batch_tweak import REVISION, publish_settings, start, tweaks
+from tests.phone_e2e.test_batch_tweak import (
+    REVISION,
+    prepared,
+    publish_settings,
+    start,
+    tweaks,
+)
+from tests.phone_e2e.test_batch_tweak import (
+    summary as tweak_summary,
+)
 
 STORE = "rg.step.marks"
 
@@ -362,3 +371,44 @@ def test_marks_of_pictures_the_pc_did_not_queue_are_kept(phone, gateway) -> None
     expect(phone.locator(".step")).to_have_count(1)  # one picture is still marked
     marks = phone.evaluate(f"Object.keys(JSON.parse(localStorage.getItem('{STORE}') || '{{}}'))")
     assert len(marks) == 1 and ids[1] in marks[0]
+
+
+def test_a_picture_unticked_in_the_summary_keeps_its_mark(phone, gateway) -> None:
+    start(phone, gateway, 2)
+    ids = grid_ids(phone)
+    open_step(phone, 2)
+    mark(phone, "tweak")
+    mark(phone, "tweak")
+    phone.locator("[data-step=done]").click()
+    phone.locator(".sheet .do-entry[data-kind=tweak]").click()
+    phone.locator("[data-edit=add]").fill("sharp eyes")
+    hook(phone, "flow.check").click()
+    asked = wait_for(
+        lambda: len(tweaks(gateway, "prepare")) == 2 and tweaks(gateway, "prepare"),
+        what="2 prepares",
+        page=phone,
+    )
+    words = [{"key": "positive", "label": "Prompt", "from": "", "to": "sharp eyes"}]
+    for record in asked:
+        prepared(
+            gateway,
+            record,
+            mode="regenerate",
+            words=words,
+            positive="a fox",
+            preview="a fox, sharp eyes",
+        )
+    rows = phone.locator(".sheet .tweak-row")
+    expect(rows).to_have_count(2)
+    rows.nth(1).get_by_role("checkbox").uncheck()
+    hook(phone, "flow.go").click()
+    (confirm,) = wait_for(lambda: tweaks(gateway, "confirm"), what="1 confirm", page=phone)
+    assert confirm["target"]["library_id"] == ids[0]
+    gateway.acknowledge(
+        confirm["record_id"],
+        receipt={"job_ids": ["a" * 32], "action_summary": tweak_summary(gateway, words)},
+    )
+
+    expect(phone.locator(".sheet h2")).to_have_text("Add words: 1 queued")
+    kept = phone.evaluate(f"Object.keys(JSON.parse(localStorage.getItem('{STORE}') || '{{}}'))")
+    assert [name.split("/")[0] for name in kept] == [ids[1]]

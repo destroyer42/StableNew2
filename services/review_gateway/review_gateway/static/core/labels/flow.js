@@ -27,6 +27,7 @@ export const flow =
     "not_queued": "Not queued: {reason}",
     "no_connection": "no connection",
     "maybe_sent": "No answer came back, so this may have been queued. Look in Queue before you ask again.",
+    "saved_again": "No answer came back. Saved on this phone and sent again as the same request, so it is not queued twice.",
     "sources": "What will run, and why",
     "sources_all": "Show all",
     "changed": "The PC's summary changed. Check it again.",

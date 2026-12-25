@@ -28,12 +28,18 @@ from tests.phone_e2e.harness import (
     wait_for,
 )
 from tests.phone_e2e.sizes import PHONE, SIZES
-from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
+from tests.phone_e2e.test_review_lanes_triage import LISTS, long_press, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes
 from tests.phone_e2e.test_stage_pairs import group_ready, publish_group
 from tests.phone_e2e.test_triage_space import check_room
 
-HOLD_LISTS: dict[str, Any] = {**LISTS, "lane_hold": True}
+#: With a second reason to keep a picture, so that one can be added to the other.
+GREAT_LIGHT = {**LISTS["reasons"][-1], "id": "great_light", "label": "Great light", "order": 20}
+HOLD_LISTS: dict[str, Any] = {
+    **LISTS,
+    "reasons": [*LISTS["reasons"], GREAT_LIGHT],
+    "lane_hold": True,
+}
 SIZE = PHONE
 
 
@@ -454,3 +460,48 @@ def test_the_original_kept_over_its_rework_leaves_the_rework_lane(phone, gateway
 
     kept = last_for(gateway, original["library_id"], verdict="keep")
     assert said(kept) == (original["library_id"], "keep", False, "")
+
+
+def keep_with_why(phone, gateway) -> tuple[str, str]:
+    """The first item kept with one reason from the chip row, and sent; its id and the reason."""
+
+    review(phone, gateway, 2)
+    first = on_screen(phone)
+    hook(phone, "triage.keep").click()
+    ready(phone)
+    hook(phone, "chips.why").click()
+    reason = hook(phone, "chips.why-kept").locator("[data-chip]").first
+    why = reason.get_attribute("data-chip")
+    reason.click()
+    release_held(phone)
+    assert last_for(gateway, first, verdict="keep")["decision"]["reasons"] == [why]
+    return first, why
+
+
+def test_a_chip_after_a_repeated_keep_adds_to_the_reasons_it_carries(phone, gateway) -> None:
+    first, why = keep_with_why(phone, gateway)
+    hook(phone, "triage.previous").click()
+    ready(phone)
+    hook(phone, "triage.favorite").click()
+    hook(phone, "chips.why").click()
+    other = hook(phone, "chips.why-kept").locator("[data-chip]").nth(1)
+    added = other.get_attribute("data-chip")
+    other.click()
+    release_held(phone)
+
+    again = last_for(gateway, first, favorite=True)["decision"]
+    assert sorted(again["reasons"]) == sorted([why, added])
+
+
+def test_a_batch_keep_into_a_chosen_lane_keeps_why_it_was_kept(phone, gateway) -> None:
+    first, why = keep_with_why(phone, gateway)
+    phone.goto(f"/#/run/{RUN}")
+    hook(phone, "inbox.grid-all").click()
+    long_press(phone, phone.locator(f".grid .tile[data-anchor='{first}']"))
+    hook(phone, "inbox.select-keep").click()
+    hook(phone, "chips.choice").and_(phone.locator("[data-chip='inbox']")).click()
+    hook(phone, "decide.apply").click()
+    release_held(phone)
+
+    moved = last_for(gateway, first, lane={"id": "inbox"})["decision"]
+    assert moved["reasons"] == [why]

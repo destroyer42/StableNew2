@@ -6,6 +6,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { wasRefused } from "../../core/groups.js";
 import { buzz } from "../../core/haptic.js";
 import { swipeStage } from "../../core/itemscreen.js";
 import { forgetPlace, notePlace } from "../../core/place.js";
@@ -201,7 +202,8 @@ export function advance() {
   }
 }
 
-// An action says what is wrong with the image: switch those reason tags on, and resend a Keep already made for it.
+// An action says what is wrong with the image: switch those reason tags on, and resend a Keep already made for it
+// (not one the PC refused: that says nothing, and the picture is still to review).
 export function addTags(item, wanted) {
   const triage = currentTriage();
   if (!triage || triage.list[triage.index] !== item) return;
@@ -211,7 +213,7 @@ export function addTags(item, wanted) {
     button.setAttribute("aria-pressed", String(triage.tags.has(button.dataset.tag)));
   }
   const decision = item.decision;
-  if (triage.tags.size !== before && decision && decision.verdict === "keep") {
+  if (triage.tags.size !== before && decision && decision.verdict === "keep" && !wasRefused(item)) {
     queueDecision(item, "keep", decision.favorite, [...triage.tags], 0, decision); // its reasons and lane stay
     updateTriageStatus();
   }

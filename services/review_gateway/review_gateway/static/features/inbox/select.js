@@ -62,9 +62,9 @@ export function selectBar(items, redraw, shown) {
         // deletes every member with the chosen reasons.
         const choices = chosen.flatMap((item) => {
           const favorite = verdict === "keep" && Boolean(item.decision?.favorite);
-          // It stays in its lane; reasons or a note chosen now replace the ones it was kept with.
-          const stay = hold && !members.lane ? keepMembers(hold, finalOf(item)) : {};
-          const mine = { ...members, ...stay, ...(members.reasons ? { reasons: members.reasons } : {}), ...(members.note !== undefined ? { note: members.note } : {}) };
+          // It stays in its lane unless one is chosen; reasons or a note chosen now replace the ones it was kept with.
+          const stay = hold && verdict === "keep" ? keepMembers(hold, finalOf(item)) : {};
+          const mine = { ...stay, ...Object.fromEntries(Object.entries(members).filter(([, value]) => value !== undefined)) };
           if (!isStageGroup(item)) return [[item, verdict, favorite, tags, mine]];
           const how = verdict === "keep" ? "final" : "neither";
           return groupChoices(item, how, { favorite, keep: mine, drop: verdict === "delete" ? members : {} }).map(
