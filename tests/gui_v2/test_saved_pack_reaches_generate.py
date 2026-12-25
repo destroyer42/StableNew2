@@ -8,6 +8,7 @@ isolated one from ``conftest``. The hidden test window sends no <Map>, so "openi
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,17 @@ def window(tk_root, packs, monkeypatch):
     harness.cleanup()
 
 
+def _deliver(window) -> None:
+    """Announcements reach the screen in order on a 15 ms timer: wait for one queued after them."""
+    arrived: list[int] = []
+    window.app_state._invoker.schedule(lambda: arrived.append(1))
+    deadline = time.monotonic() + 10
+    while not arrived and time.monotonic() < deadline:
+        window.root.update()
+        time.sleep(0.005)
+    assert arrived
+
+
 def _save_as(window, path: Path, monkeypatch) -> None:
     prompt = window.prompt_tab
     prompt.workspace_state.new_pack("Untitled", slot_count=1)
@@ -53,7 +65,7 @@ def _save_as(window, path: Path, monkeypatch) -> None:
         "src.gui.views.prompt_tab_frame_v2.filedialog.asksaveasfilename", lambda **_: str(path)
     )
     prompt._on_save_pack_as()
-    window.root.update()
+    _deliver(window)
 
 
 def _listed(listbox_owner) -> list[str]:
@@ -106,7 +118,7 @@ def test_save_updates_the_list_and_keeps_both_selections(window, packs, monkeypa
 
     window.prompt_tab.workspace_state.current_pack.slots[0].text = "a green kite"
     window.prompt_tab._on_save_pack()
-    window.root.update()
+    _deliver(window)
     generate.refresh_sources()
 
     assert sidebar._current_pack_names == ["alpha", "beta"]
