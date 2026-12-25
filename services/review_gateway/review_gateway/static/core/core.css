@@ -333,6 +333,8 @@ body:has(.triage) #undo {
 .top-actions button:disabled { opacity: 0.4; }
 .top-actions svg { width: 1.25rem; height: 1.25rem; }
 .sheet-body > .top-actions { position: sticky; top: calc(-1 * var(--s4)); margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s2); padding: var(--s2) var(--s4); background: var(--card); }
+/* on a sheet with a drawing the row scrolls away: it would cover the picture and take a stroke that starts there */
+.sheet-body:has(.kit-draw-stage) > .top-actions { position: static; }
 .top-actions-screen { position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); padding: var(--s1) var(--s3); background: var(--bg); }
 .updating .top-actions-screen { top: calc(var(--bar) + env(safe-area-inset-top) + var(--banner)); }
 .sheet-body input { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }

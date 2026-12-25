@@ -4,6 +4,9 @@
 
 const WATCHED = { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "aria-busy", "open"] };
 
+// Without these the page works as before, with its buttons at the end only.
+const canFollow = () => typeof MutationObserver === "function" && typeof ResizeObserver === "function";
+
 const shown = (node) => !node.closest("[hidden]");
 
 function copyOf(button) {
@@ -73,6 +76,7 @@ function sheetRow(body) {
 }
 
 export function watchSheet(body) {
+  if (!canFollow()) return;
   const bar = newBar("sheet");
   const tall = () => {
     const extra = bar.isConnected
@@ -85,6 +89,7 @@ export function watchSheet(body) {
 
 // A full screen's form marks the row (or the one button) to repeat with ``data-top``.
 export function watchScreen(view) {
+  if (!canFollow()) return;
   const bar = newBar("screen");
   const buttons = () => {
     const marked = [...view.querySelectorAll("[data-top]")].filter(shown).at(-1);

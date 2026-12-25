@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, pair, wait_for
-from tests.phone_e2e.sizes import OWNER, viewport
+from tests.phone_e2e.sizes import OWNER, SMALL, viewport
 from tests.phone_e2e.test_create_recent import open_pack
 from tests.phone_e2e.test_run_pack import controls, publish_pack
 
@@ -53,7 +53,7 @@ def test_the_name_and_the_pcs_line_share_one_line(phone, gateway, width) -> None
 
 
 def test_a_long_name_keeps_its_words_and_the_line_is_drawn_short(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 360, "height": OWNER[1]})
+    phone.set_viewport_size(viewport(SMALL))
     gateway.pc_status("1" * 40, "2" * 40)
     pair(phone, gateway)
     line = hook(phone, "core.pc-line")
@@ -67,7 +67,7 @@ def test_a_long_name_keeps_its_words_and_the_line_is_drawn_short(phone, gateway)
 
 @pytest.mark.parametrize("root", ["20px", "24px"])
 def test_with_large_text_nothing_in_the_header_is_cut(phone, gateway, root) -> None:
-    phone.set_viewport_size({"width": 360, "height": OWNER[1]})
+    phone.set_viewport_size(viewport(SMALL))
     pair(phone, gateway)
     expect(hook(phone, "core.pc-line")).to_be_visible()
     phone.evaluate(f"document.documentElement.style.fontSize = '{root}'")
@@ -123,7 +123,7 @@ def test_a_long_forms_send_button_is_at_the_top_too(phone, gateway) -> None:
     publish_pack(gateway)  # the PC has not been there, so the run waits for it
     open_pack(phone, gateway)
     hook(phone, "create.row_tick").nth(2).check()
-    phone.set_viewport_size({"width": OWNER[0], "height": 360})
+    phone.set_viewport_size(viewport((OWNER[0], SMALL[0])))  # so low that the form is taller
     top = phone.locator(".top-actions-screen button")
     expect(top).to_have_count(1)
     expect(top).to_be_in_viewport()
