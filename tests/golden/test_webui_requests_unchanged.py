@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
+import io
 import json
 from collections.abc import Iterator
 from contextlib import suppress
@@ -18,6 +20,7 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from PIL import Image
 
 from src.api.webui_runtime_identity import UNKNOWN_RUNTIME_IDENTITY
 from src.image_backends.a1111_webui_backend import A1111WebUIImageBackend
@@ -36,6 +39,20 @@ FROZEN = Path(__file__).resolve().parent / "webui_requests.json"
 PICTURE = (ASSETS / "still_blue_40x30.png").read_bytes()
 IMAGE_STAGES = ("txt2img", "img2img", "adetailer", "upscale")
 WEBUI = ("a1111_webui", "forge_webui")
+
+
+def _pictures_by_content(value: Any) -> Any:
+    """``value`` with every PNG named by its pixels: the compressed bytes differ from one machine to the next."""
+
+    if isinstance(value, dict):
+        return {key: _pictures_by_content(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_pictures_by_content(item) for item in value]
+    if not (isinstance(value, str) and value.startswith("iVBOR")):
+        return value
+    with Image.open(io.BytesIO(base64.b64decode(value))) as picture:
+        pixels = hashlib.sha256(picture.tobytes()).hexdigest()
+        return f"{picture.mode} {picture.width}x{picture.height} {pixels}"
 
 
 def golden_picture_jobs() -> Iterator[tuple[str, dict[str, Any]]]:
@@ -157,7 +174,7 @@ def requests_of(
         with suppress(PipelineStageError):  # ADetailer refuses an engine that returns no picture
             handler.run(context, stage, [str(source)])  # each stage gets a picture of its own
     assert len(sent) == len(plan.jobs)
-    return json.loads(json.dumps(sent, default=str))
+    return _pictures_by_content(json.loads(json.dumps(sent, default=str)))
 
 
 def test_a_golden_job_sends_the_same_requests_as_before(

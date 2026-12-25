@@ -35,7 +35,7 @@
     "denoising_strength": 0.4,
     "height": 512,
     "init_images": [
-     "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg=="
+     "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
     "n_iter": 1,
     "negative_prompt": "",
@@ -92,7 +92,7 @@
    "payload": {
     "cfg_scale": 4.5,
     "height": 30,
-    "image": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg==",
+    "image": "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7",
     "negative_prompt": "blurry",
     "passes": [
      {
@@ -504,7 +504,7 @@
     "denoising_strength": 0.3,
     "height": 1024,
     "init_images": [
-     "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg=="
+     "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
     "n_iter": 1,
     "negative_prompt": "global negative",
@@ -527,7 +527,7 @@
     "denoising_strength": 0.5,
     "height": 1024,
     "init_images": [
-     "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg=="
+     "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
     "n_iter": 1,
     "negative_prompt": "global negative",
@@ -1603,13 +1603,13 @@
     "denoising_strength": 0.55,
     "height": 64,
     "init_images": [
-     "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg=="
+     "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
     "inpaint_full_res": true,
     "inpaint_full_res_padding": 24,
     "inpainting_fill": 1,
     "inpainting_mask_invert": 0,
-    "mask": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg==",
+    "mask": "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7",
     "mask_blur": 8,
     "n_iter": 1,
     "negative_prompt": "",
@@ -1632,7 +1632,7 @@
     "denoising_strength": 0.4,
     "height": 512,
     "init_images": [
-     "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAQ0lEQVR4nO3QQQ0AMADCQIZ/YZO17zBQPtTAJT3SVSNXVA0GM4n9DcYyR2WDscxR2WAsc1Q2GMsclQ3GMkdlg7Fqqx/J3gEEKEQoggAAAABJRU5ErkJggg=="
+     "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
     "n_iter": 1,
     "negative_prompt": "",
