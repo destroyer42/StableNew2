@@ -17,9 +17,10 @@ import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
 import { endPicker, endsOnPicture } from "./endpicture.js";
 import { filePicker } from "./files.js";
-import { finishingControls } from "./finishing.js";
+import { finishingControls } from "../../core/finishing.js";
+import { field, selectBox, tickBox } from "../../core/parts.js";
 import {
-  chipRow, cleanLine, count, engines, field, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
+  chipRow, cleanLine, count, engines, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl,
   variantPicker, variesHelpers, wordsInput, withTime, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";

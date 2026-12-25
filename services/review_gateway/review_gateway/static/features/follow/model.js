@@ -19,7 +19,10 @@ export const motionUrl = (digest) => (DIGEST.test(digest || "") ? `/motion-media
 export const settingsVersion = () => settingsFor(ACTION)?.version ?? 1;
 
 export const ALIGN = { fit: "Fit to the picture", none: "Not lined up" };
-const EMPTY = { item: null, movement: "", align: "fit", frame: "last", seconds: 0, words: "", seed: null, vary: "", varied: [], from: "" };
+const EMPTY = { item: null, movement: "", align: "fit", frame: "last", seconds: 0, words: "", seed: null, finishing: {}, vary: "", varied: [], from: "" };
+
+// An older PC lists no finishing keys for this action: nothing is offered and nothing is sent.
+export const finishingOffered = () => Boolean(settingsFor(ACTION)?.settings?.some((setting) => setting.key === "upscale"));
 
 export const draft = () => ({ ...EMPTY, ...readSetting(DRAFT, {}) });
 export const keep = (changes) => writeSetting(DRAFT, { ...draft(), ...changes });
@@ -51,6 +54,7 @@ export function request(held, at) {
   if (held.seconds) settings.duration_seconds = held.seconds;
   if (held.words) settings.prompt = held.words;
   if (held.seed !== null) settings.seed = held.seed;
+  if (finishingOffered()) Object.assign(settings, held.finishing);
   const params = { settings, settings_version: settingsVersion() };
   if (held.vary === "align") {
     delete settings.align;

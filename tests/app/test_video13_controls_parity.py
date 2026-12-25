@@ -28,7 +28,7 @@ from src.video.video_interpolation import normalize_interpolation_request
 from tests.app.test_phone_control_clips import Env
 
 ROOT = Path(__file__).resolve().parents[2]
-CLIPS_JS = ROOT / "services/review_gateway/review_gateway/static/features/clips"
+CORE_JS = ROOT / "services/review_gateway/review_gateway/static/core"
 
 CASES = [
     {},
@@ -201,7 +201,7 @@ def test_the_phone_set_lists_the_four_controls_with_the_shared_defaults() -> Non
 
 
 def test_the_phone_sheet_lists_match_the_python_tables() -> None:
-    text = (CLIPS_JS / "finishing.js").read_text(encoding="utf-8")
+    text = (CORE_JS / "finishing.js").read_text(encoding="utf-8")
     for key, label, low, high, step, default in NUMBER_KNOBS:
         assert f'["{key}", "{label}", {low:g}, {high:g}, {step:g}, {default:g}]' in text
     for table in (SMOOTH_METHOD_CHOICES, SMOOTH_FACTOR_CHOICES, UPSCALE_CHOICES, DIRECTION_CHOICES):

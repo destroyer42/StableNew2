@@ -273,3 +273,64 @@ def test_a_phone_without_the_queue_grant_cannot_follow(phone, gateway) -> None:
     pair(phone, gateway)  # review only
     phone.goto("/#/follow")
     expect(phone.locator("#view")).to_contain_text("may not queue")
+
+
+def publish_finishing_keys(gateway) -> None:
+    """What a PC that takes the finishing keys lists for the action (the page reads only the keys)."""
+
+    keys = [("upscale", "Upscale"), ("deflicker", "Deflicker")]
+    body: dict[str, Any] = {
+        "sets": [
+            {
+                "target": "follow_motion",
+                "action": "follow_motion",
+                "settings_version": 1,
+                "settings": [{"key": key, "label": label, "kind": "text"} for key, label in keys],
+            }
+        ]
+    }
+    section = {
+        "schema_version": SCHEMA_VERSION,
+        "type": "catalog_section",
+        "name": "settings",
+        "revision": hashlib.sha256(json.dumps(body).encode()).hexdigest(),
+        "published_at": gateway.clock.stamp(),
+        "truncated": False,
+        "body": body,
+    }
+    response = gateway.sync.put("/sync/v1/catalog-sections/settings", json=section)
+    assert response.status_code == 200, response.text
+
+
+def test_the_finishing_choices_are_sent_and_kept(phone, gateway) -> None:
+    publish_finishing_keys(gateway)
+    open_follow_from_a_movement(phone, gateway)
+    hook(phone, "follow.finishing").click()
+    hook(phone, "clips.upscale").select_option("seedvr2")
+    hook(phone, "clips.deflicker").check()
+    hook(phone, "clips.smooth-method").select_option("film")
+    hook(phone, "follow.finishing-done").click()
+
+    hook(phone, "follow.finishing").click()
+    expect(hook(phone, "clips.upscale")).to_have_value("seedvr2")
+    expect(hook(phone, "clips.deflicker")).to_be_checked()
+    hook(phone, "follow.finishing-done").click()
+    hook(phone, "flow.check").click()
+
+    settings = latest(gateway, "prepare")["action_request"]["params"]["settings"]
+    assert (settings["upscale"], settings["deflicker"], settings["smooth_method"]) == (
+        "seedvr2",
+        True,
+        "film",
+    )
+    assert "smooth_factor" not in settings and "smooth" not in settings
+
+
+def test_a_pc_that_lists_no_finishing_keys_offers_none(phone, gateway) -> None:
+    open_follow_from_a_movement(phone, gateway)
+    expect(hook(phone, "follow.finishing")).to_have_count(0)
+
+    hook(phone, "flow.check").click()
+
+    settings = latest(gateway, "prepare")["action_request"]["params"]["settings"]
+    assert "upscale" not in settings and "deflicker" not in settings

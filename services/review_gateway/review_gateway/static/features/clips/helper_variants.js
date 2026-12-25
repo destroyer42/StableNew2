@@ -3,7 +3,7 @@
 // every clip's choice with the desktop's validator.
 
 import { el } from "../../core/dom.js";
-import { field, selectBox, tickBox } from "./form.js";
+import { field, selectBox, tickBox } from "../../core/parts.js";
 import { HALVES, strengths } from "./helpers.js";
 
 const WHICH = "helper_1";

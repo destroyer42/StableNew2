@@ -6,7 +6,8 @@ import { refreshSection, section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { chipRow, field } from "./form.js";
+import { field } from "../../core/parts.js";
+import { chipRow } from "./form.js";
 
 const DIGEST = /^[0-9a-f]{64}$/;
 // Continuing keeps the person in the video, so a drawn stick figure (a ready-made movement) is not offered here.
