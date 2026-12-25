@@ -18,6 +18,7 @@ from typing import Any
 
 from src.gui.view_contracts import config_source_contract as contract
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
+from src.pipeline.hires_steps_limit import HIRES_STEPS_SETTING
 from src.pipeline.setting_source_lines import SourceLines, source_lines
 
 NO_PREVIEW_TEXT = (
@@ -276,6 +277,8 @@ def _adjustments(jobs: Sequence[Any], context: EffectiveContext) -> tuple[tuple[
                 continue
             if details.get("cleared"):
                 line = f"{setting}: cleared for this model"
+            elif setting == HIRES_STEPS_SETTING:
+                line = f"Hires steps: {_text(details.get('from'))} -> {_text(details.get('to'))} (the most allowed)"
             else:
                 line = f"{setting}: {_text(details.get('from'))} -> {_text(details.get('to'))} (model profile value)"
             if line not in lines:

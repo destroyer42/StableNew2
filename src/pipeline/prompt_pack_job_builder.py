@@ -24,7 +24,6 @@ from src.image_backends.model_policy import (
     FamilyLookup,
     ModelPolicyResult,
     compile_model_policy,
-    drop_unsupported_seed_variation,
     normalize_profile_owned_values,
 )
 from src.pipeline import adetailer_character_lora, config_contract_v26
@@ -43,6 +42,7 @@ from src.pipeline.controlnet_compile import CompiledUnits, compile_units, condit
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
+from src.pipeline.hires_steps_limit import swap_unsupported_values
 from src.pipeline.job_builder_v2 import JobBuilderV2, config_mapping, stage_prompt_info
 from src.pipeline.job_models_v2 import (
     BatchSettings,
@@ -493,7 +493,7 @@ class PromptPackNormalizedJobBuilder:
             executable_config.setdefault("pipeline", {})
         else:
             # Qwen-Image, Ideogram 4 and non-SDXL on ComfyUI take one seed: a variation seed goes off with a notice.
-            drop_unsupported_seed_variation(executable_config, normalizations)
+            swap_unsupported_values(executable_config, normalizations)
         # The one model compile-policy evaluation of this prompt (nested shape). Its flat projection, per record, is
         # applied in ``_build_jobs_for_entry``; the policy does not run again.
         policy = compile_model_policy(executable_config)

@@ -5,6 +5,7 @@ Pure over an injected resolver: no scanning, hashing or network.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     from src.image_backends.forge_zimage_profile import ZImageProfile
 
 _LORA_TAG = compile_tag(body="name_decimal", spaced=False, ignore_case=False)
+#: The same tag with other capitals or with spaces in it: Forge leaves such a LoRA out without a word.
+_ODD_LORA_TAG = compile_tag(body="spaced_signed")
 
 
 def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
@@ -32,6 +35,27 @@ def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
     text = str(prompt or "")
     tags = tuple(LoraTag(match[1], float(match[2])) for match in _LORA_TAG.finditer(text))
     return tags, _LORA_TAG.sub(" ", text)
+
+
+def odd_zimage_lora_tags(text: str) -> tuple[list[str], str]:
+    """Why tags with other capitals or spaces are refused, by LoRA name, and the text without those tags.
+
+    ``text`` is what :func:`split_zimage_loras` left. A tag without a strength stays in it, for the general rule.
+    """
+
+    problems: list[str] = []
+
+    def refuse(match: re.Match[str]) -> str:
+        name, weight = match[1], match[2]
+        if weight is None:
+            return match[0]
+        problems.append(
+            f"LoRA '{name}' must be written exactly as <lora:{name}:{weight}>, in small letters and without extra spaces"
+        )
+        return " "
+
+    rest = _ODD_LORA_TAG.sub(refuse, text)
+    return problems, rest
 
 
 def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
@@ -50,6 +74,10 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
     pinned = [asset.logical_name for asset in profile.loras]
     low, high = profile.lora_strength_range
     for tag in tags:
+        if tag.name != tag.name.strip():
+            problems.append(
+                f"LoRA '{tag.name.strip()}' must be written without spaces around its name"
+            )
         spelled = next((name for name in pinned if name.lower() == tag.name.lower()), tag.name)
         if profile.admits_named_loras and spelled != tag.name:
             problems.append(f"LoRA '{tag.name}' must be written exactly as '{spelled}'")
@@ -67,6 +95,14 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
             f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
         )
     return problems
+
+
+def judge_zimage_loras(profile: ZImageProfile, prompt: str) -> tuple[list[str], str]:
+    """Why ``profile`` refuses the LoRA tags of a prompt, however they are written, and the text without them."""
+
+    tags, text = split_zimage_loras(prompt)
+    odd, text = odd_zimage_lora_tags(text)
+    return zimage_lora_problems(profile, tags) + odd, text
 
 
 def zimage_lora_decisions(
