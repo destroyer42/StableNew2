@@ -29,6 +29,7 @@ from src.image_backends.operation_compatibility import (
     OperationProblem,
 )
 from src.pipeline import image_engine_choice as choice
+from src.pipeline import lora_presence
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
 from src.pipeline.image_engine_choice import (
@@ -117,18 +118,36 @@ def pc_run(**config: Any) -> NormalizedJobRecord:
 # -- the list --------------------------------------------------------------------------------------------------------
 
 
-def test_the_shipped_list_holds_klein_only_so_automatic_picks_forge_for_the_rest(
-    settings: dict,
-) -> None:
+def test_the_shipped_list_holds_text_to_image_only(settings: dict) -> None:
     assert PROVEN_ON_COMFYUI == {
         ProvenFeature("flux2_klein", "txt2img", BASE),
         ProvenFeature("flux2_klein", "txt2img", "negative_prompt"),
+        ProvenFeature("sdxl", "txt2img", BASE),
+        ProvenFeature("sdxl", "txt2img", "negative_prompt"),
+        ProvenFeature("sdxl", "txt2img", "lora"),
+        ProvenFeature("sdxl", "txt2img", "seed_variation"),
+        ProvenFeature("z_image", "txt2img", BASE),
     }
-    chosen = with_automatic_engine(job())
-    assert engine(chosen) == "forge_webui"
-    assert reason(chosen).startswith(
-        "Forge, because this is not proven"
-    ) and "text to image" in reason(chosen)
+    plain = with_automatic_engine(job(), proven=PROVEN_ON_COMFYUI)
+    assert engine(plain) == "comfyui"
+    chain = [make_stage_config(model=MODEL), make_stage_config("adetailer", model=MODEL)]
+    with_face_pass = with_automatic_engine(job(stage_chain=chain), proven=PROVEN_ON_COMFYUI)
+    assert engine(with_face_pass) == "forge_webui"
+    assert "not proven" in reason(with_face_pass) and "face pass" in reason(with_face_pass)
+
+
+def test_a_job_naming_a_lora_that_is_not_on_the_pc_stays_on_forge(
+    settings: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ComfyUI fails such a job; Forge leaves the LoRA out and makes the picture."""
+
+    (tmp_path / "detail.safetensors").write_bytes(b"")
+    monkeypatch.setattr(lora_presence, "lora_folders", lambda: (tmp_path,))
+    here = with_automatic_engine(job(positive_prompt="a cat <lora:detail:0.8>"))
+    gone = with_automatic_engine(job(positive_prompt="a cat <lora:detail:0.8> <lora:lost:0.5>"))
+    assert engine(here) == "comfyui"
+    assert engine(gone) == "forge_webui"
+    assert "lost" in reason(gone) and "detail" not in reason(gone)
 
 
 def test_a_job_whose_every_feature_is_listed_goes_to_comfyui(settings: dict) -> None:
@@ -457,7 +476,7 @@ def test_the_job_comparison_shows_the_choice_beside_the_engine(settings: dict) -
     old, new = job().to_dict(), with_automatic_engine(job()).to_dict()
     rows = {row.field: row for row in recipe_differences(old, new)}
     assert rows["Backend chosen by"].child == "automatic"
-    assert rows["Why this backend"].child.startswith("Forge, because")
+    assert rows["Why this backend"].child.startswith("ComfyUI, because")
 
 
 # KLEIN-REUSE-OLD-RECIPES: with ComfyUI fixed in Settings, the Forge Klein name of a recipe, pack or model list.
