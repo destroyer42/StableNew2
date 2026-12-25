@@ -5,6 +5,7 @@ import pytest
 from src.prompting.prompt_normalizer import build_dedupe_key, normalize_for_match
 from src.prompting.prompt_optimizer_config import PromptOptimizerConfig
 from src.prompting.prompt_optimizer_errors import PromptConfigError
+from src.prompting.prompt_optimizer_service import PromptOptimizerService
 
 
 def test_normalize_for_match_collapses_case_and_spacing() -> None:
@@ -46,3 +47,17 @@ def test_prompt_optimizer_config_validation_failures(
 ) -> None:
     with pytest.raises(PromptConfigError, match=message):
         PromptOptimizerConfig.from_dict(payload)
+
+
+@pytest.mark.parametrize("name", ["bad_hands", "bad-hands-5", "Bad_Hands"])
+def test_an_embedding_named_like_words_in_the_prompt_survives(name: str) -> None:
+    words = name.replace("_", " ").replace("-", " ").lower()
+    negative = f"blurry, {words}, {name}, blurry"
+    result = PromptOptimizerService(PromptOptimizerConfig()).optimize_prompts(words, negative)
+    kept = result.negative.optimized_prompt.split(", ")
+    assert {name, words} <= set(kept)
+    assert kept.count("blurry") == 1
+
+
+def test_plain_words_still_dedupe_across_a_hyphen() -> None:
+    assert build_dedupe_key("long-haired woman") == build_dedupe_key("Long haired  woman")
