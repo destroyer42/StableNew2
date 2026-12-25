@@ -171,6 +171,14 @@ def test_reprocess_jobs_free_vram_only_where_the_stage_always_did(
 ) -> None:
     pauses: list[float] = []
     monkeypatch.setattr("src.pipeline.run_stage_handlers.time.sleep", pauses.append)
+    reasons: list[str] = []
+    monkeypatch.setattr(
+        "src.pipeline.run_stage_handlers.observe_cleanup",
+        lambda client, _trace, *, reason, unload_model, **_kw: (
+            reasons.append(reason),
+            client.free_vram(unload_model=unload_model),
+        ),
+    )
     client = Mock()
     runner = _FakeRunner()
     ctx = _ctx(runner, reprocess=True, client=client)
@@ -179,6 +187,10 @@ def test_reprocess_jobs_free_vram_only_where_the_stage_always_did(
     assert client.free_vram.call_count == before + between
     # Only the free before an image waits for the WebUI to settle; the one between images does not.
     assert pauses == [1.0] * before
+    # Each free is recorded under its own reason: after image 1 first, then before image 2.
+    assert reasons == (
+        ["reprocessing_between_images"] * between + ["reprocessing_before_image"] * before
+    )
     if before + between:
         client.free_vram.assert_called_with(unload_model=True)
 

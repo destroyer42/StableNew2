@@ -9,6 +9,8 @@ is opened until every answer is in. Registration uses ``default_rating_folder()`
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions say what each clip was asked to do.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import csv
 import hashlib
 import json

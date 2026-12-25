@@ -7,6 +7,8 @@ their pixels so no embedded generation metadata reaches the phone.
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions compare each result with its source.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path

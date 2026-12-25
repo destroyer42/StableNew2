@@ -181,3 +181,16 @@ def test_the_motion_ladder(start, direction, expected, noted):
 def test_the_ladder_refuses_a_non_step():
     with pytest.raises(ValueError):
         ladder_step("subtle", 2)
+
+
+def test_a_duration_written_in_a_presets_basis_is_the_duration_it_sets():
+    stated = [
+        (side.duration, side.basis)
+        for preset in PRESETS
+        for side in (preset.prompt_only, preset.follow_driver)
+        if "3 s" in side.basis or "5 s" in side.basis
+    ]
+
+    assert stated
+    for duration, basis in stated:
+        assert f"{duration:g} s" in basis

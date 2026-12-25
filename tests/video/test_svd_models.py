@@ -87,3 +87,10 @@ def test_get_svd_model_options_falls_back_to_supported_models_when_local_only_ca
 
     assert "stabilityai/stable-video-diffusion-img2vid-xt" in options
     assert "stabilityai/stable-video-diffusion-img2vid" in options
+
+
+def test_a_model_folder_without_a_snapshot_is_not_cached(tmp_path: Path) -> None:
+    model_id = "stabilityai/stable-video-diffusion-img2vid-xt"
+    (tmp_path / "models--stabilityai--stable-video-diffusion-img2vid-xt").mkdir()
+
+    assert is_svd_model_cached(model_id, cache_dir=tmp_path) is False
