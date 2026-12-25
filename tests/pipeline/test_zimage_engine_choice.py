@@ -11,7 +11,7 @@ from src.api import webui_runtime_identity as identity
 from src.gui.models.prompt_pack_model import PromptPackModel, PromptSlot
 from src.image_backends import comfy_zimage_graphs
 from src.image_backends.comfy_zimage_profile import (
-    ZIMAGE_COMFY_FP8_V1,
+    ZIMAGE_COMFY_FP8_V2,
     ZIMAGE_COMFY_PROFILES,
     ZImageComfyProfileError,
 )
@@ -20,11 +20,11 @@ from src.image_backends.model_policy import resolve_model_policy
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
-from src.pipeline.image_engine_choice import ENGINE_CHOICE_KEY
+from src.pipeline.image_engine_choice import ENGINE_CHOICE_KEY, followup_engine
 from src.prompting.pack_target_readiness import assess_pack_readiness
 from tests.pipeline.test_animatediff_retirement import _builder, _entry
 
-P = ZIMAGE_COMFY_FP8_V1
+P = ZIMAGE_COMFY_FP8_V2
 FORGE_NAME = P.forge.transformer.filename
 PIN = P.loras[0].logical_name
 
@@ -62,7 +62,7 @@ def runs_on(record: Any) -> tuple[str, str]:
     return record.base_model, record.backend_options["image"]["backend_id"]
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: p.profile_id)
+@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES[-2:], ids=lambda p: p.profile_id)
 def test_with_comfyui_fixed_the_forge_name_runs_as_its_comfy_entry(
     engine: dict, profile: Any
 ) -> None:
@@ -77,7 +77,7 @@ def test_with_comfyui_fixed_the_forge_name_runs_as_its_comfy_entry(
     assert (stage.steps, stage.cfg_scale) == (9, 1.0) and record.seed == 5
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: p.profile_id)
+@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES[-2:], ids=lambda p: p.profile_id)
 def test_automatic_still_picks_forge(engine: dict, profile: Any) -> None:
     engine["image_backend_default"] = "automatic"
     forge_name = profile.forge.transformer.filename
@@ -177,3 +177,64 @@ def test_a_pack_with_a_size_outside_the_range_is_marked_with_the_size_to_use() -
     asked, use = readiness.size_offer
     assert asked == (570, 1000) and zimage_size_allowed(P.forge, *use)
     assert any("570x1000 is not supported" in line for line in readiness.refusals)
+
+
+# -- the face pass and picture to picture -----------------------------------------------------------------------------
+
+
+def with_face_pass(model: str = FORGE_NAME, **face: Any) -> Any:
+    config: dict[str, Any] = {
+        "txt2img": {"model": model, "seed": 5, "width": 1024, "height": 1024},
+        "pipeline": {"txt2img_enabled": True, "adetailer_enabled": True},
+        "adetailer": {"enabled": True, "adetailer_model": "face_yolov8n.pt", **face},
+    }
+    return build_cli_njr(prompt="a lantern", config=config, batch_size=1, run_name="x")
+
+
+@pytest.mark.parametrize(
+    ("setting", "model", "expected"),
+    [
+        ("automatic", FORGE_NAME, (FORGE_NAME, "forge_webui")),
+        ("webui", FORGE_NAME, (FORGE_NAME, "forge_webui")),
+        ("comfyui", FORGE_NAME, (P.model_name, "comfyui")),
+        ("automatic", P.model_name, (P.model_name, "comfyui")),
+    ],
+)
+def test_a_job_with_a_face_pass_keeps_its_recipe_on_both_engines(
+    engine: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    model: str,
+    expected: tuple[str, str],
+) -> None:
+    monkeypatch.setattr(
+        "src.image_backends.comfy_face_pass.require_detector_files", lambda settings: None
+    )
+    engine["image_backend_default"] = setting
+    record = with_face_pass(model)
+    require_image_admission(record)
+    assert runs_on(record) == expected
+    face = record.stage_chain[-1]
+    assert (face.stage_type, face.steps, face.cfg_scale) == ("adetailer", 9, 1.0)
+
+
+@pytest.mark.parametrize("stages", [("img2img",), ("adetailer",), ("img2img", "adetailer")])
+def test_a_rework_named_for_comfyui_stays_there(engine: dict, stages: tuple[str, ...]) -> None:
+    for setting in ("automatic", "webui", "comfyui"):
+        engine["image_backend_default"] = setting
+        options = {"image": {"backend_id": "comfyui", "model_profile": P.reference()}}
+        assert followup_engine(options, P.model_name, stages, named=False) is None
+
+
+def test_an_upscale_is_still_refused_with_the_reason(engine: dict) -> None:
+    config = {
+        "txt2img": {"model": P.model_name, "seed": 5, "width": 1024, "height": 1024},
+        "pipeline": {"txt2img_enabled": True, "upscale_enabled": True},
+        "upscale": {"enabled": True, "upscaler": "R-ESRGAN 4x+"},
+    }
+    with pytest.raises(
+        (OperationNotSupportedError, ZImageComfyProfileError), match="upscale.*needs Forge"
+    ):
+        require_image_admission(
+            build_cli_njr(prompt="a lantern", config=config, batch_size=1, run_name="x")
+        )

@@ -146,7 +146,7 @@ def inspect_input_picture(path: Any, size: tuple[Any, ...] | None) -> InputPictu
         problem = "is not an 8-bit picture"
     if problem:
         raise SdxlImg2ImgError(
-            f"SDXL on the ComfyUI image backend cannot use the input picture {source.name}: it {problem}"
+            f"The ComfyUI image backend cannot use the input picture {source.name}: it {problem}"
         )
     return InputPicture(source, hashlib.sha256(data).hexdigest(), width, height)
 

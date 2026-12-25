@@ -49,6 +49,12 @@ from src.image_backends.comfy_sdxl_img2img import (
     runs_sdxl_img2img,
     stage_settings,
 )
+from src.image_backends.comfy_zimage_profile import (
+    ZImageComfyProfileError,
+    frozen_zimage_comfy_profile,
+    runs_zimage_comfy_rework,
+    zimage_comfy_stage_words,
+)
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.image_backends.model_policy import FAMILY_FLUX2_KLEIN, resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
@@ -82,7 +88,13 @@ def require_image_plan(
         runs_comfy_edit(options, image_stages)
         or runs_sdxl_img2img(options, getattr(njr, "base_model", None), image_stages)
         or runs_klein_face_pass(options, image_stages)
+        or runs_zimage_comfy_rework(options, image_stages)
     ):
+        zimage = frozen_zimage_comfy_profile(options)
+        if zimage is not None and image_stages != ["txt2img"]:
+            raise ZImageComfyProfileError(
+                f"{zimage.display_name} {zimage_comfy_stage_words(zimage)}"
+            )
         registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
     names = list(stage_names)
@@ -144,6 +156,7 @@ def require_image_admission(record: Any) -> None:
     _require_fixed_recipe(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_sdxl_img2img(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_klein_face_pass(record, stage_names, PipelineRunner._stage_config_for_njr)
+    _require_zimage_comfy_rework(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_backend_intent(record, registry.get(backend_id), stage_names)
 
 
@@ -229,7 +242,7 @@ def _require_fixed_recipe(
         resolve_klein_comfy_plan(profile, **request)
         require_klein_comfy_files(profile)
     elif isinstance(profile, ZImageComfyProfile):
-        validate_zimage_comfy_config(profile, config, negative=negative)
+        validate_zimage_comfy_config(profile, config, negative=negative, stages=stage_names)
         resolve_zimage_comfy_plan(profile, **request)
         require_zimage_comfy_files(profile)
     else:
@@ -285,6 +298,40 @@ def _require_klein_face_pass(
     require_klein_comfy_files(profile)
     for path in getattr(record, "input_image_paths", None) or ():
         inspect_input_picture(path, None)
+
+
+def _require_zimage_comfy_rework(
+    record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
+) -> None:
+    """Queue twin of the Z-Image face pass and image-to-image checks on ComfyUI (its record check has already run)."""
+
+    from src.image_backends.comfy_face_pass import require_detector_files
+    from src.image_backends.comfy_zimage_face_pass import validate_zimage_face_pass_njr
+    from src.image_backends.comfy_zimage_graphs import require_zimage_comfy_files
+    from src.image_backends.comfy_zimage_leg import zimage_comfy_picture, zimage_comfy_strength
+    from src.image_backends.comfy_zimage_profile import (
+        validate_zimage_comfy_config,
+    )
+
+    options = thaw_json(getattr(record, "backend_options", None) or {})
+    profile = frozen_zimage_comfy_profile(options)
+    if profile is None or not runs_zimage_comfy_rework(options, stage_names):
+        return
+    pictures = list(getattr(record, "input_image_paths", None) or ())
+    if IMG2IMG in stage_names:
+        settings = stage_settings(stage_config(record, IMG2IMG))
+        validate_zimage_comfy_config(profile, settings, stages=stage_names)
+        zimage_comfy_strength(profile, settings)
+        size = (getattr(record, "width", None), getattr(record, "height", None))
+        for path in pictures:
+            zimage_comfy_picture(profile, path, settings, *size)
+    else:
+        for path in pictures:
+            inspect_input_picture(path, None)
+    if ADETAILER in stage_names:
+        validate_zimage_face_pass_njr(profile, record)
+        require_detector_files(stage_settings(stage_config(record, ADETAILER)))
+    require_zimage_comfy_files(profile)
 
 
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:

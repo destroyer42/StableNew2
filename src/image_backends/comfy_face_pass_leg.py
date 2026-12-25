@@ -376,6 +376,12 @@ class FacePassLegMixin:
             from src.image_backends.comfy_klein_face_pass import KleinFacePass
 
             return KleinFacePass(self, request)
+        from src.image_backends.comfy_zimage_profile import is_zimage_comfy_selection
+
+        if is_zimage_comfy_selection(request.backend_options, request.selected_model):
+            from src.image_backends.comfy_zimage_face_pass import ZImageFacePass
+
+            return ZImageFacePass(self, request)
         return SdxlFacePass(self, request)
 
     def _face_pass_unchanged(

@@ -27,7 +27,7 @@ from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
 from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name, klein_comfy_twin
 from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
-from src.image_backends.comfy_zimage_profile import zimage_comfy_twin
+from src.image_backends.comfy_zimage_profile import runs_zimage_comfy_rework, zimage_comfy_twin
 from src.image_backends.forge_klein_profile import model_profile_for_model as klein_reference
 from src.image_backends.forge_zimage_profile import zimage_profile_for_model
 from src.image_backends.image_backend_types import (
@@ -505,6 +505,9 @@ def followup_engine(
     engine = resolve_image_backend_id(backend_options)
     missing = _missing_stages(engine, stages)
     if not missing or runs_comfy_edit(backend_options, stages):
+        return None
+    if runs_zimage_comfy_rework(backend_options, stages):
+        # The model is ComfyUI's own entry, which someone chose by hand, and its profile has these stages.
         return None
     if (
         named
