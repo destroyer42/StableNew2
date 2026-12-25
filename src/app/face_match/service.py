@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from src.app.face_match.failures import EXPECTED
-from src.app.face_match.held import FileDigests, RatedFile, Sittings, read_sittings
+from src.app.face_match.held import (
+    FileDigests,
+    RatedFile,
+    Sittings,
+    read_sittings,
+    stoppable_digest,
+)
 from src.app.face_match.published import newest_files
 from src.app.face_match.references import references_of
 from src.app.face_match.scorer import IdentScorer, ScoreFailed, ScoreStopped
@@ -79,8 +85,8 @@ class FaceMatchService:
         self._references = references
         self._clock = clock
         self._enabled = store.enabled()
-        self._digests = FileDigests()
-        self._sitting_digests = FileDigests()
+        self._digests = FileDigests(self._read_digest)
+        self._sitting_digests = FileDigests(self._read_digest)
         self._sitting_lock = threading.Lock()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -157,14 +163,24 @@ class FaceMatchService:
         while not self._stop.is_set():
             try:
                 delay = self.step()
+            except ScoreStopped:  # closing, in the middle of reading a file
+                return
             except EXPECTED as error:  # information only; the app goes on without it
                 log.warning("The face match paused (%s)", type(error).__name__)
                 delay = IDLE_SECONDS
-            if delay:
+            # Asked again: the step clears the wake-up, and with it one that a stop has just set.
+            if delay and not self._stop.is_set():
                 self._wake.wait(delay)
             self._wake.clear()
 
     # -- work ----------------------------------------------------------------------------------------------------------
+
+    def _check_stop(self) -> None:
+        if self._stop.is_set():
+            raise ScoreStopped
+
+    def _read_digest(self, path: Path) -> str:
+        return stoppable_digest(path, self._check_stop)
 
     def _busy_now(self) -> bool:
         now = self._clock()
@@ -187,7 +203,7 @@ class FaceMatchService:
 
     def _sittings(self) -> Sittings:
         with self._sitting_lock:  # the sync worker reads them too
-            return read_sittings(self._rating_folder, self._sitting_digests)
+            return read_sittings(self._rating_folder, self._sitting_digests, check=self._check_stop)
 
     def step(self) -> float:
         self._wake.clear()
@@ -300,7 +316,10 @@ class FaceMatchService:
     # -- what the phone may be told (the sync worker's thread) -----------------------------------------------------------
 
     def phone_rows(self) -> PhoneRows:
-        """Only words and numbers. A file of an unanswered sitting is left out, so its number never leaves the PC."""
+        """Only words and numbers. A file of an unanswered sitting is left out, so its number never leaves the PC.
+
+        Raises ``ScoreStopped`` while closing: a part of the rows would tell the phone that the others are gone.
+        """
 
         if not self._enabled:
             return PhoneRows((), ())
