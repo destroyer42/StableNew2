@@ -8,7 +8,7 @@ where: "PC: Review tab, run options. Phone: Edit prompt on a picture."
 settings:
   - id: image.edit.klein
     name: Edit with Klein
-    what: "FLUX.2 Klein on Forge, with fixed steps and CFG. Only a few picture sizes work; the editor names them. Forge must be the chosen engine."
+    what: "FLUX.2 Klein on Forge, with fixed steps and CFG. It takes most picture sizes; the editor names the limits. Forge must be the chosen engine."
   - id: image.edit.ideogram
     name: Edit with Ideogram 4.6
     what: "Ideogram 4.6 on ComfyUI. It takes many picture sizes; the editor names the limits."

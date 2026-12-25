@@ -2,7 +2,7 @@
 
 Review requests the edit explicitly (``ReprocessSourceItem.metadata[KLEIN_EDIT_METADATA_KEY]``); it is
 never inferred from an image's name or content. The result is an ordinary immutable reprocess NJR
-whose stage chain is exactly ``img2img`` on ``forge_webui``, frozen to Klein profile v1 and carrying
+whose stage chain is exactly ``img2img`` on ``forge_webui``, frozen to the newest Klein profile and carrying
 exactly one source image. There is no multi-reference and no ``ImageStitch Integrated`` payload.
 
 An item can ask for ComfyUI instead (COMFY-KLEIN-EDIT part 2): its request is then the mapping
@@ -49,11 +49,9 @@ def is_klein_edit_item(item: Any) -> bool:
 
 
 #: Said wherever the edit on Forge is offered.
-KLEIN_EDIT_LIMITS_TEXT = (
-    "to be exactly "
-    + " or ".join(f"{width}x{height}" for width, height in latest_klein_profile().geometries)
-    + " pixels"
-)
+_SIZES = latest_klein_profile().size_range
+assert _SIZES is not None  # versions 1 and 2 have only their two listed sizes
+KLEIN_EDIT_LIMITS_TEXT = _SIZES.describe()
 
 
 def _image_size(path: Path) -> tuple[int, int]:

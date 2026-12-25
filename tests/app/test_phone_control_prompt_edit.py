@@ -547,7 +547,7 @@ def test_the_settings_section_offers_every_form(tmp_path):
     ]
     assert "make the bicycle red" in sets["prompt_edit_edit"]["hint"]
     assert "make the bicycle red" in sets["prompt_edit_qwen_edit"]["hint"]
-    assert "768x1024 or 1024x1024 pixels" in sets["prompt_edit_klein_edit"]["hint"]
+    assert "sides in multiples of 16, from 64 to 4096" in sets["prompt_edit_klein_edit"]["hint"]
     assert [s["key"] for s in sets["prompt_edit"]["settings"]] == [
         "mode",
         "positive",
@@ -822,20 +822,29 @@ def test_a_klein_edit_from_the_phone_is_the_job_the_pc_makes(tmp_path, monkeypat
     assert _comparable(compiled.records[0]) == _comparable(on_pc.jobs[0])
 
 
+def test_a_klein_edit_takes_a_size_beyond_the_tested_ones(tmp_path, photo, monkeypatch):
+    _source(monkeypatch)
+
+    compiled = _compile(tmp_path, photo, mode="klein_edit", positive="make it red")  # 832x1216
+
+    assert _editor(compiled)["mode"] == "klein_edit" and len(compiled.records) == 1
+
+
 def test_a_picture_klein_cannot_take_is_refused_with_the_pcs_reason(
-    tmp_path, photo, monkeypatch, klein_photo
+    tmp_path, monkeypatch, klein_photo
 ):
     _source(monkeypatch)
+    Image.new("RGB", (830, 1216)).save(klein_photo)
     with pytest.raises(ActionRefused) as refused:
-        _compile(tmp_path, photo, mode="klein_edit", positive="make it red")  # 832x1216
+        _compile(tmp_path, klein_photo, mode="klein_edit", positive="make it red")
 
     assert refused.value.detail == "setting_invalid"
     hint = refused.value.settings["hint"]
-    assert "832x1216 is not qualified (supported: 768x1024, 1024x1024)" in hint
+    assert "size 830x1216 is not supported; the nearest is 832x1216" in hint
     assert hint.startswith(latest_klein_profile().display_name) and len(hint) <= 200
 
 
-@pytest.mark.parametrize("size", [(768, 1024), (832, 1216)])
+@pytest.mark.parametrize("size", [(768, 1024), (830, 1216)])
 def test_a_klein_edit_never_changes_the_engine_by_itself(tmp_path, monkeypatch, klein_photo, size):
     _source(monkeypatch)
     Image.new("RGB", size).save(klein_photo)
