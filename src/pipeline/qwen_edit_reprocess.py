@@ -2,7 +2,8 @@
 
 The sibling of ``klein_edit_reprocess`` and ``ideogram46_edit_reprocess``. The edit is asked for explicitly
 (``ReprocessSourceItem.metadata[QWEN_EDIT_METADATA_KEY]``), never inferred. The result is an ordinary immutable reprocess NJR
-whose stage chain is exactly ``img2img`` on ComfyUI, frozen to the edit profile and carrying one source picture.
+whose stage chain is exactly ``img2img`` on ComfyUI, frozen to the edit profile and carrying one source picture, and the setting
+picture when the request names one (``{"setting_picture": path}``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from src.image_backends.comfy_qwen_edit import (
     QwenEditProfileError,
     check_edit_instruction,
     edit_output_size,
+    freeze_edit_setting,
     freeze_edit_source,
     qwen_edit_config,
     require_qwen_edit_files,
@@ -55,6 +57,9 @@ def prepare_qwen_edit_item(
         raise QwenEditProfileError(f"{profile.display_name} takes no mask with an edit.")
     check_edit_instruction(profile, item.prompt)
     source = freeze_edit_source(profile, item.input_image_path)
+    request = metadata[QWEN_EDIT_METADATA_KEY]
+    chosen = request.get("setting_picture") if isinstance(request, dict) else None
+    setting = freeze_edit_setting(chosen) if chosen else None
     require_qwen_edit_files(profile)
     width, height = edit_output_size(source.width, source.height)
     metadata[QWEN_EDIT_METADATA_KEY] = {
@@ -68,6 +73,11 @@ def prepare_qwen_edit_item(
         "source_height": source.height,
         "output_width": width,
         "output_height": height,
+        **(
+            {"setting_image_name": setting.name, "setting_image_sha256": setting.sha256}
+            if setting
+            else {}
+        ),
     }
     frozen = replace(
         item,
@@ -78,7 +88,7 @@ def prepare_qwen_edit_item(
         metadata=metadata,
         image_edit=None,
     )
-    return frozen, qwen_edit_config(source)
+    return frozen, qwen_edit_config(source, setting)
 
 
 __all__ = ["is_qwen_edit_item", "prepare_qwen_edit_item"]

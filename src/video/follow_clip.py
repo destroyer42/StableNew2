@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -196,6 +196,9 @@ class FollowPrepared:
     #: ALIGN-DEFAULT: what happened about lining up (``motion_alignment_support.OUTCOMES``), and why it did not.
     outcome: str = ""
     outcome_reason: str = ""
+    #: The part of the movement used, for lining it up again with another start picture (``scene_clip``); for a
+    #: whole-driver clip ``driver_frames``, ``convert`` and ``cover`` say it.
+    window: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def used_seconds(self) -> float:
@@ -372,6 +375,7 @@ def prepare_follow(
         "plan": plan,
         "movement_seconds": movement,
         "align": align,
+        "window": window,
     }
     if align == ALIGN_NONE:
         base["outcome"] = OUTCOME_OFF
@@ -515,6 +519,15 @@ def prepare_follow_whole(
         whole=plan,
         segment_records=records,
         engine=first if use_cache else None,
+        window={
+            "engine": [engine.workflow_id, engine.workflow_version],
+            "driver_frames": frames_at,
+            "start": 0.0,
+            "convert": convert,
+            "cover": list(cover) if cover else None,
+            "join_blend_frames": join_blend_frames,
+            "use_cache": use_cache,
+        },
         outcome=happened["outcome"],
         outcome_reason=happened.get("reason", ""),
         **notes,

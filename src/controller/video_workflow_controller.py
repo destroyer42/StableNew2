@@ -176,6 +176,14 @@ class VideoWorkflowController(VideoWorkflowMixins):
         }
         return job_ids[0]
 
+    def check_video_workflow_job(
+        self, *, source_image_path: str | Path, form_data: Mapping[str, Any]
+    ) -> None:
+        """Build the job ``form_data`` would submit and let it go: raises what submitting it would. Nothing is queued."""
+
+        form = {name: value for name, value in form_data.items() if name != "source_lineage"}
+        self._njr_builder.build_job(form, self._njr_builder.freeze_inputs(source_image_path, form))
+
     def resolve_experiment_baseline(self, form_data: dict[str, Any], variable_name: str) -> Any:
         """The current resolved effective value of one declared control."""
 

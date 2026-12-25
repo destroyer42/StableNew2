@@ -1541,6 +1541,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if hasattr(self, "driver_card"):
             self.driver_card.two_shot.reset()  # VUX-9f: a restore or re-run is one clip until asked
             self.driver_card.whole_driver.reset()  # ANIM-LONG: and neither long nor cached until asked
+            self.driver_card.scene.reset()
             self._apply_cache_variant()
         self.select_view(VIEW_EVALUATE if state.get("view") == VIEW_EVALUATE else VIEW_CREATE)
         if "show_media" in state:
@@ -1893,6 +1894,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             elif clip is not None:
                 joins = "the clip's" if clip.storyboard_id else "a new"
                 parts.append(f"joins {joins} Storyboard")
+        parts.extend(self.driver_card.scene.summary())
         if self.smooth_var.get():
             parts.append("smoothed" if self._rife_found else "not smoothed: RIFE not found")
         parts.extend(self.finish_panel.summary())
@@ -1956,6 +1958,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return "Lining the movement up with your picture..."
         if self._whole_driver_busy:
             return "Preparing the parts of the whole-driver clip..."
+        if scene_reason := self.driver_card.scene.block_reason():
+            return scene_reason
         if whole.enabled and whole.refusal:
             return whole.refusal
         if whole.active and self._finishing_fields():
@@ -2470,6 +2474,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._driver_host.release()
             self.driver_card.two_shot.reset()
             self.driver_card.whole_driver.reset()
+            self.driver_card.scene.reset()
         if task_id == TASK_FOLLOW_CLIP:
             if previous != TASK_FOLLOW_CLIP and self._driver_host is not None:
                 self._driver_host.requested_seconds = preset_duration_seconds(
@@ -3980,6 +3985,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 "Choose a source image first: Change… or Latest output in the Source card, or Make Video from "
                 "Review, History or the Pipeline preview."
             )
+            return
+        if self.driver_card.scene.active:
+            self.driver_card.scene.queue(source_image_path)
             return
         two_shot = self._two_shot()
         if two_shot.active:
