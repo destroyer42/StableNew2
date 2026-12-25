@@ -60,6 +60,10 @@ def _register(root: Path, registry: Path, *extra: str) -> int:
             "img-bakeoff-a",
             "--title",
             "Bake-off A",
+            "--on-purpose",
+            "none",
+            "--no-prompt",
+            "made-up pictures",
         ]
         + list(extra)
     )

@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.image_backends.comfy_image_graphs import sdxl_clip_layer
+
 PACKAGE_ID = "PR-IMG-BACKEND-QUAL-100"
 SPEC_REVISION = "1"
 FORGE_BACKEND = "forge_webui"
@@ -200,7 +202,7 @@ def _sdxl_parameters(
         Parameter(
             "clip_skip",
             settings["clip_skip"],
-            -int(settings["clip_skip"]),
+            sdxl_clip_layer(settings["clip_skip"]),
             APPROXIMATE,
             "display-value mapping only; SDXL encoder-layer semantics need validation",
         ),

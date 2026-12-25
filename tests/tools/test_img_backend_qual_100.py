@@ -377,3 +377,14 @@ def test_stop_rules_hold_no_resource_stop_fields():
     rules = asdict(STOP_RULES)
     assert not any("stop" in key or key.endswith("_samples") for key in rules)
     assert {"vram_near_max_mib", "temp_near_max_c", "ram_near_floor_gb"} <= set(rules)
+
+
+@pytest.mark.parametrize(("clip_skip", "layer"), [(1, -2), (2, -2), (3, -3)])
+def test_the_comparison_graph_uses_the_layer_the_app_uses(clip_skip: int, layer: int) -> None:
+    from tools.qualification.img_backend_qual_100 import comfy_graphs
+    from tools.qualification.img_backend_qual_100.spec import load_sdxl_baseline
+
+    settings = {**load_sdxl_baseline(), "clip_skip": clip_skip}
+    graph = comfy_graphs._sdxl_graph(settings, prefix="t", filenames={})
+
+    assert graph["3"]["inputs"]["stop_at_clip_layer"] == layer

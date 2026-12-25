@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from src.image_backends.comfy_image_graphs import sdxl_clip_layer
+
 from .spec import (
     K1,
     K2,
@@ -64,7 +66,7 @@ def _sdxl_graph(
         model, clip = _link("2", 0), _link("2", 1)
     graph["3"] = {
         "class_type": "CLIPSetLastLayer",
-        "inputs": {"clip": clip, "stop_at_clip_layer": -int(settings["clip_skip"])},
+        "inputs": {"clip": clip, "stop_at_clip_layer": sdxl_clip_layer(settings["clip_skip"])},
     }
     graph["4"] = {
         "class_type": "CLIPTextEncode",
