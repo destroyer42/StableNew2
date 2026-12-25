@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
+from src.app.batch_inbox.recipe_carried import same_setting
 from src.app.batch_inbox.schema import ImageRecipeIntent
 from src.generation_profiles.identity import ModelIdentityResolver
 from src.image_backends.exact_model_profile import resolve_model_profile, validate_profile_njr
@@ -39,7 +40,6 @@ _CONTROLS = {
     "cfg_scale": CONTROL_CFG,
     "vae": CONTROL_VAE,
 }
-_NO_VAE = ("", "none", "automatic")
 
 
 @dataclass(frozen=True)
@@ -119,16 +119,6 @@ def _profile_values(profile: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def _same(key: str, asked: Any, fixed: Any) -> bool:
-    if key == "vae":
-        asked, fixed = (
-            "" if str(v or "").strip().lower() in _NO_VAE else v for v in (asked, fixed)
-        )
-    if isinstance(asked, str) or isinstance(fixed, str):
-        return str(asked).strip().lower() == str(fixed).strip().lower()
-    return bool(asked == fixed)
-
-
 def _refuse_disallowed(
     policy: ModelPolicy, recipe: Any, intent: ImageRecipeIntent, values: Mapping[str, Any]
 ) -> None:
@@ -138,7 +128,7 @@ def _refuse_disallowed(
         if key not in values or control.mode is ControlMode.CONFIGURABLE:
             continue
         fixed = control.value_at(values.get("steps"))
-        if not (values[key] in control.allowed or _same(key, values[key], fixed)):
+        if not (values[key] in control.allowed or same_setting(key, values[key], fixed)):
             raise ValueError(f"{name} does not allow {key} {values[key]!r}; it runs {fixed!r}")
     edit = intent.mask is not None or intent.outpaint is not None
     if edit and (intent.width is not None or intent.height is not None):
