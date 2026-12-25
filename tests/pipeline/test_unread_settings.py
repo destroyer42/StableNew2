@@ -41,7 +41,21 @@ _AESTHETIC: tuple[dict[str, Any], dict[str, Any]] = (
     {"aesthetic": {"enabled": False}},
     {"aesthetic": {"enabled": True, "mode": "prompt", "text": "dramatic lighting"}},
 )
-SWITCHED = {"aesthetic": _AESTHETIC, "aesthetic_img2img": _AESTHETIC}
+_BOOST: tuple[dict[str, Any], dict[str, Any]] = (
+    {"prompt_optimizer": {"enabled": True, "allow_subject_anchor_boost": False}},
+    {
+        "prompt_optimizer": {
+            "enabled": True,
+            "allow_subject_anchor_boost": True,
+            "subject_anchor_boost_min_chunk_count": 1,
+        }
+    },
+)
+SWITCHED = {
+    "aesthetic": _AESTHETIC,
+    "aesthetic_img2img": _AESTHETIC,
+    "subject_anchor_boost": _BOOST,
+}
 VARIATION = ({"subseed": 99, "subseed_strength": 0.0}, {"subseed": 99, "subseed_strength": 0.4})
 
 

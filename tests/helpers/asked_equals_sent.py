@@ -11,6 +11,7 @@ import ast
 import copy
 import dataclasses
 import inspect
+import json
 import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -33,7 +34,13 @@ from src.pipeline.unread_settings import LABELS, unread_settings
 from src.utils.config import ConfigManager
 
 #: The local names the two planner modules give the sections of the merged configuration.
-_SECTION_OF_NAME = {"txt2img": "txt2img", "pipeline_section": "pipeline", "merged_config": ""}
+_SECTION_OF_NAME = {
+    "txt2img": "txt2img",
+    "pipeline_section": "pipeline",
+    "pipeline": "pipeline",
+    "merged_config": "",
+    "source_config": "",
+}
 
 
 class Outcome(Enum):
@@ -177,6 +184,14 @@ def compile_jobs(
         packs_dir=settings_of_job.packs_dir,
         **leg.builder_options,
     )
+    rows = [
+        PackRow(**row)
+    ]  # as saved in the pack: a run-only row would skip its per-model sections
+    if row.get("model_sections"):  # a pack file says so before a row's sections count
+        settings_of_job.packs_dir.mkdir()
+        slots = {"pack_data": {"slots": [{"model_sections": row["model_sections"]}]}}
+        (settings_of_job.packs_dir / "asked.json").write_text(json.dumps(slots), encoding="utf-8")
+    builder._load_pack_rows = lambda _pack_id: rows  # type: ignore[method-assign]
     entry = PackJobEntry(
         pack_id="asked",
         pack_name="Asked",
@@ -186,7 +201,6 @@ def compile_jobs(
         stage_flags={"txt2img": True},
         randomizer_metadata={"enabled": False},
         pack_row_index=0,
-        row_override=PackRow(**row),
     )
     return builder.build_jobs([entry])
 
@@ -205,7 +219,11 @@ def look(
     )
     try:
         records = compile_jobs(leg, changes, base, tmp_path)
-        requests = [request for r in records for request in leg.send(r, tmp_path, monkeypatch)]
+        requests = []
+        for number, record in enumerate(records):
+            folder = tmp_path / f"record-{number}"
+            folder.mkdir()
+            requests += leg.send(record, folder, monkeypatch)
     except Exception as refusal:  # noqa: BLE001 - judged by its words, see ``outcome``
         return Seen([], "", f"{type(refusal).__name__}: {refusal}")
     return Seen(requests, "\n".join(_notices(record) for record in records))
@@ -214,11 +232,12 @@ def look(
 def outcome(path: str, base: Seen, changed: Seen, words: str = "") -> Outcome:
     """Which group the setting ``path`` is in. A refusal or a notice counts only when it names the setting.
 
+    ``words`` are what the app calls the setting, when not its own name ("a|b": either).
     ``base`` may be refused too: the setting belongs to a feature this leg refuses, and both jobs ask for the feature.
     """
 
-    name = (words or path.rsplit(".", 1)[-1]).lower()
-    named = (name, name.replace("_", " "))
+    names = (words or path.rsplit(".", 1)[-1]).lower().split("|")
+    named = {*names, *(name.replace("_", " ") for name in names)}
 
     def says(text: str) -> bool:
         return any(word in text.lower() for word in named)

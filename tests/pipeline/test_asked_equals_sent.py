@@ -7,6 +7,7 @@ named; it asks for a line in ``CHANGES`` when nobody can guess another value for
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,21 +18,33 @@ import pytest
 
 from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
 from src.conditioning.openpose import new_declaration
-from src.image_backends import ImageBackendRegistry
+from src.image_backends import (
+    ImageBackendRegistry,
+    forge_controlnet,
+    forge_controlnet_units,
+    forge_webui_backend,
+)
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.pipeline import prompt_pack_conditioning, prompt_pack_job_builder
+from src.pipeline.global_prompt_policy import (
+    GLOBAL_NEGATIVE_STAGE_FLAGS,
+    GLOBAL_POSITIVE_STAGE_FLAG,
+)
 from src.pipeline.openpose_compile import OpenPoseCompiler
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.run_plan import build_run_plan_from_njr
 from src.training.style_lora_manager import StyleLoRAManager
+from src.video.owned_comfy_nodes import load_owned_nodes
 from tests.conditioning.openpose_fixtures_210 import make_library, png_bytes
 from tests.golden.test_webui_requests_unchanged import requests_of
 from tests.helpers.asked_equals_sent import Leg, Outcome, changed_value, look, outcome, settings
 from tests.image_backends import test_comfy_klein_profile as klein
 from tests.image_backends import test_comfy_sdxl_backend_381 as sdxl
+from tests.image_backends import test_comfy_sdxl_variation_seed as sdxl_variation
+from tests.image_backends import test_comfy_seed_variation as klein_variation
 from tests.image_backends.test_comfy_klein_global_negative import nag_info, system_stats
 from tests.image_backends.test_comfy_sdxl_embeddings import BAD, GOOD, Models
 from tests.pipeline.test_prompt_pack_adaptation_140 import evidence
@@ -40,6 +53,7 @@ from tests.pipeline.test_prompt_pack_job_builder import _write_style_catalog
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
 
 LORA = sdxl.LORA.removesuffix(".safetensors")
+FINALIZE = ForgeWebUIImageBackend._finalize_config
 
 
 @pytest.fixture(autouse=True)
@@ -72,8 +86,32 @@ def _nothing_from_this_pc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 # --- What the engine gets --------------------------------------------------------------------------------------------
 
 
+def _admitted(finish: Any) -> Any:
+    """Forge's answer that it has the ControlNet models a job asks for (the real question needs a running Forge)."""
+
+    def finalize(backend: Any, request: Any, config: dict[str, Any]) -> dict[str, Any]:
+        config = finish(backend, request, config)
+        units = forge_controlnet_units.validate_intent(
+            config, ("txt2img",), backend_id="forge_webui"
+        )
+        if units is not None:
+            models = ["pose_model"] * len(units.units)
+            return {
+                **config,
+                forge_controlnet_units.RUNTIME_KEY: {"models": models, "record": units.to_config()},
+            }
+        if forge_controlnet.declared(config):
+            return {**config, forge_controlnet.RUNTIME_KEY: {"model": "pose_model"}}
+        return config
+
+    return finalize
+
+
 def _forge(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    backend = ForgeWebUIImageBackend(lora_resolver=evidence({LORA: KleinLoraStatus.COMPATIBLE}))
+    loras = evidence({LORA: KleinLoraStatus.COMPATIBLE})
+    monkeypatch.setattr(forge_webui_backend, "RegistryLoraResolver", lambda *_a, **_k: loras)
+    monkeypatch.setattr(ForgeWebUIImageBackend, "_finalize_config", _admitted(FINALIZE))
+    backend = ForgeWebUIImageBackend(lora_resolver=loras)
     backend.sdxl_family_lookup = lambda *_args: None
     backend.validate_njr_intent(
         record, [job.stage_name for job in build_run_plan_from_njr(record).jobs]
@@ -91,17 +129,26 @@ def _run(record: Any, tmp_path: Path, backend: Any, client: Any) -> list[Any]:
     result = runner.run_njr(record)
     if not result.success:
         raise RuntimeError(result.error)
-    return [payload["prompt"] for payload in client.payloads]
+    graphs = [copy.deepcopy(payload["prompt"]) for payload in client.payloads]
+    for graph in graphs:
+        for node in graph.values():
+            node["inputs"].pop("filename_prefix", None)  # holds the minute the job ran in
+    return graphs
 
 
 def _comfy_sdxl(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    backend, client, *_ = sdxl.make_backend(tmp_path, Models(tmp_path))
+    models = Models(tmp_path)
+    backend, client, manager, _ = sdxl.make_backend(tmp_path, models, sdxl_variation._client())
+    manager.launched_owned_nodes = load_owned_nodes()
     return _run(record, tmp_path, backend, client)
 
 
 def _comfy_klein(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    client = klein.FakeComfyClient(info=nag_info(), stats=system_stats(), image_size=(1024, 1024))
-    backend, _manager = klein.make_backend(tmp_path, client)
+    size = (record.config["width"], record.config["height"])
+    info = klein_variation._with_node(nag_info())
+    client = klein.FakeComfyClient(info=info, stats=system_stats(), image_size=size)
+    backend, manager = klein.make_backend(tmp_path, client)
+    manager.launched_owned_nodes = load_owned_nodes()
     return _run(record, tmp_path, backend, client)
 
 
@@ -115,13 +162,23 @@ BASE: Mapping[str, Any] = {
     "txt2img.sampler_name": "Euler",
     "txt2img.scheduler": "Simple",
     "txt2img.negative_prompt": "people",
-    "global_negative_prompt": "bad hands",
+    "global_positive_prompt": "",
+    "global_negative_prompt": "jpeg artifacts",
+    # New work carries the global words itself, instead of reading them from the settings when it runs.
+    "global_prompt_policy_source": "frozen_njr",
+    f"pipeline.{GLOBAL_POSITIVE_STAGE_FLAG}": False,
+    **{f"pipeline.{flag}": True for flag in GLOBAL_NEGATIVE_STAGE_FLAGS},
 }
 
 
 POSE = "Standing/relaxed.png"
 POSE_ASKED = new_declaration(POSE, model="xinsir_openpose_sdxl")
 REFINER = {"txt2img.use_refiner": True, "txt2img.refiner_checkpoint": "refiner.safetensors"}
+OPTIMIZER_AT_WORK = {
+    "prompt_optimizer.enabled": True,
+    "row.subject_template": "sharp focus, purple gizmo, misty forest, a warrior in a garden street, sharp focus",
+    "row.negative_phrases": ("text", "purple gizmo", "blurry", "text"),
+}
 VARIANTS = {"randomization_enabled": True, "max_variants": 2, "seed": 5}
 
 
@@ -151,12 +208,13 @@ GROUPS: Mapping[str, Group] = {
     "txt2img.refiner_": Group(REFINER, "refiner"),
     "txt2img.use_refiner": Group(REFINER, "refiner"),
     "pipeline.refiner_": Group(REFINER, "refiner"),
+    "prompt_optimizer.subject_anchor_": Group(
+        {"prompt_optimizer.enabled": True, "prompt_optimizer.allow_subject_anchor_boost": True},
+        "subject anchor boost|prompt optimizer",
+    ),
     "prompt_optimizer.": Group(
-        {
-            "prompt_optimizer.enabled": True,
-            "row.subject_template": "sharp focus, purple gizmo, a warrior in a garden street, sharp focus",
-            "row.negative_phrases": ("text", "purple gizmo", "blurry", "text"),
-        }
+        OPTIMIZER_AT_WORK,
+        "prompt optimizer",
     ),
     "randomization.": Group(
         {
@@ -165,7 +223,7 @@ GROUPS: Mapping[str, Group] = {
             "randomization.matrix.slots": [{"name": "place", "values": ["lake", "hill"]}],
             "randomization.wildcards.enabled": True,
             "randomization.prompt_sr.enabled": True,
-            "row.subject_template": "a lantern on a [[place]]",
+            "row.subject_template": "a lantern on a __place__",
         }
     ),
     "randomization_enabled": Group(VARIANTS),
@@ -188,7 +246,10 @@ CHANGES: Mapping[str, Change] = {
         0.5, {"txt2img.hypernetwork": "some_hypernetwork"}, "hypernetwork"
     ),
     "txt2img.styles": Change(["some_style"]),
-    "txt2img.prompt_optimizer": Change({"enabled": True}),
+    "txt2img.prompt_optimizer": Change({"enabled": False}, OPTIMIZER_AT_WORK, "prompt optimizer"),
+    "prompt_optimizer.allow_subject_anchor_boost": Change(
+        True, words="subject anchor boost|prompt optimizer"
+    ),
     "txt2img.refiner_checkpoint": Change("other_refiner.safetensors"),
     "txt2img.refiner_model_name": Change("other_refiner.safetensors"),
     "txt2img.subseed": Change(9, {"txt2img.subseed_strength": 0.4}),
@@ -201,7 +262,9 @@ CHANGES: Mapping[str, Change] = {
     "aesthetic.fallback_prompt": Change("mist"),
     "aesthetic.mode": Change("prompt"),
     "aesthetic.text": Change("mist"),
-    "global_positive_prompt": Change("sharp", {"pipeline.apply_global_positive_txt2img": True}),
+    "global_positive_prompt": Change(
+        "sharp", {"pipeline.apply_global_positive_txt2img": True}, "global positive"
+    ),
     "global_negative_prompt": Change("fog", words="global negative"),
     "pipeline.apply_global_positive_txt2img": Change(
         True,
@@ -211,10 +274,15 @@ CHANGES: Mapping[str, Change] = {
     "pipeline.apply_global_negative_txt2img": Change(
         False, {"pipeline.apply_global_negative_txt2img": True}, "global negative"
     ),
-    "pipeline.images_per_prompt": Change(2),
+    "pipeline.images_per_prompt": Change(2, words="image count|one image per job"),
     "pipeline.loop_count": Change(2),
     "pipeline.loop_type": Change("prompt"),
     "pipeline.variant_mode": Change("rotate"),
+    "prompt_optimizer.preserve_lora_relative_order": Change(
+        False,
+        {"row.subject_template": f"<lora:{LORA}:0.7>, sharp focus, a warrior in a garden street"},
+        "prompt optimizer|lora tags",
+    ),
     "prompt_optimizer.opt_out_pipeline_names": Change(["txt2img"]),
     "randomization.matrix.mode": Change("random"),
     "randomization.matrix.raw_text": Change("place: road | sea"),
@@ -241,13 +309,13 @@ CHANGES: Mapping[str, Change] = {
     "row.model_sections": Change(
         {"sdxl": {"text": "a red kite"}, "flux2_klein": {"text": "a red kite"}}
     ),
-    "row.conditioning": Change(POSE_ASKED, words="controlnet"),
+    "row.conditioning": Change(POSE_ASKED, words="openpose"),
     "row.controlnet_units": Change(
         {
             "contract": CONTRACT,
             "units": [{**POSE_ASKED, "contract": UNIT_CONTRACT, "modality": "openpose"}],
         },
-        words="controlnet",
+        words="openpose",
     ),
 }
 
@@ -289,8 +357,80 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
     "global_prompt_policy_source": "the app's own record",
 }
 
+EVERY = ("sdxl-forge", "sdxl-comfyui", "klein4b-forge", "klein4b-comfyui")
 #: (leg, setting) -> why it is lost today. A finding, not a permission: a repair makes the entry fail, and it goes.
-KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
+KNOWN_GAPS: Mapping[tuple[str, str], str] = {
+    (leg, path): why
+    for legs, why, paths in (
+        (
+            EVERY,
+            "copied into the job (prompt_pack_record_payload.py), but a queued job takes its matrix from the pack file "
+            "and nothing reads the rest",
+            """randomization.enabled randomization.seed randomization.matrix.enabled randomization.matrix.limit
+            randomization.matrix.mode randomization.matrix.raw_text randomization.matrix.slots
+            randomization.prompt_sr.enabled randomization.prompt_sr.mode randomization.prompt_sr.raw_text
+            randomization.prompt_sr.rules randomization.wildcards.enabled randomization.wildcards.mode
+            randomization.wildcards.raw_text randomization.wildcards.tokens""",
+        ),
+        (
+            EVERY,
+            "the planner (_build_randomizer_plan) gives the variants nothing to vary, so there is always one job",
+            "randomization_enabled max_variants seed",
+        ),
+        (
+            EVERY,
+            "written into the job's record; no engine code reads it",
+            "pipeline.loop_type pipeline.variant_mode",
+        ),
+        (
+            EVERY,
+            "the planner takes LoRAs from the pack's row and never reads this list",
+            "lora_strengths",
+        ),
+        (
+            EVERY,
+            "the planner does not copy it into the job (prompt_pack_record_payload.py), so no engine can use or refuse it",
+            "txt2img.hypernetwork txt2img.hypernetwork_strength txt2img.styles",
+        ),
+        (
+            ("sdxl-comfyui",),
+            "ComfyUI loads LoRAs beside the prompt, so their place in it means nothing; the job does not say so",
+            "prompt_optimizer.preserve_lora_relative_order",
+        ),
+        (
+            ("sdxl-forge", "sdxl-comfyui"),
+            "only the general prompt optimizer settings are copied into the job",
+            "txt2img.prompt_optimizer",
+        ),
+        (
+            ("sdxl-forge", "klein4b-comfyui"),
+            "the planner reads use_refiner, refiner_checkpoint and refiner_switch_at; this one stays behind unseen",
+            """txt2img.refiner_enabled txt2img.refiner_model_name txt2img.refiner_switch_steps
+            pipeline.refiner_compare_mode""",
+        ),
+        (
+            ("sdxl-forge", "klein4b-forge", "klein4b-comfyui"),
+            "copied into the job; no engine code reads the section",
+            "refiner",
+        ),
+        (
+            ("klein4b-forge", "klein4b-comfyui"),
+            "a style made for another model is left out with a line in the log only (_resolve_style_lora)",
+            "style_lora",
+        ),
+        (
+            ("klein4b-comfyui",),
+            "the request never carries it to the Klein check that would refuse it (comfy_klein_leg.py)",
+            """aesthetic.enabled aesthetic.embedding aesthetic.fallback_prompt aesthetic.learning_rate aesthetic.mode
+            aesthetic.slerp aesthetic.slerp_angle aesthetic.steps aesthetic.text aesthetic.text_is_negative
+            aesthetic.weight global_positive_prompt pipeline.apply_global_positive_txt2img txt2img.clip_skip
+            txt2img.restore_faces txt2img.tiling txt2img.use_refiner txt2img.refiner_checkpoint
+            txt2img.refiner_switch_at""",
+        ),
+    )
+    for leg in legs
+    for path in paths.split()
+}
 
 KLEIN_BASE = {
     "txt2img.steps": KLEIN_PROFILE_V1.steps,
