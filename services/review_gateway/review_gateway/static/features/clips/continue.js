@@ -146,6 +146,7 @@ export function continueSheet(item, frame) {
   more.hidden = true;
   // The PC's words once it answered; null while asking or when it could not say, false for an older PC.
   let own = null;
+  let cutOff = false; // the sheet was closed before the PC answered: a form shown again asks again
 
   const fit = () => Object.values(words).forEach((box) => box.fit());
   const tell = (text) => (status.textContent = text);
@@ -180,7 +181,7 @@ export function continueSheet(item, frame) {
         idempotency_key: idempotencyKey(),
       });
       const answer = await waitFor(recordId, alive);
-      if (!answer) return;
+      if (!answer) return void (cutOff = true);
       if (answer.state === "pending") return tell("The PC has not answered, so this clip's prompts are not shown.");
       if (filled(answer.receipt?.settings?.settings)) return;
       if (answer.state === "applied") older();
@@ -260,7 +261,7 @@ export function continueSheet(item, frame) {
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
   const fields = [kind.node, words.motion.node, status, more, extras, endRow];
-  frame(item, "continue_clip", "Continue clip", fields, read, fill, { values: held, apply, shown: fit });
+  frame(item, "continue_clip", "Continue clip", fields, read, fill, { values: held, apply, shown: () => (fit(), cutOff && ((cutOff = false), askForWords())) });
   fitEnd();
   askForWords();
 }

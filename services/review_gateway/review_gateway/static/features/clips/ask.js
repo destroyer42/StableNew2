@@ -4,6 +4,7 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { actionLabel, refusalText } from "../../core/catalog.js";
+import { draftId, dropDraft } from "../../core/drafts.js";
 import { checkWithPc, queueForLater } from "../../core/flow.js";
 import { findItem, key } from "../../core/store.js";
 
@@ -37,7 +38,7 @@ export function askClip(item, action, params, back) {
       sendRequest({ library_id: item.library_id, sha256: item.sha256, action, params: body, idempotency_key: idempotencyKey() }),
     back: () => back(),
     refused: (answer) => back(refusal(answer)),
-    later: CANNOT_WAIT.has(action) ? undefined : () => leaveWaiting(item, request, params),
+    later: CANNOT_WAIT.has(action) ? undefined : () => (dropDraft(draftId(item, action)), leaveWaiting(item, request, params)),
     done: (_, receipt) => {
       const jobs = (receipt.job_ids || []).length;
       return {
