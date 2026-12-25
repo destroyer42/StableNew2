@@ -4,7 +4,7 @@
     python -m tools.qualification.comfy_packs run --root DIR --dry
     python -m tools.qualification.comfy_packs run --root DIR --part 1 --forge-profile forge.json --run --plan-digest D
     python -m tools.qualification.comfy_packs collect --root DIR
-    python -m tools.qualification.comfy_packs sitting --root DIR --part 1 --key-dir KEYS
+    python -m tools.qualification.comfy_packs sitting --root DIR --part 1 --key-dir KEYS [--pairs N]
     python -m tools.qualification.comfy_packs verdict --root DIR --key-dir KEYS
 
 ``--prompts`` gives every pair plain positive words (the kept file, or FILE) in place of the pack's own.
@@ -56,6 +56,9 @@ def _parser() -> argparse.ArgumentParser:
         "--forge-profile", type=Path, help="command, working_dir, env_overrides, endpoint"
     )
     p.add_argument("--key-dir", type=Path)
+    p.add_argument(
+        "--pairs", type=int, help="sitting: build sets from a fixed choice of so many pairs"
+    )
     p.add_argument("--plan-digest", default="")
     p.add_argument("--run", action="store_true", help="required by run: it uses the GPU")
     p.add_argument("--dry", action="store_true")
@@ -143,6 +146,8 @@ def _sitting(args: argparse.Namespace) -> None:
     if args.dry:
         members = plan_mod.part_of(plan, args.part)["pairs"]
         good = sum(pair["ok"] and pair["pair"] in members for pair in checked["pairs"])
+        if args.pairs is not None:
+            good = max(0, min(good, args.pairs))
         print(f"dry: would build sets of {sitting.set_sizes(good)} pairs")
         return
     made = sitting.build_sets(
@@ -152,6 +157,7 @@ def _sitting(args: argparse.Namespace) -> None:
         args.part,
         _set_folder(args, args.part),
         _key_file(args, args.part),
+        args.pairs,
     )
     print(json.dumps(made, indent=1))
 
@@ -162,11 +168,13 @@ def _verdict(args: argparse.Namespace) -> None:
     plan = _load(args.root)
     checked = checks.collect(plan, run_mod.load_results(args.root, plan))
     answers = []
+    not_rated: set[str] = set()
     for part in plan["parts"]:
         key_file = _key_file(args, part["part"])
         if key_file.is_file():
             answers += sitting.read_answers(plan, _set_folder(args, part["part"]), key_file)
-    found = verdict_mod.verdict(plan, checked, answers)
+            not_rated |= sitting.not_chosen(key_file)
+    found = verdict_mod.verdict(plan, checked, answers, frozenset(not_rated))
     if not args.dry:
         atomic_write_json(args.root / "verdict.json", found, indent=1)
     print("\n".join(verdict_mod.in_words(found)))

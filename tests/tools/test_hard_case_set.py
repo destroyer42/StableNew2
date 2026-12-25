@@ -92,6 +92,7 @@ def test_the_sitting_registers_and_its_answers_become_picks(tmp_path: Path) -> N
     registered = review_gateway_rating.main(
         ["--folder", str(tmp_path / "ratings"), "ranking", str(sitting)]
         + ["--task-id", "made-up-set", "--title", "Made up"]
+        + ["--on-purpose", "none", "--no-prompt", "made-up pictures"]
     )
 
     assert registered == 0

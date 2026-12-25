@@ -78,6 +78,10 @@ def _pairs(tmp_path: Path, *, swap: bool = False) -> tuple[Path, RatingSpec]:
                 "pairs-1",
                 "--title",
                 "Pairs one",
+                "--on-purpose",
+                "none",
+                "--no-prompt",
+                "made-up clips",
             ]
         )
         == 0
@@ -161,6 +165,10 @@ def _scores(tmp_path: Path, *, bound: str | None = None) -> tuple[Path, RatingSp
                 "scores-1",
                 "--title",
                 "Scores one",
+                "--on-purpose",
+                "none",
+                "--no-prompt",
+                "made-up clips",
             ]
         )
         == 0

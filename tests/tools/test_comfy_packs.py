@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from src.assets import AssetKind
+from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.utils.config import ConfigManager
 from src.video.video_eval_rating_task import validate_spec
@@ -613,6 +615,121 @@ def test_the_planner_compiles_plain_words_without_the_packs_own(
         assert "a red kite over a hill" in text and "lantern on a lake" not in text
 
 
+def test_a_plain_plan_holds_no_saved_global_word_and_no_face_pass_word(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "src.api.webui_runtime_identity.load_backend_settings",
+        lambda *_args, **_kwargs: {"image_backend_default": "automatic"},
+    )
+    monkeypatch.setattr("src.pipeline.image_engine_choice._comfy_refusal", lambda _job: None)
+    sdxl = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
+    monkeypatch.setattr(
+        "src.image_backends.model_policy_lookup.RegistryFamilyLookup.__call__",
+        lambda _self, _name: sdxl,
+    )
+    folder = tmp_path / "packs"
+    folder.mkdir()
+    preset = {
+        "txt2img": {"model": "made_up_sdxl_xl.safetensors", "width": 1024, "height": 1024},
+        "adetailer": {
+            "adetailer_prompt": "saved face words",
+            "adetailer_negative_prompt": "saved face dislikes",
+            "ad_prompt": "older face words",
+        },
+        "pipeline": {"txt2img_enabled": True, "adetailer_enabled": True},
+    }
+    write_pack(folder, "lanterns", [{"text": "a paper lantern on a lake"}], preset)
+    manager = ConfigManager(
+        presets_dir=tmp_path / "presets",
+        packs_dir=folder,
+        global_prompt_dir=tmp_path / "words",
+        settings_dir=tmp_path / "settings",
+    )
+    manager.save_global_positive_state("saved liked words", True)
+    manager.save_global_negative_state("saved disliked words", True)
+    source = plan_mod.LivePacks(tmp_path / "output", manager)
+
+    plan = plan_mod.build_plan(source, prompts=["a red kite over a hill"])
+
+    (entry,) = plan["pairs"]
+    text = json.dumps(entry)
+    assert "a red kite over a hill" in text
+    for words in ("saved face", "older face", "saved liked", "saved disliked"):
+        assert words not in text
+    assert set(entry["negative"].values()) == {plain.NEGATIVE}
+
+
+def test_a_plain_plan_that_still_holds_a_saved_word_is_not_frozen(tmp_path: Path) -> None:
+    class Leaking(MadeUpPacks):
+        def compile(self, pack, row, engine, *, face_pass, words=None):
+            made = super().compile(pack, row, engine, face_pass=face_pass)
+            record = {**made.record, "config": {"adetailer_prompt": "Saved  Face Words, x"}}
+            return made._replace(prompt=words, record=record)
+
+        def held_words(self, pack):
+            return ["saved face words"]
+
+    with pytest.raises(plan_mod.PlanRefused, match="saved face words"):
+        plan_mod.build_plan(Leaking([pack(1)], tmp_path), prompts=["a red kite"])
+
+
+def test_a_pack_whose_lora_is_not_on_this_pc_is_left_out(tmp_path: Path) -> None:
+    class Sourced(MadeUpPacks):
+        def compile(self, pack, row, engine, *, face_pass):
+            made = super().compile(pack, row, engine, face_pass=face_pass)
+            tag = "<lora:gone:1>" if pack.name == "sdxl-02" else LORA
+            return made._replace(prompt=f"a lamp {tag}")
+
+        def lora_missing(self, name):
+            return name == "gone"
+
+    plan = plan_mod.build_plan(Sourced([pack(n) for n in (1, 2)], tmp_path))
+
+    assert [entry["pack"] for entry in plan["pairs"]] == ["sdxl-01"]
+    assert plan["left_out"] == [{"pack": "sdxl-02", "reason": "Its LoRA gone is not on this PC."}]
+
+
+def test_a_missing_model_file_and_a_lora_named_as_model_are_said_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    models = tmp_path / "models"
+    for name in ("checkpoints/real.safetensors", "loras/look.safetensors"):
+        (models / name).parent.mkdir(parents=True, exist_ok=True)
+        (models / name).write_bytes(b"x")
+
+    class Roots:
+        def supported_roots(self):
+            return (
+                (AssetKind.CHECKPOINT, models / "checkpoints"),
+                (AssetKind.LORA, models / "loras"),
+            )
+
+    folder = tmp_path / "packs"
+    folder.mkdir()
+    for name, model in (("gone", "nowhere.safetensors"), ("wrong", "look.safetensors")):
+        write_pack(folder, name, [{"text": "a lamp"}], {"txt2img": {"model": model}})
+    manager = ConfigManager(
+        presets_dir=tmp_path / "presets",
+        packs_dir=folder,
+        global_prompt_dir=tmp_path / "words",
+        settings_dir=tmp_path / "settings",
+    )
+    monkeypatch.setattr(
+        "src.image_backends.model_policy_lookup.RegistryFamilyLookup.__call__",
+        lambda _self, _name: None,
+    )
+    source = plan_mod.LivePacks(tmp_path / "output", manager, registry=Roots())
+
+    with pytest.raises(plan_mod.PlanRefused):
+        plan_mod.build_plan(source, log=(said := []).append)
+
+    assert said == [
+        "gone: Its model file nowhere.safetensors is not on this PC.",
+        "wrong: Its model look.safetensors is a LoRA file, not a checkpoint.",
+    ]
+
+
 def test_words_are_compared_without_what_the_engines_spell_differently() -> None:
     forge = "a Lamp, <lora:hero:0.8>, <embedding:EasyNeg>, (soft light:1.2)"
     comfy = "a lamp, embedding:EasyNeg, (soft light:1.2)"
@@ -678,6 +795,37 @@ def test_a_pair_with_a_problem_is_not_shown_and_an_unfinished_part_has_no_set(
     assert made["pairs"] == 9
     shown = json.loads(key_file.read_text(encoding="utf-8"))["key"].values()
     assert results["rows"][0]["pair"] not in {i["pair"] for items in shown for i in items.values()}
+
+
+def test_sets_from_a_chosen_number_of_pairs_are_judged_on_those(tmp_path: Path) -> None:
+    packs = [pack(n) for n in range(19)] + [pack(19, stages=("txt2img", "adetailer"))]
+    plan = make_plan(tmp_path, packs)
+    results = run_everything(plan, tmp_path)
+    folder, key_file = tmp_path / "sittings", tmp_path / "keys" / "key.json"
+    checked = checks.collect(plan, results)
+
+    made = sitting.build_sets(plan, results, checked, 1, folder, key_file, 12)
+
+    assert made["pairs"] == 12
+    spec = json.loads(Path(made["sets"][0]).read_text(encoding="utf-8"))
+    assert {item["context"] for item in spec["items"]} == {"a lamp"}
+    saved = json.loads(key_file.read_text(encoding="utf-8"))
+    chosen = [item["pair"] for items in saved["key"].values() for item in items.values()]
+    (face,) = [e["id"] for e in plan["pairs"] if ["adetailer", "base"] in e["features"]]
+    assert (
+        face in chosen
+        and len({e["models"][FORGE] for e in plan["pairs"] if e["id"] in chosen}) == 4
+    )
+    assert sitting.choose(plan["pairs"], 12) == sitting.choose(plan["pairs"][::-1], 12)
+    assert len(sitting.not_chosen(key_file)) == 8
+
+    _answer(folder, key_file, lambda _pair, _engines: ("same", "none"))
+    answers = sitting.read_answers(plan, folder, key_file)
+    found = verdict_mod.verdict(plan, checked, answers, frozenset(sitting.not_chosen(key_file)))
+
+    assert (found["pairs_rated"], found["pairs_not_chosen"]) == (12, 8)
+    assert _states(found)[(SDXL, "txt2img", "base")] == verdict_mod.ENOUGH
+    assert verdict_mod.in_words(found)[0].startswith("12 pairs were rated; 8 good pairs")
 
 
 # -- the verdict ------------------------------------------------------------------------------------------------------

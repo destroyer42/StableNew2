@@ -41,13 +41,18 @@ def judge(
     pairs: Sequence[Mapping[str, Any]],
     checked: Mapping[str, Mapping[str, Any]],
     answers: Mapping[str, Mapping[str, Any]],
+    not_rated: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """``pairs``: the planned pairs whose job uses the feature."""
+    """``pairs``: the planned pairs whose job uses the feature. ``not_rated``: good pairs no set was built from."""
 
     family, stage, feature = row
     fell_out = [p["id"] for p in pairs if not checked[p["id"]]["ok"]]
     good = [
-        p for p in pairs if checked[p["id"]]["ok"] and _counts_for(stage, feature, checked[p["id"]])
+        p
+        for p in pairs
+        if checked[p["id"]]["ok"]
+        and p["id"] not in not_rated
+        and _counts_for(stage, feature, checked[p["id"]])
     ]
     waiting = [p["id"] for p in pairs if checked[p["id"]]["waiting"]]
     unanswered = [p["id"] for p in good if p["id"] not in answers]
@@ -95,7 +100,10 @@ def judge(
 
 
 def verdict(
-    plan: Mapping[str, Any], checked: Mapping[str, Any], answers: Sequence[Mapping[str, Any]]
+    plan: Mapping[str, Any],
+    checked: Mapping[str, Any],
+    answers: Sequence[Mapping[str, Any]],
+    not_rated: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     from src.pipeline.image_engine_choice import SAME_STEP_ON_BOTH, ProvenFeature
 
@@ -106,7 +114,8 @@ def verdict(
         for stage, feature in pair["features"]:
             using.setdefault((pair["family"], stage, feature), []).append(pair)
     rows = [
-        judge(plan["rules"], row, pairs, by_pair, answered) for row, pairs in sorted(using.items())
+        judge(plan["rules"], row, pairs, by_pair, answered, not_rated)
+        for row, pairs in sorted(using.items())
     ]
     for row in rows:
         named = ProvenFeature(row["family"], row["stage"], row["feature"])
@@ -126,11 +135,15 @@ def verdict(
         "rows": rows,
         "packs_covered_by_the_enough_rows": moving,
         "packs_in_the_plan": len(plan["pairs"]),
+        "pairs_rated": len(answered),
+        "pairs_not_chosen": len(not_rated),
     }
 
 
 def in_words(found: Mapping[str, Any]) -> list[str]:
-    lines = []
+    lines = [
+        f"{found['pairs_rated']} pairs were rated; {found['pairs_not_chosen']} good pairs were not chosen for a set."
+    ]
     for row in found["rows"]:
         note = " (needs no row: StableNew does this step itself)" if row["needs_no_row"] else ""
         name = f"{row['family']} / {row['stage']} / {row['feature']}"

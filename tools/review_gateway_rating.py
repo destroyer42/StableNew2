@@ -17,6 +17,9 @@ with ``rating_key.json``, ``clips/`` and ``sources/``; ``ranking`` (RG-RANK) rea
 app's sync worker sends it to the gateway. Nothing is queued or generated, no eval file is written here, and prompts
 and arm ids are never printed.
 
+A set with pictures or clips is refused unless every item shows its prompt (or ``--no-prompt "WHY"`` says why there is
+none) and ``--on-purpose TEXT`` (or ``--on-purpose none``) says what every picture has on purpose.
+
 ``--prepared`` (every registering command) holds the set back: the app opens the next one by itself while fewer than
 three registered sets are open, lowest ``--order`` first, by default after those already prepared. Its files are checked
 now and again when it opens; one whose files are gone or changed is skipped. Registering it again with ``--prepared``
@@ -402,6 +405,7 @@ def _parser() -> argparse.ArgumentParser:
             help="what every picture has on purpose (a LoRA's look, a trigger word), or: none",
         )
         sub.add_argument("--pass-rule", default="", help="what passes (text)")
+        sub.add_argument("--no-prompt", default="", help="why the set has no prompt to show")
     commands.add_parser("list")
     commands.add_parser("withdraw").add_argument("task_id")
     outcome = commands.add_parser(
@@ -497,23 +501,34 @@ def _say_on_purpose(data: dict[str, Any], what: str) -> None:
     data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
 
 
-def context_warnings(data: dict[str, Any]) -> list[str]:
-    """RATING-SET-CONTEXT: what a person cannot see from the set itself. A question without pictures needs neither."""
+def require_context(data: dict[str, Any], no_prompt: str) -> None:
+    """RATING-SET-PROMPTS: a set with pictures or clips shows its prompts and says what is on purpose, or is refused.
+
+    ``no_prompt`` says why a set has no prompt (a voice, an uploaded clip) and becomes a line of its instructions. A
+    question without pictures needs neither.
+    """
 
     shown = [item for item in data["items"] if item.get("clips")]
     if not shown:
-        return []
-    found = []
+        return
+    missing = []
     bare = [str(item["item_id"]) for item in shown if not str(item.get("context") or "").strip()]
-    if bare:
+    if no_prompt.strip():
+        line = f"There is no prompt to show: {no_prompt.strip()}"
+        data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
+    elif bare:
         names = ", ".join(bare[:5]) + (f" and {len(bare) - 5} more" if len(bare) > 5 else "")
-        found.append(f"{len(bare)} item(s) show no prompt: {names}")
-    if "on purpose" not in str(data.get("instructions") or "").casefold():
-        found.append(
-            "the set does not say what every picture has on purpose, such as a LoRA's look or trigger "
-            "word (--on-purpose TEXT, or --on-purpose none)"
+        missing.append(
+            f"{len(bare)} item(s) show no prompt ({names}): add a prompt as each item's context, "
+            'or say why there is none with --no-prompt "WHY"'
         )
-    return found
+    if "on purpose" not in str(data.get("instructions") or "").casefold():
+        missing.append(
+            "the set does not say what every picture has on purpose: add --on-purpose TEXT "
+            "(such as a LoRA's look or trigger word) or --on-purpose none"
+        )
+    if missing:
+        raise RatingSpecError("; ".join(missing))
 
 
 def _sidecar(args: argparse.Namespace, data: dict[str, Any]) -> None:
@@ -585,13 +600,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.order is not None and not args.prepared:
             raise RatingSpecError("--order goes with --prepared")
         _say_on_purpose(data, args.on_purpose)
+        # A set already prepared was checked when it was prepared and must still open.
+        if data.get("task_id") not in {one.task_id for one in prepared_sets(args.folder)}:
+            require_context(data, args.no_prompt)
         path = register_rating_task(data, args.folder, prepared=args.prepared, order=args.order)
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
         print(f"review_gateway_rating: {error}", file=sys.stderr)
         return 1
-    for warning in context_warnings(data):
-        print(f"warning: {warning}", file=sys.stderr)
     word = "prepared" if args.prepared else "registered"
     print(f"{word} {data['task_id']} ({data['kind']}, {len(data['items'])} item(s)): {path}")
     return 0

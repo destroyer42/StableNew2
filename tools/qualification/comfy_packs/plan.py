@@ -21,7 +21,7 @@ from tools.qualification.comfy_facepass.plan import (
     lora_tags,
     plan_digest,
 )
-from tools.qualification.comfy_packs.plain import for_the_body
+from tools.qualification.comfy_packs.plain import NEGATIVE, POLICY, for_the_body, held_in
 
 SCHEMA = "stablenew.comfy-packs-plan.v1"
 ENGINES = (FORGE, COMFY)
@@ -78,6 +78,8 @@ class Pack(NamedTuple):
     family: str
     rows: int
     stages: tuple[str, ...]
+    #: Why the model the pack names cannot be used ("": no reason known).
+    problem: str = ""
 
 
 class Compiled(NamedTuple):
@@ -137,6 +139,7 @@ def _entry(pack: Pack, row: int, skipped: list[dict[str, Any]], pair: Mapping[st
         "pack": pack.name,
         "pack_sha256": pack.sha256,
         "row": row,
+        "prompt": forge.prompt,
         "rows_skipped": skipped,
         "family": pack.family,
         "models": {engine: pair[engine].model for engine in ENGINES},
@@ -204,6 +207,27 @@ def _body_lora(source: PackSource, pair: Mapping[str, Compiled]) -> str | None:
     return None
 
 
+def _missing_lora(source: PackSource, pair: Mapping[str, Compiled]) -> str | None:
+    """Why a pack is left out: ComfyUI refuses a LoRA that is not there, and Forge would run without it."""
+
+    missing = getattr(source, "lora_missing", lambda _name: False)
+    for name, _weight in lora_tags(pair[FORGE].prompt):
+        if missing(name):
+            return f"Its LoRA {name} is not on this PC."
+    return None
+
+
+def _refuse_held_words(
+    source: PackSource, pack: Pack, entry: Mapping[str, Any], words: str
+) -> None:
+    held = getattr(source, "held_words", lambda _pack: ())(pack)
+    if found := held_in(entry, held, (words, NEGATIVE)):
+        raise PlanRefused(
+            f"{pack.name}: the plain words plan still holds saved global or face pass words: "
+            f"{', '.join(found[:5])}. No plan is frozen."
+        )
+
+
 def build_plan(
     source: PackSource,
     *,
@@ -220,7 +244,9 @@ def build_plan(
     for pack in source.packs():
         reason = _left_out(pack)
         if reason is None and pack.family not in FAMILIES:
-            reason = f"StableNew does not know this model as SDXL or Klein ({pack.family})."
+            reason = pack.problem or (
+                f"StableNew does not know this model as SDXL or Klein ({pack.family})."
+            )
         skipped: list[dict[str, Any]] = []
         words = prompts[len(entries) % len(prompts)] if prompts else None
         for row in range(min(pack.rows, ROWS_TRIED)) if reason is None else ():
@@ -229,10 +255,16 @@ def build_plan(
             except CannotCompile as exc:
                 skipped.append({"row": row, "reason": str(exc)})
                 continue
-            if words is not None and (reason := _body_lora(source, pair)):
+            reason = _missing_lora(source, pair)
+            if reason is None and words is not None:
+                reason = _body_lora(source, pair)
+            if reason:
                 left_out.append({"pack": pack.name, "reason": reason})
             else:
-                entries.append(_entry(pack, row, skipped, pair))
+                entry = _entry(pack, row, skipped, pair)
+                if words is not None:
+                    _refuse_held_words(source, pack, entry, words)
+                entries.append(entry)
             break
         else:
             if reason is None:
@@ -300,7 +332,7 @@ def picture_engine(engine: str) -> Iterator[None]:
 class LivePacks:
     """Reads the app's prompt packs and compiles them on the app's own path. It never writes one."""
 
-    def __init__(self, output: Path, config_manager: Any = None) -> None:
+    def __init__(self, output: Path, config_manager: Any = None, registry: Any = None) -> None:
         from src.controller.global_prompt_policy_service import read_current_policy
         from src.utils.config import ConfigManager
 
@@ -309,10 +341,10 @@ class LivePacks:
         self.policy = read_current_policy(None, self.manager, lambda _text: None)
         self._read: dict[str, tuple[Any, dict[str, Any], list[Any], dict[str, Any]]] = {}
         self._loras: Mapping[str, Any] | None = None
+        self._registry = registry
+        self._files: tuple[set[str], set[str]] | None = None
 
-    def lora_words(self, name: str) -> str:
-        """A LoRA's name and the trigger words its own files on this PC give."""
-
+    def _scanned_loras(self) -> Mapping[str, Any]:
         if self._loras is None:
             from src.utils.lora_scanner import get_lora_scanner
 
@@ -320,8 +352,57 @@ class LivePacks:
                 self._loras = get_lora_scanner(None).scan_loras(read_only=True)
             except OSError:
                 self._loras = {}
-        found = self._loras.get(name)
+        return self._loras
+
+    def lora_words(self, name: str) -> str:
+        """A LoRA's name and the trigger words its own files on this PC give."""
+
+        found = self._scanned_loras().get(name)
         return " ".join([name, *(found.keywords if found else ())])
+
+    def lora_missing(self, name: str) -> bool:
+        """Whether no LoRA file here has this name. With no LoRA found at all, nothing is known."""
+
+        found = self._scanned_loras()
+        known = {key.casefold() for key in found}
+        known |= {item.path.stem.casefold() for item in found.values()}
+        return bool(known) and not {name.casefold(), Path(name).name.casefold()} & known
+
+    def _model_problem(self, model: str) -> str:
+        """The real reason a named model is not known: its file is not here, or it is a LoRA."""
+
+        from src.assets import AssetKind, AssetRegistry
+        from src.image_backends.model_policy_lookup import _model_key
+
+        if self._files is None:
+            roots = (self._registry or AssetRegistry()).supported_roots()
+            checkpoints: set[str] = set()
+            loras: set[str] = set()
+            for kind, root in roots:
+                wanted = {AssetKind.CHECKPOINT: checkpoints, AssetKind.LORA: loras}.get(kind)
+                if wanted is not None and root.is_dir():
+                    wanted.update(_model_key(p.name) for p in root.rglob("*") if p.is_file())
+            self._files = checkpoints, loras
+        checkpoints, loras = self._files
+        key = _model_key(model)
+        if not checkpoints or key in checkpoints:
+            return ""
+        if key in loras:
+            return f"Its model {model} is a LoRA file, not a checkpoint."
+        return f"Its model file {model} is not on this PC."
+
+    def held_words(self, pack: Pack) -> list[str]:
+        """The saved global words and the pack's own words, none of which belongs in a plain words plan."""
+
+        _info, config, _rows, _matrix = self._read[pack.name]
+        found = [self.policy["positive_text"], self.policy["negative_text"]]
+        found += [
+            self.manager.get_global_positive_prompt(),
+            self.manager.get_global_negative_prompt(),
+        ]
+        for section, keys in _WORD_SETTINGS.items():
+            found += [(config.get(section) or {}).get(key) for key in keys]
+        return [str(text) for text in found if text]
 
     def packs(self) -> Iterator[Pack]:
         from src.image_backends.model_policy import RegistryFamilyLookup, resolve_model_policy
@@ -335,17 +416,20 @@ class LivePacks:
             model, matrix = _own_settings(data)
             switches = config.get("pipeline") or {}
             self._read[info.name] = (info, config, rows, matrix)
+            family = str(
+                resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
+                if model
+                else ""
+            )
+            unknown = bool(model) and family not in (*FAMILIES, "z_image")
             yield Pack(
                 name=info.name,
                 sha256=hashlib.sha256(data).hexdigest(),
                 model=model,
-                family=str(
-                    resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
-                    if model
-                    else ""
-                ),
+                family=family,
                 rows=len(rows),
                 stages=tuple(s for s in _STAGES if switches.get(f"{s}_enabled")),
+                problem=self._model_problem(model) if unknown else "",
             )
 
     def compile(
@@ -372,7 +456,8 @@ class LivePacks:
         }
         config["pipeline"].update({f"{stage}_enabled": on for stage, on in flags.items()})
         randomizer = {"enabled": False}
-        draft = build_pack_config(PackDraftConfig({}, self.policy, None), config, flags, randomizer)
+        policy = self.policy if words is None else dict(POLICY)
+        draft = build_pack_config(PackDraftConfig({}, policy, None), config, flags, randomizer)
         entries = build_pack_entries(
             info.name,
             info,
@@ -394,6 +479,10 @@ class LivePacks:
                 packs_dir=self.manager.packs_dir,
                 lora_selection_policy=True,
             )
+            if words is not None:
+                # The planner reads the pack's saved settings itself: they lose their words here as well.
+                read = builder._load_pack_config
+                builder._load_pack_config = lambda pack_id: _without_words(read(pack_id) or {})
             try:
                 jobs = builder.build_jobs(entries)
             except (ValueError, RuntimeError, LookupError, OSError) as exc:
@@ -445,6 +534,12 @@ def _fixed_seeds(config: Mapping[str, Any], output: str) -> dict[str, Any]:
 _WORD_SETTINGS = {
     "txt2img": ("prompt", "negative_prompt"),
     "adetailer": (
+        "prompt",
+        "negative_prompt",
+        "ad_prompt",
+        "ad_negative_prompt",
+        "ad_hands_prompt",
+        "ad_hands_negative_prompt",
         "adetailer_prompt",
         "adetailer_negative_prompt",
         "adetailer_hands_prompt",
@@ -454,12 +549,11 @@ _WORD_SETTINGS = {
 
 
 def _without_words(config: Mapping[str, Any]) -> dict[str, Any]:
-    """The pack's settings without the words some of them hold."""
+    """The pack's settings with every word setting blank. Left out, the app's default words would fill it."""
 
     bare = deepcopy(dict(config))
     for section, keys in _WORD_SETTINGS.items():
-        for key in keys:
-            (bare.get(section) or {}).pop(key, None)
+        bare[section] = {**(bare.get(section) or {}), **dict.fromkeys(keys, "")}
     return bare
 
 

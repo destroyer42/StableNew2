@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from src.video.video_eval_rating_task import SCHEMA, validate_spec
 from tools.qualification.bernini_trial.sittings import SittingRefused, _neutral
 from tools.qualification.comfy_packs import plan as plan_mod
 from tools.qualification.comfy_packs.checks import rows_by_pair
-from tools.qualification.comfy_packs.plan import ENGINES
+from tools.qualification.comfy_packs.plan import ENGINES, FORGE
 from tools.review_gateway_rating import _now
 
 PAIRS_PER_SET = 12
@@ -33,6 +34,30 @@ def set_sizes(pairs: int) -> list[int]:
 
     count = -(-pairs // PAIRS_PER_SET)
     return [pairs // count + (number < pairs % count) for number in range(count)] if count else []
+
+
+def _words_of(entry: Mapping[str, Any]) -> str:
+    """The prompt shown with a pair: its words without the LoRA tags."""
+
+    workload = entry["records"][FORGE].get("workload") or {}
+    words = str(entry.get("prompt") or workload.get("positive_prompt") or "")
+    return re.sub(r"<[^>]*>", "", words).strip(" ,")[:2000]
+
+
+def choose(entries: Sequence[Mapping[str, Any]], count: int) -> list[str]:
+    """``count`` of the pairs, fixed by hash: every face pass pair first, then the checkpoints in turn."""
+
+    ordered = sorted(entries, key=lambda e: _neutral(0, "comfy-packs-choice", e["id"]))
+    chosen = [e["id"] for e in ordered if ["adetailer", "base"] in e["features"]][:count]
+    groups: dict[str, list[str]] = {}
+    for entry in ordered:
+        if entry["id"] not in chosen:
+            groups.setdefault(entry["models"][FORGE], []).append(entry["id"])
+    while len(chosen) < count and any(groups.values()):
+        for name in sorted(groups):
+            if groups[name] and len(chosen) < count:
+                chosen.append(groups[name].pop(0))
+    return chosen
 
 
 def _spec(task_id: str, folder: Path, items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -68,8 +93,9 @@ def build_sets(
     part: int,
     folder: Path,
     key_file: Path,
+    pairs: int | None = None,
 ) -> dict[str, Any]:
-    """One folder per set under ``folder``; pairs with a machine problem stay out."""
+    """One folder per set under ``folder``; pairs with a machine problem stay out. ``pairs``: build from only so many."""
 
     if not checked["parts_finished"][str(part)]:
         raise SittingRefused(f"part {part} has not finished")
@@ -85,6 +111,14 @@ def build_sets(
     )
     if not units:
         raise SittingRefused(f"part {part} has no pair that passed the machine checks")
+    entries = {entry["id"]: entry for entry in plan["pairs"]}
+    not_chosen: list[str] = []
+    if pairs is not None:
+        if pairs < 1:
+            raise SittingRefused("a set holds at least one pair")
+        chosen = set(choose([entries[ident] for ident in units], pairs))
+        not_chosen = sorted(set(units) - chosen)
+        units = [ident for ident in units if ident in chosen]
     rows = rows_by_pair(results)
     key: dict[str, Any] = {}
     specs = []
@@ -106,7 +140,7 @@ def build_sets(
                     clean.paste(image.convert("RGB"))
                 clean.save(target / name)
                 clips.append({"clip_id": label, "label": label, "path": name})
-            items.append({"item_id": item_id, "clips": clips})
+            items.append({"item_id": item_id, "context": _words_of(entries[ident]), "clips": clips})
             key[task_id][item_id] = {
                 "pair": ident,
                 "engines": dict(zip("AB", engines, strict=True)),
@@ -114,7 +148,8 @@ def build_sets(
         atomic_write_json(target / "rating_set.json", _spec(task_id, target, items), indent=1)
         specs.append(str(target / "rating_set.json"))
     key_file.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(key_file, {"plan_digest": digest, "part": part, "key": key}, indent=1)
+    saved = {"plan_digest": digest, "part": part, "key": key, "not_chosen": not_chosen}
+    atomic_write_json(key_file, saved, indent=1)
     return {"part": part, "sets": specs, "pairs": sum(len(items) for items in key.values())}
 
 
@@ -137,4 +172,18 @@ def read_answers(plan: Mapping[str, Any], folder: Path, key_file: Path) -> list[
     return found
 
 
-__all__ = ["CRITERIA", "PAIRS_PER_SET", "build_sets", "read_answers", "set_sizes"]
+def not_chosen(key_file: Path) -> set[str]:
+    """The good pairs of a part that its sets left out on purpose."""
+
+    return set(json.loads(key_file.read_text(encoding="utf-8")).get("not_chosen", ()))
+
+
+__all__ = [
+    "CRITERIA",
+    "PAIRS_PER_SET",
+    "build_sets",
+    "choose",
+    "not_chosen",
+    "read_answers",
+    "set_sizes",
+]
