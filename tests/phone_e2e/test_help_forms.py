@@ -132,7 +132,9 @@ def test_no_button_where_there_is_no_page(phone, gateway, pages) -> None:
     units.open_row(phone, gateway, 2)
 
     expect(phone.locator("[data-hook='core.setting.upscale']")).to_have_count(1)
-    expect(phone.locator("[data-hook='core.help-info']")).to_have_count(0)
+    # The box of LoRA labels has a page of its own, so its button is not one of these.
+    others = "[data-hook='core.help-info']:not([data-help='image.lora_labels'])"
+    expect(phone.locator(others)).to_have_count(0)
 
 
 def test_a_recipe_editor_has_buttons_and_keeps_what_was_typed(phone, gateway) -> None:
