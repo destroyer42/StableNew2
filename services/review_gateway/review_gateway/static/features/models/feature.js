@@ -4,7 +4,7 @@
 import { el } from "../../core/dom.js";
 import { canQueue } from "../../core/session.js";
 import { COPY } from "./copy.js";
-import { askHead, forget, head } from "./data.js";
+import { askHead, head } from "./data.js";
 import { showEntry, showList, showModel } from "./screen.js";
 
 let button = null; // the row on screen: More may be drawn again before the first answer is here
@@ -36,6 +36,5 @@ export default {
     slots.contribute("more.rows", () => ({ group: "pc", row: row() }));
     slots.contribute("model.links", link);
     bus.on("catalog:changed", look);
-    bus.on("session:lost", forget);
   },
 };

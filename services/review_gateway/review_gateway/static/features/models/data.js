@@ -2,6 +2,7 @@
 // screen needs them, and replace the kept copy only when all of them are of that reading.
 
 import { api } from "../../core/api.js";
+import { bus } from "../../core/bus.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 
@@ -13,9 +14,9 @@ export const head = () => section(NAME);
 export const askHead = (maxAgeMs) => refreshSection(NAME, maxAgeMs);
 export const kept = () => readSetting(KEPT, null) || held;
 
-export function forget() {
+bus.on("session:lost", () => {
   held = null;
-}
+});
 
 // Why there is no head: "old" (the PC app does not send one), "refused" or "offline".
 async function whyNone() {

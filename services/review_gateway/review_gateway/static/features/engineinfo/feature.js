@@ -5,10 +5,10 @@
 // Motion is on already; nothing here lines a movement up. Everything waits for the PC's "engine_info" section: with
 // none (an older PC, or the gateway's feature off) nothing is offered and Make a clip is as before. Read only.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 
 const NAME = "engine_info";
 const PANEL = "engine-info";
@@ -129,14 +129,10 @@ const moreRow = (bus) =>
     onclick: () => open({ bus, item: null }),
   });
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection(NAME);
-}
-
 export default {
   id: "engineinfo",
   order: 74, // after Follow a movement (73), whose screen the Align offer opens
+  sections: ["engine_info"],
   start({ bus, slots }) {
     slots.contribute("clip.engine", ({ item, engineId }) =>
       offered()
@@ -146,8 +142,5 @@ export default {
         : null,
     );
     slots.contribute("more.rows", () => ({ group: "pc", row: offered() ? moreRow(bus) : null }));
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

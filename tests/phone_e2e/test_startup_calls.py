@@ -41,7 +41,7 @@ def test_a_warm_open_with_review_access_makes_the_one_start_call(phone, gateway)
     time.sleep(1.0)
     calls = warm_open(phone, gateway)
     assert calls.count("/api/start") == 1, calls
-    assert calls.count("/api/session") <= 1, calls
+    assert calls.count("/api/session") == 0, calls  # the start call brings it
     assert calls.count("/api/status") <= 1, calls
     assert not [path for path in calls if path.startswith("/api/catalog/")], calls
     assert len(calls) <= REVIEW_ONLY_MOST, calls
@@ -52,7 +52,7 @@ def test_a_warm_open_with_queue_access_makes_the_one_start_call(phone, gateway) 
     time.sleep(1.0)
     calls = warm_open(phone, gateway)
     assert calls.count("/api/start") == 1, calls
-    assert calls.count("/api/session") <= 1, calls
+    assert calls.count("/api/session") == 0, calls  # the start call brings it
     assert len(calls) <= QUEUE_ACCESS_MOST, calls
 
 
@@ -67,3 +67,4 @@ def test_a_gateway_without_the_start_call_is_read_as_before(phone, gateway) -> N
     calls = warm_open(phone, gateway)
     assert calls.count("/api/start") == 1, calls
     assert "/api/sections" in calls and "/api/status" in calls, calls
+    assert calls.count("/api/session") == 1, calls  # one read, shared by all who ask

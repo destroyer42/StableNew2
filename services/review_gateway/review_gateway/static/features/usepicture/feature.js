@@ -2,10 +2,9 @@
 // From a picture). Everything waits for the PC's "use_picture" section: with none (an older PC or gateway) nothing is
 // offered and the page is as it was.
 
-import { refreshSection } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 import { ACTION, offered, openTools } from "./tools.js";
 
 const button = (item, place) =>
@@ -22,21 +21,14 @@ function takeAction({ why, item, action }) {
   return true;
 }
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await Promise.all([refreshSection("use_picture"), refreshSection("paint_part")]);
-}
-
 export default {
   id: "usepicture",
   order: 49, // after Run again (46): the same sheet
+  sections: ["use_picture", "paint_part"],
   serves: ["item.tools@rework"],
   shows: ["form.tools@item"],
-  start({ bus, slots }) {
+  start({ slots }) {
     slots.contribute("item.tools", ({ item, place }) => button(item, place));
     slots.contribute("action.open", takeAction);
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };
