@@ -142,7 +142,8 @@ def run(tmp_path: Path, njr: Any, client: EditClient) -> dict[str, Any]:
 
 
 def test_the_edit_is_its_own_version_and_never_what_a_model_name_gets() -> None:
-    assert LATEST_IDEOGRAM46_PROFILE is V2 and ideogram46_profile_for_model(V2.model_name) is V2
+    latest = LATEST_IDEOGRAM46_PROFILE
+    assert not latest.edits and ideogram46_profile_for_model(V2.model_name) is latest
     assert ideogram46_profile_for_reference(V3.reference()) is V3
     assert V3.version == 3 and V3.edits and not V2.edits and V3.max_loras == 0
     policy = policy_for_profile(V3)

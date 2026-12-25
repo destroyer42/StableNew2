@@ -26,6 +26,8 @@ from src.app.phone_control.assist import AssistHandler
 from src.app.phone_control.plan import ActionRefused, StillWorking
 from src.app.phone_control.sections import envelope
 from src.app.phone_control.sections_packs import (
+    FIT_FEATURE,
+    SIZE_OFFER_FEATURE,
     VARIATIONS_FEATURE,
     build_sections,
     pack_id,
@@ -199,10 +201,13 @@ def test_a_pack_without_its_own_limit_runs_as_many_as_the_desktop_takes(site):
 
 def test_the_slots_are_published_only_for_a_gateway_with_the_feature(site):
     matrix_pack(site)
-    plain, varied, _fit = section_sources(site.context)
+    plain, varied, fit, sized = section_sources(site.context)
 
     assert (plain.without, plain.feature) == (VARIATIONS_FEATURE, "")
     assert (varied.feature, varied.without) == (VARIATIONS_FEATURE, "")
+    # a gateway gets one of the two fit sections, never both
+    assert (fit.feature, fit.without) == (FIT_FEATURE, SIZE_OFFER_FEATURE)
+    assert (sized.feature, sized.without) == (SIZE_OFFER_FEATURE, "")
     page = f"pack/{pack_id('forest')}"
     old = {section.name: section for section in build_sections(site.context)}[page]
     new = {section.name: section for section in build_sections(site.context, slots=True)}[page]

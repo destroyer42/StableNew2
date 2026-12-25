@@ -60,10 +60,12 @@ def test_selecting_klein_fixes_and_locks_the_controls_then_sdxl_restores_them(tk
 
         panel.model_var.set(KLEIN)
         assert (panel.sampler_var.get(), panel.scheduler_var.get(), panel.steps_var.get(), panel.cfg_var.get()) == ("Euler", "Beta", 4, 1.0)
-        assert (panel.width_var.get(), panel.height_var.get()) == ("768", "1024")  # nearest qualified default
+        assert (panel.width_var.get(), panel.height_var.get()) == ("832", "1216")  # a size Klein can make stays
         assert tuple(panel._preset_combo["values"]) == ("768x1024 (3:4)", "1024x1024 (1:1)")
-        for name in ("_sampler_combo", "_scheduler_combo", "_steps_spin", "_cfg_spin", "_width_combo", "_height_combo", "_vae_combo"):
+        for name in ("_sampler_combo", "_scheduler_combo", "_steps_spin", "_cfg_spin", "_vae_combo"):
             assert str(getattr(panel, name).cget("state")) == "disabled", name
+        for name in ("_width_combo", "_height_combo"):
+            assert str(getattr(panel, name).cget("state")) != "disabled", name
         assert "fixed distilled settings" in str(panel._helper_label.cget("text"))
         overrides = panel.get_overrides()
         assert (overrides["sampler"], overrides["steps"], overrides["cfg_scale"]) == ("Euler", 4, 1.0)

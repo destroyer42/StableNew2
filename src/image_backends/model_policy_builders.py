@@ -89,6 +89,7 @@ from src.image_backends.model_policy_types import (
     _controls,
     _features,
 )
+from src.image_backends.size_range import other_sizes_text
 
 
 def _zimage_size_note(profile: ZImageProfile) -> str:
@@ -248,8 +249,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
     )
     note = (
         f"{profile.display_name} uses fixed distilled settings ({profile.sampler}, {profile.scheduler}, "
-        f"{profile.steps} steps, CFG {profile.cfg_scale:g}) and the qualified 768x1024 / 1024x1024 sizes "
-        "only. The qualified distilled path uses no standard negative prompt (CFG 1.0 ignores negative text), "
+        f"{profile.steps} steps, CFG {profile.cfg_scale:g}) and the qualified 768x1024 / 1024x1024 sizes"
+        f"{other_sizes_text(profile.size_range) or ' only'}. The qualified distilled path uses no standard negative prompt (CFG 1.0 ignores negative text), "
         "so describe what you want positively instead."
     )
     if profile.max_loras > 0:
@@ -279,7 +280,7 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 fixed, ""
             ),  # the profile loads its own VAE module; no separate selection
             # A restricted choice, not a single value: the qualified sizes are selectable; the first is the default.
-            geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=tuple(profile.geometries)),
+            geometry=_size_control(profile),
         ),
         features=_features(
             _UNSUPPORTED,
@@ -378,8 +379,8 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         negative_prompt_note=KLEIN_NEGATIVE_COST_NOTE if profile.supports_negative_prompt else "",
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
-            f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
-            "image per job. "
+            f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}"
+            f"{other_sizes_text(profile.size_range)}, one image per job. "
             + (
                 "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
                 if profile.supports_negative_prompt
@@ -442,11 +443,7 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
             "its own Forge/A1111, Comfy and SVD runtimes. Steps choose the official preset: 12 Turbo, 20 Default, "
             f"48 Quality; tested sizes are {_size_list(profile.geometries)}"
-            + (
-                f" (other sizes run too: {profile.size_range.describe()}, with a warning above the tested ones)"
-                if profile.size_range
-                else ""
-            )
+            + other_sizes_text(profile.size_range)
             + "; 1-4 images per job. "
             "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
             "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "

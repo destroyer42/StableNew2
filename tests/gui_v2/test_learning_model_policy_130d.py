@@ -70,7 +70,7 @@ def test_learning_model_not_the_pipeline_projection_drives_capabilities(tmp_path
     # The Pipeline moves to Klein: Learning's own (SDXL) baseline keeps deciding its stages and variables.
     projection._policy_resolver = lambda _: resolve_model_policy(klein)
     projection.refresh()
-    assert "profile v2" not in panel.model_target_var.get()
+    assert "profile v3" not in panel.model_target_var.get()
     assert panel.variable_var.get() == "CFG Scale"
     assert "CFG Scale" in panel.variable_combo.cget("values")
     assert "adetailer" in panel.stage_combo.cget("values")
@@ -78,7 +78,7 @@ def test_learning_model_not_the_pipeline_projection_drives_capabilities(tmp_path
     # The operator chooses Klein in Learning: now the exact profile decides.
     controller.update_baseline_field("txt2img", "model", klein)
     panel._on_baseline_changed()
-    assert "profile v2" in panel.model_target_var.get()
+    assert "profile v3" in panel.model_target_var.get()
     assert panel.variable_var.get() == ""
     assert str(panel.build_button.cget("state")) == "disabled"
     assert str(panel.run_button.cget("state")) == "disabled"

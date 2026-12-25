@@ -15,7 +15,7 @@ from typing import Any
 
 from src.image_backends.model_policy import ModelPolicy
 from src.pipeline.prompt_pack_parser import PackRow
-from src.prompting.pack_target_readiness import assess_pack_readiness
+from src.prompting.pack_target_readiness import SizeOffer, assess_pack_readiness
 from src.prompting.prompt_adaptation import (
     EFFECT_DROPPED,
     OP_LORA_DROPPED_UNVERIFIED,
@@ -62,6 +62,8 @@ class PackFit:
     left_out: tuple[tuple[str, int], ...] = ()
     #: Why it cannot run (the readiness refusals, as they are worded there).
     reasons: tuple[str, ...] = ()
+    #: The pack's size and the nearest one the model makes, when the size is all that stops it. Offered, never applied.
+    size_offer: SizeOffer | None = None
 
     @property
     def label(self) -> str:
@@ -82,6 +84,9 @@ class PackFit:
             found["left_out"] = [{"what": what, "count": count} for what, count in self.left_out]
         if self.reasons:
             found["reasons"] = list(self.reasons)
+        if self.size_offer:
+            asked, use = self.size_offer
+            found["size_offer"] = {"asked": list(asked), "use": list(use)}
         return found
 
 
@@ -158,7 +163,12 @@ def pack_model_fit(
         default_negative=default_negative,
     )
     if readiness.refusals or not readiness.structure.valid:
-        return PackFit(MARK_CANNOT_RUN, reasons=(*readiness.structure.errors, *readiness.refusals))
+        only_size = readiness.structure.valid and len(readiness.refusals) == 1
+        return PackFit(
+            MARK_CANNOT_RUN,
+            reasons=(*readiness.structure.errors, *readiness.refusals),
+            size_offer=readiness.size_offer if only_size else None,
+        )
     negative_rows = weight_rows = 0
     loras: set[str] = set()
     embeddings: set[str] = set()

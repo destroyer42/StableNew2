@@ -157,7 +157,8 @@ def controls(gateway, step: str) -> list[dict[str, Any]]:
     ]
 
 
-def open_pack(phone, gateway) -> None:
+def open_pack(phone, gateway, *, folded: bool = False) -> None:
+    """``folded``: the picked model cannot run the pack, so its group in the list is closed."""
     phone.set_viewport_size(viewport(PHONE))  # the owner's check size
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
@@ -170,6 +171,8 @@ def open_pack(phone, gateway) -> None:
         "button", name=re.compile(r"^Prompt packs")
     ).click()  # PHONE-NAV: the list is a screen of its own
     expect(phone.locator("#title")).to_have_text("Prompt packs")
+    if folded:
+        phone.locator("details.pack-group summary").click()
     phone.get_by_role("button", name="Forest walk 3 rows").click()
     expect(phone.locator("#title")).to_have_text("Forest walk")
 
