@@ -145,7 +145,7 @@ class LearningEnv(ControlEnv):
     def item(self) -> dict:
         return {"item": {"library_id": self.library_id, "sha256": self.sha}}
 
-    def test(self, **params: Any) -> tuple[dict, dict]:
+    def ask_test(self, **params: Any) -> tuple[dict, dict]:
         values = {"variable": "cfg_scale", "values": [5, 6.5, 8], "images_per_value": 2, **params}
         record = self.control("learning_experiment", self.item(), **values)
         return record, self.answer(record)
@@ -215,7 +215,7 @@ def test_the_real_registry_handles_both_learning_controls() -> None:
 
 
 def test_a_prepare_shows_the_test_and_queues_nothing(env):
-    _prepared, ack = env.test()
+    _prepared, ack = env.ask_test()
 
     summary = ack["receipt"]["action_summary"]
     assert summary["title"] == "Test CFG Scale on this picture"
@@ -233,7 +233,7 @@ def test_a_prepare_shows_the_test_and_queues_nothing(env):
 
 
 def test_a_confirm_admits_through_learning_with_the_phones_identities(env):
-    prepared, ack = env.test()
+    prepared, ack = env.ask_test()
 
     done = env.confirm(prepared, ack)
 
@@ -259,7 +259,7 @@ def test_a_confirm_admits_through_learning_with_the_phones_identities(env):
     again = env.answer(env.confirm_control(prepared, ack["receipt"]["action_summary"]["revision"]))
     assert again["outcome"] == "duplicate" and len(env.submitted) == 1
     # The same test asked for again is found, not made twice.
-    assert refused(env.test()[1]) == "no_change"
+    assert refused(env.ask_test()[1]) == "no_change"
 
 
 def test_a_waiting_request_is_made_when_it_arrives(env):
@@ -288,7 +288,7 @@ def test_a_waiting_request_is_made_when_it_arrives(env):
     ],
 )
 def test_a_test_learning_cannot_make_is_refused_and_queues_nothing(env, params, detail):
-    assert refused(env.test(**params)[1]) == detail
+    assert refused(env.ask_test(**params)[1]) == detail
     assert env.submitted == []
 
 
@@ -299,19 +299,19 @@ def test_a_picture_the_pc_cannot_prove_is_refused(env, monkeypatch):
     monkeypatch.setattr(site_phone_followup, "verified_history_source", missing)
     monkeypatch.setattr(site_phone_followup, "verified_recipe_source", missing)
 
-    assert refused(env.test()[1]) == "provenance_unverified"
+    assert refused(env.ask_test()[1]) == "provenance_unverified"
 
 
 def test_a_picture_not_made_by_txt2img_is_refused(env):
     env.source = replace(env.source, stages=(replace(env.source.stages[0], stage_type="img2img"),))
 
-    assert refused(env.test()[1]) == "recipe_not_variable"
+    assert refused(env.ask_test()[1]) == "recipe_not_variable"
 
 
 def test_without_the_learning_tab_nothing_is_offered(env):
     env.app.main_window = None
 
-    assert refused(env.test()[1]) == "control_unavailable"
+    assert refused(env.ask_test()[1]) == "control_unavailable"
 
 
 def test_a_proposed_test_is_queued_as_queue_selected_does(env):
@@ -376,7 +376,7 @@ def test_the_section_says_what_can_vary_what_is_proposed_and_the_objectives(env)
 def test_an_ended_phone_test_gets_one_blind_sitting_and_its_scores_become_learning_ratings(
     env, tmp_path
 ):
-    prepared, ack = env.test()
+    prepared, ack = env.ask_test()
     done = env.confirm(prepared, ack)
     experiment_id = done["receipt"]["result"]["learning_experiment"]["experiment"]
     job_ids = done["receipt"]["job_ids"]
@@ -443,7 +443,7 @@ def test_an_ended_phone_test_gets_one_blind_sitting_and_its_scores_become_learni
 
 
 def test_a_changed_picture_refuses_the_whole_submission(env, tmp_path):
-    prepared, ack = env.test(values=[5, 6], images_per_value=1)
+    prepared, ack = env.ask_test(values=[5, 6], images_per_value=1)
     done = env.confirm(prepared, ack)
     folder = tmp_path / "out"
     folder.mkdir()
@@ -507,7 +507,9 @@ def test_a_model_or_vae_test_queues_the_pcs_controlled_variable_jobs(
     ids = choices(env, variable)
     assert list(ids) == names and not set(ids.values()) & set(names)  # opaque ids
 
-    prepared, ack = env.test(variable=variable, values=[ids[n] for n in names], images_per_value=1)
+    prepared, ack = env.ask_test(
+        variable=variable, values=[ids[n] for n in names], images_per_value=1
+    )
     summary = ack["receipt"]["action_summary"]
     assert summary["lines"][0] == f"Tests {label} on this picture's recipe: {', '.join(names)}."
     done = env.confirm(prepared, ack)
@@ -542,7 +544,7 @@ def test_checkpoints_in_folders_are_offered_by_file_name_only(monkeypatch):
 def test_a_name_or_an_unlisted_id_is_not_a_model_choice(env, monkeypatch):
     offer_resources(env, monkeypatch)
 
-    _record, ack = env.test(variable="model", values=["test.safetensors", OTHER_MODEL])
+    _record, ack = env.ask_test(variable="model", values=["test.safetensors", OTHER_MODEL])
 
     assert refused(ack) == "choice_unavailable"
 
@@ -554,7 +556,7 @@ def test_models_the_pc_will_not_compare_are_refused_with_its_reason(env, monkeyp
         "src.learning.model_policy_service.compatible_context", lambda *_args: False
     )
 
-    _record, ack = env.test(variable="model", values=list(ids.values()), images_per_value=1)
+    _record, ack = env.ask_test(variable="model", values=list(ids.values()), images_per_value=1)
 
     assert refused(ack) == "compile_failed"
     assert "incompatible policy envelope" in ack["receipt"]["result"]["learning_experiment"]["why"]
