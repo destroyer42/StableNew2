@@ -38,8 +38,8 @@ MODULES = [
     {"model_name": "sdxl_vae.safetensors", "filename": "/data/models/VAE/sdxl_vae.safetensors"},
 ]
 PROFILE = {"id": KLEIN_PROFILE_ID, "version": 1}  # an explicit, persisted v1 reference
-#: what newly constructed work is stamped with since PR-IMG-117 (v1 records keep meaning exactly v1)
-PROFILE_NEW = {"id": KLEIN_PROFILE_ID, "version": 2}
+#: what newly constructed work is stamped with since KLEIN-COMFY-SIZES (v1 records keep meaning exactly v1)
+PROFILE_NEW = {"id": KLEIN_PROFILE_ID, "version": 3}
 _STUB_IDENTITY = {"transformer": {"name": KLEIN, "verified": "sha256"}}
 
 

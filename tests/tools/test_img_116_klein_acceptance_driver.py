@@ -112,7 +112,7 @@ def test_smoke_a_then_b_complete_end_to_end_with_fakes_one_dispatch_each(
     assert driver.run(args, driver.InjectedRuntime(), client=client) == driver.EXIT_COMPLETED
     report = json.loads((Path(args.reports_dir) / "acceptance.json").read_text(encoding="utf-8"))
     assert report["job"]["status"] == "completed"
-    assert report["job"]["klein_evidence"]["model_profile"]["version"] == 2
+    assert report["job"]["klein_evidence"]["model_profile"]["version"] == 3
     assert report["job"]["image_backend_id"] == "forge_webui"
     assert [p for _, p, _ in transport.generation_calls] == ["/sdapi/v1/txt2img"]
     assert report["pre_run_memory"]["available_gb"] > 0 and report["pre_run_memory"]["total_gb"] > 0

@@ -227,7 +227,7 @@ def test_target_adaptation_and_fixed_controls(tmp_path):
         section["scheduler"],
         section["vae"],
     ) == (4, 1.0, "Euler", "Beta", "")
-    assert klein["effective_backend_options"]["image"]["model_profile"]["version"] == 2
+    assert klein["effective_backend_options"]["image"]["model_profile"]["version"] == 3
 
 
 @pytest.mark.parametrize("status", [KleinLoraStatus.UNVERIFIED, KleinLoraStatus.CONFLICTING])

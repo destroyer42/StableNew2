@@ -51,7 +51,7 @@ def test_the_offered_size_is_used_only_after_a_press(phone, gateway) -> None:
     expect(hook(phone, "create.options")).to_be_empty()
 
     hook(phone, "create.size_use").click()
-    phone.get_by_label("Row 1", exact=True).check()
+    hook(phone, "create.row_tick").first.check()
     hook(phone, "create.go").click()
     wait_for(lambda: len(controls(gateway, "prepare")) == 1, what="the check", page=phone)
     sent = controls(gateway, "prepare")[0]["control_request"]["params"]["settings"]

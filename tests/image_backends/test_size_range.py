@@ -22,7 +22,7 @@ def test_klein_takes_every_size_its_maker_names(size) -> None:
     assert nearest_size(LISTED, KLEIN, *size) is None  # nothing to offer
 
 
-@pytest.mark.parametrize("size", [(570, 1000), (48, 1024), (4096, 4096), (1024.0, 1024), (0, 512)])
+@pytest.mark.parametrize("size", [(570, 1000), (48, 1024), (4096, 4096), (1040.0, 1040), (0, 512)])
 def test_klein_refuses_a_size_outside_the_limits(size) -> None:
     assert not size_allowed(LISTED, KLEIN, *size)
 

@@ -191,7 +191,7 @@ def test_edit_config_is_the_proven_img2img_semantics_with_one_reference_and_no_s
 
 def test_normalize_stamps_the_profile_only_for_klein_and_never_overwrites() -> None:
     stamped = normalize_image_backend_options(None, backend_id="forge_webui", model_name=KLEIN)
-    assert stamped["image"] == {"backend_id": "forge_webui", "model_profile": {"id": KLEIN_PROFILE_ID, "version": 2}}
+    assert stamped["image"] == {"backend_id": "forge_webui", "model_profile": {"id": KLEIN_PROFILE_ID, "version": 3}}
     plain = normalize_image_backend_options(None, backend_id="forge_webui", model_name="sdxl.safetensors")
     assert plain["image"] == {"backend_id": "forge_webui"}
     explicit = {"image": {"model_profile": {"id": KLEIN_PROFILE_ID, "version": 1}, "backend_id": "a1111_webui"}}

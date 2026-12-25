@@ -180,7 +180,7 @@ def test_klein_projects_exactly_the_accepted_v2_semantics() -> None:
         and lora.limit == 1
         and lora.compatibility_policy == mp.LORA_POLICY_KLEIN_4B_EXPLICIT
     )
-    assert policy.constrained and policy.learning_variables() == ("lora_strength",)
+    assert policy.constrained and policy.learning_variables() == ("geometry", "lora_strength")
     assert (
         "fixed distilled settings" in policy.note
         and policy.prompt_dialect == mp.DIALECT_NATURAL_LANGUAGE
