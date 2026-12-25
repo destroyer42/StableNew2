@@ -27,7 +27,7 @@ from src.image_backends.comfy_klein_graphs import (
     graph_for_klein_comfy_profile,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_COMFY_PROFILE_V2,
+    KLEIN_COMFY_EDIT_PROFILE,
     KLEIN_COMFY_PROFILE_V3,
     LATEST_KLEIN_COMFY_PROFILE,
     KleinComfyProfileError,
@@ -134,7 +134,7 @@ def run(tmp_path: Path, njr: Any, client: EditClient) -> dict[str, Any]:
 
 
 def test_v4_is_v3_plus_editing_and_only_an_explicit_reference_reaches_it() -> None:
-    assert LATEST_KLEIN_COMFY_PROFILE is KLEIN_COMFY_PROFILE_V2
+    assert LATEST_KLEIN_COMFY_PROFILE.max_references == 0
     assert klein_comfy_profile_for_reference(V4.reference()) is V4
     assert (V4.max_loras, V4.max_references) == (KLEIN_COMFY_PROFILE_V3.max_loras, 2)
     assert V4.modes == ("txt2img", "single_reference_edit", MODE_TWO_REFERENCE_EDIT)
@@ -216,8 +216,8 @@ def test_preparing_a_frozen_comfyui_item_again_keeps_its_engine_and_references(
 @pytest.mark.parametrize(
     ("size", "second_size", "match"),
     [
-        ((512, 512), None, "picture to edit is 512x512"),
-        ((768, 1024), (640, 480), "second reference picture is 640x480"),
+        ((500, 500), None, "picture to edit does not fit .*size 500x500"),
+        ((768, 1024), (645, 480), "second reference picture does not fit .*size 645x480"),
     ],
 )
 def test_a_wrong_size_is_refused_before_anything_is_queued(
@@ -233,8 +233,8 @@ def test_a_photo_stored_sideways_is_judged_by_its_upright_size(tmp_path: Path) -
     source = tmp_path / "a.jpg"
     exif = Image.Exif()
     exif[0x0112] = 6
-    Image.new("RGB", (768, 1024)).save(source, exif=exif)
-    with pytest.raises(KleinComfyProfileError, match="1024x768"):
+    Image.new("RGB", (760, 1000)).save(source, exif=exif)
+    with pytest.raises(KleinComfyProfileError, match="size 1000x760"):
         build(tmp_path, item(source, comfy()))
 
 
@@ -260,7 +260,9 @@ def test_the_built_job_passes_every_queue_check(
     (njr,) = build(tmp_path, item(source, comfy(second)))
 
     assert njr.backend_options["image"]["backend_id"] == "comfyui"
-    assert dict(njr.backend_options["image"]["model_profile"]) == V4.reference()
+    assert (
+        dict(njr.backend_options["image"]["model_profile"]) == KLEIN_COMFY_EDIT_PROFILE.reference()
+    )
     assert list(njr.input_image_paths) == [
         str(source)
     ]  # one output: the second is not an input picture

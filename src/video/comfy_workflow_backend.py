@@ -46,6 +46,7 @@ from src.video.comfy_finishing_stage import (
     _raise_if_cancelled,
 )
 from src.video.comfy_healthcheck import read_system_stats, wait_for_comfy_ready
+from src.video.comfy_output_descriptors import is_generated_output, latent_output_provenance
 from src.video.comfy_process_manager import (
     ComfyAutostartOff,
     ComfyLaunchFailed,
@@ -176,17 +177,10 @@ def _output_stem(request: VideoExecutionRequest) -> str:
     return str((request.context_metadata or {}).get("output_stem") or "")
 
 
-def _is_generated_output(descriptor: Mapping[str, Any]) -> bool:
-    """Only files a workflow *produced* are artifacts.  Comfy also reports previews of inputs
-    (for example ``LoadVideo`` echoes its source clip as ``type: input``) and temp previews;
-    neither is a generated result."""
-
-    return str(descriptor.get("type") or "output") == "output"
-
-
 # (node class, input) pairs whose value is a local file the Comfy server must hold in its input
 # directory.  The file is uploaded as a copy through the Comfy API; the source is never modified.
-_UPLOADED_FILE_INPUTS = {("LoadImage", "image"), ("LoadVideo", "file")}
+_UPLOADED_FILE_INPUTS = {("LoadImage", "image"), ("LoadVideo", "file"), ("LoadLatent", "latent")}
+_is_generated_output = is_generated_output  # the image backend imports this name
 
 
 def _driving_video_provenance(stage_config: Mapping[str, Any]) -> dict[str, Any]:
@@ -1038,6 +1032,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             **_control_provenance(spec, request, stage_config),
         }
         provenance_extra.update(finishing_records, **stage_timings_provenance(history_entry, seen))
+        provenance_extra.update(latent_output_provenance(history_entry, compiled.compiled_outputs))
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
@@ -1907,7 +1902,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         for node_payload in outputs.values():
             if not isinstance(node_payload, dict):
                 continue
-            for key in ("gifs", "videos", "images"):
+            for key in ("gifs", "videos", "images", "latents"):
                 descriptors = node_payload.get(key)
                 if not isinstance(descriptors, list):
                     continue

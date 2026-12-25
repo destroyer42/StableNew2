@@ -156,11 +156,9 @@ def test_klein_projects_exactly_the_accepted_v2_semantics() -> None:
             }[name]
         )
     assert policy.control("vae").mode is ControlMode.FIXED and policy.control("vae").value == ""
-    assert (
-        policy.control("geometry").allowed
-        == ((768, 1024), (1024, 1024))
-        == tuple(profile.geometries)
-    )
+    geometry = policy.control("geometry")
+    assert geometry.offered == ((768, 1024), (1024, 1024)) == tuple(profile.geometries)
+    assert not geometry.allowed and geometry.size_rule is klein.KLEIN_SIZE_RANGE
     assert policy.modes == ("txt2img", "single_reference_edit") and policy.stages == (
         "txt2img",
         "img2img",
@@ -182,7 +180,7 @@ def test_klein_projects_exactly_the_accepted_v2_semantics() -> None:
         and lora.limit == 1
         and lora.compatibility_policy == mp.LORA_POLICY_KLEIN_4B_EXPLICIT
     )
-    assert policy.constrained and policy.learning_variables() == ("lora_strength",)
+    assert policy.constrained and policy.learning_variables() == ("geometry", "lora_strength")
     assert (
         "fixed distilled settings" in policy.note
         and policy.prompt_dialect == mp.DIALECT_NATURAL_LANGUAGE

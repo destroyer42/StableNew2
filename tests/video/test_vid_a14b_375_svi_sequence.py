@@ -188,6 +188,7 @@ def test_the_approved_a14b_stays_the_picker_default_beside_svi() -> None:
         "1.12.0",  # VIDEO-10A
         "1.13.0",  # VIDEO-LIMITS-A14B-OLD
         "1.14.0",  # VIDEO-LIMITS-A14B-OLD
+        "1.15.0",  # VIDEO-05A
         "1.2.0",
         "1.3.0",
         "1.4.0",

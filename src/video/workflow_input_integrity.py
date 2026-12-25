@@ -91,8 +91,9 @@ def verify_exact_dispatch_inputs(spec: Any, request: Any) -> None:
         (request.stage_config or {}).get("operator_controls")
     ).items():
         if not Path(file_path).is_file() or file_sha256(Path(file_path)) != file_sha:
+            kind = "latent file" if file_path.lower().endswith(".latent") else "video"
             raise ValueError(
-                f"Input video changed or is missing since queue admission: {file_path}"
+                f"Input {kind} changed or is missing since queue admission: {file_path}"
             )
     if not requires_exact_motion(spec):
         return

@@ -56,7 +56,7 @@ def _pack_job(tmp_path: Path, model: str):
 def test_pack_path_freezes_the_klein_profile_and_semantics(tmp_path: Path) -> None:
     record = _pack_job(tmp_path, KLEIN)
     assert record.backend_options["image"] == {
-        "backend_id": "forge_webui", "model_profile": {"id": KLEIN_PROFILE_ID, "version": 2}}
+        "backend_id": "forge_webui", "model_profile": {"id": KLEIN_PROFILE_ID, "version": 3}}
     assert (record.sampler_name, record.scheduler, record.steps, record.cfg_scale) == ("Euler", "Beta", 4, 1.0)
     assert record.negative_prompt == ""  # pack/default negative text and the global negative are not applied
     assert (record.width, record.height) == (768, 1024)
@@ -82,7 +82,7 @@ def test_generic_builder_path_freezes_klein_and_leaves_sdxl_alone() -> None:
         return JobBuilderV2(time_fn=lambda: 1.0, id_fn=SequentialIdGenerator()).build_jobs(base_config=config)[0]
 
     klein = build(KLEIN)
-    assert klein.backend_options["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 2}
+    assert klein.backend_options["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 3}
     assert (klein.steps, klein.cfg_scale) == (4, 1.0)
     assert klein.negative_prompt == ""
     sdxl = build("sdxl.safetensors")
@@ -128,7 +128,7 @@ def test_pack_work_keeps_one_lora_tag_in_the_frozen_v2_intent_and_passes_admissi
 
     record = _real_pack_job(tmp_path, [["klein-style", 0.8]])
 
-    assert record.backend_options["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 2}
+    assert record.backend_options["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 3}
     assert [(t.name, t.weight) for t in record.lora_tags] == [("klein-style", 0.8)]
     assert record.positive_prompt.count("<lora:klein-style:0.8>") == 1
     assert record.negative_prompt == "" and (record.steps, record.cfg_scale) == (4, 1.0)

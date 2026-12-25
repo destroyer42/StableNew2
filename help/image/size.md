@@ -2,10 +2,10 @@
 id: image.size
 name: Size shortcut
 what: "Fills in Width and Height from a list of common sizes."
-when: "Use it to start quickly. Width and Height are what count, so you can change them afterwards."
+when: "Use it to start quickly. Width and Height are what count, so you can change them afterwards. If the model cannot make a pack's size, the pack check offers the nearest size it can make. Nothing changes until you choose it."
 good: "SDXL models are made for about 1024x1024, SD 1.5 models for about 512x512."
 cost: "Bigger pictures take more time and graphics memory. Time: not measured."
-where: "PC: Pipeline tab, Base Generation; Width and Height also on the img2img card, Final Size on the txt2img card."
+where: "PC: Pipeline tab, Base Generation; Width and Height also on the img2img card, Final Size on the txt2img card. The offered size is under the pack list. Phone: Create, in the pack's check."
 settings:
   - id: image.size.width
     name: Width

@@ -317,7 +317,7 @@ def test_a_save_has_every_pack_section_sent_again_at_once(words) -> None:
         for source in handler.section_sources(words.site.context)
         if source.due is not None
     ]
-    assert len(sources) == 4 and not any(source.due() for source in sources)
+    assert len(sources) == 5 and not any(source.due() for source in sources)
     save(words, row=1, family=ZIMAGE, text="x")
     assert all(source.due() for source in sources)
     list(sources[0].build())

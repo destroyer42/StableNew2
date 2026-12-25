@@ -10,12 +10,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 from src.assets.registry import AssetRegistrySnapshot
 from src.controller.content_visibility_resolver import REDACTED_TEXT
+from src.generation_profiles.lora_lookup import DESK
 from src.gui.enhanced_slider import EnhancedSlider
 from src.gui.gui_invoker import GuiInvoker
+from src.gui.help_tooltip import attach_help
 from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.lora_keyword_dialog import LoRAKeywordDialog
+from src.gui.widgets.lora_labels_dialog import LoRALabelsDialog, UnlabelledRow
 from src.gui_v2.lora_authoring_view import project_selected_lora
-from src.gui_v2.lora_browser import menu_loras, target_profile, visible_resource
+from src.gui_v2.lora_browser import menu_loras, target_profile, unlabelled_loras, visible_resource
 from src.image_backends.lora_weight_range import lora_weight_range, lora_weight_refusal
 from src.image_backends.model_policy import ModelPolicy
 from src.utils.lora_keyword_detector import LoRAMetadata
@@ -75,6 +78,7 @@ class LoRAPickerPanel(ttk.Frame):
         self._resources: dict[str, LoRAResource] = {}
         self._verified = False
         self._browser: LoRABrowserDialog | None = None
+        self._labels: LoRALabelsDialog | None = None
         self._keyword_dialog: LoRAKeywordDialog | None = None
         self._policy: ModelPolicy | None = None
         self._model_name = ""
@@ -96,7 +100,9 @@ class LoRAPickerPanel(ttk.Frame):
         self._scan_active = False
         self._request_id = 0
         self._cancel_scan = threading.Event()
-        self._invoker = GuiInvoker(self)
+        self._invoker = invoker = GuiInvoker(self)
+        # A label changed here, on the phone or by a lookup: every picker reads the files again.
+        self._forget_labels = DESK.listen(lambda: invoker.invoke(self.refresh_loras))
 
     def _build_ui(self) -> None:
         """Build the LoRA picker UI."""
@@ -116,6 +122,12 @@ class LoRAPickerPanel(ttk.Frame):
             row=0, column=1, sticky="e"
         )
         ttk.Button(header_frame, text="Browse…", command=self.open_browser).grid(row=0, column=2)
+        look_up = ttk.Button(header_frame, text="Look up new LoRAs", command=self.look_up_loras)
+        look_up.grid(row=4, column=0, sticky="w")
+        attach_help(look_up, "image.lora_labels")
+        ttk.Button(header_frame, text="Labels…", command=self.open_labels).grid(
+            row=4, column=1, columnspan=2, sticky="e"
+        )
         self.discovery_status = tk.StringVar(
             value="Local inventory not verified yet; saved choices retained."
         )
@@ -149,6 +161,10 @@ class LoRAPickerPanel(ttk.Frame):
         ttk.Button(add_frame, text="Add LoRA", command=self._on_add_lora).grid(
             row=0, column=1, sticky="e"
         )
+
+        self.unlabelled_row = UnlabelledRow(add_frame, self.open_labels)
+        self.unlabelled_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 0))
+        self.unlabelled_row.show([])
 
         # Scrollable list of LoRAs
         list_frame = ttk.Frame(self, relief="sunken", borderwidth=1)
@@ -210,6 +226,9 @@ class LoRAPickerPanel(ttk.Frame):
         )
         self.fit_status.set(hidden)
         self.lora_name_combo["values"] = self._fitting_loras
+        self.unlabelled_row.show(
+            unlabelled_loras(self._resources[name] for name in self._visible_loras)
+        )
         if self.lora_name_var.get() not in self._fitting_loras:
             self.lora_name_var.set("")
 
@@ -660,7 +679,23 @@ class LoRAPickerPanel(ttk.Frame):
         else:
             self._browser.lift()
 
+    def look_up_loras(self) -> None:
+        """The press that starts the lookup; its window shows the progress and has the stop."""
+
+        self.open_labels()
+        if self._labels is not None:
+            self._labels.look_up()
+
+    def open_labels(self, select: str = "") -> None:
+        if self._labels is None or self._labels.closed:
+            self._labels = LoRALabelsDialog(self, select)
+        else:
+            self._labels.render(select)
+            self._labels.lift()
+
     def _render_browser(self) -> None:
+        if self._labels is not None and not self._labels.closed:
+            self._labels.render()
         if self._browser is not None and not self._browser.closed:
             self._browser.render()
 
@@ -684,10 +719,13 @@ class LoRAPickerPanel(ttk.Frame):
         if event.widget is not self or self._closed:
             return
         self._closed = True
+        self._forget_labels()
         self._cancel_scan.set()
         if self._initial_scan is not None:
             self.after_cancel(self._initial_scan)
             self._initial_scan = None
         if self._browser is not None and not self._browser.closed:
             self._browser.destroy()
+        if self._labels is not None and not self._labels.closed:
+            self._labels.destroy()
         self._invoker.dispose()

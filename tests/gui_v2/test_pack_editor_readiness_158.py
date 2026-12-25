@@ -62,10 +62,11 @@ def test_structure_is_validated_from_the_in_memory_matrix():
 
 
 def test_a_structurally_valid_pack_can_still_be_refused_by_the_target():
-    readiness = assess(pack(width=832, height=1216), KLEIN)
+    readiness = assess(pack(width=830, height=1216), KLEIN)
     assert readiness.structure.valid
     assert not readiness.clean
-    assert any("832x1216" in item for item in readiness.refusals)
+    assert any("830x1216" in item for item in readiness.refusals)
+    assert readiness.size_offer == ((830, 1216), (832, 1216))
 
 
 def test_a_size_zimage_will_swap_is_a_note_not_a_refusal():
@@ -114,8 +115,8 @@ def test_unknown_evidence_claims_nothing_and_ordinary_sdxl_is_unchanged():
     assert not unknown.target_checked and unknown.clean
     sdxl = assess(pack("(red dress:1.2)", width=576, height=1024, negative="blurry"), SDXL)
     assert sdxl.clean and sdxl.notes == ()
-    klein_bad = assess(pack(width=832, height=1216), KLEIN)
-    assert not klein_bad.clean and "832x1216" in klein_bad.refusals[0]
+    klein_bad = assess(pack(width=830, height=1216), KLEIN)
+    assert not klein_bad.clean and "830x1216" in klein_bad.refusals[0]
     assert assess(pack(width=768, height=1024), KLEIN).clean
 
 

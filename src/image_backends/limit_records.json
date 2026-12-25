@@ -349,7 +349,7 @@
     {
       "kind": "image_profile",
       "id": "flux2_klein_4b_fp8",
-      "version": 2,
+      "version": 3,
       "runtime": "forge",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -365,7 +365,30 @@
         "ram": "ram_32gb"
       },
       "limits": [
-        {"id": "K1", "limit": "Sizes: 768x1024 or 1024x1024 only. The card shows 1024 only and states no limit.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "K1",
+          "limit": "Sizes must be multiples of 16 with both sides from 64 to 4096 and at most 4 megapixels in all.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-12-24",
+            "kind": "vendor_card",
+            "note": "Black Forest Labs' published resolution limits for FLUX.2; the page is linked in the document."
+          }
+        },
+        {
+          "id": "K1w",
+          "limit": "Sizes above the two measured ones (768x1024, 1024x1024) run with a Preview warning.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-12-24",
+            "kind": "vendor_card",
+            "note": "Other sizes are not GPU-run here."
+          }
+        },
         {
           "id": "K2",
           "limit": "4 steps, CFG 1.",

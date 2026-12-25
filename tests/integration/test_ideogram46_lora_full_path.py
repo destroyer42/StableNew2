@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
-from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_PROFILE_V2 as V2
+from src.image_backends.comfy_ideogram46_profile import LATEST_IDEOGRAM46_PROFILE as LATEST
 from src.pipeline.image_admission import require_image_admission
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from tests.integration.test_ideogram4_lora_full_path import (  # noqa: F401 - _made_up_files is a fixture
@@ -25,9 +25,9 @@ def test_a_pack_keeps_ideogram_loras_leaves_others_out_and_replays(tmp_path, mon
         loras=[["i46-style", 0.5], ["i4-style", 0.7], ["flux-style", 1.0]],
     )
     config = builder._config_manager._config
-    config["txt2img"].update(model=V2.model_name, steps=V2.steps, width=1024, height=1024)
+    config["txt2img"].update(model=LATEST.model_name, steps=LATEST.steps, width=1024, height=1024)
     config["backend_options"] = {
-        "image": {"backend_id": "comfyui", "model_profile": V2.reference()}
+        "image": {"backend_id": "comfyui", "model_profile": LATEST.reference()}
     }
     [record] = builder.build_jobs([entry])
     replayed = compile_replay_intent(ReplayIntent(record), id_fn=lambda: "replay-1")
@@ -36,7 +36,7 @@ def test_a_pack_keeps_ideogram_loras_leaves_others_out_and_replays(tmp_path, mon
             ("i46-style", 0.5),
             ("i4-style", 0.7),
         ]
-        assert job.backend_options["image"]["model_profile"] == V2.reference()
+        assert job.backend_options["image"]["model_profile"] == LATEST.reference()
         require_image_admission(job)
     notice = compact_adaptation_notice(record.provenance.metadata["prompt_adaptation"])
     assert "left out: made for another model" in notice

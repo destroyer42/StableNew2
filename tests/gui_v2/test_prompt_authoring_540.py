@@ -441,9 +441,8 @@ def test_changing_the_target_updates_advisories_without_rewriting_authored_loras
     sdxl = _text(tab, "civ", "compatibility_label")
 
     assert klein.startswith("Possibly compatible") and "not physically qualified" in klein
-    assert sdxl.startswith(
-        "Unknown / unverified"
-    )  # a different target changes the advisory, never the selection
+    # A different target changes the advisory, never the selection; the label says what the file is for and where from.
+    assert sdxl == "Incompatible family evidence — FLUX.2 Klein 4B (embedded_metadata)"
     assert "Missing asset" in _text(
         tab, "gone", "inventory_label"
     )  # a missing asset stays a missing asset
@@ -453,6 +452,27 @@ def test_changing_the_target_updates_advisories_without_rewriting_authored_loras
         tab.workspace_state.get_current_template_id(),
     ) == authored
     assert tab.workspace_state.dirty is False
+
+
+@pytest.mark.parametrize(
+    ("side_file", "said"),
+    [
+        ({"trainedWords": ["sunlit"]}, "Unknown / unverified"),
+        (
+            {"baseModel": "Wan Video 2.2"},
+            "Incompatible family evidence — Wan (clips) (sidecar_metadata)",
+        ),
+    ],
+)
+def test_a_lora_is_unknown_only_while_nothing_names_its_model(
+    tab: PromptTabFrame, tmp_path: Path, side_file: dict[str, object], said: str
+) -> None:
+    root, scanner = scanner_at(tmp_path)
+    write_adapter(root / "models/Lora/civ.safetensors", {})
+    (root / "models/Lora/civ.civitai.info").write_text(json.dumps(side_file))
+    _select_loras(tab, scanner.scan_loras(read_only=True), [("civ", 0.7)])
+    tab.on_model_projection(_projection(SDXL))
+    assert _text(tab, "civ", "compatibility_label").startswith(said)
 
 
 # --- Style Consistency -------------------------------------------------------------------------------------------------

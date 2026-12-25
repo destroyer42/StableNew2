@@ -26,14 +26,23 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.exact_model_profile import profile_prompt_refusal
 from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
 from src.image_backends.frozen_negative import policy_at_saved_steps
-from src.image_backends.model_policy import ModelPolicy, resolve_model_profile_for_policy
+from src.image_backends.model_policy import (
+    CONTROL_GEOMETRY,
+    ModelPolicy,
+    resolve_model_profile_for_policy,
+)
 from src.image_backends.openpose_capability import (
     STATUS_UNVERIFIED as OPENPOSE_TARGET_UNVERIFIED,
 )
 from src.image_backends.openpose_capability import (
     assess_openpose_target,
 )
-from src.image_backends.operation_compatibility import OperationRequest, assess_operation
+from src.image_backends.operation_compatibility import (
+    GEOMETRY_UNSUPPORTED,
+    OperationRequest,
+    assess_operation,
+)
+from src.image_backends.size_range import SizeRange, nearest_size
 from src.prompting.prompt_adaptation import (
     EFFECT_DROPPED,
     EFFECT_REWRITTEN,
@@ -45,6 +54,8 @@ from src.utils.negative_helpers_v2 import new_global_terms
 
 _MATRIX_MARKER = re.compile(r"\[\[\s*([^\[\]\n]+?)\s*\]\]")
 _MAX_VARIANTS = 64
+#: ``((width, height) of the pack, (width, height) to use instead)``.
+SizeOffer = tuple[tuple[int, int], tuple[int, int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +81,8 @@ class PackReadiness:
     #: ``False`` when no exact evidence exists for the target (nothing is claimed or refused).
     target_checked: bool = False
     limits: str = ""
+    #: ``(the pack's size, the nearest one the target supports)`` when its size is refused. An offer: nothing is changed.
+    size_offer: SizeOffer | None = None
 
     @property
     def clean(self) -> bool:
@@ -211,6 +224,14 @@ def _saved_geometry(preset: Mapping[str, Any]) -> tuple[int | None, int | None]:
         return None, None
 
 
+def _size_offer(policy: ModelPolicy, width: int, height: int) -> SizeOffer | None:
+    control = policy.control(CONTROL_GEOMETRY)
+    rule = control.size_rule if isinstance(control.size_rule, SizeRange) else None
+    listed = [(int(w), int(h)) for w, h in (control.offered or control.allowed or ())]
+    nearest = nearest_size(listed, rule, width, height)
+    return ((width, height), nearest) if nearest is not None else None
+
+
 def assess_pack_readiness(
     pack: Any,
     policy: ModelPolicy,
@@ -228,6 +249,7 @@ def assess_pack_readiness(
     policy = policy_at_saved_steps(policy, getattr(pack, "preset_data", None))
     refusals: list[str] = []
     size_notes: list[str] = []
+    size_offer: SizeOffer | None = None
     profile = resolve_model_profile_for_policy(policy)
     if policy.qualified:
         width, height = _saved_geometry(getattr(pack, "preset_data", {}) or {})
@@ -243,6 +265,9 @@ def assess_pack_readiness(
             ),
         )
         refusals.extend(problem.message for problem in assessment.problems)
+        if width is not None and height is not None:
+            if any(problem.code == GEOMETRY_UNSUPPORTED for problem in assessment.problems):
+                size_offer = _size_offer(policy, width, height)
 
     matrix_values = {
         str(getattr(slot, "name", "")): tuple(str(v) for v in (getattr(slot, "values", None) or ()))
@@ -359,7 +384,14 @@ def assess_pack_readiness(
             "Execution readiness is confirmed by Preview: the compiler also applies the Pipeline-tab stages, "
             "'Override pack configs' and the saved settings. Nothing here was changed or saved."
         ),
+        size_offer=size_offer,
     )
 
 
-__all__ = ["PackReadiness", "PackStructure", "assess_pack_readiness", "validate_pack_structure"]
+__all__ = [
+    "PackReadiness",
+    "PackStructure",
+    "SizeOffer",
+    "assess_pack_readiness",
+    "validate_pack_structure",
+]

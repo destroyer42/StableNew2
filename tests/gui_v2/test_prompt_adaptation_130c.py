@@ -182,7 +182,7 @@ def test_klein_preview_explains_the_adaptation_with_counts_and_ordered_steps(tab
     dialog = tab._open_adaptation_preview()
     model = dialog.model
 
-    assert model.target_label == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v2"
+    assert model.target_label == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v3"
     rendered = tab.workspace_state.get_current_prompt_text()  # the authored template is part of the rendered text
     assert "{subject}" in rendered  # template placeholders are preserved exactly, never rewritten
     assert model.original_positive == rendered

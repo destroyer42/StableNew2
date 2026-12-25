@@ -238,8 +238,15 @@ def require_envelope(policy: Any, config: dict, backend: str, geometry: dict) ->
         raise ValueError(
             "Candidate requires a different configured image backend; select a compatible backend explicitly and rebuild preview"
         )
-    allowed = policy.control("geometry", "txt2img").allowed
+    from src.image_backends.size_range import size_allowed, size_refusal
+
+    control = policy.control("geometry", "txt2img")
+    allowed, rule = control.allowed, control.size_rule
     size = (geometry["width"], geometry["height"])
+    if rule is not None and not size_allowed(control.offered, rule, *size):
+        raise ValueError(
+            f"Shared geometry: {size_refusal(control.offered, rule, *size)}; change it and rebuild preview"
+        )
     if allowed and size not in tuple(tuple(item) for item in allowed):
         choices = ", ".join(f"{w}x{h}" for w, h in allowed)
         raise ValueError(

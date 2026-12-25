@@ -32,25 +32,26 @@ All three exact-profile dataclasses reuse `KleinAsset` (role, filename, size, SH
 
 ### 2.1 FLUX.2 Klein 4B FP8 (`flux2_klein_4b_fp8`)
 
-| Field | v1 | v2 |
-|---|---|---|
-| Constructed by | `KLEIN_PROFILE_V1` | `replace(V1, version=2, max_loras=1)` (`KLEIN_PROFILE_V2`) |
-| Assets | transformer `flux-2-klein-4b-fp8.safetensors` (4,070,624,520 bytes), text encoder `qwen_3_4b.safetensors`, VAE `flux2-vae.safetensors`; sizes and SHA-256 are in the dataclass | identical |
-| Sampling | Euler / Beta / 4 steps / CFG 1.0 (fixed) | identical |
-| Geometry | 768x1024 or 1024x1024 | identical |
-| Modes | `txt2img` (stage chain exactly `["txt2img"]`, 0 source images); `single_reference_edit` (chain exactly `["img2img"]`, exactly 1 source, denoise 1.0) | identical |
-| LoRA | none (`max_loras = 0`) | at most one, txt2img only, only if registry metadata explicitly names Klein 4B (section 7); never with the edit mode |
-| Always off | negative prompt, global prompt terms, prompt optimizer, hires, refiner, aesthetic, ControlNet, hypernetwork, ADetailer, upscale, image count other than 1 | identical |
+| Field | v1; v2 only adds the LoRA |
+|---|---|
+| Constructed by | `KLEIN_PROFILE_V1`, `KLEIN_PROFILE_V2` |
+| Assets | transformer `flux-2-klein-4b-fp8.safetensors` (4,070,624,520 bytes), text encoder `qwen_3_4b.safetensors`, VAE `flux2-vae.safetensors`; pins in the dataclass |
+| Sampling | Euler / Beta / 4 steps / CFG 1.0 (fixed) |
+| Geometry | 768x1024 or 1024x1024 |
+| Modes | `txt2img` (stage chain exactly `["txt2img"]`, 0 source images); `single_reference_edit` (chain exactly `["img2img"]`, exactly 1 source, denoise 1.0) |
+| LoRA | v1 none; v2 at most one, txt2img only, if registry metadata explicitly names Klein 4B (section 7); never with the edit mode |
+| Always off | negative prompt, global prompt terms, prompt optimizer, hires, refiner, aesthetic, ControlNet, hypernetwork, ADetailer, upscale, image count other than 1 |
 
 Enforced where:
 
-- Compiler: `apply_klein_compile_policy` (reached through `apply_model_compile_policy` when `klein_selected(config)`) fixes sampling, clears negative and global terms, sets `global_prompt_policy_source = frozen_njr`, turns off optimizer and global flags, stamps `backend_options.image.model_profile = latest_klein_profile().reference()`. Conflicts in geometry, hires, LoRA and stages are refused, not rewritten [V].
-- Review edit intent: `prepare_klein_edit_item` (`src/pipeline/klein_edit_reprocess.py`) runs `validate_klein_intent`, freezes the source SHA-256 into `ReprocessSourceItem.metadata[KLEIN_EDIT_METADATA_KEY]`; `klein_edit_config` builds the frozen config. Never inferred.
-- Backend, once per NJR before any stage: `ForgeWebUIImageBackend.validate_njr_intent` (from `PipelineRunner._resolve_image_backend_id`). Per stage, before any side effect: `_validate_request`. Both: `validate_profile_intent` -> `validate_klein_intent`, `detect_unsupported_features`, `_vae_conflict`, `_global_term_conflicts` and the LoRA checks. `validate_klein_intent` raises one `KleinProfileError` for all conflicts [V].
+- Compiler: `apply_klein_compile_policy` fixes sampling, clears negative and global terms, turns off optimizer and global flags, stamps `backend_options.image.model_profile = latest_klein_profile().reference()`. Other conflicts are refused, not rewritten [V].
+- Review edit intent: `prepare_klein_edit_item` (`klein_edit_reprocess.py`) runs `validate_klein_intent`, freezes the source hash into `ReprocessSourceItem.metadata[KLEIN_EDIT_METADATA_KEY]`; `klein_edit_config` builds the frozen config. Never inferred.
+- Backend, once per NJR before any stage: `ForgeWebUIImageBackend.validate_njr_intent` (from `PipelineRunner._resolve_image_backend_id`). Per stage, before any side effect: `_validate_request`. Both run `validate_klein_intent` (one `KleinProfileError` for all conflicts) and the LoRA checks [V].
 - Before the first POST (`_before_dispatch`): host RAM (`check_klein_host_memory`), asset bytes (`verify_klein_assets`), served listing (`_assert_assets_listed`), any LoRA's served binding, an edit's source SHA-256 (`_verify_frozen_source`).
+- Sizes: v3 (latest; ComfyUI v5, edits v6) adds `KLEIN_SIZE_RANGE`: multiples of 16, 64 to 4096 a side, at most 4 MP ([maker](https://help.bfl.ai/articles/8531149640-what-are-the-resolution-limits)). Outside it: refused, nearest offered. Not GPU-tested.
 - ComfyUI (`flux2_klein_4b_fp8_comfy`): default [NAG negatives](../../work_packages/KLEIN-COMFY-2_nag_negative_prompt.md).
-- ComfyUI v4 (explicit only, `comfy_klein_edit.py`): edits with `{"engine": "comfyui"}`, optional `second_reference`; SHA-256 bound; no LoRA, mask or negative. Other edits stay on Forge.
-- [Ideogram 4.6 v3](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md): edits only, never latest.
+- ComfyUI v4 and v6 (explicit only, `comfy_klein_edit.py`): edits with `{"engine": "comfyui"}`, optional `second_reference`; SHA-256 bound; no LoRA, mask or negative. Other edits stay on Forge.
+- [Ideogram 4.6 v3](../../work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md): edits only, never latest. v4 (latest): multiples of 16, 256 to 8192 a side, 4096x4096 pixels in all, 6:1 ([maker](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/inference.md)).
 - Projection: `_finalize_config` overwrites model, sampling, modules (`additional_modules` = text encoder + VAE) and, for edits, `denoising_strength` and drops mask keys. [V]
 
 ### 2.2 Z-Image-Turbo (`z_image_turbo_fp8_scaled` v1 to v8; `z_image_turbo_bf16` v1 to v7; limited support)

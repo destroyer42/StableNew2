@@ -81,9 +81,9 @@ def test_sdxl_target_keeps_every_prompt_tool_available_and_adds_no_findings() ->
 def test_exact_klein_projects_its_profile_not_generic_flux() -> None:
     projection = _project(_klein(), KLEIN)
 
-    assert projection.label == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v2"
+    assert projection.label == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v3"
     assert projection.family == mp.FAMILY_FLUX2_KLEIN != "flux"
-    assert projection.profile_ref == {"id": "flux2_klein_4b_fp8", "version": 2}
+    assert projection.profile_ref == {"id": "flux2_klein_4b_fp8", "version": 3}
     assert projection.prompt_dialect == mp.DIALECT_NATURAL_LANGUAGE
     assert any("natural-language" in line for line in projection.guidance)
     assert not projection.optimizer_available and not projection.embedding_additions_allowed
@@ -288,7 +288,7 @@ def test_findings_serialize_for_a_later_adaptation_package_without_content() -> 
 
     payload = projection.to_dict()
 
-    assert payload["profile_ref"] == {"id": "flux2_klein_4b_fp8", "version": 2}
+    assert payload["profile_ref"] == {"id": "flux2_klein_4b_fp8", "version": 3}
     assert {f["code"] for f in payload["findings"]} == {pc.NEGATIVE_PROMPT_UNSUPPORTED, pc.DIALECT_WEIGHTED_ATTENTION}
     assert SECRET not in repr(payload)
 
