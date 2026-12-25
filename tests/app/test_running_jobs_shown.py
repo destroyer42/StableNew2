@@ -113,9 +113,12 @@ def test_the_stage_line_belongs_to_its_own_job(env) -> None:
 
 def test_only_a_gateway_that_lists_the_feature_is_sent_the_list(env) -> None:
     sources = queue_ops.HANDLER.section_sources(ControlContext(app=env.app, ledger=env.ledger))
-    assert [source.build._workers for source in sources] == [False] * (len(sources) - 1) + [True]
-    assert sources[-1].feature == RUNNING_JOBS_FEATURE == sources[-2].without
-    assert sources[-2].feature == MAC_HOLD_FEATURE
+    first = next(n for n, source in enumerate(sources) if source.feature == RUNNING_JOBS_FEATURE)
+    assert [source.build._workers for source in sources] == [
+        n >= first for n in range(len(sources))
+    ]
+    assert sources[first - 1].without == RUNNING_JOBS_FEATURE
+    assert sources[first - 1].feature == MAC_HOLD_FEATURE
 
 
 def test_cancel_acts_on_the_named_row_and_never_on_the_other(env) -> None:

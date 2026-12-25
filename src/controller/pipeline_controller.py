@@ -1291,14 +1291,14 @@ class PipelineController(CorePipelineController):
                 }
         error_msg = "Job missing _normalized_record; NJR-only execution requires NormalizedJobRecord snapshots."
         return {"error": error_msg, "job_id": job.job_id}
+
     def _get_runtime_status_callback(self) -> Callable[[dict[str, Any]], None] | None:
         app_controller = getattr(self, "_app_controller", None)
         downstream = app_controller._get_runtime_status_callback() if app_controller else None
-        return self._job_controller.runtime_status_callback(
-            downstream
-        )
-    def _create_runtime_pipeline_runner(self) -> Any:
-        if self._pipeline_runner is not None:
+        return self._job_controller.runtime_status_callback(downstream)
+
+    def _create_runtime_pipeline_runner(self, *, own: bool = False) -> Any:
+        if self._pipeline_runner is not None and not own:  # own: never shared with another job
             if hasattr(self._pipeline_runner, "set_status_callback"):
                 self._pipeline_runner.set_status_callback(self._get_runtime_status_callback())
             return self._pipeline_runner

@@ -30,6 +30,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     decide_run_settings,
     run_extras_fit,
 )
+from src.controller.klein_edit_job import prepare_klein_edit
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.qwen_edit_job import prepare_qwen_edit
@@ -40,6 +41,7 @@ from src.controller.review_batch_service import (
     review_output_dir,
 )
 from src.pipeline import adetailer_character_lora, klein_face_pass
+from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
 from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
@@ -184,6 +186,7 @@ class PhonePreviewHost:
             overrides=command.overrides,
             run_settings=run_settings,
         )
+        apply_card_choices(config_snapshot, dict(command.card_choices))
         for key, chosen_value in (
             (adetailer_character_lora.KEY, command.keep_face_lora),
             (klein_face_pass.KEY, command.klein_face_pass),
@@ -406,8 +409,8 @@ class PhonePreviewHost:
         return self._capture(read)
 
     def gateway_resources(self) -> dict[str, list[Any]]:
-        """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
-        settings read them (``site_create_settings.option_names``), copied on the Tk thread. Reading the model folder
+        """PHONE-CONTROL P3: the backend's model, VAE, sampler, scheduler and upscaler lists, as the Operator Site's
+        Create settings read them (``site_create_settings.option_names``), copied on the Tk thread. Reading the model folder
         for the fallback happens here on the request thread."""
 
         app = self._app
@@ -417,7 +420,7 @@ class PhonePreviewHost:
             found = resources if isinstance(resources, Mapping) else {}
             lists = {
                 name: list(found.get(name) or ())
-                for name in ("models", "vaes", "samplers", "schedulers")
+                for name in ("models", "vaes", "samplers", "schedulers", "upscalers")
             }
             return lists
 
@@ -537,6 +540,14 @@ class PhonePreviewHost:
         preview = prepare_qwen_edit(self._app, path, instruction, metadata=metadata)
         return self._one_edit(preview, path, digest)
 
+    def compile_gateway_klein_edit(
+        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+    ) -> PhonePreviewInput:
+        """PHONE-KLEIN-EDIT: Review's Klein edit of exactly the image at ``path``, by ``instruction``."""
+
+        preview = prepare_klein_edit(self._app, path, instruction, metadata=metadata)
+        return self._one_edit(preview, path, digest)
+
     @staticmethod
     def _one_edit(preview: ReviewBatchPreview, path: Path, digest: str) -> PhonePreviewInput:
         if preview.blocked or len(preview.jobs) != 1:
@@ -611,11 +622,13 @@ class PhonePreviewHost:
         drawing: Mapping[str, Any],
         settings: MaskEditSettings,
         model: str | None = None,
+        keep_painted: bool = False,
     ) -> PhonePreviewInput:
         """PHONE-PICTURE-TOOLS: Review's masked edit of what ``drawing`` covers, drawn at the picture's own size.
 
         ``model`` is another checkpoint than the picture's own; its recorded settings are then left out, as for another
         model. A photo stored turned is edited as an upright copy, because that is what was painted on.
+        ``keep_painted`` keeps what was painted and changes the rest, as the mask editor's own tick does.
         """
 
         app = self._app
@@ -629,7 +642,9 @@ class PhonePreviewHost:
             preview = prepare_mask_edit(
                 source_path=upright["path"] if upright else str(path),
                 source_sha256=source.sha256,
-                mask_data=draw_mask(drawing, (source.width, source.height)),
+                mask_data=draw_mask(
+                    drawing, (source.width, source.height), keep_painted=keep_painted
+                ),
                 settings=settings,
                 fallback_config=fallback,
                 baseline=baseline,

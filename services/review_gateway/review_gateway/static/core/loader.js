@@ -57,19 +57,30 @@ export function createLoader() {
   });
   const slotsFor = (order) => ({ ...slots, contribute: (name, fn) => slots.contribute(name, fn, order) });
 
-  const fillers = (slot) => (PASSIVE.has(slot) ? [] : features.filter((feature) => feature.fills.includes(slot)));
+  // Who answers an ask, "slot" or "slot@place": a feature that names no place of that slot answers for all of them.
+  const answers = (feature, slot, place) =>
+    feature.fills.includes(slot) && (!place || !feature.serves[slot] || feature.serves[slot].includes(place));
+  const fillers = (ask) => {
+    const [slot, place] = ask.split("@");
+    return PASSIVE.has(slot) ? [] : features.filter((feature) => answers(feature, slot, place));
+  };
   const owner = (pattern) => features.find((feature) => feature.routes.some(([one]) => one === pattern));
 
-  // The features that come with these: who fills what each asks, ``depth`` steps down (no limit: the whole chain).
-  function plan(wanted, depth = Infinity) {
-    const chosen = new Map();
-    const add = (feature, left) => {
-      if (chosen.has(feature.id) && chosen.get(feature.id) >= left) return;
-      chosen.set(feature.id, left);
-      if (left > 0) for (const slot of feature.asks) fillers(slot).forEach((one) => add(one, left - 1));
+  // The features that come with these: who answers what each asks, and so on down the chain. One that comes for a slot
+  // it has a ``via`` for asks only that; one that comes for more than one reason asks for each of them.
+  function plan(wanted) {
+    const seen = new Set();
+    const chosen = new Set();
+    const add = (feature, slot) => {
+      const narrow = feature.via[slot];
+      const why = `${feature.id} ${narrow ? slot : ""}`;
+      if (seen.has(why)) return;
+      seen.add(why);
+      chosen.add(feature);
+      for (const ask of narrow || feature.asks) fillers(ask).forEach((one) => add(one, ask.split("@")[0]));
     };
-    wanted.forEach((feature) => add(feature, depth));
-    return [...chosen.keys()].map((id) => byId.get(id));
+    wanted.forEach(([feature, slot]) => add(feature, slot));
+    return [...chosen];
   }
 
   async function enter(feature) {
@@ -93,8 +104,9 @@ export function createLoader() {
 
   // Before the screen: the feature, those that fill what its tab asks, and the whole chain of what each of them asks,
   // so no slot is empty when the screen is drawn or tapped. What no screen on the way asks stays unloaded.
-  const loadAll = (wanted, depth) => Promise.all(plan(wanted, depth).map(load));
-  const forTab = (tab) => Object.entries(BY_TAB).filter(([, one]) => one === tab).flatMap(([slot]) => fillers(slot));
+  const loadAll = (wanted) => Promise.all(plan(wanted).map(load));
+  const forSlot = (slot) => fillers(slot).map((feature) => [feature, slot]);
+  const forTab = (tab) => Object.entries(BY_TAB).filter(([, one]) => one === tab).flatMap(([slot]) => forSlot(slot));
 
   // An action told to a feature that is not loaded: load it (and what it asks), then hand it the action it missed.
   function wake() {
@@ -104,7 +116,7 @@ export function createLoader() {
       if (!WAKING.has(topic)) return;
       const asleep = features.filter((feature) => !started.has(feature.id) && feature.on.includes(topic));
       if (!asleep.length) return;
-      loadAll(asleep)
+      loadAll(asleep.map((feature) => [feature]))
         .then(() =>
           asleep.forEach((feature) =>
             heard
@@ -129,13 +141,13 @@ export function createLoader() {
     // The route about to be drawn: its feature, those that fill what its tab asks, and what they ask while drawing.
     async ensure(entry) {
       const home = owner(entry.pattern);
-      const there = features.filter((feature) => loaded.has(feature.id));
-      await loadAll([...(home ? [home] : []), ...forTab(entry.tab || "review"), ...there]);
+      await loadAll([...(home ? [[home]] : []), ...forTab(entry.tab || "review")]);
     },
+    // Those that listen come alone: what they ask is brought in with the screen that draws them.
     async start() {
       wake();
       const eager = features.filter((feature) => feature.on.some((topic) => EAGER_TOPICS.includes(topic)));
-      await loadAll([...EVERYWHERE.flatMap(fillers), ...eager]);
+      await Promise.all([...new Set([...EVERYWHERE.flatMap(fillers), ...eager])].map(load));
     },
   };
 }

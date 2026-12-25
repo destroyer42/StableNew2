@@ -23,6 +23,8 @@ function takeAction({ why, item, action }) {
 export default {
   id: "prompt",
   order: 45,
+  serves: ["item.tools@rework", "item.tools@whole"],
+  shows: ["form.tools@item"],
   start({ slots }) {
     slots.contribute("item.tools", ({ item, place }) => button(item, place));
     slots.contribute("action.open", takeAction);

@@ -17,6 +17,7 @@ async function sync() {
 export default {
   id: "batch",
   order: 66, // after Make clips (clips, 65): its entry is first in Do ▾
+  shows: ["form.tools@batch"],
   start({ bus, slots }) {
     slots.contribute("select.actions", fixEntries);
     slots.contribute("select.actions", tweakEntries); // PB-3b: after the fixes

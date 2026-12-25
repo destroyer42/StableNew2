@@ -16,7 +16,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.app.phone_control import paint_part, use_picture
 from src.app.phone_control.plan import ActionRefused, ControlContext
@@ -114,6 +114,39 @@ def test_the_job_is_the_one_the_pcs_own_mask_editor_makes(desk):
     assert {key: ours.extra_metadata[key] for key in noted} == theirs.extra_metadata
     assert ours.source.parent_artifact_id == f"sha256:{desk.digest}"
     assert (compiled.reprocess, compiled.pairs_original) == (True, True)
+
+
+def test_keeping_the_painted_part_is_the_job_the_pcs_own_tick_makes(desk):
+    compiled = desk.compile(positive="a red boat", keep_painted=True)
+    painted = desk.compile(positive="a red boat")
+
+    with Image.open(io.BytesIO(draw_mask(DRAWING, SIZE))) as mask:  # as mask_editor_dialog.py does
+        stream = io.BytesIO()
+        ImageOps.invert(mask).save(stream, format="PNG")
+    theirs = prepare_mask_edit(
+        source_path=str(desk.image),
+        source_sha256=desk.digest,
+        mask_data=stream.getvalue(),
+        settings=MaskEditSettings("a red boat"),
+        fallback_config=deepcopy(desk.app.build_reprocess_config(["img2img"])),
+        baseline=desk.host.image_baseline(desk.image),
+        output_dir=review_output_dir(desk.app),
+    ).job
+
+    assert _plain(compiled.records[0]) == _plain(theirs)
+    assert (_mask(compiled.records[0]) == 255 - _mask(painted.records[0])).all()
+    assert compiled.identity != painted.identity
+    assert compiled.lines[0] != painted.lines[0]
+    assert compiled.settings["keep_painted"] is True
+
+
+def test_not_keeping_the_painted_part_is_the_job_of_a_page_without_the_setting(desk):
+    older = desk.compile(positive="a red boat")
+    off = desk.compile(positive="a red boat", keep_painted=False)
+
+    assert _plain(off.records[0]) == _plain(older.records[0])
+    assert (off.settings, off.identity) == (older.settings, older.identity)
+    assert "keep_painted" not in older.settings
 
 
 def test_the_form_has_the_pc_editors_numbers_and_needs_no_drawing(desk):

@@ -38,7 +38,7 @@ def _describe(operation: pa.AdaptationOperation) -> str:
     table: dict[str, str] = {
         pa.OP_WEIGHTED_FLATTENED: f"Flattened {count} weighted-attention group(s) such as (phrase:1.2) to plain text in the {_scope_word(scope)} prompt.",
         pa.OP_BREAK_NORMALIZED: f"Replaced {count} BREAK separator(s) with a paragraph break in the {_scope_word(scope)} prompt.",
-        pa.OP_NEGATIVE_DROPPED: "Omitted the negative prompt: this target does not support one.",
+        pa.OP_NEGATIVE_DROPPED: f"Omitted the negative prompt: {details.get('reason') or 'this target does not support one.'}",
         pa.OP_POSITIVE_EMBEDDING_DROPPED: f"Omitted {count} positive embedding(s): this target does not support embeddings.",
         pa.OP_NEGATIVE_EMBEDDING_DROPPED: f"Omitted {count} negative embedding(s): this target does not support embeddings.",
         pa.OP_LORA_DROPPED_UNSUPPORTED: f"Omitted {ordinal}: this target does not support LoRAs.",
@@ -58,7 +58,8 @@ def _describe(operation: pa.AdaptationOperation) -> str:
         pa.OP_STYLE_LORA_NOT_EVALUATED: "The Style Consistency LoRA has not been evaluated yet, so it is not part of this preview.",
         pa.OP_STYLE_TRIGGER_DROPPED: "Omitted the Style Consistency trigger phrase together with its LoRA.",
         pa.OP_OPTIMIZER_NOT_APPLIED: "The Prompt Optimizer is enabled in your settings but is not applied for this target (setting unchanged).",
-        pa.OP_GLOBAL_NEGATIVE_NOT_APPLIED: "The stored global negative is not applied for this target (setting unchanged).",
+        pa.OP_GLOBAL_NEGATIVE_NOT_APPLIED: "The stored global negative is not applied for this target (setting unchanged)."
+        + (f" {details['reason']}" if details.get("reason") else ""),
         pa.OP_TARGET_UNVERIFIED: "StableNew lacks sufficient capability evidence for this model, so nothing is adapted.",
     }
     return table.get(code, f"Applied adaptation step '{code}'.")

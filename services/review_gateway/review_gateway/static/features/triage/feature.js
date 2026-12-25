@@ -18,6 +18,7 @@ import { closeViewer } from "../../core/viewer.js";
 export default {
   id: "triage",
   order: 20,
+  shows: ["item.tools@rework", "item.tools@clip", "item.tools@continue", "item.tools@again", "item.tools@harvest", "item.tools@storyboard"],
   routes: [
     {
       pattern: "#/triage/:run/:item?",

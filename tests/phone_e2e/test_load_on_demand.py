@@ -8,9 +8,13 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, label, pair
 
+#: PHONE-LOADER-NARROW: 32 of 39 before it. The same number as in tests/review_gateway_service/test_loader_places.py.
+FIRST_SCREEN = 27
 
-def scripts(phone, address: str) -> set[str]:
-    """The feature folders whose scripts the page asks for when it is opened at ``address``.
+
+def scripts(phone, address: str, drawn: str = "") -> set[str]:
+    """The feature folders whose scripts the page asks for when it is opened at ``address``; ``drawn`` is a script that
+    waits until that screen is drawn, for one whose heading is "Review" too.
 
     Only scripts count: the page links the styles of every feature at once."""
 
@@ -19,7 +23,10 @@ def scripts(phone, address: str) -> set[str]:
     phone.goto(address)
     phone.reload()
     # "Review" is in the page's own HTML; another heading means that the app has started and drawn this screen.
-    expect(hook(phone, "core.title")).not_to_have_text(label("core.review"))
+    if drawn:
+        phone.wait_for_function(drawn)
+    else:
+        expect(hook(phone, "core.title")).not_to_have_text(label("core.review"))
     return {
         found[1]
         for url in asked
@@ -35,6 +42,18 @@ def test_a_cold_open_asks_only_for_the_features_of_the_screen(phone, gateway) ->
     assert {"inbox", "lanes"} <= opened, "the tab bar's features are there at start"
     # the features that read the PC's lists start with the app; the item screen's own code and what only it asks wait
     assert not opened & {"triage", "compare", "timing", "clipgroup", "clipreview"}
+
+
+def test_the_first_screen_asks_only_for_the_features_it_draws(phone, gateway) -> None:
+    pair(phone, gateway)
+
+    # The page's own "Loading" text and the router's are both a lone paragraph with no hook of home's.
+    drawn = '() => document.querySelector(`#view > *:not(p), [data-hook="inbox.nothing-yet"]`)'
+    opened = scripts(phone, "/", drawn)
+
+    assert "inbox" in opened
+    assert not opened & {"actions", "assist", "harvest", "info", "prompt", "triage"}
+    assert len(opened) <= FIRST_SCREEN, sorted(opened)
 
 
 def test_every_route_opens_directly_from_a_link(phone, gateway) -> None:

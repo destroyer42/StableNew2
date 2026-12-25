@@ -43,6 +43,10 @@ POLICIES = {
 }
 #: On the PC these two are the sidebar's global negative rows, which ``global_negative_rows`` hides.
 NEGATIVE = {"global_negative_prompt", "apply_global_negative_txt2img"}
+#: These sit on the PC's upscale card, so the PC hides them with that card.
+UPSCALE_CARD = {"upscale_mode", "upscaler", "upscaler_tile_size", "upscale_face_restorer"}
+#: The PC still shows its hires rows for every model (it locks them for Z-Image); only the phone hides this one.
+HIRES_MODEL = "hr_second_pass_model"
 #: model -> (global negative shown, img2img card shown)
 PC_ONLY = {
     "sdxl": (True, True),
@@ -98,6 +102,8 @@ def pc_hidden(pc) -> set[str]:
         found.add("face_lora")
     if "adetailer" in found or not shown(pc.cards.adetailer_card._klein_face_widgets[0]):
         found.add("klein_face_pass")
+    if "upscale" in found:
+        found |= UPSCALE_CARD
     return found
 
 
@@ -115,10 +121,14 @@ def test_pc_and_phone_hide_the_same_settings(pc, monkeypatch) -> None:
     form = run_pack.descriptor_set({}, {"negative_enabled": True})
     families = [(name, policy, name) for name, policy in POLICIES.items()]
     phone = pack_settings.settings_body(form, {}, families=families)["models"]
-    for name in POLICIES:
+    assert UPSCALE_CARD | {HIRES_MODEL} <= {item["key"] for item in form["settings"]}
+    for name, policy in POLICIES.items():
         pc.choose(name)
+        hidden = set(phone[name]["hidden"])
         # img2img is a PC card only: the phone's pack runs have no such switch.
-        assert pc_hidden(pc) - {"img2img"} == set(phone[name]["hidden"]) - NEGATIVE, name
+        assert pc_hidden(pc) - {"img2img"} == hidden - NEGATIVE - {HIRES_MODEL}, name
+        second_pass = not policy.explicit_capabilities or policy.feature("hires").supported
+        assert (HIRES_MODEL in hidden) is not second_pass, name
 
 
 @pytest.mark.gui

@@ -32,6 +32,8 @@ ZIMAGE = ZIMAGE_PROFILE_V1.transformer.filename
 _SDXL = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
 KEYS = [item["key"] for item in run_pack.descriptor_set({}, {"negative_enabled": True})["settings"]]
 
+UPSCALE_CARD = {"upscale_mode", "upscaler", "upscaler_tile_size", "upscale_face_restorer"}
+
 
 def resolve(name: str):
     return resolve_model_policy(name, family_lookup=lambda found: {SDXL: _SDXL}.get(found))
@@ -53,6 +55,9 @@ def test_zimage_hides_what_its_policy_fixes_and_says_the_fixed_values() -> None:
         assert (key in fit.hidden) == (policy.control(control).mode is not ControlMode.CONFIGURABLE)
     assert {"global_negative_prompt", "apply_global_negative_txt2img"} <= set(fit.hidden)
     assert {"model", "seed", "loop_count", "global_positive_prompt"}.isdisjoint(fit.hidden)
+    # No second pass, so no model for it; it does run the upscale stage, so that card's settings stay.
+    assert "hr_second_pass_model" in fit.hidden
+    assert UPSCALE_CARD.isdisjoint(fit.hidden)
     fixed = dict(fit.fixed)
     assert fixed["steps"] == policy.control("steps").value
     assert fixed["cfg_scale"] == policy.control("cfg_scale").value
@@ -61,7 +66,7 @@ def test_zimage_hides_what_its_policy_fixes_and_says_the_fixed_values() -> None:
 def test_a_stage_the_model_does_not_run_is_hidden() -> None:
     policy = replace(sdxl_policy_with_evidence("registry_evidence"), stages=("txt2img",))
     fit = settings_fit(policy, KEYS)
-    assert {"adetailer", "upscale", "face_lora"} <= set(fit.hidden)
+    assert {"adetailer", "upscale", "face_lora"} | UPSCALE_CARD <= set(fit.hidden)
     assert hidden_stages(policy) == ("img2img", "adetailer", "upscale")
 
 

@@ -108,6 +108,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan22_i2v_a14b_4step_v1", "1.10.0"),  # VIDEO-06A
             ("wan22_i2v_a14b_4step_v1", "1.11.0"),  # VIDEO-06A
             ("wan22_i2v_a14b_4step_v1", "1.12.0"),  # VIDEO-10A
+            ("wan22_i2v_a14b_4step_v1", "1.15.0"),  # VIDEO-05A
             ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
             # Owner-authorized trial of the identical graph under an enforced VRAM floor (still experimental).
             ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
@@ -183,8 +184,8 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         }
     )
     assert (
-        len(states) == 90
-    )  # VIDEO-ADAPT-130: direct video; MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
+        len(states) == 91
+    )  # VIDEO-ADAPT-130: direct video; MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two; VIDEO-05A: SVI 2.0 Pro
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -213,8 +214,8 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         DRIVE_COPY,
     ]
     assert (
-        len(registry.list_offerable_specs("comfy")) == 90
-    )  # VIDEO-ADAPT-130: direct video; MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move; ANIMATE2-FRAMES-OUT: two
+        len(registry.list_offerable_specs("comfy")) == 91
+    )  # VIDEO-ADAPT-130: direct video; MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move; ANIMATE2-FRAMES-OUT: two; VIDEO-05A: one
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

@@ -486,7 +486,7 @@
       "limits": [
         {
           "id": "F1",
-          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning.",
           "origin": "qualification",
           "behaviour": "warning",
           "evidence": {
@@ -560,7 +560,7 @@
       "limits": [
         {
           "id": "F1",
-          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning.",
           "origin": "qualification",
           "behaviour": "warning",
           "evidence": {
@@ -741,14 +741,14 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_20b_fp8",
-      "version": 5,
+      "version": 6,
       "runtime": "comfyui",
       "requalify": "comfyui-0.48.2-2026-12-20",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
         "kind": "offline_only",
-        "note": "The cited record is offline; the 20B model has since run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05) without a run."
+        "note": "The cited record is offline; the 20B model has since run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05) without a run. 8 steps became the default on 2026-12-24 after a blind owner rating against 20 steps (8 prompts, same seeds: better on 3, worse on 1, same on 4), at 1328x1328 without other LoRAs only."
       },
       "limits": [
         {
@@ -779,7 +779,7 @@
             "reason": "^size NxN is not one of the supported sizes"
           }
         },
-        {"id": "Q4", "limit": "Euler / Simple and shift 3.1 fixed; steps selectable 10 to 50 (default 20, the ComfyUI template; the card example uses 50).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q4", "limit": "Euler / Simple fixed; 8 steps (the default: CFG 1, shift 3, the pinned Lightning LoRA, no negative prompt) or 10 to 50 steps (CFG 4, shift 3.1).", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",
           "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^variation seeds are unsupported"},
@@ -955,18 +955,18 @@
         "note": "The cited record is offline-tested only. The surface has since run on this PC (IMG-COMFY-381 comparison)."
       },
       "limits": [
-        {"id": "S1", "limit": "ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "S1", "limit": "ComfyUI image backend: txt2img, img2img and the face and hand pass; hires, refiner, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},
         {"id": "S2", "limit": "One image per job.", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "S2v",
-          "limit": "Variation seeds are swapped off with a Preview notice; frozen NJRs still refuse them.",
-          "origin": "qualification",
-          "behaviour": "swap",
+          "limit": "A variation seed runs for txt2img and img2img; the face and hand pass refuses one.",
+          "origin": "backend",
+          "behaviour": "refusal",
           "evidence": {
-            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
-            "date": "2026-12-04",
+            "ref": "src/image_backends/comfy_face_pass.py",
+            "date": "2026-12-24",
             "kind": "code_reading",
-            "note": "Section 6 item 2 status (LIM-IMAGE)."
+            "note": "The variation node ignores the mask on a latent, so it would redraw the whole crop."
           }
         },
         {"id": "S3", "limit": "8 LoRAs, 150 steps, sides 64 to 4096 in steps of 8, mapped samplers only (generous sanity bounds; the audit says leave).", "origin": "qualification", "behaviour": "refusal"}

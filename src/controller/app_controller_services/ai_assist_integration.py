@@ -66,6 +66,7 @@ from src.ai_assist.status import (
     read_status,
 )
 from src.queue.job_model import JobStatus
+from src.queue.serial_attempt import worker_of_job
 
 if TYPE_CHECKING:
     from src.controller.app_controller_services.auto_look import AutoLook
@@ -112,6 +113,9 @@ class QueueGenerationActivity:
         try:
             queue = self._job_service().job_queue
             running = queue.list_jobs(status_filter=JobStatus.RUNNING)
+            if getattr(queue, "two_slots_on", False) is True:
+                # Only this PC's jobs compete with a local helper. With one job in total the count stays as it was.
+                running = [job for job in running if worker_of_job(job) != "mac"]
             quarantined = queue.is_gpu_quarantined()
             if not isinstance(running, list) or type(quarantined) is not bool:
                 raise ActivityUnreadable("activity_unreadable")

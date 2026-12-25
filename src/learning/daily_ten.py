@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.learning_record import current_rating_revisions
+from src.learning.record_store import read_records
 from src.review import review_scores
 from src.review.archive import archived_location
 from src.review.review_evidence import (
@@ -154,17 +155,15 @@ def pick(
 
 
 def _rows(records: Path) -> list[dict[str, Any]]:
-    rows = []
-    if records.is_file():
-        with records.open(encoding="utf-8", errors="replace") as stream:
-            for line in stream:
-                try:
-                    row = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                if isinstance(row, dict) and isinstance(row.get("metadata"), dict):
-                    rows.append(row)
-    return rows
+    """The rows with metadata, from the shared store (read-only)."""
+
+    if not records.is_file():
+        return []
+    return [
+        row
+        for row in read_records(records).rows
+        if isinstance(row, dict) and isinstance(row.get("metadata"), dict)
+    ]
 
 
 def _when(row: Mapping[str, Any]) -> datetime | None:

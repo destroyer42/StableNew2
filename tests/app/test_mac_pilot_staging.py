@@ -95,7 +95,9 @@ def composed(desk, tmp_path):  # noqa: F811 - pytest fixture
     desk.app = SimpleNamespace(
         job_service=desk.service,
         config_manager=desk.config,
-        pipeline_controller=SimpleNamespace(_create_runtime_pipeline_runner=create),
+        pipeline_controller=SimpleNamespace(
+            _create_runtime_pipeline_runner=lambda **_own: create()
+        ),
     )
 
     def connect(settings):

@@ -39,6 +39,7 @@ from src.app.review_gateway_protocol import (
     utc_text,
 )
 from src.app.review_gateway_settings import SETTINGS, descriptors
+from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.utils import LogContext, log_with_ctx, part_times
 from src.utils import review_gateway_flags as gateway_flags
 
@@ -88,15 +89,21 @@ def _plain_choices(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _fitted(sets: list[dict[str, Any]]) -> Section:
-    """Within the limit: the longest choice lists are halved first, then sets go from the end."""
+    """Within the limit: the hires model list (the checkpoints a second time) is halved first, then the longest choice
+    lists, then sets go from the end."""
 
     truncated = False
     limit = MAX_SECTION_BYTES - _ENVELOPE_ROOM
     while sets and len(encode_json({"sets": sets})) > limit:
         truncated = True
-        lists = [
-            entry["choices"] for found in sets for entry in found["settings"] if "choices" in entry
+        listed = [
+            entry
+            for found in sets
+            for entry in found["settings"]
+            if len(entry.get("choices", ())) > 1
         ]
+        second = [entry for entry in listed if entry["key"] == HIRES_MODEL_KEY]
+        lists = [entry["choices"] for entry in second or listed]
         longest: list[Any] = max(lists, key=len, default=[])
         if len(longest) > 1:
             del longest[len(longest) // 2 :]

@@ -43,6 +43,12 @@ CONTROLS: Mapping[str, str] = {
 FEATURES: Mapping[str, tuple[str, str | None]] = {
     "adetailer": ("adetailer", STAGE_ADETAILER),
     "upscale": ("upscale", STAGE_UPSCALE),
+    # The upscale card's own settings go with its stage; the hires model with the second pass.
+    "upscale_mode": ("upscale", STAGE_UPSCALE),
+    "upscaler": ("upscale", STAGE_UPSCALE),
+    "upscaler_tile_size": ("upscale", STAGE_UPSCALE),
+    "upscale_face_restorer": ("upscale", STAGE_UPSCALE),
+    "hr_second_pass_model": ("hires", None),
     # LORA-ID-08: the face pass carries the LoRA tag, so it needs a face pass that takes LoRAs.
     "face_lora": ("lora", STAGE_ADETAILER),
     "global_negative_prompt": ("negative_prompt", None),
@@ -89,7 +95,7 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
                 continue
             hidden.append(key)
             if control.mode is ControlMode.FIXED and control.value not in (None, ""):
-                value = control.value
+                value = control.value if control.at_steps is None else control.value_text
                 if CONTROLS[key] == CONTROL_GEOMETRY and isinstance(value, tuple | list):
                     value = value[0 if key == "width" else 1]
                 fixed.append((key, value))
@@ -134,7 +140,8 @@ def fixed_text(fixed: tuple[tuple[str, Any], ...]) -> str:
     if "steps" in values:
         parts.append(f"{values['steps']} steps")
     if "cfg_scale" in values:
-        parts.append(f"CFG {values['cfg_scale']:g}")
+        cfg = values["cfg_scale"]
+        parts.append(f"CFG {cfg}" if isinstance(cfg, str) else f"CFG {cfg:g}")
     names = [str(values[key]) for key in ("sampler", "scheduler") if key in values]
     if names:
         parts.append(" / ".join(names))

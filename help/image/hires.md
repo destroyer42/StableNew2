@@ -5,7 +5,7 @@ aliases: [enable hires fix, two pass]
 what: "Makes the picture at your size, then enlarges it and redraws detail in a second pass."
 when: "Turn it on when you want more pixels and finer detail. Leave it off for a quick test."
 cost: "Takes clearly more time and graphics memory. Time: not measured."
-where: "PC: Pipeline tab, txt2img card, Hires fix."
+where: "PC: Pipeline tab, txt2img card, Hires fix. Phone: the Hires model is in a pack's run settings, More; used only when the pack has Hires fix on."
 settings:
   - id: image.hires.upscaler
     name: Upscaler
@@ -13,6 +13,7 @@ settings:
   - id: image.hires.model
     name: Hires model
     what: "Another model for the second pass. It counts only with Use base model during hires off. Pick one of the same family; loading it takes extra time."
+    phone_keys: [hr_second_pass_model]
   - id: image.hires.factor
     name: Upscale factor
     what: "How many times wider and higher the second pass makes the picture. More pixels cost more time and memory."

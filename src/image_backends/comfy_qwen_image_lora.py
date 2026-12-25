@@ -12,10 +12,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 from src.assets.compatibility import ModelFamily
+from src.image_backends.comfy_qwen_image_catalog import QWEN_IMAGE_LIGHTNING_8_STEP
 from src.image_backends.forge_klein_lora import (
     KleinLoraDecision,
     LoraFitRule,
@@ -132,6 +133,13 @@ QWEN_IMAGE_21_RULE = LoraFitRule(
 )
 
 
+def is_step_lora(name: Any) -> bool:
+    """Whether a LoRA name is the step file a profile adds by itself (never the operator's to pick)."""
+
+    stem = PureWindowsPath(str(name or "")).name.lower().removesuffix(".safetensors")
+    return stem == QWEN_IMAGE_LIGHTNING_8_STEP.lora.filename.lower().removesuffix(".safetensors")
+
+
 def qwen_lora_rule(profile: QwenImageProfile) -> LoraFitRule:
     return QWEN_IMAGE_20B_RULE if profile.structural_transformer else QWEN_IMAGE_21_RULE
 
@@ -164,6 +172,13 @@ def qwen_lora_selection(
     )
     problems = [problem.replace("Forge", "ComfyUI") for problem in problems]
     names = [tag.name.lower() for tag in tags]
+    fast = profile.fast
+    problems.extend(
+        f"LoRA '{name}' is the {fast.steps}-step file StableNew adds by itself: "
+        f"remove it and choose {fast.steps} steps"
+        for name in dict.fromkeys(names)
+        if fast is not None and is_step_lora(name)
+    )
     problems.extend(
         f"LoRA '{name}' is requested more than once"
         for name in sorted({name for name in names if names.count(name) > 1})
@@ -191,6 +206,7 @@ def lora_shape_problem(profile: QwenImageProfile, path: str | Path) -> str:
 __all__ = [
     "QWEN_IMAGE_20B_RULE",
     "QWEN_IMAGE_21_RULE",
+    "is_step_lora",
     "lora_shape_problem",
     "qwen_lora_rule",
     "qwen_lora_selection",

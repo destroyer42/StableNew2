@@ -31,7 +31,9 @@ _KINDS: Mapping[str, tuple[str, str]] = {
     "lora": ("lora", "loras"),
     "vae": ("vae", "vae"),
 }
-EXTRA_FOLDER_KINDS = ("checkpoints", "loras")
+EXTRA_FOLDER_KINDS = ("checkpoints", "loras", "embeddings")
+#: The file types both engines load as an embedding.
+_EMBEDDING_SUFFIXES = (".safetensors", ".pt", ".bin")
 
 
 class SdxlAssetError(SdxlComfyError):
@@ -179,6 +181,23 @@ class SdxlAssetResolver:
             f"copies models; add the folder holding the registry's file to ComfyUI's extra_model_paths.yaml "
             f"({folder_kind}), or switch the Image backend to Forge."
         )
+
+    def installed_embeddings(self) -> dict[str, str] | None:
+        """``{lower-case name: name}`` of every embedding file ComfyUI can see; ``None`` when that cannot be read."""
+
+        try:
+            roots = self._model_folders().get("embeddings")
+            if roots is None:
+                return None
+            return {
+                path.stem.casefold(): path.stem
+                for root in dict.fromkeys(Path(item) for item in roots)
+                if root.is_dir()
+                for path in sorted(root.rglob("*"))
+                if path.suffix.lower() in _EMBEDDING_SUFFIXES and path.is_file()
+            }
+        except (OSError, ValueError):
+            return None
 
     def resolve_all(
         self, checkpoint: str, loras: Sequence[str], vae: str

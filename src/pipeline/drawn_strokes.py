@@ -106,8 +106,13 @@ def _covered(points: Sequence[Sequence[float]], radius: float, width: int, heigh
     return np.cumsum(edges[:, :-1], axis=1) > 0
 
 
-def draw_mask(drawing: Mapping[str, Any], size: tuple[int, int]) -> bytes:
-    """The edit mask as a grayscale PNG of ``size``: white is painted, black stays. ``ValueError`` when nothing is."""
+def draw_mask(
+    drawing: Mapping[str, Any], size: tuple[int, int], *, keep_painted: bool = False
+) -> bytes:
+    """The edit mask as a grayscale PNG of ``size``: white changes, black stays. ``ValueError`` when nothing is painted.
+
+    ``keep_painted`` turns it round, as the mask editor's "Keep the painted part" does.
+    """
 
     import numpy as np
     from PIL import Image
@@ -119,7 +124,9 @@ def draw_mask(drawing: Mapping[str, Any], size: tuple[int, int]) -> bytes:
         covered = _covered(points, stroke["size"] * min(size) / 2, width, height)
         mask[covered] = 0 if stroke["tool"] == ERASE else 255
     if not mask.any():
-        raise ValueError("Paint over the part to change first.")
+        raise ValueError(f"Paint over the part to {'keep' if keep_painted else 'change'} first.")
+    if keep_painted:
+        mask = 255 - mask
     out = io.BytesIO()
     Image.fromarray(mask).save(out, format="PNG")
     return out.getvalue()

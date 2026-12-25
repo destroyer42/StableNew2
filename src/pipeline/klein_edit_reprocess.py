@@ -2,7 +2,7 @@
 
 Review requests the edit explicitly (``ReprocessSourceItem.metadata[KLEIN_EDIT_METADATA_KEY]``); it is
 never inferred from an image's name or content. The result is an ordinary immutable reprocess NJR
-whose stage chain is exactly ``img2img`` on ``forge_webui``, frozen to Klein profile v1 and carrying
+whose stage chain is exactly ``img2img`` on ``forge_webui``, frozen to the newest Klein profile and carrying
 exactly one source image. There is no multi-reference and no ``ImageStitch Integrated`` payload.
 
 An item can ask for ComfyUI instead (COMFY-KLEIN-EDIT part 2): its request is then the mapping
@@ -46,6 +46,12 @@ if TYPE_CHECKING:
 def is_klein_edit_item(item: Any) -> bool:
     metadata = getattr(item, "metadata", None)
     return isinstance(metadata, dict) and bool(metadata.get(KLEIN_EDIT_METADATA_KEY))
+
+
+#: Said wherever the edit on Forge is offered.
+_SIZES = latest_klein_profile().size_range
+assert _SIZES is not None  # versions 1 and 2 have only their two listed sizes
+KLEIN_EDIT_LIMITS_TEXT = _SIZES.describe()
 
 
 def _image_size(path: Path) -> tuple[int, int]:
@@ -134,22 +140,15 @@ def _prepare_comfy_edit_item(
     return frozen, config
 
 
-def prepare_klein_edit_item(
-    item: ReprocessSourceItem,
-    stages: list[str],
-    *,
-    backend_id: str | None = None,
-) -> tuple[ReprocessSourceItem, dict[str, Any]]:
-    """Return the frozen item and reprocess config for one Klein edit, or raise ``KleinProfileError``.
+def check_klein_edit_source(
+    source: Path, stages: list[str], *, backend_id: str | None = None
+) -> tuple[int, int]:
+    """The size of a picture the edit on Forge can take, or ``KleinProfileError`` with every reason it cannot.
 
-    Validation runs here so the operator gets the reason in the Review dialog before anything is queued.
+    The engine is the configured one: this edit never picks another by itself.
     """
 
-    comfy = _comfy_request(item)
-    if comfy is not None:
-        return _prepare_comfy_edit_item(item, stages, comfy)
     profile = latest_klein_profile()
-    source = Path(item.input_image_path)
     if not source.is_file():
         raise KleinProfileError(f"Source image not found: {source}")
     width, height = _image_size(source)
@@ -166,6 +165,26 @@ def prepare_klein_edit_item(
         height=height,
         negative_prompt="",
     )
+    return width, height
+
+
+def prepare_klein_edit_item(
+    item: ReprocessSourceItem,
+    stages: list[str],
+    *,
+    backend_id: str | None = None,
+) -> tuple[ReprocessSourceItem, dict[str, Any]]:
+    """Return the frozen item and reprocess config for one Klein edit, or raise ``KleinProfileError``.
+
+    Validation runs here so the operator gets the reason in the Review dialog before anything is queued.
+    """
+
+    comfy = _comfy_request(item)
+    if comfy is not None:
+        return _prepare_comfy_edit_item(item, stages, comfy)
+    profile = latest_klein_profile()
+    source = Path(item.input_image_path)
+    width, height = check_klein_edit_source(source, stages, backend_id=backend_id)
     if not str(item.prompt or "").strip():
         raise KleinProfileError("Describe the edit: the Klein edit prompt is empty.")
     metadata = dict(item.metadata or {})
@@ -189,4 +208,9 @@ def prepare_klein_edit_item(
     return frozen, klein_edit_config(width=width, height=height)
 
 
-__all__ = ["is_klein_edit_item", "prepare_klein_edit_item"]
+__all__ = [
+    "KLEIN_EDIT_LIMITS_TEXT",
+    "check_klein_edit_source",
+    "is_klein_edit_item",
+    "prepare_klein_edit_item",
+]

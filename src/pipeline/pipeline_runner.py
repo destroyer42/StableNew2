@@ -19,6 +19,7 @@ from src.image_backends import (
     ImageExecutionRequest,
     build_default_image_backend_registry,
 )
+from src.image_backends.comfy_sdxl_embeddings import record_context
 from src.image_backends.image_backend_types import RUNTIME_FAMILY_WEBUI
 from src.learning.experiment_naming import (
     build_learning_folder_label,
@@ -1667,39 +1668,38 @@ class PipelineRunner:
             None,
         )
         request = ImageExecutionRequest(
-                backend_id=backend_id,
-                stage_name=stage_name,
-                stage_config=dict(stage_config),
-                output_dir=run_dir,
-                input_image_path=input_image_path,
-                image_name=image_name,
-                prompt=prompt,
-                negative_prompt=negative_prompt,
-                selected_model=selected_model,
-                selected_vae=selected_vae,
-                sampler=str(stage_data.get("sampler_name") or getattr(njr, "sampler_name", "") or "")
-                or None,
-                scheduler=str(stage_data.get("scheduler") or getattr(njr, "scheduler", "") or "")
-                or None,
-                steps=stage_data.get("steps") or getattr(njr, "steps", None) or None,
-                cfg_scale=stage_data.get("cfg_scale") or getattr(njr, "cfg_scale", None) or None,
-                width=getattr(njr, "width", None) or None,
-                height=getattr(njr, "height", None) or None,
-                seed=requested_seed,
-                image_count=image_count,
-                learning_sample_names=learning_sample_names,
-                execution_config=dict(raw_config) if isinstance(raw_config, Mapping) else {},
-                job_id=njr.job_id,
-                backend_options=thaw_json(getattr(njr, "backend_options", {})),
-                cancel_token=cancel_token,
-                context_metadata={
-                    "job_id": njr.job_id,
-                    "stage": stage_name,
-                    "provenance": thaw_json(getattr(njr, "extra_metadata", {})),
-                },
-                stage_chain=tuple(
-                    stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled
-                ),
+            backend_id=backend_id,
+            stage_name=stage_name,
+            stage_config=dict(stage_config),
+            output_dir=run_dir,
+            input_image_path=input_image_path,
+            image_name=image_name,
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            selected_model=selected_model,
+            selected_vae=selected_vae,
+            sampler=str(stage_data.get("sampler_name") or getattr(njr, "sampler_name", "") or "")
+            or None,
+            scheduler=str(stage_data.get("scheduler") or getattr(njr, "scheduler", "") or "")
+            or None,
+            steps=stage_data.get("steps") or getattr(njr, "steps", None) or None,
+            cfg_scale=stage_data.get("cfg_scale") or getattr(njr, "cfg_scale", None) or None,
+            width=getattr(njr, "width", None) or None,
+            height=getattr(njr, "height", None) or None,
+            seed=requested_seed,
+            image_count=image_count,
+            learning_sample_names=learning_sample_names,
+            execution_config=dict(raw_config) if isinstance(raw_config, Mapping) else {},
+            job_id=njr.job_id,
+            backend_options=thaw_json(getattr(njr, "backend_options", {})),
+            cancel_token=cancel_token,
+            context_metadata={
+                **record_context(njr),
+                "stage": stage_name,
+            },
+            stage_chain=tuple(
+                stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled
+            ),
         )
         if survivor_telemetry is not None:
             survivor_telemetry.record_event("generation_dispatched")

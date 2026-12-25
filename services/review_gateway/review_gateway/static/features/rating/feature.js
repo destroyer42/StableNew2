@@ -2,6 +2,7 @@
 // strip while something waits. Its addresses are as they were, so links into a set still open it.
 
 import { flush } from "./answers.js";
+import { showHistory } from "./history.js";
 import { entry, liveTopics, refresh, route, toRate } from "./rating.js";
 
 export default {
@@ -16,6 +17,7 @@ export default {
       live: ({ task }) => liveTopics(task),
       back: ({ task }) => (task ? "#/rate" : ""), // the list goes back where it was opened from
     },
+    { pattern: "#/rate-history", tab: "more", render: (_params, view) => showHistory(view), back: () => "#/rate" },
   ],
   start({ slots }) {
     window.addEventListener("online", () => flush()); // answers saved while the gateway was unreachable

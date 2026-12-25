@@ -176,6 +176,7 @@ def _check_structural_install(
     folders: ModelFolders,
     verify: bool,
     hasher: Callable[[Path], str],
+    steps: int | None,
 ) -> ComfyInstallationStatus:
     encoder = profile.text_encoder
     encoder_path, problems = _check_asset(encoder, folders, verify, hasher)
@@ -229,6 +230,18 @@ def _check_structural_install(
     if vae_path is not None:
         paths[names.setdefault("vae", vae.filename)] = vae_path
 
+    fast = profile.fast_for(steps) if steps else None
+    if fast is not None:
+        lora_path, lora_problems = _check_asset(fast.lora, folders, verify, hasher)
+        if lora_problems:
+            problems.append(
+                f"{'; '.join(lora_problems)}. {fast.steps} steps need {fast.lora.filename}: "
+                f"choose {fast.steps_without} steps to go on without it."
+            )
+        elif lora_path is not None:
+            names["step_lora"] = fast.lora.filename
+            paths[fast.lora.filename] = lora_path
+
     if verify and not problems:
         digests = {name: cached_sha256(Path(path), hasher=hasher) for name, path in paths.items()}
     return ComfyInstallationStatus(
@@ -243,14 +256,23 @@ def check_installation(
     model_name: str | None = None,
     verify_sha256: bool = False,
     hasher: Callable[[Path], str] = _sha256,
+    steps: int | None = None,
 ) -> ComfyInstallationStatus:
-    """Check pinned assets and any structural selection without loading weights. Never raises."""
+    """Check pinned assets and any structural selection without loading weights. Never raises.
+
+    ``steps`` adds the step LoRA that count needs; without it only the model itself is judged (other counts still run).
+    """
 
     try:
-        resolved = comfy_model_folders() if folders is None else folders
+        if folders is not None:
+            resolved = folders
+        elif steps and profile.fast_for(steps):
+            resolved = comfy_model_folders(("loras",))
+        else:
+            resolved = comfy_model_folders()
         if profile.structural_transformer:
             return _check_structural_install(
-                profile, model_name or profile.model_name, resolved, verify_sha256, hasher
+                profile, model_name or profile.model_name, resolved, verify_sha256, hasher, steps
             )
     except (OSError, ValueError) as exc:
         return ComfyInstallationStatus(False, (f"Local model identity cannot be verified: {exc}",))
@@ -309,6 +331,8 @@ def probe_object_info(
     )
     if profile.structural_transformer:
         checks += (("UNETLoader", "weight_dtype", "fp8_e4m3fn"),)
+    if "step_lora" in names:
+        checks += (("LoraLoaderModelOnly", "lora_name", names["step_lora"]),)
     for node_class, input_name, expected in checks:
         if node_class in object_info and expected not in _input_options(
             object_info, node_class, input_name

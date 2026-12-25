@@ -58,7 +58,7 @@ BASE_MODELS = {
 CASES = [
     (qwen.QWEN_IMAGE_21_PROFILE_V3, "q21-style", "q21-light", 4096),
     (qwen.QWEN_IMAGE_21_TURBO_PROFILE_V3, "q21-style", "q21-light", 4096),
-    (qwen.QWEN_IMAGE_20B_FP8_PROFILE_V5, "q20-style", "q20-light", 3072),
+    (qwen.QWEN_IMAGE_20B_FP8_PROFILE_V6, "q20-style", "q20-light", 3072),
 ]
 
 
@@ -110,7 +110,7 @@ def _model(profile):
 def _runner(tmp_path, width):
     """A real runner on a fake ComfyUI that lists every file the three models need, LoRAs with Windows separators."""
 
-    big = qwen.QWEN_IMAGE_20B_FP8_PROFILE_V5
+    big = qwen.LATEST_QWEN_IMAGE_20B_FP8_PROFILE
     info = object_info(loras=[f"styles\\{name}.safetensors" for name in BASE_MODELS])
     for name in graph_for_profile(big).required_node_classes:
         info.setdefault(name, {"input": {"required": {}}})
@@ -129,7 +129,7 @@ def _runner(tmp_path, width):
         transition=FakeTransition(),
         process_manager=FakeManager(),
         client_factory=lambda _: client,
-        installation=lambda profile: ComfyInstallationStatus(
+        installation=lambda profile, **_: ComfyInstallationStatus(
             True,
             sha256_verified=True,
             loader_names={"diffusion_model": STRUCTURAL} if profile.structural_transformer else {},
@@ -166,6 +166,12 @@ def _run(runner, client, record, expected):
         for node in graph.values()
         if node["class_type"] == "LoraLoaderModelOnly"
     ]
+    # Qwen-Image 20B at 8 steps: the step LoRA comes first and is not one of the job's own LoRAs.
+    fast = qwen.qwen_image_profile_for_reference(
+        record.backend_options["image"]["model_profile"]
+    ).fast_for(record.steps)
+    if fast is not None:
+        assert chain.pop(0) == (fast.lora.filename, fast.lora_strength)
     assert chain == [(f"styles\\{name}.safetensors", weight) for name, weight in expected]
     assert _texts(graph) and not any("<lora" in text for text in _texts(graph))
     image = Path(result.output_paths[0])
