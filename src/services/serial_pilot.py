@@ -16,6 +16,7 @@ from uuid import uuid4
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import accepted_warning_keys
 from src.queue.job_model import Job, JobStatus
+from src.queue.mac_return import left_for_close
 from src.queue.serial_attempt import (
     CONSENT_KEY,
     UNREADABLE,
@@ -423,6 +424,8 @@ def settle_serial(
         if not recovery and pilot is not None:
             if _waits_for_mac(queue, job, pilot, exc, stopping):
                 return
+        if not recovery and left_for_close(queue, job):
+            return
         # Do not include remote text, paths or payloads in the log or History.
         if not recovery and not owns_serial_attempt(queue.repository, job.job_id):
             queue.publish_result(

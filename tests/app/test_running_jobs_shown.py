@@ -22,7 +22,7 @@ from src.app.phone_control.sections_queue import (
 from src.app.queue_control_api import QueueControlServer, queue_status
 from src.app.review_gateway_protocol import utc_now
 from src.queue.job_model import JobStatus
-from src.queue.serial_attempt import CONSENT_KEY
+from src.queue.serial_attempt import CONSENT_KEY, worker_of_job
 from src.queue.serial_attempt_repository import advance_attempt, read_attempt
 from src.queue.serial_attempt_runtime import refresh_serial_projection
 from src.queue.stub_runner import StubRunner
@@ -363,3 +363,18 @@ def test_close_waits_for_every_running_job(tmp_path, jobs, held, reason) -> None
     code, answer = QueueControlServer(app, state_dir=tmp_path).dispatch("POST", "close", {}, "t")
     assert (code, answer.get("error", "")) == ((409, reason) if reason else (200, ""))
     assert len(app.main_window._pending) == (0 if reason else 1)
+    # Two running jobs are both named, each with its computer; with one the answer is as ever.
+    named = {job["id"]: job["worker"] for job in answer.get("running_jobs", [])}
+    assert named == ({job.job_id: worker_of_job(job) for job in jobs} if len(jobs) > 1 else {})
+
+
+def test_the_tool_names_both_jobs_that_keep_the_app_open(monkeypatch) -> None:
+    monkeypatch.setattr(cli, "process_start", lambda _pid: 1)
+    reply = {
+        "error": "job_running",
+        "running_jobs": [{"id": "p", "worker": "local"}, {"id": "m", "worker": "mac"}],
+    }
+    out = io.StringIO()
+    code = cli.close_app(lambda *_call: (409, reply), 7, timeout=0, interval=0, out=out)
+    assert code == cli.EXIT_FAILED
+    assert "a job is running (p on this PC, m on the Mac) (HTTP 409)" in out.getvalue()

@@ -142,11 +142,13 @@ def _close(app: Any) -> dict[str, Any]:
     if window is None or not callable(getattr(window, "request_graceful_exit", None)):
         raise ActionRefused("close_unavailable")
     outcome: list[str] = []
+    working: list[dict[str, Any]] = []
 
     def check_and_schedule() -> None:
         status = queue_status(app)
         runner = getattr(getattr(app, "job_service", None), "runner", None)
         running = status["running_jobs"]
+        working.extend(running)
         if running:
             ending = all(job["stopping"] for job in running)
             outcome.append("job_stopping" if ending else "job_running")
@@ -164,7 +166,10 @@ def _close(app: Any) -> dict[str, Any]:
 
     _on_ui(app, check_and_schedule)
     if outcome:
-        raise ActionRefused(outcome[0])
+        # With two jobs the reply names both, each with its computer.
+        raise ActionRefused(
+            outcome[0], result={"running_jobs": working} if len(working) > 1 else None
+        )
     return {"closing": True, "pid": os.getpid()}
 
 
@@ -308,7 +313,7 @@ class QueueControlServer:
             else:
                 code, result = 200, _pause(app, op == "pause")
         except ActionRefused as error:
-            code, result = 409, {"error": str(error)}
+            code, result = 409, {"error": str(error), **(error.result or {})}
         except (
             AttributeError,
             KeyError,
