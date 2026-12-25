@@ -69,6 +69,7 @@ request. Buttons do not need any.
 - [Use both computers at the same time](queue/two-slots.md): Lets the PC and the Mac each run one queue job at the same time. Off means one job in total, on either computer.
 - [Rate a clip](ratings/clip.md): Up to four short answers about a clip: Motion, Action, Prompt and Same person. Each may stay not set.
 - [Rating History](ratings/history.md): Every set ever sent to the phone to rate, newest first, and what came of it in one sentence.
+- [To Rate](ratings/to-rate.md): The sets of clips and pictures the app wants your opinion on, with the questions for each. The PC and the phone show the same sets.
 - [Pictures and Clips](recipes/tabs.md): Shows one kind of recipe at a time: Pictures or Clips.
 - [Clip upscale](video/clip_upscale.md): Doubles the width and height of a finished clip.
 - [Start from](video/continue.md): Which frame of the clip the new part starts from.
