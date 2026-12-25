@@ -6,6 +6,8 @@ session. The phone then offered only "As the PC has it". The list now falls back
 
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +17,7 @@ import pytest
 
 from src.app import site_phone_preview_host as host_module
 from src.app.phone_control.run_pack import RunPackHandler, _named, descriptor_set
+from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_preview_host import PhonePreviewHost
 from src.assets import registry as registry_module
 from src.assets.registry import AssetKind
@@ -116,3 +119,59 @@ def test_a_waiting_run_that_names_a_model_is_ready_without_forge(
     context = SimpleNamespace(host=host)
     request = SimpleNamespace(settings=(("model", "astral.safetensors"),))
     assert RunPackHandler().ready(context, request) is True
+
+
+# -- a read on the UI thread while the app closes (the sync thread must not outlast the shutdown deadline) ---------
+
+
+def _closing_host(tmp_path: Path, app: SimpleNamespace) -> PhonePreviewHost:
+    return PhonePreviewHost(app, Mock(), tmp_path / "records.jsonl")
+
+
+def test_a_read_asked_while_the_app_closes_is_refused_at_once(tmp_path):
+    dispatched: list[object] = []
+    app = SimpleNamespace(_is_shutting_down=True, _ui_dispatch=dispatched.append, packs=[])
+    host = _closing_host(tmp_path, app)
+
+    started = time.monotonic()
+    with pytest.raises(SiteOutputError, match="app_shutting_down"):
+        host.packs()
+
+    assert time.monotonic() - started < 2.0  # not the eight seconds of an unanswered read
+    assert dispatched == []
+
+
+def test_a_read_that_waits_stops_waiting_when_the_app_starts_to_close(tmp_path):
+    app = SimpleNamespace(_is_shutting_down=False, packs=[])
+
+    def never_runs(
+        _callback,
+    ) -> None:  # the UI loop takes the callback, then the app closes before it runs
+        app._is_shutting_down = True
+
+    app._ui_dispatch = never_runs
+    host = _closing_host(tmp_path, app)
+
+    started = time.monotonic()
+    with pytest.raises(SiteOutputError, match="app_shutting_down") as refused:
+        host.packs()
+
+    assert time.monotonic() - started < 2.0
+    assert refused.value.__cause__ is None  # paint part reads a cause as a compiler's reason
+
+
+def test_a_read_nobody_answers_still_gives_up_as_busy(tmp_path, monkeypatch):
+    monkeypatch.setattr(host_module, "CAPTURE_TIMEOUT_SECONDS", 0.3)
+    app = SimpleNamespace(_is_shutting_down=False, _ui_dispatch=lambda _callback: None, packs=[])
+
+    with pytest.raises(SiteOutputError, match="preview_unavailable"):
+        _closing_host(tmp_path, app).packs()
+
+
+def test_a_read_answered_late_within_the_limit_is_returned(tmp_path):
+    app = SimpleNamespace(_is_shutting_down=False, _packs_dir=tmp_path, packs=[])
+    app._ui_dispatch = lambda callback: threading.Timer(0.3, callback).start()
+
+    catalog = _closing_host(tmp_path, app).packs()
+
+    assert catalog is not None
