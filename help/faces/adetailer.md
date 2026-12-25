@@ -25,7 +25,7 @@ settings:
     name: Face pass on FLUX.2 Klein (not yet proven)
     phone_keys: [klein_face_pass]
     what: "Lets FLUX.2 Klein redraw faces and hands itself. It works on ComfyUI only. Off by default."
-    watch_out: "Not yet compared. Klein uses its own sampler, steps and CFG, not the ones here. Without it, a Klein job with the face pass on is refused."
+    watch_out: "Not yet compared. Klein uses its own sampler, steps and CFG, not the ones here. Without it, a Klein job with the face pass on cannot run."
   - id: faces.adetailer.face_mode
     name: Face Handling
     what: "Single Face redraws one face, without knowing who matters. Multiple Faces redraws each found face. Auto goes by the prompt; unsure means Multiple Faces."
