@@ -12,9 +12,12 @@ import pytest
 
 from src.app.phone_control import pack_fit, pack_settings, run_pack
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
+from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V2
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
 from src.image_backends.model_policy import (
     ControlMode,
+    policy_for_profile,
     resolve_model_policy,
     sdxl_policy_with_evidence,
     unclassified_policy,
@@ -37,10 +40,11 @@ def resolve(name: str):
 
 
 def test_sdxl_and_an_unidentified_model_use_every_setting() -> None:
-    assert settings_fit(resolve(SDXL), KEYS).hidden == ()
-    assert settings_fit(resolve("mystery.safetensors"), KEYS).hidden == ()
-    assert settings_fit(unclassified_policy(), KEYS).hidden == ()
-    assert settings_fit(None, KEYS).hidden == ()
+    only_klein = ("klein_face_pass",)  # its switch does nothing for another model
+    assert settings_fit(resolve(SDXL), KEYS).hidden == only_klein
+    assert settings_fit(resolve("mystery.safetensors"), KEYS).hidden == only_klein
+    assert settings_fit(unclassified_policy(), KEYS).hidden == only_klein
+    assert settings_fit(None, KEYS).hidden == only_klein
     assert hidden_stages(resolve(SDXL)) == ()
 
 
@@ -66,6 +70,27 @@ def test_a_stage_the_model_does_not_run_is_hidden() -> None:
     assert hidden_stages(policy) == ("img2img", "adetailer", "upscale")
 
 
+def test_klein_on_comfyui_offers_the_face_pass_and_klein_on_forge_does_not() -> None:
+    keys = ["adetailer", "klein_face_pass", "face_lora"]
+    assert settings_fit(policy_for_profile(LATEST_KLEIN_COMFY_PROFILE), keys).hidden == (
+        "face_lora",
+    )
+    assert settings_fit(policy_for_profile(KLEIN_PROFILE_V2), keys).hidden == tuple(keys)
+
+
+def test_the_klein_switch_reaches_the_job_of_a_klein_run_only(site, monkeypatch) -> None:  # noqa: F811
+    for value in (True, False):  # neither switches the face pass of a model that does not use it
+        plain = compiled(site, rows=(1,), settings={"klein_face_pass": value})
+        assert plain.provenance_extra["not_applied"] == ["klein_face_pass"]
+        same_job(plain.records[0], compiled(site, rows=(1,)).records[0])
+
+    klein = policy_for_profile(LATEST_KLEIN_COMFY_PROFILE)
+    monkeypatch.setattr(pack_fit, "_resolve", lambda name: klein)
+    job = compiled(site, rows=(1,), settings={"klein_face_pass": True}).records[0]
+    stage = next(s for s in job.stage_chain if s.stage_type == "adetailer")
+    assert stage.extra.get("adetailer_klein_face_pass") is True
+
+
 def test_the_section_says_per_family_what_is_hidden_and_its_checkpoints(monkeypatch) -> None:
     monkeypatch.setattr(pack_fit, "_resolve", resolve)
     resources = {"models": [SDXL, ZIMAGE, "mystery.safetensors"]}
@@ -76,7 +101,7 @@ def test_the_section_says_per_family_what_is_hidden_and_its_checkpoints(monkeypa
     assert body["settings_version"] == run_pack.SETTINGS_VERSION
     models = body["models"]
     assert set(models) == {"sdxl", "z_image"}
-    assert models["sdxl"]["hidden"] == [] and models["sdxl"]["fixed"] == []
+    assert models["sdxl"]["hidden"] == ["klein_face_pass"] and models["sdxl"]["fixed"] == []
     assert {"steps", "cfg_scale"} <= set(models["z_image"]["hidden"])
     assert models["sdxl"]["checkpoints"] == [run_pack._choice_id(SDXL)]
     assert models["z_image"]["checkpoints"] == [run_pack._choice_id(ZIMAGE)]

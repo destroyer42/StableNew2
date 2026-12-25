@@ -121,6 +121,7 @@ ASSIST_READY_FEATURE = gateway_flags.ASSIST_READY
 ASSIST_RETRY_FEATURE = gateway_flags.ASSIST_RETRY
 #: PHONE-AI-SAY: only such a gateway takes a ``phone_action`` answer.
 ASSIST_SAY_FEATURE = gateway_flags.ASSIST_SAY
+SOURCES_FEATURE = gateway_flags.SETTING_SOURCES
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -225,6 +226,16 @@ def _without_say(receipt: Any) -> Any:
         return receipt
     kept = {name: value for name, value in result.items() if name != "assist"}
     return {**receipt, "result": kept}
+
+
+def _without_sources(receipt: Any) -> Any:
+    """``receipt`` without the "what will run, and why" lines, which an older gateway would refuse (UXM-05)."""
+
+    summary = receipt.get("action_summary") if isinstance(receipt, dict) else None
+    if not isinstance(summary, dict) or "settings_sources" not in summary:
+        return receipt
+    kept = {name: value for name, value in summary.items() if name != "settings_sources"}
+    return {**receipt, "action_summary": kept}
 
 
 def _refusal_words(outcome: str, reason: str, receipt: Any) -> str:
@@ -1041,6 +1052,8 @@ class ReviewGatewaySync:
             receipt = _without_retry(receipt)
         if receipt and ASSIST_SAY_FEATURE not in self._gateway_features:
             receipt = _without_say(receipt)
+        if receipt and SOURCES_FEATURE not in self._gateway_features:
+            receipt = _without_sources(receipt)
         if receipt and CONTROL_FEATURE not in self._gateway_features:
             receipt = {
                 name: value

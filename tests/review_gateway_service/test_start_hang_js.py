@@ -172,6 +172,30 @@ return { first: shown(first), second: shown(second), asks,
     assert found["can"] is True
 
 
+def test_the_start_call_s_session_serves_every_reader_and_a_recent_one_is_asked_for() -> None:
+    found = run(
+        """
+answers.set("/api/start", { session: { scopes: ["review"], label: "Phone", commit: "abc" } });
+answers.set("/api/session", { scopes: ["review", "queue"], label: "Phone", commit: "def" });
+const going = start.startUp(null);
+const [scopes, held] = await Promise.all([session.loadScopes(), session.readSession()]);
+await going;
+const before = calls.filter((c) => c.path === "/api/session").length;
+const direct = await api.api("/api/session"); // live.js: is this phone still paired? Never answered from what is held
+const recent = await session.readSession(-1); // older than the caller allows: asked for again
+return { scopes, commit: held.commit, before, direct: direct.commit, recent: recent.commit, can: session.canQueue() };
+"""
+    )
+    assert found == {
+        "scopes": ["review"],
+        "commit": "abc",
+        "before": 0,
+        "direct": "def",
+        "recent": "def",
+        "can": True,
+    }
+
+
 def test_grants_the_phone_already_holds_are_used_and_not_asked_for_again() -> None:
     found = run(
         """

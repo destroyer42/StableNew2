@@ -5,9 +5,8 @@
 // and ratings, where an answer could lead a blind choice, show neither. A Delete of a picture with findings is offered
 // them as reasons (SR200-8): the triage asks once, when the Delete is made, so a look revealed later is never offered.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
 
 const NAME = "ai_looks";
 const SHORT = {
@@ -108,21 +107,14 @@ function line({ item, other }) {
   return node;
 }
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection(NAME);
-}
-
 export default {
   id: "ailook",
   order: 82, // after More info (80): the triage keeps the first panel and puts this line in it
+  sections: ["ai_looks"],
   start({ bus, slots }) {
     slots.contribute("lane.front", chip);
     slots.contribute("delete.suggest", reasons);
     slots.contribute("item.info", line);
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
     bus.on("catalog:changed", (name) => {
       if (name !== NAME) return;
       for (const node of document.querySelectorAll(".ailook-line")) {

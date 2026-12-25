@@ -128,6 +128,17 @@ def test_extras_are_edited_saved_made_the_favorites_and_switched_for_a_run(phone
     assert run["control"] == "run_pack" and run["params"]["recipe_extras"] is False
 
 
+def test_extras_that_arrive_after_the_recipe_was_opened_are_drawn(phone, gateway) -> None:
+    publish_editor(gateway, [DESK])
+    recipes_screen(phone, gateway, 1)
+    phone.locator(".recipe-row").click()
+    expect(hook(phone, "recipes.revision")).to_contain_text("Revision 1")
+    expect(phone.locator(".recipe-extras")).to_have_count(0)
+    publish_extras(gateway)
+    words = hook(phone.locator(".recipe-extras"), "recipes.extras_positive")
+    expect(words).to_have_value("golden light", timeout=30_000)
+
+
 def test_a_lora_is_found_among_many_changed_and_removed(phone, gateway) -> None:
     long = "a_very_long_lora_name_" * 4 + "end"
     names = (*(f"style {number:03}" for number in range(99)), long)

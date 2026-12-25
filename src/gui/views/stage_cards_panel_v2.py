@@ -14,7 +14,12 @@ from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscal
 from src.gui.theme_v2 import SECONDARY_BUTTON_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import get_stage_card_min_width
 from src.gui.zone_map_v2 import get_pipeline_stage_order
-from src.prompting.pack_model_settings import hidden_stages, settings_fit, unused_stages_text
+from src.prompting.pack_model_settings import (
+    KLEIN_FACE_PASS,
+    hidden_stages,
+    settings_fit,
+    unused_stages_text,
+)
 
 
 class StageCardsPanel(ttk.Frame):
@@ -291,7 +296,10 @@ class StageCardsPanel(ttk.Frame):
 
         adetailer = getattr(self, "adetailer_card", None)
         if adetailer is not None:
-            adetailer.show_character_lora_switch(not settings_fit(policy, ["face_lora"]).hidden)
+            hidden = settings_fit(policy, ["face_lora", KLEIN_FACE_PASS]).hidden
+            adetailer.show_model_switches(
+                character_lora="face_lora" not in hidden, klein_face=KLEIN_FACE_PASS not in hidden
+            )
         unused = [stage for stage in hidden_stages(policy) if stage in self._stage_cards]
         if unused == list(self._unused_stages):
             return

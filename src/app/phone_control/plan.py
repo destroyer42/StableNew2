@@ -22,6 +22,7 @@ from src.app.review_gateway_protocol import (
 )
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PolicyWarning
+from src.pipeline.setting_source_lines import SourceLines
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ class CompiledAction:
     adjustable: Mapping[str, Any] | None = None
     #: What the source picture was made with, setting by setting (``settings_resolved``).
     resolved: Mapping[str, Any] = field(default_factory=dict)
+    #: UXM-05: what will run and what decided each setting, in words (``None``: not asked for, or not known here).
+    sources: SourceLines | None = None
     #: PHONE-CONTROL. The summary's title (a control names its own).
     title: str = ""
     #: ``next`` runs after the current job; empty leaves the action's usual place (the end of the queue).
@@ -157,10 +160,15 @@ class ControlContext:
     video: Any = None
     #: The Review tab's batch reader for a job id, for a row a handler writes as the desktop does.
     batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None
+    #: UXM-05: this compile is a check the phone shows, so say what decided each setting. Never on a compile that queues.
+    explain: bool = False
 
 
 class ControlHandler:
     """One package's controls, settings sets and extra actions. A package replaces what it brings; the rest refuses."""
+
+    #: UXM-05: ``compile`` fills ``CompiledAction.sources`` when ``context.explain`` is set.
+    explains: bool = False
 
     def ready(
         self, context: ControlContext, request: ControlRequest | ActionRequest | None

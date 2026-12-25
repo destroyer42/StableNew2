@@ -2,9 +2,8 @@
 // for each clip of a sitting once it is answered. It only shows: nothing here decides, orders, hides or preselects. The PC
 // sends nothing about a file whose sitting is still open, so an answer cannot be led.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
 
 const NAME = "face_match";
 
@@ -42,20 +41,13 @@ function rated({ task }) {
   return lines.length ? el("ul", { class: "facematch-rated" }, lines) : null;
 }
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection(NAME);
-}
-
 export default {
   id: "facematch",
   order: 84, // after More info (80), whose panel takes this line
+  sections: ["face_match"],
   start({ bus, slots }) {
     slots.contribute("item.info", line);
     slots.contribute("rating.done", rated);
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
     bus.on("catalog:changed", (name) => {
       if (name === NAME) document.querySelectorAll(".facematch-line").forEach(write);
     });

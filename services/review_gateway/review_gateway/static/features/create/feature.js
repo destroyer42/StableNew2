@@ -2,25 +2,17 @@
 // each row in full) and the run's settings; the pack screen picks rows, edits a row's words for this run only and asks
 // the PC, which compiles and queues. Until the PC has published its packs, Create is as before.
 
-import { refreshSection } from "../../core/catalog.js";
 import { route } from "../../core/router.js";
-import { canQueue, loadScopes } from "../../core/session.js";
 import { itemCard, showFromItem } from "./fromitem.js";
 import { noteAction, recentCard, showRecent } from "./recent.js";
 import { packsCard, showPack, showPacks } from "./packs.js";
 
-async function sync() {
-  await loadScopes();
-  if (!canQueue()) return;
-  await refreshSection("packs");
-  refreshSection("settings"); // the run's settings, kept for the screen with the PC away
-  refreshSection("face_models"); // the face models those pictures may be read with
-  refreshSection("refpack"); // the pictures a row's run-only units may use (none from an older PC)
-}
-
 export default {
   id: "create",
   order: 69, // its card declares order 69 itself: after Clip lab (65) and Learning tests (68)
+  // The run's settings are kept for the screen with the PC away; "face_models" are what those pictures may be read with,
+  // "refpack" the pictures a row's run-only units may use (none from an older PC).
+  sections: ["packs", "settings", "face_models", "refpack"],
   shows: ["form.tools@pack"],
   routes: [
     { pattern: "#/create/recent", tab: "create", render: (params, view) => showRecent(view), back: () => "#/create" },
@@ -38,9 +30,6 @@ export default {
     slots.contribute("create.cards", recentCard);
     slots.contribute("create.cards", itemCard);
     slots.contribute("create.cards", packsCard);
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
     // PHONE-UX-18C: what Create > Recent lists besides pack runs (run.js notes those).
     bus.on("action:asked", ({ item, action, step }) => step === "confirm" && noteAction(item, action));
     const noted = (items, action, more) => {

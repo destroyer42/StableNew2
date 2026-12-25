@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_FACE_PASS_PROFILE
 from src.image_backends.model_policy import (
     CONTROL_CFG,
     CONTROL_GEOMETRY,
@@ -53,6 +54,8 @@ FEATURES: Mapping[str, tuple[str, str | None]] = {
     "global_negative_prompt": ("negative_prompt", None),
     "apply_global_negative_txt2img": ("negative_prompt", None),
 }
+#: KLEIN-FACE-PASS: the off-by-default switch, shown for FLUX.2 Klein on ComfyUI only.
+KLEIN_FACE_PASS = "klein_face_pass"
 #: Stages the PC may switch, for the "N stages not used" line. img2img has no policy feature: ``policy.stages`` alone
 #: says whether the model runs it.
 STAGES = (STAGE_IMG2IMG, STAGE_ADETAILER, STAGE_UPSCALE)
@@ -79,8 +82,10 @@ def _uses_feature(policy: ModelPolicy, feature: str, stage: str | None) -> bool:
 def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) -> SettingsFit:
     """What of ``keys`` (run setting names) ``policy`` does not use; unknown keys always apply."""
 
+    klein = policy is not None and policy.policy_id == KLEIN_COMFY_FACE_PASS_PROFILE.profile_id
     if policy is None or not policy.explicit_capabilities:
-        return SettingsFit()  # not identified: every setting, nothing converted
+        # not identified: every setting, nothing converted
+        return SettingsFit(tuple(key for key in keys if key == KLEIN_FACE_PASS and not klein))
     hidden: list[str] = []
     fixed: list[tuple[str, Any]] = []
     for key in keys:
@@ -94,6 +99,11 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
                 if CONTROLS[key] == CONTROL_GEOMETRY and isinstance(value, tuple | list):
                     value = value[0 if key == "width" else 1]
                 fixed.append((key, value))
+        elif key == KLEIN_FACE_PASS:
+            if not klein:
+                hidden.append(key)
+        elif key == STAGE_ADETAILER and klein:
+            continue  # shown: its Klein switch lets the stage run
         elif key == STAGE_IMG2IMG:
             if key not in policy.stages:
                 hidden.append(key)
@@ -155,6 +165,7 @@ def not_applied_text(labels: list[str]) -> str:
 __all__ = [
     "CONTROLS",
     "FEATURES",
+    "KLEIN_FACE_PASS",
     "STAGES",
     "SettingsFit",
     "fixed_text",

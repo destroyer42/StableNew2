@@ -55,6 +55,8 @@ class PhonePreviewInput:
     settings_note: str = ""
     #: A pack run's LoRAs and embeddings its model cannot use: ``(kind, name) -> reason``.
     left_out: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    #: UXM-05: per record, setting name -> ``setting_sources.Source`` (empty: not asked for). For display only.
+    sources: tuple[Mapping[str, Any] | None, ...] = ()
 
 
 @dataclass(frozen=True)
