@@ -371,3 +371,43 @@ def test_add_to_job_names_a_lora_that_is_not_on_the_pc(
     (record,) = pipeline._build_njrs_from_pack_bundle(_entries(harness, SDXL_MODEL))
     assert dict(_loras(record)) == {"made_up_style": 0.5}
     assert "gone_style" in job_notice(record) and NOT_ON_PC in job_notice(record)
+
+
+@pytest.mark.parametrize("where", ["face_prompt", "app_wide_positive"])
+def test_a_missing_lora_outside_the_packs_words_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+):
+    """LORA-FITS-2: the ADetailer prompt and the app-wide positive text of a pack run."""
+
+    from src.controller.app_controller_services import pack_run_settings
+    from src.pipeline.batch_extras_fit import NOT_ON_PC
+
+    monkeypatch.setattr(pack_run_settings, "MissingLoras", lambda: {"gone_style"}.__contains__)
+    monkeypatch.setattr(pack_run_settings, "engine_refuses_missing", lambda *_args: False)
+    harness = Harness(tmp_path)
+    words = "sharp eyes <lora:gone_style:0.8>"
+    face = where == "face_prompt"
+    if face:
+        base = harness.base.draft_config.base_config
+        base["adetailer"] = {**base.get("adetailer", {}), "adetailer_prompt": words}
+        harness.base = replace(
+            harness.base, stage_flags={**harness.base.stage_flags, "adetailer": True}
+        )
+    pipeline = object.__new__(PipelineController)
+    pipeline._get_prompt_pack_builder = lambda: harness.builder
+    pipeline._app_controller = _app(lambda enabled=None: None)
+    if not face:
+        policy = {
+            "positive_enabled": True,
+            "positive_text": words,
+            "negative_enabled": False,
+            "negative_text": "",
+        }
+        pipeline.get_current_global_prompt_policy = lambda: policy
+    entries = _entries(harness, SDXL_MODEL)
+
+    (record,) = pipeline._build_njrs_from_pack_bundle(entries)
+    assert "gone_style" in job_notice(record) and NOT_ON_PC in job_notice(record)
+    assert "gone_style" not in json.dumps(record.to_queue_snapshot()["workload"])
+    if not face:
+        assert "sharp eyes" in record.config["global_positive_prompt"]

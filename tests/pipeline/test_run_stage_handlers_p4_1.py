@@ -82,6 +82,9 @@ def _njr(*, reprocess: bool) -> Any:
         images_per_prompt=1,
         config={},
         extra_metadata={},
+        positive_prompt="p",
+        negative_prompt="n",
+        stage_chain=(),
     )
     return njr
 

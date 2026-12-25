@@ -33,6 +33,7 @@ from src.image_backends.image_backend_types import A1111_IMAGE_BACKEND_ID, FORGE
 from src.learning.experiment_naming import build_learning_filename_prefix
 from src.pipeline.card_settings import BATCH_REQUEST_KEY, BATCH_RESULTS_KEY, BATCH_UPCOMING_KEY
 from src.pipeline.image_performance import ImagePerformanceTrace, observe_cleanup
+from src.pipeline.lora_presence import missing_at_start
 from src.pipeline.njr_core_v26 import thaw_json
 from src.utils.file_io import build_safe_image_name
 
@@ -74,6 +75,14 @@ class StageRunContext:
     image_stage_executions: int = 0
     requested_image_count: int | None = None
     returned_base_images: int | None = None
+
+    def __post_init__(self) -> None:
+        # A LoRA file removed after the job was queued is named in the job's result (PC history and phone).
+        from src.video.after_clip import STEP_WARNINGS_KEY  # the video package is heavy
+
+        stages = [job.stage_name for job in getattr(self.plan, "jobs", ())]
+        if notice := missing_at_start(self.njr, self.image_backend_id, stages):
+            self.metadata[STEP_WARNINGS_KEY] = [notice]
 
     def record_image_outputs(self, stage: str, paths: list[str]) -> None:
         if stage == self.final_image_stage:

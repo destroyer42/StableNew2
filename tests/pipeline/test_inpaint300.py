@@ -360,3 +360,22 @@ def test_corrupt_frozen_input_never_calls_backend(prepared, tmp_path, monkeypatc
     )
     assert result is None
     generate.assert_not_called()
+
+
+def test_a_masked_edit_names_a_lora_that_is_not_on_the_pc(prepared, tmp_path, monkeypatch):
+    """LORA-FITS-2: the same checkpoint, so only the file's absence leaves a LoRA out."""
+
+    from src.pipeline import lora_presence
+
+    folder = tmp_path / "loras"
+    folder.mkdir()
+    (folder / "kept_style.safetensors").write_bytes(b"x")
+    monkeypatch.setattr(lora_presence, "lora_folders", lambda: (folder,))
+    words = "flowers <lora:gone_style:0.8> <lora:kept_style:0.5>"
+
+    preview = prepared.prepare(settings=edits.MaskEditSettings(words, 0.55, 8, 24))
+
+    assert "gone_style" not in preview.job.positive_prompt
+    assert "<lora:kept_style:0.5>" in preview.job.positive_prompt
+    assert ("LoRA", "gone_style") in preview.left_out
+    assert "gone_style" in preview.job.extra_metadata["extras_left_out_notice"]

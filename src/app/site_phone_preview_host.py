@@ -737,4 +737,5 @@ class PhonePreviewHost:
             preview.require_queueable()
 
         require_current()
+        left_out = {**left_out, **preview.left_out}
         return PhonePreviewInput(path.name, (preview.job,), require_current, left_out=left_out)

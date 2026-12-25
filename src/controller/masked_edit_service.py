@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.controller.app_controller_services.switched_model_extras import (
+    left_out_notice,
+    switched_model_texts,
+)
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.review_batch_service import require_history_iterate_identity
 from src.image_backends.forge_zimage_profile import validate_zimage_njr
@@ -22,6 +26,7 @@ from src.image_backends.operation_compatibility import (
     require_njr_operation,
 )
 from src.image_backends.sdxl_target import OP_MASKED_INPAINT, OP_OUTPAINT
+from src.pipeline.batch_extras_fit import LEFT_OUT_NOTICE_KEY
 from src.pipeline.image_edit_inputs import EDIT_OPERATION_KEY, KEY, freeze_inputs, verified_inputs
 from src.pipeline.image_engine_choice import picture_work_engine
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -59,6 +64,8 @@ class MaskEditSettings:
 class MaskEditPreview:
     job: NormalizedJobRecord
     source_path: str
+    #: LoRAs left out of the job's words, as ``(kind, name) -> reason``.
+    left_out: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
     def require_queueable(self) -> None:
         stage = self.job.config["img2img"]
@@ -252,11 +259,15 @@ def build_frozen_edit_preview(
     seed = -1 if seed is None else seed
     stage["seed"] = config["seed"] = seed
     config.setdefault("txt2img", {})["seed"] = seed
+    # The same checkpoint took these words when the picture was made; a LoRA whose file has gone since is named.
+    (negative, prompt), left_out = switched_model_texts(
+        model, model, [str(baseline.get("negative_prompt") or ""), prompt.strip()], config
+    )
     artifact_id = f"sha256:{lineage_sha(frozen)}"
     source_item = ReprocessSourceItem(
         input_image_path=source["path"],
-        prompt=prompt.strip(),
-        negative_prompt=str(baseline.get("negative_prompt") or ""),
+        prompt=prompt,
+        negative_prompt=negative,
         model=model,
         vae=baseline.get("vae"),
         config=config,
@@ -291,13 +302,14 @@ def build_frozen_edit_preview(
                 else {}
             ),
             **(extra_metadata or {}),
+            **({LEFT_OUT_NOTICE_KEY: left_out_notice(left_out)} if left_out else {}),
         },
     )
     job = plan.jobs[0]
     require_njr_operation(job)
     validate_zimage_njr(job)  # a size it cannot take is said at Preview, not after queueing
     verified_inputs(job.config["img2img"], job.input_image_paths[0], check_original=True)
-    return MaskEditPreview(job, source_path)
+    return MaskEditPreview(job, source_path, left_out)
 
 
 def keeps_painted_part(controller: Any) -> bool:
