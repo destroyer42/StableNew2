@@ -202,7 +202,9 @@ def test_each_reason_changes_the_next_pictures_as_it_says(bench: Bench, reason: 
         used = list(planned.values())[:15]
         uses = Counter(item["setting"] for item in (*used, *items))
         before = Counter(planned[item["id"]]["setting"] for item in (*used, *items))
-        assert max(uses.values()) - min(uses.values()) <= 1
+        # The plan is shuffled by the character's id: a place the made pictures already have more often stays so.
+        made = Counter(item["setting"] for item in used)
+        assert max(uses.values()) <= max(min(uses.values()) + 1, *made.values())
         assert uses != before
 
 

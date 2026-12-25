@@ -153,9 +153,8 @@ def test_a_guided_correction_gives_the_real_reason(
     advice, *_others = recommend(finding(source, None, category), targets, resources)
     assert advice.action is action and not advice.eligible and why(stage) in advice.reason
 
-    draft = GuidedReprocess(
-        source, action, category, None, KLEIN, "comfyui", "face_yolov8n.pt", resources
-    )
+    detector = "hand_yolov8n.pt" if action is Action.HANDS else "face_yolov8n.pt"
+    draft = GuidedReprocess(source, action, category, None, KLEIN, "comfyui", detector, resources)
     preview = prepare_review_batch(
         SimpleNamespace(extract_reprocess_baseline=lambda _path: baseline),
         image_paths=[str(picture)],
