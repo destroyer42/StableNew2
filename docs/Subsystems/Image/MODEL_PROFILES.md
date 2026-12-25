@@ -152,7 +152,7 @@ and omits distilled guidance from the Forge payload. v2 (LIMITS-IMAGE, F1, 2026-
 - The Qwen-Image 2.1 int8 and 2.1 Turbo int8 profiles retain their exact pinned assets and nodes.
 - **LoRAs (2026-12-20, not GPU-tested):** fresh work freezes 2.1/Turbo v3 (graph 1.2.0) and 20B v5 (1.4.0): up to three LoRAs, strength above 0 up to 2, as `LoraLoaderModelOnly` before sampling; tags are cut from encoder text; without a LoRA the graph equals the older one. Metadata must name the model ("Qwen 2.1" counts); 2.1/Turbo and 20B do not mix. "Qwen" or `qwen_image_2` (a trainer's label naming no model; 20B refuses it) fits 2.1 at 4096 wide; 3072 proves nothing (Edit too): add a `.civitai.info`. ComfyUI only logs a wrong shape, so dispatch checks the header (`comfy_qwen_image_lora.py`).
 - **Sizes (LIMITS-IMAGE, 2026-12-07):** from 2.1 and Turbo v2 (graph 1.1.0) and 20B v4 (graph 1.3.0) on, any multiple of 16 from 256 to 2752 a side, with a Preview warning (`image_setting_untested`) above the listed sizes; none of those has run. A profile at CFG 1 accepts no negative prompt.
-- **8 steps (2026-12-24):** 20B v6 (graph 1.5.0) defaults to 8 steps: pinned Lightning LoRA, CFG 1, shift 3, no negative prompt (notice, never silent). 10 to 50 steps make v5's graph. CFG, shift and the step LoRA follow the count; the file is needed at 8 steps only, is hidden in LoRA pickers and does not count toward the three. Owner-rated at 1328x1328 without other LoRAs only.
+- **8 steps (2026-12-24):** 20B v6 (graph 1.5.0) defaults to 8 steps: pinned Lightning LoRA, CFG 1, shift 3, no negative prompt (notice, never silent). 10 to 50 steps make v5's graph. The LoRA file is needed at 8 steps only, is hidden in LoRA pickers and does not count toward the three. Owner-rated at 1328x1328 without other LoRAs only.
 - `qwen_image_20b_fp8` v1 admits the standalone 60-block, unscaled E4M3 Qwen-Image DiT layout. The NJR freezes
   the selected checkpoint name and profile reference. Comfy readiness checks the selected file and dependencies
   at Preview. Dispatch verifies the file's header again and records its SHA-256 alongside the pinned encoder and VAE.
@@ -163,12 +163,11 @@ and omits distilled guidance from the Forge payload. v2 (LIMITS-IMAGE, F1, 2026-
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
 - `qwen_image_20b_fp8` **v2** (LIM-QWEN; graph `qwen_image_20b_fp8_t2i` 1.1.0) admits the model card's 1328x1328 (default), 1664x928,
   928x1664, 1584x1056 and 1056x1584, v1's seven 1-megapixel sizes, and 10 to 50 steps (default 20; the card's example uses 50; not
-  measured). Negative prompt, cfg 4, Euler/Simple and shift 3.1 are as in v1 (20 fixed steps, graph 1.0.0). **v3** (graph 1.2.0)
-  adds 1472x1136 and 1136x1472, the card's 4:3 sizes rounded to 16. A stored job replays on its own version. No physical
-  run yet; the plan is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
+  measured). The rest is as in v1 (20 fixed steps, graph 1.0.0). **v3** (graph 1.2.0)
+  adds 1472x1136 and 1136x1472, the card's 4:3 sizes rounded to 16. A stored job replays on its own version.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB
-  free VRAM and 28 GiB free RAM; below them the job is warned about and runs (owner decision 2026-11-28). Physical qualification is pending and requires owner authorization.
+  free VRAM and 28 GiB free RAM; below them the job is warned about and runs (owner decision 2026-11-28).
 
 ### 2.3 Klein Base 9B and other FLUX layouts (no profile)
 
