@@ -9,8 +9,6 @@ own notes box to every item.
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; its clips are judged for the person.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import hashlib
 import json
 import re
@@ -20,7 +18,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task, validate_spec
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA, validate_spec
 from tools.qualification.cont5_identity import graphs as graphs_mod
 from tools.qualification.cont5_identity import join as join_mod
 from tools.qualification.cont5_identity import plan as plan_mod
@@ -223,7 +222,12 @@ def leak_problems(sitting_dir: Path) -> list[str]:
 def register(spec_path: Path, rating_folder: Path) -> Path:
     """Register a built sitting for the phone's "To rate" tab (a file in the rating folder; the app syncs it)."""
 
-    return register_rating_task(json.loads(spec_path.read_text(encoding="utf-8")), rating_folder)
+    return register_checked(
+        json.loads(spec_path.read_text(encoding="utf-8")),
+        rating_folder,
+        on_purpose="none",
+        no_prompt="these clips are judged for the person in them",
+    )
 
 
 # ------------------------------------------------------------------ reading the answers

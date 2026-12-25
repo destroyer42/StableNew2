@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
+from src.video import rating_set_rules as rules
 from src.video.video_eval_rating_task import SCHEMA, validate_spec
-from tools import rating_set_rules as rules
 from tools.review_gateway_rating import main
 
 
@@ -140,7 +140,14 @@ def test_each_sitting_builder_shows_a_prompt_or_says_why_not() -> None:
     silent = []
     for path in sorted(qualification.glob("*/sitting*.py")):
         text = path.read_text(encoding="utf-8")
-        said = ('"context"', "on purpose", "Rating-set rules:", "originals", "cls1_sittings.")
+        said = (
+            '"context"',
+            "on purpose",
+            "Rating-set rules:",
+            "originals",
+            "no_prompt=",
+            "cls1_sittings.",
+        )
         if not any(word in text for word in said):
             silent.append(f"{path.parent.name}/{path.name}")
     assert not silent

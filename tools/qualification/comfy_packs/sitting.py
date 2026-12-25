@@ -104,7 +104,9 @@ def build_sets(
     if key_file.resolve().is_relative_to(folder.resolve()):
         raise SittingRefused("the key has to be kept apart from the pictures")
     digest = plan_mod.plan_digest(plan)
-    good = {pair["pair"] for pair in checked["pairs"] if pair["ok"]}
+    good = {
+        pair["pair"] for pair in checked["pairs"] if pair["ok"] and not pair.get("no_embedding")
+    }
     units = sorted(
         (ident for ident in plan_mod.part_of(plan, part)["pairs"] if ident in good),
         key=lambda ident: _neutral(0, "comfy-packs", f"{digest}-{ident}"),

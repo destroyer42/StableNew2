@@ -10,6 +10,9 @@ and nothing else is changed (no ratings, ledger or evidence are written here; re
 sheets belongs to IG-8; the evidence a batch leaves is ``outcome.py``). The clips are the output files that the batch's
 completed jobs recorded, read through the same reader the Rate lane uses.
 
+The sitting passes the checks every rating set passes (``rating_set_rules``). A pair with no visible difference is
+left out and counted in the instructions; a batch records no prompt per output, which a line there says.
+
 Convention, so a harness can read the answers back:
 
 - ``sitting == "scores"`` (also the default): one item per output file in plan order, one clip, an Overall score 1-5.
@@ -26,7 +29,6 @@ so a restart that finishes the same batch again changes nothing. This module has
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import re
 from collections.abc import Callable, Sequence
@@ -35,11 +37,8 @@ from pathlib import Path
 from typing import Any
 
 from src.app.batch_inbox.schema import BatchFile
-from src.video.video_eval_rating_task import (
-    SCHEMA,
-    RatingSpecError,
-    register_rating_task,
-)
+from src.video.rating_set_rules import alike_items, register_checked
+from src.video.video_eval_rating_task import SCHEMA, RatingSpecError
 
 logger = logging.getLogger(__name__)
 
@@ -168,7 +167,7 @@ class BatchRatingSittings:
             "title": one_line(batch.label, _TITLE_LIMIT) or batch.batch_id[:_TITLE_LIMIT],
             "kind": sitting,
             "instructions": _instructions(batch.reason, sitting),
-            "created_at": self._created_at(folder / f"{task_id}.json"),
+            "created_at": self._clock().isoformat(timespec="seconds"),
             "root": str(folder / ANSWER_FOLDER),
             "criteria": _criteria(sitting) + ([_verdict_criterion()] if batch.capability else []),
             "items": items,
@@ -178,8 +177,18 @@ class BatchRatingSittings:
             },
         }
         try:
-            register_rating_task(spec, folder)
-        except RatingSpecError:
+            if sitting == _PAIRS and not self._leave_out_alike(spec):
+                logger.warning(
+                    "Inbox batch %s has no pair with a visible difference to rate", batch.batch_id
+                )
+                return None
+            register_checked(
+                spec,
+                folder,
+                on_purpose="not stated by the batch",
+                no_prompt="a finished batch keeps none with its pictures",
+            )
+        except (RatingSpecError, OSError):
             logger.warning(
                 "The To Rate sitting of inbox batch %s was not registered",
                 batch.batch_id,
@@ -188,13 +197,17 @@ class BatchRatingSittings:
             return None
         return task_id
 
-    def _created_at(self, registered: Path) -> str:
-        """A sitting that is already registered keeps its time, or the same content would count as other content."""
+    @staticmethod
+    def _leave_out_alike(spec: dict[str, Any]) -> bool:
+        """Drop the pairs nobody can tell apart and say how many; ``False`` when none is left."""
 
-        try:
-            return str(json.loads(registered.read_bytes())["created_at"])
-        except (OSError, ValueError, KeyError, TypeError):
-            return self._clock().isoformat(timespec="seconds")
+        alike = alike_items(spec)
+        if alike:
+            spec["items"] = [item for item in spec["items"] if item["item_id"] not in alike]
+            spec["instructions"] += (
+                f" {len(alike)} pair(s) left out: the two pictures show no visible difference."
+            )
+        return bool(spec["items"])
 
     def _outputs(self, job_ids: Sequence[str]) -> list[str]:
         found: list[str] = []

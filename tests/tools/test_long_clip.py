@@ -271,7 +271,7 @@ def test_all_trials_produce_a_report_and_one_neutral_sitting(plan, completed, tm
     with pytest.MonkeyPatch.context() as patch:
         calls = []
         patch.setattr(
-            sitting, "register_rating_task", lambda data, folder: calls.append(data) or folder
+            sitting, "register_checked", lambda data, folder, **_: calls.append(data) or folder
         )
         sitting.register_sitting(
             plan, completed, tmp_path / "sitting", tmp_path / "keys", tmp_path / "fake"
@@ -349,7 +349,7 @@ def test_invalid_sittings_refused_even_with_an_existing_spec(
         pytest.fail("invalid sitting must never build or register")
 
     monkeypatch.setattr(sitting, "build_sitting", forbidden)
-    monkeypatch.setattr(sitting, "register_rating_task", forbidden)
+    monkeypatch.setattr(sitting, "register_checked", forbidden)
     with pytest.raises(ValueError):
         sitting.register_sitting(plan, results, sitting_dir, keys, tmp_path / "fake")
     (tmp_path / "plan.json").write_text(json.dumps(plan))

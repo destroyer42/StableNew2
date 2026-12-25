@@ -7,8 +7,6 @@ and the arm stays in ``sittings/<task_id>.key.json`` in the study folder, never 
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions carry the question and the pose is what is judged.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import hashlib
 import shutil
 from collections.abc import Sequence
@@ -167,9 +165,14 @@ def _schema() -> str:
 
 def _register(spec: dict[str, Any], rating_folder: Path | None) -> Path:
     from src.app.review_gateway_ratings import default_rating_folder
-    from src.video.video_eval_rating_task import register_rating_task
+    from src.video.rating_set_rules import register_checked
 
-    return register_rating_task(spec, rating_folder or default_rating_folder())
+    return register_checked(
+        spec,
+        rating_folder or default_rating_folder(),
+        on_purpose="none",
+        no_prompt="these pictures are judged for the layout they were asked to follow",
+    )
 
 
 def task_ids(workspace: Any) -> Sequence[str]:

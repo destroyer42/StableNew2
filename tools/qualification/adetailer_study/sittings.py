@@ -7,8 +7,6 @@ order says nothing about strength. At most 16 pictures per sitting.
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; the questions are about faults visible in the picture itself.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
@@ -16,7 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA
 from tools.qualification.adetailer_study.study import (
     MAX_PER_SITTING,
     STUDY_ID,
@@ -152,7 +151,12 @@ def _register(
             "items": [item for item, _key in chunk],
             "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
         }
-        register_rating_task(spec, rating_folder)
+        register_checked(
+            spec,
+            rating_folder,
+            on_purpose="none",
+            no_prompt="these pictures are judged for faults you can see",
+        )
         atomic_write_json(
             study.root / "sittings" / f"{task_id}.key.json",
             {"kind": kind, "phase": phase, "items": {item["item_id"]: key for item, key in chunk}},

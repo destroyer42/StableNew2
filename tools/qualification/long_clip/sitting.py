@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; its clips are judged against their start picture.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import json
 import math
 from collections.abc import Callable, Mapping
@@ -12,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task, validate_spec
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA, validate_spec
 from tools.qualification.bernini_trial.plan import SourceRefused, file_sha256
 from tools.qualification.bernini_trial.sittings import _neutral, neutral_encode
 from tools.qualification.long_clip import plan as plan_mod
@@ -222,4 +221,9 @@ def register_sitting(
         if not path.is_file() or file_sha256(path) != digest:
             raise ValueError("sitting spec or media changed; preserve evidence and do not register")
     spec = json.loads((folder / "rating_set.json").read_text(encoding="utf-8"))
-    return register_rating_task(spec, rating_folder)
+    return register_checked(
+        spec,
+        rating_folder,
+        on_purpose="none",
+        no_prompt="these clips are judged against their start picture",
+    )

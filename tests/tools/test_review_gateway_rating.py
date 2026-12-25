@@ -261,7 +261,7 @@ def test_a_set_already_prepared_still_opens(
     args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
     # Prepared before the rule: no line says what is on purpose.
     with monkeypatch.context() as before:
-        before.setattr("tools.review_gateway_rating.require_context", lambda *_args: None)
+        before.setattr("src.video.rating_set_rules.require_context", lambda *_args: None)
         assert main([*args, "--task-id", "ck-old", "--prepared"]) == 0
 
     assert main([*args, "--task-id", "ck-old"]) == 0

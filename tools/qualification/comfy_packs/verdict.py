@@ -46,6 +46,9 @@ def judge(
     """``pairs``: the planned pairs whose job uses the feature. ``not_rated``: good pairs no set was built from."""
 
     family, stage, feature = row
+    # A pair with none of its embeddings installed compares nothing: it counts neither way.
+    planned = len(pairs)
+    pairs = [p for p in pairs if not checked[p["id"]].get("no_embedding")]
     fell_out = [p["id"] for p in pairs if not checked[p["id"]]["ok"]]
     good = [
         p
@@ -91,7 +94,8 @@ def judge(
         "feature": feature,
         "verdict": state,
         "reason": reason,
-        "planned_pairs": len(pairs),
+        "planned_pairs": planned,
+        "pairs_left_out": planned - len(pairs),
         "pairs_that_count": len(good),
         "answered": len(given),
         "forge_points": points,
@@ -137,6 +141,7 @@ def verdict(
         "packs_in_the_plan": len(plan["pairs"]),
         "pairs_rated": len(answered),
         "pairs_not_chosen": len(not_rated),
+        "pairs_left_out": sum(bool(pair.get("no_embedding")) for pair in checked["pairs"]),
     }
 
 
@@ -144,6 +149,10 @@ def in_words(found: Mapping[str, Any]) -> list[str]:
     lines = [
         f"{found['pairs_rated']} pairs were rated; {found['pairs_not_chosen']} good pairs were not chosen for a set."
     ]
+    if found["pairs_left_out"]:
+        lines.append(
+            f"{found['pairs_left_out']} pairs were left out: none of their embeddings is installed."
+        )
     for row in found["rows"]:
         note = " (needs no row: StableNew does this step itself)" if row["needs_no_row"] else ""
         name = f"{row['family']} / {row['stage']} / {row['feature']}"
