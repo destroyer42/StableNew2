@@ -256,11 +256,10 @@ A packs × models batch (N5) writes many run folders but was queued as one thing
 
 ### 3.4 Review sections (PHONE-FAST)
 
-The home screen lists one folder per source: Pipeline runs, Learning runs, Reprocess and rework, Movie clips, Test runs,
-Other. The PC derives the category from the top output folder and kind (a learning output stays under Learning; any other
-video is a movie clip) and sends only the id (`source`, to a gateway listing `item_source`). A rework result takes its
-original's section. A picture sent from the phone is in "Sent from the phone" (`phone`; only to a gateway listing
-`item_source_phone`, else Other). Items published earlier are named once from the publish ledger (`item_sources`); until then they are Other.
+Home lists one folder per source: Pipeline, Learning, Reprocess and rework, Movie clips, Test runs, Sent from the phone,
+Other. The PC takes it from the top output folder and kind (a learning output stays under Learning; any other video is a
+movie clip) and sends only the id (`source`, to a gateway listing `item_source`; `phone` needs `item_source_phone`, else
+Other). A rework result takes its original's section. Earlier items are named once from the ledger (`item_sources`).
 
 - `GET /api/sections?<id>=<stamp>` returns per non-empty section `total`, `unreviewed`, `new`. `new` counts arrivals since
   the stamp (the gateway's time when this phone last opened it); a never-opened section counts what is left to review.

@@ -6,8 +6,8 @@ from threading import Event
 
 import pytest
 
-from src.app.review_gateway_client import GatewayClient
 from src.app.phone_control.file_upload import FOLDER
+from src.app.review_gateway_client import GatewayClient
 from src.app.review_gateway_publish import source_of
 from tests.app.test_review_gateway_sync import RUN, Env
 from tests.helpers.review_gateway_fakes import SECRET

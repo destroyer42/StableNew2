@@ -9,13 +9,17 @@ from __future__ import annotations
 
 import io
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PIL.Image import Image as Picture
 
 EXIT_NOT_ONE_FRAME = 11
 EXIT_SIZE = 12
 EXIT_MEMORY = 13
 
 
-def _to_srgb(image, profile: bytes):
+def _to_srgb(image: Picture, profile: bytes) -> Picture:
     """``image`` (RGB) in sRGB, from the RGB profile it came with (a phone's Display P3, say). The pixels stay as
     they are for a profile that cannot be used."""
 
