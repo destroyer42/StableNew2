@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.review_gateway_service.test_lane_hold import send
+
 
 @pytest.fixture
 def world(rig):
@@ -47,7 +49,7 @@ def counted(rig) -> int:
 @pytest.mark.parametrize("verdict", ["keep", "delete", "hold"])
 def test_the_count_on_the_filter_is_what_the_stream_gives_after_rating(world, verdict):
     assert counted(world) == stream(world)["totals"]["todo"] == 2
-    assert world.decide(world.picture, verdict).is_success
+    assert send(world, world.picture, verdict).is_success  # a hold names its lane
     assert counted(world) == stream(world)["totals"]["todo"] == 1
     assert world.decide(world.clip, "keep").is_success  # a clip changes neither
     assert counted(world) == stream(world)["totals"]["todo"] == 1
