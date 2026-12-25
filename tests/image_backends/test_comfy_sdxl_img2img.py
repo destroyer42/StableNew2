@@ -306,8 +306,15 @@ def test_the_stage_negative_wins_and_the_adjustment_is_added() -> None:
     )
 
 
+def test_a_job_with_the_prompt_steps_sends_no_job_negative_from_img2img_as_forge() -> None:
+    marked = {PROMPT_STEPS_KEY: PROMPT_STEPS_VERSION}
+    assert img2img_negative({}, "job", marked) == ""
+    assert img2img_negative({"negative_adjust": "more"}, "job", marked) == "more"
+    assert img2img_negative({"negative_prompt": "own"}, "job", marked) == "own"
+
+
 @pytest.mark.parametrize("switch", [True, False])
-def test_img2img_adds_the_global_negative_terms_only(switch: bool) -> None:
+def test_img2img_adds_the_global_negative_terms_only_whatever_the_switch(switch: bool) -> None:
     texts = resolve_sdxl_prompts(
         "a castle",
         "blurry",
@@ -317,7 +324,7 @@ def test_img2img_adds_the_global_negative_terms_only(switch: bool) -> None:
         stage="img2img",
     )
     assert "global_positive_prompt_term" not in texts.positive
-    assert ("global_negative_prompt_term" in texts.negative) is switch
+    assert "global_negative_prompt_term" in texts.negative  # Forge's request never sees the switch
 
 
 # -- admission -----------------------------------------------------------------------------------------------------

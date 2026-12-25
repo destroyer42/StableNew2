@@ -4,6 +4,7 @@ import random
 import string
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from src.utils.image_metadata import (
@@ -16,6 +17,8 @@ from src.utils.image_metadata import (
     read_image_metadata,
     resolve_model_vae_fields,
     resolve_prompt_fields,
+    resolve_rework_baseline,
+    resolve_scene_prompt,
     write_image_metadata,
 )
 
@@ -223,3 +226,40 @@ def test_build_payload_from_manifest_preserves_prompt_and_model_fields(tmp_path:
     assert payload["stage_manifest"]["final_prompt"] == "final prompt"
     assert payload["stage_manifest"]["model"] == "modelA"
     assert payload["stage_manifest"]["vae"] == "vaeA"
+
+
+SENT = {
+    "final_prompt": "a cat, embedding:Style_A",
+    "final_negative_prompt": "blurry, (embedding:neg_b:1.2)",
+}
+BARE = ("a cat, Style_A", "blurry, (neg_b:1.2)")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"stage_manifest": {"stage": "txt2img", **SENT}},
+        {"generation": SENT},
+        {  # the operator wrote ComfyUI's form
+            "stage_manifest": {
+                "stage": "txt2img",
+                "original_prompt": SENT["final_prompt"],
+                "original_negative_prompt": SENT["final_negative_prompt"],
+            }
+        },
+    ],
+)
+def test_a_prompt_recorded_on_comfyui_is_reused_without_its_embedding_prefix(payload: dict) -> None:
+    assert resolve_prompt_fields(payload) == BARE
+    assert resolve_rework_baseline(payload)[:2] == BARE
+
+
+def test_a_picture_with_a_face_pass_is_reused_without_the_embedding_prefix() -> None:
+    face = "embedding:Face_C, a face"
+    payload = {
+        "stage_manifest": {"stage": "adetailer", "final_prompt": face},
+        "stage_history": [{"stage": "txt2img", **SENT}],
+    }
+    assert resolve_rework_baseline(payload)[:2] == BARE
+    # An older clip names the face pass's prompt as it was sent.
+    assert resolve_scene_prompt(payload, face) == BARE[0]

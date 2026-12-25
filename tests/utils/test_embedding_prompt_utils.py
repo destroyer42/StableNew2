@@ -8,7 +8,18 @@ from src.utils.embedding_prompt_utils import (
     render_embedding_reference,
     serialize_embedding_entries,
     strip_embedding_entries,
+    without_comfy_embedding_prefix,
 )
+
+
+def test_comfyuis_prefix_leaves_the_name_and_its_weight():
+    text = "a cat, embedding:Style_A, (embedding:sub/neg.pt:1.2), Embedding:b"
+    assert without_comfy_embedding_prefix(text) == "a cat, Style_A, (sub/neg.pt:1.2), b"
+
+
+def test_other_text_with_the_word_embedding_stays():
+    text = "<embedding:Style_A>, (<embedding:b>:0.8), my_embedding:x, embedding: a word, embedding"
+    assert without_comfy_embedding_prefix(text) == text
 
 
 class TestRenderEmbeddingReference:
