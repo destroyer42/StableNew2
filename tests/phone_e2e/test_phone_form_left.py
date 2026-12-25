@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import hook, open_action, wait_for
 from tests.phone_e2e.test_clip_lab import latest, paired, publish_engines, summary
 from tests.phone_e2e.test_continue_clip import actions
+from tests.phone_e2e.test_pc_away import publish_catalog
 from tests.phone_e2e.test_prompt_edit import (
     NEGATIVE,
     POSITIVE,
@@ -118,6 +119,8 @@ def test_try_again_reopens_the_clip_form_with_what_was_asked(phone, gateway) -> 
     queued = wait_for(lambda: actions(gateway, "queue"), what="the waiting clip", page=phone)[0]
     asked = queued["action_request"]["params"]
     gateway.acknowledge(queued["record_id"], "refused", reason_code="queue_unavailable")
+    # Try again needs the PC's published choices; before the form opens they would read as PC away.
+    publish_catalog(gateway)
 
     phone.goto("/#/requests")
     phone.reload()
