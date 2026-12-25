@@ -59,6 +59,7 @@ request. Buttons do not need any.
 - [Steps](image/steps.md): How many rounds the model takes to turn noise into the picture.
 - [Upscaler](image/upscale.md): The method that enlarges a finished picture.
 - [Movie clip mode](motion/movie-clips.md): How the list becomes one clip.
+- [Rating History](ratings/history.md): Every set ever sent to the phone to rate, newest first, and what came of it in one sentence.
 - [Pictures and Clips](recipes/tabs.md): Shows one kind of recipe at a time: Pictures or Clips.
 - [Clip upscale](video/clip_upscale.md): Doubles the width and height of a finished clip.
 - [Deflicker](video/deflicker.md): Reduces quick changes in brightness from one frame to the next in a finished clip.

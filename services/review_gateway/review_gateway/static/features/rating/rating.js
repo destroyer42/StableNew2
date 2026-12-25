@@ -2,7 +2,9 @@
 // markup.
 
 import { api } from "../../core/api.js";
-import { el, show } from "../../core/dom.js";
+import { el, show, toast } from "../../core/dom.js";
+import { button } from "../../core/kit/button.js";
+import { snackbar } from "../../core/kit/snackbar.js";
 import { t } from "../../core/labels.js";
 import { route as openRoute } from "../../core/router.js";
 import { flush, setsOnPhone, waitingFor } from "./answers.js";
@@ -57,8 +59,8 @@ export const toRate = () =>
 const groups = [
   ["To rate", ["refused", "partly", "open"]],
   [t("rating.on_way_heading"), ["submitted"]],
-  ["Done", ["done"]],
 ];
+let doneOpen = false; // the list is drawn again when something changes: "Done" stays as it was left
 
 // Where the set is (RATING-LOOP-2). "The PC has it" needs the gateway's own word for it: a set that is only ``done``
 // (rated on the PC, or from a gateway that does not say) keeps the plain wording.
@@ -95,6 +97,35 @@ function card(task) {
     task.state === "refused" ? el("p", { class: "error", text: REFUSALS[task.reason_code] || "not accepted" }) : null,
     task.note ? el("p", { class: "muted", text: task.note }) : null,
   ]);
+}
+
+// TO-RATE-HISTORY: a finished set can be put away by hand. The History keeps it.
+async function putAway(task, archived, view) {
+  try {
+    await api(`/api/rating/tasks/${encodeURIComponent(task.task_id)}/archive`, { archived });
+  } catch (error) {
+    toast(t(error.offline ? "core.offline" : "rating.archive_failed"));
+    return;
+  }
+  if (archived) snackbar({ text: t("rating.archived"), onUndo: () => putAway(task, false, view) });
+  if (view.alive()) await showList(view, true).catch(() => {}); // the list on screen stays when it cannot be read
+}
+
+// Folded, with its count; opened, the sets of the last few days (the gateway says which those are).
+function doneGroup(tasks, view) {
+  const recent = tasks.filter((task) => task.recent !== false);
+  const older = tasks.length - recent.length;
+  const node = el("details", { hook: "rating.done" }, [
+    el("summary", { text: t("rating.done", { n: tasks.length }) }),
+    ...recent.flatMap((task) => [
+      card(task),
+      button({ text: t("rating.archive"), kind: "quiet", hook: "rating.archive", onClick: () => putAway(task, true, view) }),
+    ]),
+    older ? el("p", { class: "muted", text: counted("older", older), hook: "rating.older" }) : null,
+  ]);
+  node.open = doneOpen;
+  node.addEventListener("toggle", () => (doneOpen = node.open));
+  return node;
 }
 
 // TO-RATE-FLOW: the PC's own reason why nothing is there, or that a set is on its way beside the open ones.
@@ -144,11 +175,15 @@ async function showList(view, again = false) {
     if (!found.length) continue;
     nodes.push(el("h2", { class: "section-title", text: heading }), ...found.map(card));
   }
+  const done = tasks.filter((task) => task.state === "done");
+  if (done.length) nodes.push(doneGroup(done, view));
   // "Done" and "on their way" sets stay listed below, but there is nothing to rate then either.
   const left = tasks.some((task) => ["refused", "partly", "open"].includes(task.state));
   if (!left && (outlook || !nodes.length)) nodes.unshift(el("p", { class: "muted", text: emptyText(outlook), hook: "rating.empty" }));
   else if (left && outlook && outlook.preparing && !outlook.away_since)
     nodes.unshift(el("p", { class: "muted", text: preparingText(outlook), hook: "rating.preparing" }));
+  const toHistory = () => (location.hash = "#/rate-history");
+  nodes.push(el("button", { type: "button", class: "wide", text: t("rating.history"), onclick: toHistory, hook: "rating.history" }));
   show("To rate", true, ...nodes);
 }
 
