@@ -1,12 +1,13 @@
 """The owner's prompt packs on ComfyUI against Forge. Every command takes ``--dry``, which starts and writes nothing.
 
-    python -m tools.qualification.comfy_packs plan --root DIR [--face-pass pack|off]
+    python -m tools.qualification.comfy_packs plan --root DIR [--face-pass pack|off] [--prompts [FILE]]
     python -m tools.qualification.comfy_packs run --root DIR --dry
     python -m tools.qualification.comfy_packs run --root DIR --part 1 --forge-profile forge.json --run --plan-digest D
     python -m tools.qualification.comfy_packs collect --root DIR
     python -m tools.qualification.comfy_packs sitting --root DIR --part 1 --key-dir KEYS
     python -m tools.qualification.comfy_packs verdict --root DIR --key-dir KEYS
 
+``--prompts`` gives every pair plain positive words (the kept file, or FILE) in place of the pack's own.
 ``--root`` and ``--key-dir`` must be outside the repository: they hold pack names, prompts, pictures and the key. A file
 named ``stop`` in ``--root`` ends a run after the current job.
 """
@@ -28,7 +29,7 @@ from tools.qualification.comfy_facepass.__main__ import (
     _load,
     _outside,
 )
-from tools.qualification.comfy_packs import checks, sitting
+from tools.qualification.comfy_packs import checks, plain, sitting
 from tools.qualification.comfy_packs import plan as plan_mod
 from tools.qualification.comfy_packs import run as run_mod
 from tools.qualification.comfy_packs import verdict as verdict_mod
@@ -44,6 +45,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--face-pass", choices=plan_mod.FACE_PASS, default="pack")
     p.add_argument("--part", type=int)
+    p.add_argument(
+        "--prompts",
+        type=Path,
+        nargs="?",
+        const=plain.KEPT_PROMPTS,
+        help="plan: plain positive words, one per line, in place of the packs' own",
+    )
     p.add_argument(
         "--forge-profile", type=Path, help="command, working_dir, env_overrides, endpoint"
     )
@@ -66,8 +74,9 @@ def _print_parts(plan: dict) -> None:
 def _plan(args: argparse.Namespace, source: plan_mod.PackSource | None = None) -> None:
     if (args.root / "plan.json").exists():
         raise plan_mod.PlanRefused(f"{args.root} has a plan; a plan is frozen")
+    prompts = plain.read_prompts(args.prompts) if args.prompts else None
     source = source or plan_mod.LivePacks(args.root.resolve() / "output")
-    plan = plan_mod.build_plan(source, face_pass=args.face_pass)
+    plan = plan_mod.build_plan(source, face_pass=args.face_pass, prompts=prompts)
     if not args.dry:
         args.root.mkdir(parents=True, exist_ok=True)
         atomic_write_json(args.root / "plan.json", plan, indent=1)
@@ -75,6 +84,8 @@ def _plan(args: argparse.Namespace, source: plan_mod.PackSource | None = None) -
         print(f"left out: {item['pack']}: {item['reason']}")
     print(f"{len(plan['pairs'])} packs in the plan, {len(plan['left_out'])} left out")
     _print_parts(plan)
+    total = round(sum(part["minutes"] for part in plan["parts"]), 1)
+    print(f"{len(plan['pairs'])} pairs, about {total} GPU minutes in all (calculated)")
     print("dry: nothing written" if args.dry else f"digest {plan_mod.plan_digest(plan)}")
 
 
