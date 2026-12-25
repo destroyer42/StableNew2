@@ -16,6 +16,7 @@ from src.conditioning.controlnet import enabled as controlnet_units_enabled
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.contracts import PackJobEntry
 from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
+from src.image_backends.comfy_zimage_profile import zimage_comfy_global_positive
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.forge_klein_profile import klein_selected
 from src.image_backends.forge_zimage_profile import zimage_selected
@@ -478,13 +479,12 @@ class PromptPackNormalizedJobBuilder:
         # compile policy normalizes values (negative, global terms, optimizer) that the adaptation manifest must still see.
         source_config = copy.deepcopy(cached_resolved)
         executable_config = copy.deepcopy(cached_resolved)
-        global_positive, global_positive_enabled = "", False
+        global_positive, global_positive_enabled = zimage_comfy_global_positive(
+            source_config, self._source_global_positive
+        )
         normalizations: list[dict[str, Any]] = []
         if zimage_selected(source_config):
-            # The exact profile's executor cannot apply global positive terms, so the compiler composes them (below),
-            # and inherited values the profile owns (sampling, CLIP skip, optimizer, global terms) are replaced by the
-            # profile's own in the *executable* configuration only. The source configuration, the saved PromptPack and
-            # the structured intent keep the operator's values for adaptation evidence.
+            # Values the profile owns change in the *executable* configuration only; the source keeps the operator's.
             global_positive, global_positive_enabled = self._source_global_positive(source_config)
             normalize_profile_owned_values(executable_config, normalizations)
             for section in (executable_config, executable_config.get("txt2img", {})):

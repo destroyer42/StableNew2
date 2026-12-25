@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from src.api import webui_runtime_identity as identity
+from src.gui.models.prompt_pack_model import PromptPackModel, PromptSlot
 from src.image_backends import comfy_zimage_graphs
 from src.image_backends.comfy_zimage_profile import (
     ZIMAGE_COMFY_FP8_V1,
     ZIMAGE_COMFY_PROFILES,
     ZImageComfyProfileError,
 )
+from src.image_backends.forge_zimage_profile import zimage_size_allowed
+from src.image_backends.model_policy import resolve_model_policy
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
 from src.pipeline.image_engine_choice import ENGINE_CHOICE_KEY
+from src.prompting.pack_target_readiness import assess_pack_readiness
+from tests.pipeline.test_animatediff_retirement import _builder, _entry
 
 P = ZIMAGE_COMFY_FP8_V1
 FORGE_NAME = P.forge.transformer.filename
@@ -118,3 +124,56 @@ def test_missing_files_are_named_and_never_fall_back_to_forge(
 def test_forges_entry_named_for_comfyui_is_refused_before_the_queue(engine: dict) -> None:
     with pytest.raises(ZImageComfyProfileError, match=r"marked \(Comfy\)"):
         require_image_admission(job(backend="comfyui"))
+
+
+@pytest.mark.parametrize(
+    ("setting", "model", "expected"),
+    [
+        ("webui", FORGE_NAME, (FORGE_NAME, "forge_webui")),
+        ("automatic", FORGE_NAME, (FORGE_NAME, "forge_webui")),
+        ("comfyui", FORGE_NAME, (P.model_name, "comfyui")),
+        ("automatic", P.model_name, (P.model_name, "comfyui")),
+    ],
+)
+def test_a_pack_compiles_to_the_same_words_and_settings_on_both_engines(
+    engine: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    model: str,
+    expected: tuple[str, str],
+) -> None:
+    engine["image_backend_default"] = setting
+    picture = {"model": model, "width": 768, "height": 1024, "steps": 30, "cfg_scale": 7}
+    builder = _builder(tmp_path, {"txt2img": {**picture, "negative_prompt": "blur"}})
+    monkeypatch.setattr(
+        builder._config_manager, "get_global_positive_prompt", lambda: "golden hour"
+    )
+    (record,) = builder.build_jobs([_entry()])
+    require_image_admission(record)
+    assert runs_on(record) == expected
+    assert record.positive_prompt == "golden hour, An angelic knight"
+    assert not record.negative_prompt
+    (stage,) = record.stage_chain
+    assert (record.width, record.height, stage.steps, stage.cfg_scale) == (768, 1024, 9, 1.0)
+    assert stage.sampler_name == "Euler"
+
+
+def test_a_pack_with_a_size_outside_the_range_is_marked_with_the_size_to_use() -> None:
+    picture = {"model": P.model_name, "width": 570, "height": 1000}
+    pack = PromptPackModel(
+        name="lantern",
+        slots=[PromptSlot(0, "a lantern")],
+        preset_data={"txt2img": picture},
+    )
+    readiness = assess_pack_readiness(
+        pack,
+        resolve_model_policy(P.model_name),
+        model_name=P.model_name,
+        backend_id="comfyui",
+        dirty=False,
+    )
+    assert readiness.size_offer is not None
+    asked, use = readiness.size_offer
+    assert asked == (570, 1000) and zimage_size_allowed(P.forge, *use)
+    assert any("570x1000 is not supported" in line for line in readiness.refusals)

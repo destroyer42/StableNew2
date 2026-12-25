@@ -106,6 +106,11 @@ from src.image_backends.comfy_sdxl_profile import (
 )
 from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
 from src.image_backends.comfy_warm_reuse import JobTimings
+from src.image_backends.comfy_zimage_leg import ZImageComfyLegMixin
+from src.image_backends.comfy_zimage_profile import (
+    is_zimage_comfy_selection,
+    validate_zimage_comfy_njr,
+)
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.image_backend_types import (
     COMFY_IMAGE_BACKEND_ID,
@@ -178,7 +183,9 @@ def _sdxl_graph(plan: SdxlComfyPlan) -> ComfySdxlGraph:
     return SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
 
 
-class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin, FacePassLegMixin):
+class ComfyImageBackend(
+    Ideogram46LegMixin, KleinComfyLegMixin, ZImageComfyLegMixin, QwenEditLegMixin, FacePassLegMixin
+):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -262,6 +269,11 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         ):
             self._validate_klein_comfy_njr(njr, list(stage_names))
+            return
+        if is_zimage_comfy_selection(
+            getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
+        ):
+            validate_zimage_comfy_njr(njr, list(stage_names))
             return
         if is_sdxl_comfy_selection(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
@@ -362,6 +374,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
             return self._execute_ideogram46(pipeline, request)
         if is_klein_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_klein_comfy(pipeline, request)
+        if is_zimage_comfy_selection(request.backend_options, request.selected_model):
+            return self._execute_zimage_comfy(pipeline, request)
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
             leg = self._execute_face_pass if request.stage_name == ADETAILER else self._execute_sdxl
             try:
