@@ -84,8 +84,8 @@ def check_carried(recipe: Any, intent: ImageRecipeIntent, record: NormalizedJobR
     for key, value in dict(getattr(recipe, "phone_values", None) or {}).items():
         if value is None or value is False or value == "":
             continue  # switched off: there is nothing to lose
-        if key == FACE_PASS_KEY and value is True:
-            continue  # checked above
+        if key == FACE_PASS_KEY and value is True and asks_face_pass(recipe, intent):
+            continue  # checked above; over a source it is not asked, so it is refused below
         held = _PHONE_STAGE_KEYS.get(key)
         if held is None or not same_setting(key, value, extra.get(held)):
             refuse(f"recipe's setting {key} = {value!r}")
