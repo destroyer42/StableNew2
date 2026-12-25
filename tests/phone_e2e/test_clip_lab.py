@@ -171,20 +171,29 @@ def test_a_filled_in_clip_form_survives_a_check_that_cannot_reach_the_pc(phone, 
     gateway.publish("one")
     publish_engines(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Make clip")
-    phone.get_by_role("button", name="2.1 s", exact=True).click()
-    expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
+    chips = phone.locator(".clip-chips button")
+
+    def lengths() -> list[str]:
+        return [text.strip() for text in chips.all_text_contents()]
+
+    wait_for(
+        lambda: "2.1 s" in lengths(), what=f"the engine's lengths, not {lengths()}", page=phone
+    )
+    length = chips.nth(lengths().index("2.1 s"))
+    length.click()
+    expect(length).to_have_attribute("aria-pressed", "true")
 
     phone.route("**/api/actions", lambda route: route.abort("internetdisconnected"))
     hook(phone, "flow.check").click()
 
     # Not the empty sheet for a request made while the PC is away, and nothing is called saved yet.
     expect(hook(phone, "flow.later")).to_be_visible(timeout=15_000)
-    expect(phone.get_by_text("saved on this phone", exact=False)).to_have_count(0)
+    expect(phone.locator("body")).not_to_contain_text("saved on this phone")
     hook(phone, "flow.back").click()
-    expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
-    expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
+    expect(hook(phone, "flow.check")).to_be_visible()  # the form again
+    expect(length).to_have_attribute("aria-pressed", "true")
 
     hook(phone, "flow.check").click()
     expect(hook(phone, "flow.later")).to_be_visible(timeout=15_000)

@@ -88,6 +88,10 @@ function row(entry, text, buttons, warnings = []) {
 
 const button = (text, onclick, hook) => el("button", { type: "button", text, onclick, hook });
 
+// A request built by a form of its own (a clip's variants, its settings version, the AI's help): the sheet opened by
+// "Try again" cannot rebuild those, so it would ask for something else than was refused.
+const fromForm = (entry) => Boolean(entry.variants || entry.assist || entry.settings_version);
+
 function entryRow(entry) {
   const forget = () => {
     dismiss(entry.record_id);
@@ -98,7 +102,7 @@ function entryRow(entry) {
     entry.state === "pending"
       ? [button("Cancel request", () => cancel(entry.record_id))]
       : [
-          entry.state === "refused" && usable() && !entry.control
+          entry.state === "refused" && usable() && !entry.control && !fromForm(entry)
             ? button("Try again", () => {
                 dismiss(entry.record_id);
                 badge();

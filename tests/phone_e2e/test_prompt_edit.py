@@ -461,14 +461,14 @@ def test_a_switch_the_pc_is_too_busy_for_keeps_the_words(phone, gateway) -> None
     open_review(phone, gateway)
     open_action(phone, "Edit prompt")
     prepared(gateway, unanswered(gateway, "prepare"))
-    phone.get_by_label("Prompt", exact=True).fill("a blue heron")
+    phone.locator("[data-prompt=positive]").fill("a blue heron")
 
     busy = {"status": 429, "content_type": "application/json", "body": '{"error": "rate_limited"}'}
     phone.route("**/api/actions", lambda route: route.fulfill(**busy))
-    phone.get_by_role("button", name="Rework this picture").click()
+    hook(phone, "prompt.mode-rework").click()
 
     hook(phone, "flow.back").click()  # the message alone, with only Close, cost the words
-    expect(phone.get_by_label("Prompt", exact=True)).to_have_value("a blue heron")
+    expect(phone.locator("[data-prompt=positive]")).to_have_value("a blue heron")
     phone.unroute("**/api/actions")
 
 

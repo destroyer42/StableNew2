@@ -100,7 +100,10 @@ export async function checkWithPc({
   const goBack = () => backButton(() => back());
   // ``sent``: the check that is still out; it is withdrawn first, and a check admits nothing.
   const keep = (sent) => {
+    let left = false; // a second tap while the check is being withdrawn must not queue the request twice
     const leave = async () => {
+      if (left) return;
+      left = true;
       if (sent) await api(`/api/actions/${sent}/cancel`, {}).catch(() => null);
       later();
     };
