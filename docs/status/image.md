@@ -4,7 +4,7 @@ Part of `STATUS.md`; the rules in its "Keeping this file true" cover this file.
 
 **Image** (`docs/Subsystems/Image/IMAGE_PIPELINE.md`, `docs/Subsystems/Image/MODEL_PROFILES.md`)
 
-- Forge is the default backend; the managed ComfyUI can be the default instead (SDXL and Qwen-Image txt2img only; new SDXL jobs there get the global prompts and the prompt optimizer as on Forge, older ones replay as written); A1111 is the rollback path.
+- Forge is the default backend; the managed ComfyUI can be the default instead (SDXL and Qwen-Image txt2img only; new SDXL jobs there get Forge's global prompts and prompt optimizer in every stage, older ones replay as written); A1111 is the rollback path.
 - Profiles: SDXL, FLUX.2 Klein 4B, Z-Image-Turbo (FP8 and bf16, locked recipe, up to two pinned LoRAs), Qwen-Image, FLUX.1 dev/schnell, Ideogram 4. Physical qualification is mostly absent.
 - Z-Image defaults: img2img denoise 0.6; re-work face and hand 0.5; the owner's packs run face 0.2 with the hand pass off.
 - GPU-BATCH-1208 (2026-12-08, not rated; local `qual\gpu-batch-1208\RESULTS.md`): completed Klein 9B (still `NO_GO_RESOURCE_RISK` with a warning), FLUX.1 dev Q4_K_S at

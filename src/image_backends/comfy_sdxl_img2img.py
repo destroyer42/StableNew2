@@ -46,9 +46,19 @@ def stage_settings(stage: Mapping[str, Any]) -> dict[str, Any]:
     return settings
 
 
-def img2img_negative(settings: Mapping[str, Any], job_negative: Any) -> str:
-    """The stage's own negative prompt (else the job's) plus its adjustment."""
+def img2img_negative(
+    settings: Mapping[str, Any], job_negative: Any, metadata: Mapping[str, Any] | None = None
+) -> str:
+    """The stage's own negative prompt plus its adjustment.
 
+    Without its own, a job whose ``metadata`` states the prompt steps sends none, as Forge does; an older job keeps
+    the job's negative.
+    """
+
+    from src.image_backends.comfy_sdxl_prompts import PROMPT_STEPS_KEY
+
+    if (metadata or {}).get(PROMPT_STEPS_KEY) is not None:
+        job_negative = ""
     own = settings.get("negative_prompt")
     base = str((job_negative if own is None else own) or "")
     adjust = str(settings.get("negative_adjust") or "").strip()

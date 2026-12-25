@@ -516,7 +516,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         try:
             prompts = resolve_sdxl_prompts(
                 str(request.prompt or ""),
-                img2img_negative(own, request.negative_prompt),
+                img2img_negative(own, request.negative_prompt, names),
                 config=request.execution_config or {},
                 metadata=names,
                 global_terms=getattr(pipeline, "_global_prompt_terms", None),
