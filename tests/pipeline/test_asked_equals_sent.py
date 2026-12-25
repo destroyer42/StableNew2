@@ -48,6 +48,8 @@ def _nothing_from_this_pc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
     library = tmp_path / "library"
     library.mkdir()
+    for name in ("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(name, str(library))  # no saved settings or model files of the machine
     styles = _write_style_catalog(library)[0]
     make_library(library, {POSE: png_bytes(128, 128)})
     monkeypatch.setattr(
