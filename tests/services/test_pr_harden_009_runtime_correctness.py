@@ -99,6 +99,8 @@ def test_watchdog_context_uses_runner_owned_job_not_next_queued_job() -> None:
     watchdog = SystemWatchdogV2(app, diagnostics)
 
     watchdog._check()
+    watchdog._last_runtime_progress_ts = time.monotonic() - SystemWatchdogV2.RUNNER_STALL_S - 1
+    watchdog._check()
 
     call = _runner_calls(diagnostics)[0]
     context = call["context"]

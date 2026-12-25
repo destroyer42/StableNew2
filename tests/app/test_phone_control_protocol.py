@@ -148,6 +148,11 @@ EXAMPLES = {
             "rows": ["side_left-3", "side_left-4"],
         },
     ),
+    # LORA-LABEL-IN-APP: one LoRA's model, picked from the list; no target.
+    "lora_labels": (
+        {},
+        {"step": "prepare", "act": "set", "lora": "0123456789abcdef", "family": "sdxl"},
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},
