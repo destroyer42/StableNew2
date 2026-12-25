@@ -86,6 +86,13 @@ def on_the_pc(cards, section, changed, *, upscale=True):
         cards.saved = before
 
 
+def upscale_extra(record):
+    """What the job froze for its upscale stage; a pack job lists every stage, the switched-off ones too."""
+
+    [stage] = [one for one in record.stage_chain if one.stage_type == "upscale"]
+    return stage.extra
+
+
 def hires_choice(cards, label):
     [form] = run_pack.HANDLER.setting_sets(cards.context)
     entry = next(one for one in form["settings"] if one["key"] == "hr_second_pass_model")
@@ -111,7 +118,7 @@ def test_an_upscale_setting_makes_the_job_the_pcs_card_makes(cards, asked, chang
     plain = compiled(cards, settings={"upscale": True})
 
     same_job(phone.records[0], on_the_pc(cards, "upscale", changed))
-    assert phone.records[0].stage_chain[-1].extra != plain.records[0].stage_chain[-1].extra
+    assert upscale_extra(phone.records[0]) != upscale_extra(plain.records[0])
     [key] = asked
     assert {one["key"]: one["to"] for one in phone.changes}[key] == shown
     assert phone.settings == {"upscale": True, **asked}
@@ -124,7 +131,7 @@ def test_the_chosen_upscaler_is_also_the_one_of_a_redraw(cards):
     changed = {"upscale_mode": "img2img", "upscaler": "4x-UltraSharp"}
 
     same_job(phone.records[0], on_the_pc(cards, "upscale", changed))
-    assert phone.records[0].stage_chain[-1].extra["upscale_redraw_upscaler"] == "4x-UltraSharp"
+    assert upscale_extra(phone.records[0])["upscale_redraw_upscaler"] == "4x-UltraSharp"
 
 
 def test_the_restorer_can_be_switched_off(cards):
