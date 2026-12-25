@@ -6,7 +6,6 @@ repaired. Nothing here writes, locks for write, or reconstructs historical evide
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +17,7 @@ from src.learning.experiment_store import LearningExperimentStore
 from src.learning.intelligence_contracts import digest
 from src.learning.learning_record import evidence_file_lock
 from src.learning.model_capabilities import variable_name
+from src.learning.record_store import read_records
 from src.utils.experiment_snapshot_ref import SnapshotLookup, resolve_rows
 
 RATING_KIND = "learning_experiment_rating"
@@ -77,27 +77,23 @@ def read_rating_log(path: Path | None, snapshot_lookup: SnapshotLookup | None = 
                 ),
                 revision=digest(["oversized"]),
             )
-        with evidence_file_lock(path), path.open(encoding="utf-8") as handle:
-            for line in handle:
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    damaged += 1
-                    continue
-                if not isinstance(row, dict) or not isinstance(row.get("metadata"), dict):
-                    damaged += 1
-                    continue
-                kind = row["metadata"].get("record_kind")
-                if kind != RATING_KIND and kind not in study_kinds:
-                    continue
-                identity = rating_identity(row)
-                if identity is None:
-                    unidentified += 1
-                    continue
-                # append order is the durable rating-replacement rule
-                (latest if kind == RATING_KIND else study_latest)[identity] = row
+        with evidence_file_lock(path):
+            log = read_records(path)
+        log.check_text()
+        damaged = len(log.damaged)
+        for row in log.rows:
+            if not isinstance(row, dict) or not isinstance(row.get("metadata"), dict):
+                damaged += 1
+                continue
+            kind = row["metadata"].get("record_kind")
+            if kind != RATING_KIND and kind not in study_kinds:
+                continue
+            identity = rating_identity(row)
+            if identity is None:
+                unidentified += 1
+                continue
+            # append order is the durable rating-replacement rule
+            (latest if kind == RATING_KIND else study_latest)[identity] = row
     except (OSError, UnicodeDecodeError) as exc:
         return RatingLog(
             problems=(f"Learning rating log could not be read ({type(exc).__name__}).",),

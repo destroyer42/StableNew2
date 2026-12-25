@@ -35,6 +35,7 @@ from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.utils.error_envelope_v2 import wrap_exception
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.njr_factory import make_queue_job, make_stage_config
 
 URL = "http://127.0.0.1:7871"
@@ -182,7 +183,7 @@ class Stack:
     ) -> None:
         self.backend = manager.backend if manager is not None else Backend(up)
         self.manager = manager
-        self.repository = repository or JobRepository(tmp_path / "queue.db")
+        self.repository = repository or closed_after_test(JobRepository(tmp_path / "queue.db"))
         self.queue = JobQueue(repository=self.repository)
         self.calls: list[str] = []
         self._lock = threading.Lock()

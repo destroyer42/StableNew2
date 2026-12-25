@@ -43,6 +43,7 @@ from src.learning.profile_publication import ProfilePublicationService
 from src.queue.job_repository import JobRepository
 from src.utils.checkpoint_identity import same_checkpoint
 from src.utils.experiment_snapshot_ref import SnapshotLookup
+from src.utils.part_times import part
 
 logger = logging.getLogger(__name__)
 
@@ -391,17 +392,19 @@ class LearningLoop:
         return repr((getattr(self, "_captured", None), getattr(self, "_planning", None)))
 
     def _load(self) -> LoopView:
-        digest = self._digest()
+        with part("digest"):
+            digest = self._digest()
         decisions = acts.read_decisions(self._records)
         shown = acts.visible_proposals(digest.proposals, decisions, self._open_tests(decisions))
-        journal = load_journal(
-            decisions,
-            load_profile=self._profiles.store.load,
-            read_images=lambda: rates.read_current_decisions(self._records),
-            read_snapshots=self._snapshots,
-            read_created=self._created,
-            read_recipes=self._recipes if self._memo else None,
-        )
+        with part("journal"):
+            journal = load_journal(
+                decisions,
+                load_profile=self._profiles.store.load,
+                read_images=lambda: rates.read_current_decisions(self._records),
+                read_snapshots=self._snapshots,
+                read_created=self._created,
+                read_recipes=self._recipes if self._memo else None,
+            )
         aside = acts.put_aside(digest.proposals, decisions)
         return LoopView(
             shown,

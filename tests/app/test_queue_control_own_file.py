@@ -54,7 +54,9 @@ def _wait_for_token(directory: Path, token: str) -> bool:
     return True
 
 
-def test_stop_leaves_another_processs_file(tmp_path, servers):
+def test_stop_leaves_another_processs_file(tmp_path, servers, monkeypatch):
+    # stop() alone is under test: a listener that looked in between would take the file back.
+    monkeypatch.setattr(queue_control_api, "CHECK_SECONDS", 3600.0)
     server = servers()
     other = {"host": "127.0.0.1", "port": 1, "token": "someone-else", "pid": 1}
     (tmp_path / "endpoint.json").write_text(json.dumps(other), encoding="utf-8")

@@ -115,6 +115,7 @@ class ComfyProcessManager:
         self._launched_at: float | None = None
         self._became_ready = False
         self._stop_requested_by: str | None = None
+        self._last_stop: tuple[int, str] | None = None
         self._observe_tree = observe_process_tree
         self._observe_activity = observe_tree_activity
         self.available_ram_gb = available_ram_gb
@@ -150,6 +151,11 @@ class ComfyProcessManager:
 
     def get_stderr_tail(self) -> list[str]:
         return self._last_tails[1] if self._managed is None else self._managed.stderr_tail()
+
+    def stop_reason(self, pid: int) -> str | None:
+        """Why StableNew stopped process ``pid``, the last one it stopped; ``None`` when it ended by itself."""
+        last = self._last_stop
+        return last[1] if last is not None and last[0] == pid else None
 
     def is_running(self) -> bool:
         return self._managed is not None and self._managed.is_running()
@@ -505,6 +511,8 @@ class ComfyProcessManager:
         if managed is not None:
             self._stop_requested_by = f"StableNew ({reason})"
             process = managed.process
+            if process is not None and process.poll() is None:
+                self._last_stop = (process.pid, reason)
             managed.stop(grace_seconds=grace_seconds)
             self._last_tails = (managed.stdout_tail(), managed.stderr_tail())
             if process is not None and process.poll() is None:

@@ -19,6 +19,7 @@ from src.image_backends.comfy_face_pass import (
     FacePassError,
     latent_mask,
     require_detector_files,
+    turned_black,
     validate_face_pass,
 )
 from src.image_backends.comfy_image_graphs import SDXL_I2I, SDXL_I2I_MASKED, ComfyImageGraphError
@@ -66,6 +67,7 @@ class Client(Img2ImgClient):
         self.info.update({name: {"input": {"required": {}}} for name in nodes})
         self.pictures: dict[str, Image.Image] = {}
         self.fail_at: int | None = None
+        self.black_at: int | None = None
 
     def upload_image(self, path: Any, *, expected_sha256: str | None = None) -> dict:
         with Image.open(path) as image:
@@ -80,7 +82,10 @@ class Client(Img2ImgClient):
     def download_view(self, filename: str, destination: Any, **kw: Any) -> Path:
         crop = self.pictures[self.payloads[-1]["prompt"]["40"]["inputs"]["image"]]
         self.image_size = crop.size
-        return super().download_view(filename, destination, **kw)
+        target = super().download_view(filename, destination, **kw)
+        if self.black_at == len(self.payloads) - 1:
+            Image.new("RGB", crop.size).save(target)
+        return target
 
 
 class Detectors:
@@ -177,7 +182,7 @@ def test_the_masked_graph_is_pinned_and_adds_only_the_mask() -> None:
             graph.build(slots)
 
 
-PINNED = "0746db57a1e559008d86d66c8b19da9954f3eaf44966692c022c3766a3623198"
+PINNED = "bcf0cf0095d2cd98fa608f2811ec87d87e77a38a4a347a720125163c3bae1f08"
 
 
 # -- runs ----------------------------------------------------------------------------------------------------------
@@ -239,6 +244,26 @@ def test_the_record_names_the_boxes_the_detector_and_every_prompt(tmp_path: Path
     assert manifest["adetailer_localized"]["preservation"]["verified"] is True
     face = manifest["adetailer_effectiveness"]["detection"]["face"]
     assert (face["status"], face["count"]) == ("observed", 3)
+
+
+@pytest.mark.parametrize("black_at", [0, 2])
+def test_a_black_redraw_is_refused_and_nothing_is_published(tmp_path: Path, black_at: int) -> None:
+    """A checkpoint with damaged weights gives NaN, which ComfyUI saves as black."""
+
+    run = Run(tmp_path, face=THREE)
+    run.client.black_at = black_at
+    with pytest.raises(Exception, match=rf"black face redraw \(mask {black_at + 1}\)"):
+        run.execute()
+    assert len(run.client.payloads) == black_at + 1
+    run.assert_nothing_published()
+
+
+def test_a_face_that_was_dark_before_is_not_a_black_redraw() -> None:
+    dark, mask = Image.new("RGB", (64, 64)), Image.new("L", (8, 8), 255)
+    grey = Image.new("RGB", (64, 64), (90, 90, 90))
+    assert turned_black(grey, dark, mask)
+    assert not turned_black(dark, dark, mask)
+    assert not turned_black(grey, dark, Image.new("L", (8, 8)))
 
 
 def test_no_mask_sends_nothing_and_keeps_the_input_picture(tmp_path: Path) -> None:

@@ -22,6 +22,7 @@ from src.image_backends.operation_compatibility import (
     OperationRequest,
     assess_operation,
 )
+from src.pipeline.image_engine_choice import picture_work_engine
 from src.pipeline.reprocess_builder import ReprocessEffectiveSettingsPreview, ReprocessJobBuilder
 from src.state.output_routing import resolve_output_artifact_path
 from src.utils.image_metadata import resolve_model_vae_fields, resolve_prompt_fields
@@ -441,7 +442,9 @@ class ReviewWorkflowAdapter:
 
         The checkpoint is the one the job would carry: the preview's effective model, or - for the explicit
         single-reference edit, which freezes the qualified Klein checkpoint exactly as submission does - that profile.
-        The backend is the configured one. Backend validation stays the final authority after admission.
+        The engine is the one the compile will pick for that model and these stages (``picture_work_engine``), or its
+        refusal; the single-reference edit is checked on the configured engine, as its submission checks it. Backend
+        validation stays the final authority after admission.
         """
 
         stages = ("img2img",) if single_reference_edit else tuple(preview.target_stages)
@@ -450,6 +453,10 @@ class ReviewWorkflowAdapter:
             if single_reference_edit
             else preview.effective_model or preview.source_model
         )
+        if backend_id is None and not single_reference_edit:
+            backend_id, refusal = picture_work_engine(model, stages, preview.backend_options)
+            if refusal is not None:
+                return refusal
         return assess_operation(
             resolve_model_policy(model),
             OperationRequest(

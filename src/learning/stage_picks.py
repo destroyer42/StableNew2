@@ -22,7 +22,6 @@ Tk-free; no I/O beyond :func:`read_stage_picks`.
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -39,6 +38,7 @@ from src.learning.decision_rates import (
     difference_interval,
 )
 from src.learning.learning_record import REVIEW_PAIR_KEY
+from src.learning.record_store import rows_of_kind
 
 FINAL_KEPT = "final"
 EARLIER_KEPT = "earlier"
@@ -264,22 +264,9 @@ def read_stage_picks(
 ) -> StagePickReport:
     """Read the evidence file (read-only; unparseable lines skipped) and aggregate. Blocking; call from a worker."""
 
-    def rows() -> Iterable[Mapping[str, Any]]:
-        path = Path(records_path)
-        if not path.is_file():
-            return
-        with open(path, encoding="utf-8", errors="replace") as stream:
-            for line in stream:
-                if DISPOSITION_RECORD_KIND not in line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                if isinstance(row, Mapping):
-                    yield row
-
-    picks, separate, kept = stage_picks(rows())
+    path = Path(records_path)
+    rows = rows_of_kind(path, (DISPOSITION_RECORD_KIND,)) if path.is_file() else ()
+    picks, separate, kept = stage_picks(rows)
     profiles: Mapping[str, str] = {}
     job_ids = sorted({pick.job_id for pick in picks if pick.job_id})
     if read_profiles is not None:

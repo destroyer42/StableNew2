@@ -63,3 +63,10 @@ static-analysis design record at `67e0e559` for one NJR assembly core. Its packa
 owner authorization and a fresh check against current source.
 
 The [2026-11-25 VID-MOTION-430 alternative-conditioning candidate assessment](2026-11-25_vid_motion_430_alternative_conditioning_candidates.md) is a Focused, research-only report on three approaches (pose or depth control on the pinned Fun Control weights, SCAIL-2, Wan VACE). Every recommendation is conditional on physical evidence that does not yet exist; it authorizes no download, installation or integration.
+
+The [2026-12-24 UX modernization assessment](2026-12-24_ux_modernization/README.md) is an owner-requested assessment of the product layout and of the
+path from an experiment to production work, labelled PARTIAL: not every control surface was checked and nothing
+was run. Its 28 cards (UXM-01 to UXM-32) are proposals. On 2026-12-24 the owner approved the direction and the
+first steps only ([part 7](2026-12-24_ux_modernization/07_decision_and_risk_register.md), section 1); every other card needs its own
+owner authorization and a fresh check against current source. Its raw evidence reports are kept outside the
+repository.

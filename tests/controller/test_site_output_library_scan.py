@@ -72,7 +72,7 @@ def test_cold_snapshot_progress_and_single_worker_with_warm_reopen(tmp_path, mon
     original = site_output_library.OutputLibrary._metadata
 
     def held(self, *args, **kw):
-        assert allow_metadata.wait(3)
+        assert allow_metadata.wait(GIVE_UP)
         return original(self, *args, **kw)
 
     monkeypatch.setattr(site_output_library.OutputLibrary, "_metadata", held)
@@ -91,13 +91,13 @@ def test_cold_snapshot_progress_and_single_worker_with_warm_reopen(tmp_path, mon
     first.revoke()
     second.revoke()
     assert worker is not None
-    worker.join(3)
+    worker.join(GIVE_UP)
     assert not worker.is_alive()
     original_inventory = Reconciliation.inventory
     release_scan = Event()
 
     def held_inventory(self, *args, **kw):
-        assert release_scan.wait(3)
+        assert release_scan.wait(GIVE_UP)
         return original_inventory(self, *args, **kw)
 
     monkeypatch.setattr(Reconciliation, "inventory", held_inventory)
@@ -281,7 +281,7 @@ def test_partial_or_cancelled_scan_does_not_prune_existing_records(tmp_path, mon
     worker = catalog.library.store.thread
     catalog.revoke()
     assert worker is not None
-    worker.join(3)
+    worker.join(GIVE_UP)
     scan = Reconciliation(catalog.library.store)
     cancelled = Event()
     cancelled.set()
@@ -303,7 +303,7 @@ def test_rebuilds_incompatible_or_corrupt_derived_index(tmp_path, corrupt):
     worker = store.thread
     catalog.revoke()
     assert worker is not None
-    worker.join(3)
+    worker.join(GIVE_UP)
     if corrupt:
         store.database.write_bytes(b"truncated fixture")
     else:
@@ -393,7 +393,7 @@ def test_video_foreground_poster_and_placeholder_with_global_lru(tmp_path, monke
 
     def make_poster(stream, *_args):
         calls.append(Path(stream.name))
-        assert running.wait(3)
+        assert running.wait(GIVE_UP)
         return png.getvalue() if b"movie" in stream.read() else b""
 
     monkeypatch.setattr(site_library_video, "poster", make_poster)

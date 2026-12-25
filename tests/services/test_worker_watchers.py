@@ -95,6 +95,8 @@ def test_the_watchdog_judges_only_the_pc_job(
     now = time.monotonic()
     for idle_s, expected in ((0.0, False), (STALLED_S, stalled)):
         watchdog = SystemWatchdogV2(_watched(running, in_runner=in_runner, idle_s=idle_s), None)
+        # The first look starts the job's own clock, whatever ran before it.
+        assert watchdog._queue_running_but_stalled(now - idle_s) is False
         assert watchdog._queue_running_but_stalled(now) is expected
     owner = "pc" if "pc" in names and in_runner else None
     assert watchdog._execution_owner()[0] == owner
@@ -103,7 +105,11 @@ def test_the_watchdog_judges_only_the_pc_job(
 def test_mac_progress_does_not_count_for_the_pc_job() -> None:
     app = _watched([_job("mac", True), _job("pc")], idle_s=STALLED_S)
     app._last_runtime_status = SimpleNamespace(job_id="mac", current_stage="txt2img", progress=0.5)
-    assert SystemWatchdogV2(app, None)._queue_running_but_stalled(time.monotonic())
+    watchdog = SystemWatchdogV2(app, None)
+    now = time.monotonic()
+    assert not watchdog._queue_running_but_stalled(now - STALLED_S)
+    app._last_runtime_status.progress = 0.9  # the Mac job moves on; the PC's does not
+    assert watchdog._queue_running_but_stalled(now)
 
 
 @pytest.mark.parametrize(("mac", "ticks"), [(False, True), (True, False)])

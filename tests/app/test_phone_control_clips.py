@@ -47,6 +47,7 @@ from src.video.motion_rerun import (
 )
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_frame_count import frame_count_policy
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image
 from tests.helpers.review_gateway_fakes import validate_def
 
@@ -62,7 +63,7 @@ class Env:
         self.root = (tmp_path / "output").resolve()
         self.image = Path(make_image(self.root / RUN / "portrait.png", size=(832, 1216)))
         self.digest = hashlib.sha256(self.image.read_bytes()).hexdigest()
-        self.repository = JobRepository(tmp_path / "jobs.sqlite3")
+        self.repository = closed_after_test(JobRepository(tmp_path / "jobs.sqlite3"))
         runner = Mock(is_running=lambda: True)
         runner.run_njr.side_effect = AssertionError("a phone job reached the runner directly")
         self.jobs = JobService(JobQueue(repository=self.repository), runner=runner)
