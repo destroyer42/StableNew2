@@ -62,6 +62,7 @@ from .output_settings_panel_v2 import OutputSettingsPanelV2
 from .prompt_pack_adapter_v2 import PromptPackAdapterV2, PromptPackSummary
 from .prompt_pack_list_manager import PromptPackListManager
 from .sidebar_pack_fit import SidebarPackFit
+from .sidebar_saved_pack import follow_saved_packs
 
 logger = logging.getLogger(__name__)
 
@@ -716,7 +717,7 @@ class SidebarPanelV2(ttk.Frame):
         self._prompt_summaries = filtered
         return filtered
 
-    def _populate_packs_for_selected_list(self) -> None:
+    def _populate_packs_for_selected_list(self, *, rescan: bool = True) -> None:
         if not self.pack_listbox:
             return
         selected_names = set()
@@ -727,7 +728,7 @@ class SidebarPanelV2(ttk.Frame):
             }
         except Exception:
             selected_names = set()
-        summaries = self._load_prompt_summaries() or self._prompt_summaries
+        summaries = (self._load_prompt_summaries() if rescan else []) or self._prompt_summaries
         selected_list = (self.pack_list_var.get() or "").strip()
         packs: list[PromptPackSummary] = []
         if selected_list:
@@ -1089,14 +1090,14 @@ class SidebarPanelV2(ttk.Frame):
         self._set_pack_list_values(self.pack_list_manager.get_list_names())
         self._populate_packs_for_selected_list()
         if hasattr(self, "refresh_packs_button"):
-            original_text = self.refresh_packs_button.cget("text")
             self.refresh_packs_button.configure(text="Refreshed")
-            self.after(1500, lambda: self.refresh_packs_button.configure(text=original_text))
+            self.after(1500, lambda: self.refresh_packs_button.configure(text="Refresh"))
 
     def _bind_app_state(self) -> None:
         app_state = getattr(self, "app_state", None)
         if app_state is None or not hasattr(app_state, "subscribe"):
             return
+        follow_saved_packs(self, app_state)
         self._app_state_visibility_listener = self._on_content_visibility_mode_changed
         try:
             app_state.subscribe("content_visibility_mode", self._app_state_visibility_listener)
@@ -1144,8 +1145,7 @@ class SidebarPanelV2(ttk.Frame):
             or getattr(getattr(self, "app_state", None), "content_visibility_mode", "nsfw")
             or "nsfw"
         )
-        # Visibility changes should rebuild from canonical discovered summaries, not stale
-        # controller-pushed name snapshots captured under a different mode.
+        # Rebuild from discovered summaries, not a name list pushed under another mode.
         self._manual_pack_names = None
         self._populate_packs_for_selected_list()
 
