@@ -15,6 +15,7 @@ from src.app.batch_inbox.service import is_reprocess
 from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE as KLEIN
 from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.pipeline import image_edit_inputs
+from src.pipeline.cli_njr_builder import build_cli_njr
 from src.utils.checkpoint_identity import checkpoint_key
 
 ZIMAGE_FILE = "zImageTurbo_turbo.safetensors"
@@ -60,7 +61,9 @@ def plan(inbox: Any, saved: Any, offered: Any = (ZIMAGE_FILE,), **intent: Any) -
 
 @pytest.fixture
 def pictures(inbox: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    monkeypatch.setattr(image_edit_inputs, "default_snapshot_root", lambda: inbox.root / "snapshots")
+    monkeypatch.setattr(
+        image_edit_inputs, "default_snapshot_root", lambda: inbox.root / "snapshots"
+    )
     Image.new("RGB", (768, 768), (40, 90, 140)).save(inbox.source)
     mask = Image.new("L", (768, 768), 0)
     mask.paste(255, (256, 256, 512, 512))
@@ -148,3 +151,35 @@ def test_a_comfy_profile_asks_its_own_engine_and_refuses_what_it_cannot_do(
     for extra in ({}, {"mask": {"path": pictures["mask"]}}):
         with pytest.raises((ValueError, RuntimeError), match="cannot"):
             plan(inbox, saved, source=pictures["source"], **extra)
+
+
+def test_a_checkpoint_recipe_builds_the_same_record_as_before(inbox) -> None:
+    saved = SimpleNamespace(
+        model=SimpleNamespace(kind="model", display_name="juggernaut.safetensors"),
+        settings={"steps": 20, "width": 832, "height": 1216, "sampler_name": "DPM++ 2M"},
+        phone_values={},
+    )
+
+    record = plan(inbox, saved, offered=["juggernaut.safetensors"], seed=7)
+
+    txt2img = {
+        **saved.settings,
+        "model": "juggernaut.safetensors",
+        "seed": 7,
+        "negative_prompt": "",
+    }
+    before = build_cli_njr(
+        prompt="a lighthouse",
+        config={
+            "txt2img": txt2img,
+            "pipeline": {
+                "img2img_enabled": False,
+                "adetailer_enabled": False,
+                "upscale_enabled": False,
+            },
+        },
+        batch_size=1,
+        run_name=None,
+    )
+    assert record.stage_chain == before.stage_chain
+    assert record.config == before.config
