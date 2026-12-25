@@ -23,7 +23,12 @@ from src.queue import two_slots, worker_slot
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
-from src.queue.serial_attempt import CONSENT_KEY, AttemptIdentity
+from src.queue.serial_attempt import (
+    CONSENT_KEY,
+    UNREADABLE,
+    AttemptIdentity,
+    worker_of_job,
+)
 from src.queue.serial_attempt_repository import begin_attempt
 from src.queue.serial_attempt_runtime import SerialRoute
 from src.queue.single_node_runner import SingleNodeJobRunner
@@ -281,10 +286,13 @@ def test_two_routes_share_mac_slot(farm: Farm) -> None:
 
 
 def test_a_running_job_nobody_can_place_closes_both_slots(farm: Farm) -> None:
-    farm.on()
-    odd = {CONSENT_KEY: {"target": "mac_image", "job_id": "another"}}
-    farm.queue.submit(make_queue_job("odd", extra_metadata=odd))
-    assert farm.queue.mark_running("odd") is not None
+    farm.on().add("odd")
+    odd = farm.queue.mark_running("odd")
+    assert odd is not None
+    # Such a job never starts (no route takes it), so its marks are damaged while it runs.
+    marks = {CONSENT_KEY: {"target": "mac_image", "job_id": "another"}}
+    odd._normalized_record = make_queue_job("odd", extra_metadata=marks)._normalized_record
+    assert worker_of_job(farm.queue.running_jobs()[0]) == UNREADABLE
     farm.add("pc1", "mac1")
     assert claim(farm.queue) is None and claim(farm.queue, MAC) is None
 
