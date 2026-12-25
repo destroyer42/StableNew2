@@ -654,9 +654,9 @@ says "saved on this phone only", "on its way" or "sent, the PC has it" (only onc
 the phone's rating reply carries `received`), and how many sets are on their way; the PC's phone window shows how many
 sets wait at the gateway and when the last was applied.
 
-**Daily ten** (`src/learning/daily_ten.py`): once a day the PC offers up to 10 unrated, never-offered pictures (no clips) from the last 14 days as one scores
-sitting, in To Rate and in the Learning tab's "Today's Ten" window; none while the last is unanswered, a job runs or the
-switch is off. Answers become ordinary review ratings, and the first rating of an item stands, on phone or PC.
+**Daily ten** (`src/learning/daily_ten.py`): once a day the PC offers up to 10 unrated, never-offered pictures from the last 14 days as one scores
+sitting with their prompts, in To Rate and the Learning tab's "Today's Ten"; none while the last is unanswered, a job runs or the
+switch is off. Answers become ordinary review ratings; the first rating of an item stands, on phone or PC.
 **Submitting part of a set:** with gateway feature `rating_partial` a scores set may be submitted with items left out, and
 an item can be marked as rated on the PC (an older gateway wants every item answered).
 

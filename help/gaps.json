@@ -1549,6 +1549,9 @@
   "src/gui/views/analytics_tab_v2.py": {
    "Entry Find": "A search box; its list shows at once what it does"
   },
+  "src/gui/views/daily_ten_window.py": {
+   "Text asked_text": "Read-only: the prompt of the picture beside it, under \"What was asked\""
+  },
   "src/gui/views/embedding_experiment_design_frame.py": {
    "Entry query_var": "A search box; its list shows at once what it does"
   },
