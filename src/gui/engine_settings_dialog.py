@@ -73,7 +73,8 @@ IMAGE_BACKEND_HELP = (
     "ComfyUI supports txt2img and img2img for SDXL, with the ADetailer face and hand pass; txt2img for "
     "Qwen-Image; txt2img and picture edits for FLUX.2 Klein 4B; and picture edits with Qwen Image Edit. It "
     "also makes and edits pictures with Ideogram 4.6. Hires fix, refiner, upscale and ControlNet need Forge. "
-    "Automatic uses ComfyUI for a job only when everything in it is proven there, and Forge for the rest. "
+    "Automatic uses ComfyUI for a job only when everything in it is proven there (now: FLUX.2 Klein 4B "
+    "text to picture, with or without a negative prompt), and Forge for the rest. "
     "Applies to new jobs at once; no restart is needed."
 )
 
