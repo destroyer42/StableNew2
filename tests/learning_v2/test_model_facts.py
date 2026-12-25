@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.analytics.model_catalogue import empty_catalogue
+from src.image_backends.flux_refused_policy import flux_refused_policy
 from src.image_backends.model_policy import (
     sdxl_policy_with_evidence,
     unclassified_policy,
@@ -549,3 +550,8 @@ def test_importing_the_modules_pulls_in_no_tk():
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
     )
     assert child.returncode == 0, child.stderr
+
+
+def test_an_untested_model_is_said_to_be_tryable_not_refused():
+    model = _one(policy_for=lambda _name: flux_refused_policy("flux2_klein_9b"))
+    assert _values(model.works) == ["Not tested here; it can be tried (Queue warns first)"]
