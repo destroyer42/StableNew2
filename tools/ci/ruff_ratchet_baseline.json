@@ -365,7 +365,7 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 59,
+        "BLE001": 58,
         "C901": 1,
         "S110": 26,
         "S112": 2
