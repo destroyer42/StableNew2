@@ -41,12 +41,12 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     ZImageSizeRange,
-    has_seed_variation,
     validate_zimage_config,
     zimage_profile_for_model,
     zimage_size_allowed,
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.seed_variation_settings import variation_problems
 
 ZIMAGE_COMFY_FAMILY = "z_image_comfy"
 QUALIFICATION_STATUS = "comfy_parity_not_yet_run"
@@ -334,8 +334,8 @@ def validate_zimage_comfy_config(
                 raise ZImageComfyProfileError(
                     f"{name} runs exactly the {expected_name} {key.removesuffix('_name')}"
                 )
-        if has_seed_variation({"txt2img": section}):
-            raise ZImageComfyProfileError(f"{name} takes one seed and no seed variation")
+        if variation := variation_problems(section):
+            raise ZImageComfyProfileError(f"{name}: {'; '.join(variation)}")
         if str(section.get("vae") or "").strip().lower() not in _NO_VAE:
             raise ZImageComfyProfileError(f"{name} takes no VAE choice (it loads its own)")
     width, height = config.get("width"), config.get("height")

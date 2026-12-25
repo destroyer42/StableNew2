@@ -54,6 +54,12 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_sdxl_img2img import ADETAILER
+from src.image_backends.comfy_seed_variation import (
+    record_seed_variation,
+    seed_variation_of,
+    seed_variation_problems,
+    with_seed_variation,
+)
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 from src.utils.reused_model import MODEL_CHOICE_KEY, model_choice_of
@@ -271,6 +277,8 @@ class KleinComfyLegMixin:
         references = self._klein_comfy_references(profile, request)
         verify_reference_files(references)
         loras = [] if references else self._klein_comfy_loras(profile, request)
+        # An edit has no variation rows: it starts from the picture's own size and seed.
+        variation = {} if references else seed_variation_of(request, getattr(self, "_rng", None))
         if loras:
             graph = graph_for_klein_comfy_profile(
                 profile, negative=str(request.negative_prompt or ""), lora=True
@@ -299,6 +307,7 @@ class KleinComfyLegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **variation,
             **(
                 {
                     "mode": edit_mode(references),
@@ -348,6 +357,7 @@ class KleinComfyLegMixin:
             )
         evidence["object_info_reused"] = reused
         problems = list(probe_klein_comfy_graph(profile, graph, info))
+        problems += seed_variation_problems(evidence, info, self._process_manager)  # type: ignore[attr-defined]
         loras: list[tuple[str, float]] = []
         for item in evidence.get("loras", ()):
             spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
@@ -395,6 +405,7 @@ class KleinComfyLegMixin:
                 negative=str(request.negative_prompt or "").strip(),
                 loras=tuple(loras),
             )
+        prompt_graph = with_seed_variation(prompt_graph, evidence)
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
                 pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -501,6 +512,7 @@ class KleinComfyLegMixin:
         names = model_choice_of(request.context_metadata.get("provenance"))
         if names is not None:
             metadata[MODEL_CHOICE_KEY] = names
+        record_seed_variation(metadata, evidence)
         return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,

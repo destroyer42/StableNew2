@@ -17,6 +17,7 @@ from typing import Any
 from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
 from src.image_backends.forge_zimage_lora import judge_zimage_loras, split_zimage_loras
+from src.image_backends.seed_variation_settings import reset_seed_variation, variation_problems
 
 
 class ZImageProfileError(KleinProfileError):
@@ -644,7 +645,6 @@ def validate_zimage_config(
         "n_iter": 1,
         "images_per_prompt": 1,
         "loop_count": 1,
-        "subseed_strength": 0,
         "clip_skip": FIXED_CLIP_SKIP,
         "apply_global_positive_txt2img": False,
         "apply_global_negative_txt2img": False,
@@ -662,9 +662,7 @@ def validate_zimage_config(
                 problems.append(f"conflicting checkpoint {section[key]}")
         if section.get("sd_model") and not _is_transformer_of(p, str(section["sd_model"])):
             problems.append("conflicting effective checkpoint")
-        for key in ("seed_resize_from_h", "seed_resize_from_w"):
-            if section.get(key) not in (None, -1, 0):
-                problems.append(f"{key} is unsupported")
+        problems.extend(variation_problems(section))
         seed = section.get("seed")
         if seed is not None and (type(seed) is not int or not -1 <= seed <= 4_294_967_295):
             problems.append("seed must be an integer from -1 through 4294967295")
@@ -996,7 +994,7 @@ def zimage_rework_notice_lines(changes: list[dict[str, Any]]) -> list[str]:
             lines.append(f"{change['setting']} is cleared: the Z-Image profile pins its own VAE.")
         else:
             lines.append(
-                f"{change['setting']} {change['from']} is switched off: Z-Image has no variation seed."
+                f"{change['setting']} {change['from']} is switched off: Z-Image does not apply it here."
             )
     return lines
 
@@ -1186,62 +1184,18 @@ def reset_zimage_inapplicable(
     return config
 
 
-#: Seed variation does not apply to this profile: each setting's "off" value, and what ``validate_zimage_config``
-#: already accepts as off (``subseed`` is not judged, but a leftover value would be frozen into the job).
-_SEED_VARIATION_OFF: tuple[tuple[str, float, tuple[Any, ...]], ...] = (
-    ("subseed", -1, (None, -1)),
-    ("subseed_strength", 0.0, (None, 0)),
-    ("seed_resize_from_h", -1, (None, -1, 0)),
-    ("seed_resize_from_w", -1, (None, -1, 0)),
-)
-
-
 def drop_seed_variation(
     config: dict[str, Any], changes: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """Switch off the seed-variation settings an *ordinary* run carries for another model (in place).
+    """Switch off the seed resize an *ordinary* run carries for another model (in place).
 
-    Subseed, subseed strength and seed resize are working values the operator leaves set between models. They are not
-    part of :func:`project_shared_baseline` because a controlled comparison shares one seed request between its arms, so
+    Z-Image takes a variation seed and its strength, but no noise of another size. Seed resize is a working value the
+    operator leaves set between models. It is not part of :func:`project_shared_baseline` because a controlled comparison shares one seed request between its arms, so
     there a conflict still refuses. ``changes`` receives one ``{"setting", "from", "to"}`` record per distinct change.
     """
     if not zimage_selected(config):
         return config
-    return reset_seed_variation(config, changes)
-
-
-def has_seed_variation(config: Mapping[str, Any]) -> bool:
-    """Whether a configuration carries any seed-variation setting that is not "off" (read-only)."""
-
-    for section in (config, config.get("txt2img"), config.get("pipeline")):
-        if isinstance(section, Mapping) and any(
-            section.get(key) not in accepted for key, _off, accepted in _SEED_VARIATION_OFF
-        ):
-            return True
-    return False
-
-
-def reset_seed_variation(
-    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
-) -> dict[str, Any]:
-    """Switch off every seed-variation setting a configuration carries (in place), whatever model it selects.
-
-    The shared step of :func:`drop_seed_variation` (Z-Image) and of the swap the other profiles that cannot apply a
-    variation seed make (``model_policy.drop_unsupported_seed_variation``). ``changes`` receives one
-    ``{"setting", "from", "to"}`` record per distinct change.
-    """
-    for section in (config, config.get("txt2img"), config.get("pipeline")):
-        if not isinstance(section, dict):
-            continue
-        for key, off, accepted in _SEED_VARIATION_OFF:
-            value = section.get(key)
-            if value in accepted:
-                continue
-            record = {"setting": key, "from": value, "to": off}
-            if changes is not None and record not in changes:
-                changes.append(record)
-            section[key] = off
-    return config
+    return reset_seed_variation(config, changes, keep_subseed=True)
 
 
 def snap_zimage_size(
@@ -1512,6 +1466,8 @@ def project_zimage_wire_payload(
     result.update(
         distilled_cfg_scale=profile.distilled_cfg_scale, send_images=True, save_images=False
     )
+    if payload.get("subseed_strength"):  # at strength 0 the request stays the one it always was
+        result.update({key: payload.get(key, -1) for key in ("subseed", "subseed_strength")})
     return result
 
 

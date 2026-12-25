@@ -44,6 +44,7 @@ from src.image_backends.comfy_qwen_image_catalog import (
 )
 from src.image_backends.forge_klein_profile import _model_key
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.seed_variation_settings import variation_problems
 from src.image_backends.size_range import size_allowed, size_refusal
 
 _BY_ID: dict[str, tuple[QwenImageProfile, ...]] = {}
@@ -251,8 +252,7 @@ def validate_qwen_image_config(
             value = section.get(key)
             if value is not None and value != 1:
                 problems.append(f"{key} must be 1 (one image per job)")
-        if section.get("subseed_strength") not in (None, 0, 0.0):
-            problems.append("variation seeds are unsupported")
+        problems.extend(variation_problems(section))
         seed = section.get("seed")
         if seed is not None and (type(seed) is not int or not -1 <= seed <= _MAX_SEED):
             problems.append(f"seed must be an integer from -1 through {_MAX_SEED}")

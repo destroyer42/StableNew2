@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -16,17 +17,22 @@ import psutil
 import pytest
 from PIL import Image
 
+from src.app.face_match import held as held_module
 from src.app.face_match import scorer as scorer_module
+from src.app.face_match import service as service_module
 from src.app.face_match.held import FileDigests
-from src.app.face_match.scorer import IdentScorer
+from src.app.face_match.scorer import IdentScorer, ScoreStopped
 from src.app.face_match.service import FaceMatchService
 from src.app.face_match.store import FaceMatchStore
 from src.utils import managed_process
 from src.utils.thread_registry import get_thread_registry
+from src.video.video_eval_rating_task import register_rating_task
 from tests.helpers.process_state import reset_process_global_runtime_state
 
 #: Far under the child's sleep and the scorer's own timeout, and roomy enough for a busy machine.
 STOP_BOUND = 30.0
+#: For a stop that has no child to end: under the app's own 14 seconds and the worker's 30 second wait.
+QUICK_BOUND = 10.0
 
 STAND_IN = """
 import json, os, pathlib, sys, time
@@ -71,7 +77,7 @@ class Bench:
         except OSError:
             return []
 
-    def start(self) -> None:
+    def make(self) -> FaceMatchService:
         service = FaceMatchService(
             FaceMatchStore(self.root / "state"),
             None,
@@ -83,7 +89,10 @@ class Bench:
             references=lambda path, _repository: (self.reference,),
         )
         self.services.append(service)
-        service.start()
+        return service
+
+    def start(self) -> None:
+        self.make().start()
 
     def stored(self) -> int:
         store = FaceMatchStore(self.root / "state")
@@ -99,12 +108,12 @@ class Bench:
             )
             time.sleep(0.02)
 
-    def close_app(self) -> None:
+    def close_app(self, bound: float = STOP_BOUND) -> None:
         """What the app's shutdown does with this worker: the registry's signal and join, nothing else."""
 
         started = time.monotonic()
-        result = get_thread_registry().shutdown_all(timeout=STOP_BOUND)
-        assert time.monotonic() - started < STOP_BOUND
+        result = get_thread_registry().shutdown_all(timeout=bound)
+        assert time.monotonic() - started < bound + 1.0
         assert result["timeout"] == 0
         assert not self.processes() - self.before
 
@@ -192,3 +201,107 @@ def test_a_stop_between_two_pictures_starts_no_second_child(
 
     assert len(bench.children()) == 1
     assert bench.stored() == 1
+
+
+@pytest.fixture
+def slow_file(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, threading.Event]:
+    """A file that takes minutes to read, and the event that says its reading has begun."""
+
+    path = bench.root / "slow.mp4"
+    with path.open("wb") as stream:
+        stream.truncate(256 * 1024 * 1024)
+    monkeypatch.setattr(held_module, "_CHUNK", 1)
+    begun = threading.Event()
+    real = service_module.stoppable_digest
+
+    def told(given: Path, check: Callable[[], None]) -> str:
+        if given == path:
+            begun.set()
+        return real(given, check)
+
+    monkeypatch.setattr(service_module, "stoppable_digest", told)
+    return path, begun
+
+
+def test_closing_gives_up_a_long_file_that_is_being_read(
+    bench: Bench, slow_file: tuple[Path, threading.Event]
+) -> None:
+    path, begun = slow_file
+    service = bench.make()
+    service.show(path)
+    service.start()
+    assert begun.wait(STOP_BOUND)
+
+    bench.close_app(QUICK_BOUND)
+
+    assert not bench.children() and bench.stored() == 0
+
+
+def test_closing_gives_up_a_long_clip_of_an_open_sitting(
+    bench: Bench, slow_file: tuple[Path, threading.Event]
+) -> None:
+    path, begun = slow_file
+    folder = bench.root / "rating_tasks"
+    register_rating_task(
+        {
+            "schema": "stablenew.rating-set.v1",
+            "task_id": "made-up-set",
+            "title": "Made-up set",
+            "kind": "scores",
+            "created_at": "2026-12-22T10:00:00+00:00",
+            "root": str(bench.root),
+            "criteria": [
+                {"criterion_id": "motion", "label": "Motion", "type": "score", "required": True}
+            ],
+            "items": [
+                {
+                    "item_id": "one",
+                    "title": "One",
+                    "clips": [{"clip_id": "a", "label": "A", "path": str(path)}],
+                }
+            ],
+            "result": {"adapter": "answer_file", "path": "answers.json"},
+        },
+        folder,
+    )
+    service = bench.make()
+    service.start()
+    assert begun.wait(STOP_BOUND)
+
+    bench.close_app(QUICK_BOUND)
+
+    with pytest.raises(ScoreStopped):  # the phone is told nothing, not that every match is gone
+        service.phone_rows()
+
+
+class Wake(threading.Event):
+    """The worker's wake-up, which says when it is waited on and can be beaten to it by a stop."""
+
+    def __init__(self, stop_at_clear: bool) -> None:
+        super().__init__()
+        self.waited = threading.Event()
+        self._stop_at_clear = stop_at_clear
+
+    def clear(self) -> None:
+        if self._stop_at_clear:
+            self._stop_at_clear = False
+            get_thread_registry().begin_shutdown()
+        super().clear()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waited.set()
+        return super().wait(timeout)
+
+
+@pytest.mark.parametrize("stop_at_clear", [False, True])
+def test_closing_ends_the_wait_between_two_looks(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, stop_at_clear: bool
+) -> None:
+    monkeypatch.setattr(IdentScorer, "installed", lambda self: False)
+    service = bench.make()
+    service._wake = wake = Wake(stop_at_clear)
+    service.start()
+    if not stop_at_clear:
+        assert wake.waited.wait(STOP_BOUND)
+
+    bench.close_app(QUICK_BOUND)

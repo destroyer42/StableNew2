@@ -29,8 +29,8 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     decide_settings,
     with_model_settings,
 )
-from src.image_backends.forge_zimage_profile import reset_seed_variation
 from src.image_backends.model_policy import FAMILY_UNKNOWN
+from src.image_backends.seed_variation_settings import reset_seed_variation
 from src.pipeline.batch_extras_fit import ExtrasFit
 from src.pipeline.lora_presence import MissingLoras, engine_refuses_missing
 from src.promptpacks.model_sections import (
