@@ -429,7 +429,7 @@
     {
       "item": "total_budget",
       "value": 7214746,
-      "pr": "#1445",
+      "pr": "#1446",
       "words": "Asked \"Should this package also go into the StableNew repository as a docs-only pull request?\": \"Yes.\" Then asked how, with room for 33 KB in the total and a package of 195 KB: \"Whole package, raise the total (Recommended)\"."
     }
   ]
