@@ -6,6 +6,7 @@ export const status =
     "update_title": "Update the PC", "update": "Update", "after_job": "after the running job", "now": "now",
     "pc_warning": "Warning from the PC", "cache_warning": "The phone cache is large",
     "queue_line": "Queue: {state}", "queue_left": "{n} left",
+    "short_line": "PC {when}", "short_never": "PC not seen",
     "queue_state": {
       "idle": "Idle", "running": "Running", "paused": "Paused", "held": "Held", "waiting": "Waiting", "unknown": "Unknown"
     },

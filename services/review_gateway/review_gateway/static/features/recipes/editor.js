@@ -265,7 +265,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
       ...fields.map((field) => field.node),
       descriptors.hint ? el("p", { class: "muted", text: descriptors.hint }) : null,
       error,
-      el("div", { class: "sheet-actions" }, [
+      el("div", { class: "sheet-actions", "data-top": "" }, [
         checkButton(send),
       ]),
       editing
