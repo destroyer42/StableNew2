@@ -146,8 +146,10 @@ def test_a_comfy_profile_asks_its_own_engine_and_refuses_what_it_cannot_do(
     record = plan(inbox, saved, offered=None)
     assert pinned(record) == dict(KLEIN.reference())
     assert (record.config["width"], record.config["height"]) == KLEIN.geometries[0]
-    with pytest.raises(ValueError, match="size"):
-        plan(inbox, saved, width=640, height=512)
+    free = plan(inbox, saved, offered=None, width=640, height=512)  # its size rule takes this one
+    assert (free.config["width"], free.config["height"]) == (640, 512)
+    with pytest.raises(ValueError, match="size 648x512 is not supported"):
+        plan(inbox, saved, width=648, height=512)
     for extra in ({}, {"mask": {"path": pictures["mask"]}}):
         with pytest.raises((ValueError, RuntimeError), match="cannot"):
             plan(inbox, saved, source=pictures["source"], **extra)

@@ -27,6 +27,7 @@ from src.image_backends.model_policy_types import (
     ModelPolicy,
     Support,
 )
+from src.image_backends.size_range import size_allowed, size_refusal
 from src.utils.checkpoint_identity import checkpoint_key
 
 #: Engines whose models are not in the WebUI checkpoint list; their installed files are asked instead.
@@ -142,10 +143,12 @@ def _refuse_disallowed(
     edit = intent.mask is not None or intent.outpaint is not None
     if edit and (intent.width is not None or intent.height is not None):
         raise ValueError(f"{name}: an edit takes its size from the source picture")
-    sizes = policy.control(CONTROL_GEOMETRY).allowed
+    geometry = policy.control(CONTROL_GEOMETRY)
+    listed = geometry.offered if geometry.size_rule is not None else geometry.allowed
     size = (values.get("width"), values.get("height"))
-    if not edit and sizes and size not in sizes:
-        raise ValueError(f"{name} does not allow the size {size[0]} x {size[1]}")
+    if not edit and (listed or geometry.size_rule is not None):
+        if not size_allowed(listed, geometry.size_rule, *size):
+            raise ValueError(f"{name}: {size_refusal(listed, geometry.size_rule, *size)}")
     for wanted, feature, words in (
         (intent.negative_prompt, "negative_prompt", "a negative prompt"),
         (intent.controlnet, "controlnet", "ControlNet"),
