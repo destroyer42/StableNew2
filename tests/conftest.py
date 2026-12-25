@@ -17,6 +17,9 @@ from tests.helpers.descriptor_hygiene import (
     pytest_warning_recorded,  # noqa: F401 - pytest finds the hook here
     too_many_descriptors,
 )
+from tests.helpers.job_database_hygiene import (
+    close_shared_job_databases,  # noqa: F401 - autouse fixture
+)
 
 
 # --- Quiet local runs (PR-DEVEX-QUIET-LOCAL-TESTS) ----------------------------------------
