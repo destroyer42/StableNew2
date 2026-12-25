@@ -574,6 +574,12 @@ def _sidecar(args: argparse.Namespace, data: dict[str, Any]) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "compose":
+            if args.out.exists():
+                raise RatingSpecError(f"{args.out.name} is already there")
+            side_by_side(args.inputs).save(args.out)
+            print(f"composed {args.out} from {len(args.inputs)} picture(s)")
+            return 0
         args.folder = args.folder or default_rating_folder()
         if args.command == "list":
             for path, spec, error in load_rating_specs(args.folder):
@@ -584,12 +590,6 @@ def main(argv: list[str] | None = None) -> int:
                         f"{spec.task_id}  {spec.kind}  {len(spec.items)} item(s)  "
                         f"{sitting_status(args.folder, spec.task_id)}"
                     )
-            return 0
-        if args.command == "compose":
-            if args.out.exists():
-                raise RatingSpecError(f"{args.out.name} is already there")
-            side_by_side(args.inputs).save(args.out)
-            print(f"composed {args.out} from {len(args.inputs)} picture(s)")
             return 0
         if args.command == "record-outcome":
             return _record_outcomes(args)
