@@ -12608,7 +12608,7 @@
       }
     },
     "section_body_model_pages": {
-      "description": "MODEL-PAGE: what the PC knows about each picture model, read only. 'model_pages' is the head: copy (which reading this is; empty when there is none yet), state (reading, ready or failed), pages (how many model_pages/<n> hold it), count (how many models) and problems (sources that could not be read). A page has the same copy and its models. An answer says not known, known or clash, and each fact its source, its day and what it is about. No path, hash or prompt text is in it.",
+      "description": "MODEL-PAGE: what the PC knows about each picture model, read only. 'model_pages' is the head: copy (which reading this is; empty when there is none yet), state (reading, ready or failed), pages (how many model_pages/<n> hold it), count (how many models) and problems (sources that could not be read). A page has the same copy and its models. An answer says not known, known or clash, and each fact its source, its day and what it is about. No path, hash or prompt text is in it. For a gateway with model_next_tests: gaps on the head (no_file: catalogue entries without a file on the PC, no_record: files without a catalogue record) and next on a model (the PC's Model evidence list, first choice first; more counts the cards left out).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -12648,6 +12648,28 @@
           "maxItems": 500,
           "items": {
             "$ref": "#/$defs/model_page"
+          }
+        },
+        "gaps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "no_file": {
+              "type": "array",
+              "maxItems": 60,
+              "items": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "no_record": {
+              "type": "array",
+              "maxItems": 60,
+              "items": {
+                "type": "string",
+                "maxLength": 80
+              }
+            }
           }
         }
       }
@@ -12696,6 +12718,59 @@
             },
             "few": {
               "type": "boolean"
+            }
+          }
+        },
+        "next": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "cards"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "more": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cards": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title",
+                  "purpose",
+                  "state",
+                  "ready"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "state": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
             }
           }
         },

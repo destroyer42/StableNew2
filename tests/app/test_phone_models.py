@@ -180,6 +180,21 @@ def test_the_next_tests_of_a_model_go_with_its_page() -> None:
     assert "next" not in other[0]
 
 
+def test_an_older_gateway_gets_the_pages_without_the_next_tests_and_the_gaps() -> None:
+    tests = {"beta": {"status": "Ready", "cards": []}}
+    entries = sm.model_entries(_report(mf.ModelRecord("beta", "Beta")), None, tests)
+    page, head = sm.paged(entries, (), LIMIT, {"no_file": ["Alpha"]})
+
+    old_page, old_head = sm.without_next_tests((page, head))
+
+    assert "next" in page.body["models"][0] and "gaps" in head.body
+    assert "next" not in old_page.body["models"][0] and "gaps" not in old_head.body
+    assert old_page.body["copy"] == old_head.body["copy"] == head.body["copy"]
+    old, new = sm.section_sources(ControlContext(), LIMIT)
+    assert (old.feature, old.without) == (sm.FEATURE, sm.NEXT_FEATURE)
+    assert new.feature == sm.NEXT_FEATURE  # one of the two is sent, never both
+
+
 def test_two_files_of_one_name_are_two_pages() -> None:
     twins = [mf.ModelRecord("beta", "Beta", sha256=sha * 64) for sha in "ab"]
 

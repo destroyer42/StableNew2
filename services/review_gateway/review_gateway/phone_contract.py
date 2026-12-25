@@ -242,6 +242,7 @@ FEATURES = (
     "lane_item_note",
     "lora_labels",
     "model_pages",
+    "model_next_tests",
     "motion_scene",
     "pack_fit",
     "pack_size_offer",

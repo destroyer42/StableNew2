@@ -82,6 +82,7 @@ CLIP_AGAIN_ENGINE: Final = "clip_again_engine"
 LANE_ITEM_NOTE: Final = "lane_item_note"
 LORA_LABELS: Final = "lora_labels"
 MODEL_PAGES: Final = "model_pages"
+MODEL_NEXT_TESTS: Final = "model_next_tests"
 MOTION_SCENE: Final = "motion_scene"
 PACK_FIT: Final = "pack_fit"
 PACK_SIZE_OFFER: Final = "pack_size_offer"
@@ -187,6 +188,7 @@ ALL_FLAGS: Final = frozenset(
         LANE_ITEM_NOTE,
         LORA_LABELS,
         MODEL_PAGES,
+        MODEL_NEXT_TESTS,
         MOTION_SCENE,
         PACK_FIT,
         PACK_SIZE_OFFER,

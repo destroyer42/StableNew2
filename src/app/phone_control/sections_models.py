@@ -48,6 +48,8 @@ from src.utils import review_gateway_flags as gateway_flags
 log = logging.getLogger(__name__)
 
 FEATURE: Final = gateway_flags.MODEL_PAGES
+#: The gateway feature for ``next`` and ``gaps`` (an older gateway would refuse a section that holds them).
+NEXT_FEATURE: Final = gateway_flags.MODEL_NEXT_TESTS
 SECTION: Final = "model_pages"
 _UNREADABLE: Final = (
     OSError,
@@ -389,6 +391,21 @@ def _waiting(state: str) -> tuple[Section, ...]:
     return (Section(SECTION, body),)
 
 
+def without_next_tests(sections: Iterable[Section]) -> tuple[Section, ...]:
+    """The same pages for an older gateway: no next tests and no gaps."""
+
+    kept = []
+    for section in sections:
+        body = {name: value for name, value in section.body.items() if name != "gaps"}
+        if "models" in body:
+            body["models"] = [
+                {name: value for name, value in model.items() if name != "next"}
+                for model in body["models"]
+            ]
+        kept.append(Section(section.name, body, section.truncated))
+    return tuple(kept)
+
+
 class ModelPagesSource:
     """Reads on its worker, keeps the sections made, and hands them out until the next read is done."""
 
@@ -461,11 +478,21 @@ class ModelPagesSource:
 
 def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource, ...]:
     source = ModelPagesSource(context, limit)
-    return (SectionSource(source, BUILD_SECONDS, due=source.due, feature=FEATURE),)
+    return (
+        SectionSource(
+            lambda: without_next_tests(source()),
+            BUILD_SECONDS,
+            due=source.due,
+            feature=FEATURE,
+            without=NEXT_FEATURE,
+        ),
+        SectionSource(source, BUILD_SECONDS, due=source.due, feature=NEXT_FEATURE),
+    )
 
 
 __all__ = [
     "FEATURE",
+    "NEXT_FEATURE",
     "SECTION",
     "ModelPagesSource",
     "answer",
@@ -474,4 +501,5 @@ __all__ = [
     "paged",
     "said",
     "section_sources",
+    "without_next_tests",
 ]
