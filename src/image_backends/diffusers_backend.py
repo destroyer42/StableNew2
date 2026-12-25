@@ -636,6 +636,7 @@ class DiffusersImageBackend:
                 "max_resident_transformers": document.get("max_resident_transformers"),
                 "memory": document.get("memory"),
                 "runtime": document.get("runtime"),
+                "blocked_seeds": [plan.seeds[index] for index in sorted(blocked)],
                 **dict(evidence),
             },
             "config": {
@@ -652,8 +653,6 @@ class DiffusersImageBackend:
         }
         saved: list[Path] = []
         kept_seeds: list[int] = []
-        if blocked:
-            common["ideogram4"]["blocked_seeds"] = [plan.seeds[index] for index in sorted(blocked)]
         manifests: list[tuple[Path, dict[str, Any]]] = []
         for index, (entry, seed) in enumerate(zip(images, plan.seeds, strict=True)):
             source = job_dir / str(entry.get("file") or "")
