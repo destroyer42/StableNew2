@@ -88,7 +88,7 @@ function detailsForm(one, send) {
     buildRow,
     adultRow,
     madeRow,
-    el("div", { class: "sheet-actions" }, [check]),
+    el("div", { class: "sheet-actions", "data-top": "" }, [check]),
   ]);
   drawn();
   return node;
