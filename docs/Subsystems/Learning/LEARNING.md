@@ -153,7 +153,7 @@ Discovered items, Review selections, History entries or controlled artifacts are
 
 ### 3.6 Recommendations and the Apply path
 
-`RecommendationEngine.recommend(prompt, stage, ...)` reads `learning_records.jsonl` (cached by nanosecond modification/creation time and size), filters by stage and compatible frozen model-policy context, computes weighted optimal settings (rating-detail adjustment bounded at +/-0.15, floor 0.05), and tags the set with an evidence tier.
+`RecommendationEngine.recommend(prompt, stage, ...)` reads `learning_records.jsonl` (rows shared and read-only: `record_store.py`), filters by stage and compatible frozen model-policy context, computes weighted optimal settings (rating-detail adjustment bounded at +/-0.15, floor 0.05), and tags the set with an evidence tier.
 
 **Each sample counts once, at its current rating.** The records file is append-only history, and replacing a rating appends a new row. Before scoring, `learning_record.current_rating_revisions` keeps only the latest `learning_experiment_rating` or `review_tab_feedback` row per (kind, experiment, image), in append order. A replaced rating adds no volume, and a latest revision that is unusable (no rating, out of range) removes the sample rather than falling back to the rating it replaced. Curation events are separate observations and are not collapsed. Nothing on disk is rewritten. Profile publication already counted the latest rating per experiment/job/artifact.
 

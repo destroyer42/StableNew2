@@ -68,6 +68,7 @@ from src.learning.probe_verdict import VerdictStore
 from src.queue.job_stamps import read_job_stamps
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
+from src.utils.part_times import part
 
 log = logging.getLogger(__name__)
 
@@ -439,14 +440,16 @@ class LearnedSectionSource:
 
     def _section(self, loop: LearningLoop, view: Any) -> Section:
         decisions = loop.decisions()
-        starts = self._starts(view)
+        with part("starts"):
+            starts = self._starts(view)
         if not self._open:
             return learned_section(view, decisions, starts=starts)
         try:
             found = learning_open.parts(self._context)
         except ActionRefused:
             return learned_section(view, decisions, starts=starts)
-        survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
+        with part("open_experiments"):
+            survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
         return learned_section(
             view,
             decisions,
