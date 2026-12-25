@@ -27,7 +27,7 @@ LOCAL = "local"
 MAC = "mac"
 
 #: The guard. While this has a text the setting cannot be on, whatever the database says. FARM-2C-3 empties it.
-NOT_READY = "It cannot be turned on yet. Closing the app and noticing a stuck job are not finished for two computers."
+NOT_READY = "It cannot be turned on yet. Noticing a stuck job is not finished for two computers."
 
 
 class TwoSlotsRefused(RuntimeError):

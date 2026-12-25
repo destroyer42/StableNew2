@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.job_model import Job, JobStatus
+from src.queue.mac_return import closes_own_way
 from src.queue.serial_attempt import (
     IMAGE_TARGET,
     AttemptAcknowledgement,
@@ -154,6 +155,8 @@ class MacImageRoute(SerialRoute):
             except AttemptConflict as exc:
                 if isinstance(exc, MacUnreachable) and self._unsent(queue, job.job_id):
                     raise  # the job goes back to waiting
+                if queue.is_dispatch_fenced() and closes_own_way(queue, job):
+                    raise  # the application closes: what was not sent goes back too
                 if not self._end_unsent(queue, job.job_id, str(exc).rstrip(".")):
                     self.holds[job.job_id] = _NO_ANSWER
                     raise

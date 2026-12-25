@@ -147,8 +147,13 @@ def close_app(
         return EXIT_FAILED
     if code != 200:
         error = str(reply.get("error"))
+        jobs = ", ".join(
+            f"{job['id']} {WORKERS.get(job['worker'], job['worker'])}"
+            for job in reply.get("running_jobs", [])
+        )
         print(
-            f"refused: {CLOSE_REFUSALS.get(error, error)} (HTTP {code}); the app is untouched",
+            f"refused: {CLOSE_REFUSALS.get(error, error)}{f' ({jobs})' if jobs else ''} (HTTP {code}); "
+            "the app is untouched",
             file=out,
         )
         return EXIT_FAILED

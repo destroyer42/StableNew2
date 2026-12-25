@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -29,7 +30,7 @@ from src.queue.serial_attempt import (
 from src.utils.njr_identity import fingerprint_of_serialized
 
 if TYPE_CHECKING:
-    from src.queue.job_model import Job
+    from src.queue.job_model import Job, JobStatus
     from src.queue.job_repository import JobRepository
 
 
@@ -387,10 +388,43 @@ def withdraw_unsent(repository: JobRepository, job_id: str) -> bool:
 
 
 def cancel_unsent(repository: JobRepository, job_id: str, reason: str) -> Job | None:
-    """Cancel a running Mac job that was never sent, in one transaction; ``None`` when it was sent or has ended.
+    """Cancel a running Mac job that was never sent, in one transaction; ``None`` when it was sent or has ended."""
+    from src.queue.job_model import JobStatus
+
+    return _end_run_unsent(repository, job_id, JobStatus.CANCELLED, error_message=reason)
+
+
+def requeue_unsent(
+    repository: JobRepository, job_id: str, action: str, *, closing: bool = False
+) -> Job | None:
+    """The same for a job that goes back to the queue; its ``queue_order`` stays. ``closing`` is an interrupt mark."""
+    from src.queue.job_model import JobStatus
+
+    def as_new(job: Job) -> None:
+        job.progress, job.eta_seconds = 0.0, None
+        job.error_message = job.error_envelope = job.result = None
+        metadata = job.execution_metadata
+        metadata.last_control_action = action
+        metadata.return_to_queue_count += 1
+        metadata.stage_checkpoints = []
+        if metadata.interrupt is not None:
+            metadata.interrupt.closing = closing
+
+    return _end_run_unsent(repository, job_id, JobStatus.QUEUED, prepare=as_new)
+
+
+def _end_run_unsent(
+    repository: JobRepository,
+    job_id: str,
+    status: JobStatus,
+    *,
+    error_message: str | None = None,
+    prepare: Callable[[Job], None] | None = None,
+) -> Job | None:
+    """End the run of a job that was never sent.
 
     A cancel and a send meet here: the send mark needs the ``PREPARED`` attempt this drops, and a new attempt needs a
-    RUNNING row. Whichever commits first decides, so a cancelled job can no longer be sent.
+    RUNNING row. Whichever commits first decides, so a job that left RUNNING here can no longer be sent.
     """
     from src.queue.job_model import JobStatus
 
@@ -403,12 +437,14 @@ def cancel_unsent(repository: JobRepository, job_id: str, reason: str) -> Job | 
                 return None
             _strip(connection, row)
         job = repository._row_to_job(_row(connection, job_id), connection)
+        if prepare is not None:
+            prepare(job)
         committed, entry = repository._apply_transition(
             connection,
             job,
-            JobStatus.CANCELLED,
+            status,
             expected_status=JobStatus.RUNNING,
-            error_message=reason,
+            error_message=error_message,
         )
     repository._emit(entry)
     return committed

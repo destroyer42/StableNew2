@@ -14,7 +14,8 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from src.controller.running_rows import jobs_in_runner
-from src.queue import mac_cancel
+from src.queue import mac_cancel, mac_return
+from src.queue.serial_attempt import worker_of_job
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.thread_registry import get_thread_registry
@@ -106,28 +107,58 @@ def cancel_current_job(
     ours = [
         job for job in jobs if not owns_serial_attempt(service.job_queue.repository, job.job_id)
     ]
-    if jobs and not ours:
-        if not shutting_down and mac_cancel.own_cancel(service.job_queue, jobs[0]):
-            mac_cancel.cancel_mac_job(service, jobs[0].job_id)
-        return running
     if shutting_down:
         if len(jobs) > 1:
             for job in ours:
                 signal_runner(job.job_id)
-        else:
+        elif ours or not jobs:
             signal_runner(job_id)
-        for job in ours:
-            if service.job_queue.requeue_for_app_close(job.job_id) is not None:
-                service.cleanup_external_processes(job.job_id, reason="app_close")
+        _requeue_for_close(service, jobs, {job.job_id for job in ours})
+        return running
+    mac_way = mac_return.return_mac_job if return_to_queue else mac_cancel.cancel_mac_job
+    if jobs and not ours:
+        if mac_cancel.own_cancel(service.job_queue, jobs[0]):
+            mac_way(service, jobs[0].job_id)
         return running
     for job in ours:
-        if not return_to_queue and mac_cancel.own_cancel(service.job_queue, job):
-            mac_cancel.cancel_mac_job(service, job.job_id)
+        if mac_cancel.own_cancel(service.job_queue, job):
+            mac_way(service, job.job_id)
             continue
         if not return_to_queue:
             service.cancel_job(job.job_id, reason="cancel_requested")
         signal_runner(job.job_id)
     return running
+
+
+def _requeue_for_close(service: JobService, jobs: list[Job], ours: set[str]) -> None:
+    """Commit what the next start needs of each running job; with two of them one line names both.
+
+    The Mac's job goes back only when it was not sent. That is decided in the commit, not by what was read before it.
+    """
+    queue = service.job_queue
+    # Asked before the first commit: that one takes a job out of the count of running ones.
+    macs = {job.job_id for job in jobs if mac_return.closes_own_way(queue, job)}
+    said: list[str] = []
+    for job in jobs:
+        back: Job | None = None
+        if job.job_id in macs:
+
+            def inside(job_id: str = job.job_id) -> bool:
+                return any(held.job_id == job_id for held in jobs_in_runner(service.runner))
+
+            back = mac_return.return_on_close(queue, job.job_id, worker_inside=inside)
+        elif job.job_id in ours:
+            back = queue.requeue_for_app_close(job.job_id)
+        if back is not None:
+            service.cleanup_external_processes(job.job_id, reason="app_close")
+            fate = "back in the queue"
+        elif owns_serial_attempt(queue.repository, job.job_id):
+            fate = "stays open on the Mac"
+        else:
+            fate = "its worker had settled it"
+        said.append(f"{job.job_id} ({worker_of_job(job)}): {fate}")
+    if len(said) > 1:
+        logger.info("QUEUE_CLOSE_RUNNING_JOBS | %s", "; ".join(said))
 
 
 def is_quiescent(service: JobService) -> bool:
