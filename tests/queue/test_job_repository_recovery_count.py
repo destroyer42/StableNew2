@@ -26,9 +26,13 @@ def _repository_with_interrupted_jobs(path: Path, interrupted: int, ordinary: in
     queue = JobQueue(repository=repository)
     for index in range(interrupted):
         queue.submit(_job(f"interrupted-{index}"))
-        queue.mark_running(f"interrupted-{index}")
     for index in range(ordinary):
         queue.submit(_job(f"ordinary-{index}"))
+    # Written past the claim, which allows only one running job per worker.
+    with repository.transaction() as connection:
+        connection.execute(
+            "UPDATE jobs SET status = 'running', started_at = updated_at WHERE job_id LIKE 'interrupted-%'"
+        )
     repository.close()
 
 

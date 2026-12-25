@@ -276,6 +276,9 @@ and approval, and registering contacts nothing. The job's choice picks the route
 for the send, the stored attempt picks it for every read. Windows stays sole
 owner of queue, SQLite, History and final media, with one serial slot: **one job
 in total**, on either worker. No automatic choice, second slot or new machine.
+The database refuses a second running row for one worker (both Mac routes are one
+worker; an unreadable row counts for both). The queue is what keeps it to one in
+total: it claims nothing beside an open attempt.
 
 A Mac job never falls back to this PC. Off, unapproved or unsuitable: refused at
 Queue with the reason. Route off or approval changed after Queue or a restart:
