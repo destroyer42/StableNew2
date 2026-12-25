@@ -2038,13 +2038,13 @@ Page (`features/clipreview/`, `core/clipratings.js`) plus a small PC/gateway add
 | Entry | **Review clips (N)** on Review home: the Movie clips undecided in stream `#/triage/all:video`. |
 | Room | Clip ≥ 75% of height under header (375x812, 412x915); thin status line; two 2-rem rows (ratings, lanes); **Delete, ★ Favorite, Keep** and arrows. |
 | Ratings | Motion, Action, Prompt, Same person: chips cycle unset/good/bad (Action: unset/yes/partly/no). Nothing required or preselected; Same person only for a clip with a source image. Unset sends nothing. |
-| Gestures | Swipe right/**Keep**, left/**Delete**, up/★. Plain Keep sends no `clip_review`; tapped ratings ride the same decision (`{"v":1, ...}`), so Undo, outbox, receipts and refusal need nothing new. Tap on clip pauses/plays. |
+| Gestures | Swipe right/**Keep**, left/**Delete**, up/★. Plain Keep sends no `clip_review`; tapped ratings ride the same decision (`{"v":1, ...}`). Tap on clip pauses/plays. |
 | Row 2 | **Continue**, **Harvest**, **Later** (as the PC's lists offer): a Keep into that lane and move on; Continue and Harvest then open their sheet. **More** holds the rest (Storyboard, Gallery+album). No **Rate** (PC drops clips from sittings). |
 | Reasons | A Delete with Motion, Prompt or Same person bad asks nothing (PC adds the reason, CR-1). Otherwise (none, or only Action "no") the reason row shows in the band, ignorable, gone at next decision or ×. |
 | Undo | 8 s strip; decision and ratings are one record. |
-| Offline / refused | Ordinary outbox (sent once, idempotency key). A refused clip is still to review with the reason and its chips; a gateway-refused one is in **N not saved** with ratings, **Try again** resends the same record. |
-| Source image | Manifest `info.source_image: true` (`OutputDescriber`, `src/review/output_info.py`), gateway feature **`clip_source`** (separate, since a `clip_ratings`-only gateway would refuse the manifest). Older clips lack the flag until republished, so Same person is absent. |
-| Rated on the PC | Section `clip_rated` (`phone_control/clip_rated.py`, feature **`clip_rated`**): what stands per clip and `rated_at`; the later answer wins on both sides (`given_at` is the decision's time). Chips not tapped follow it and send nothing; emptied ones send `{"v":1}`, which takes the rating away and keeps the group. |
+| Offline / refused | Ordinary outbox. A refused clip is still to review with the reason and its chips; a gateway-refused one is in **N not saved** with ratings, **Try again** resends the same record. |
+| Source image | Manifest `info.source_image: true` (`OutputDescriber`, `src/review/output_info.py`), gateway feature **`clip_source`**. Older clips lack the flag until republished, so Same person is absent. |
+| Rated on the PC | Section and feature **`clip_rated`** (`phone_control/clip_rated.py`): the later answer wins on both sides. Untapped chips follow it and send nothing; emptied ones send `{"v":1}`: rating gone, group kept. |
 
 **Deploy** gateway before PC. **Tests:** `test_clip_review_pages_js.py`, `test_clip_source.py`,
 `test_review_gateway_clip_source.py`, `test_output_info.py`, `phone_e2e/test_clip_review.py`. Source image is not shown
