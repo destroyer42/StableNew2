@@ -331,6 +331,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "queue_mac_hold",
             "queue_running_jobs",
             "queue_two_slots",
+            "queue_pause_note",
             "rating_history",
             "rating_outlook",
             "rating_partial",

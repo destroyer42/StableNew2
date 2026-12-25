@@ -42,6 +42,7 @@ from src.app.phone_control.queue_ops import _on_ui
 from src.app.phone_control.sections_queue import running_rows
 from src.gui.main_window_close import close_blocker, schedule_graceful_exit
 from src.queue.job_model import JobStatus
+from src.queue.pause_note import shown_name
 from src.queue.serial_attempt import worker_of_job
 from src.utils.atomic_io import atomic_write_json
 from src.utils.thread_registry import get_thread_registry
@@ -104,6 +105,7 @@ def queue_status(app: Any) -> dict[str, Any]:
     workers = {job["worker"] for job in running} | {worker_of_job(job) for job in queued}
     return {
         "paused": bool(queue.is_paused()),
+        **_pause_note(queue),
         "running": (
             None
             if first is None
@@ -117,10 +119,26 @@ def queue_status(app: Any) -> dict[str, Any]:
     }
 
 
-def _pause(app: Any, pausing: bool) -> dict[str, Any]:
+def _pause_note(queue: Any) -> dict[str, str]:
+    """Who paused the queue and since when, where the queue knows it."""
+    info = getattr(queue, "pause_info", None)
+    note = info() if callable(info) else None
+    if not isinstance(note, dict):
+        return {}
+    return {"paused_by": str(note.get("by", "")), "paused_since": str(note.get("since", ""))}
+
+
+def _pause(app: Any, pausing: bool, caller: str = "") -> dict[str, Any]:
     queue = app.job_service.job_queue
+
+    def pause() -> None:
+        name = getattr(queue, "name_next_pause", None)
+        if callable(name):
+            name(shown_name(caller))
+        app.on_pause_queue_v2()
+
     if queue.is_paused() != pausing:
-        _on_ui(app, app.on_pause_queue_v2 if pausing else app.on_resume_queue_v2)
+        _on_ui(app, pause if pausing else app.on_resume_queue_v2)
     return queue_status(app)
 
 
@@ -311,7 +329,7 @@ class QueueControlServer:
             elif op == "close":
                 code, result = 200, _close(app)
             else:
-                code, result = 200, _pause(app, op == "pause")
+                code, result = 200, _pause(app, op == "pause", caller)
         except ActionRefused as error:
             code, result = 409, {"error": str(error), **(error.result or {})}
         except (

@@ -56,6 +56,6 @@ def test_only_a_gateway_that_lists_the_feature_is_sent_the_field(phone) -> None:
     context = ControlContext(app=phone.app, ledger=phone.ledger)
     sources = queue_ops.HANDLER.section_sources(context)
     assert ["two_slots" in source.build()[0].body for source in sources] == [False] * (
-        len(sources) - 1
-    ) + [True]
-    assert sources[-1].feature == TWO_SLOTS_FEATURE == sources[-2].without
+        len(sources) - 2
+    ) + [True] * 2
+    assert sources[-2].feature == TWO_SLOTS_FEATURE == sources[-3].without

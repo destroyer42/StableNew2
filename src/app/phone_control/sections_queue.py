@@ -63,6 +63,8 @@ MAC_HOLD_FEATURE = gateway_flags.QUEUE_MAC_HOLD
 RUNNING_JOBS_FEATURE = gateway_flags.QUEUE_RUNNING_JOBS
 #: FARM-2B-3: the gateway part that takes ``two_slots`` and the ``two_slots_on`` and ``two_slots_off`` queue ops.
 TWO_SLOTS_FEATURE = gateway_flags.QUEUE_TWO_SLOTS
+#: The gateway part that takes ``pause_note``: who paused the queue and since when.
+PAUSE_NOTE_FEATURE = gateway_flags.QUEUE_PAUSE_NOTE
 #: The most rows ``running_jobs`` may hold (the schema's limit).
 RUNNING_SHOWN = 8
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
@@ -73,6 +75,7 @@ _LABEL_LIMIT = 120
 _DETAIL_LIMIT = 160
 _STAGE_LIMIT = 60
 _REASON_LIMIT = 300
+_PAUSED_BY_LIMIT = 80
 _TIME_LIMIT = 40
 _CHIP_LIMIT = 80
 #: Idle-GPU inbox batches shown on the phone; more than this many waiting for one idle PC is not a normal day.
@@ -177,6 +180,21 @@ def _moment(value: datetime) -> str:
     """The queue's times are naive UTC."""
 
     return utc_text(value if value.tzinfo else value.replace(tzinfo=UTC))
+
+
+def _pause_note(queue: Any) -> dict[str, str] | None:
+    """Who paused the queue and since when, where the queue knows both."""
+
+    info = getattr(queue, "pause_info", None)
+    note = info() if callable(info) else None
+    if not isinstance(note, dict):
+        return None
+    by = _words(str(note.get("by", "")), _PAUSED_BY_LIMIT)
+    try:
+        since = datetime.fromisoformat(str(note.get("since", "")))
+    except ValueError:
+        return None
+    return {"by": by, "since": _moment(since)} if by else None
 
 
 def _running_entry(app: Any, job: Job, stopping: bool) -> dict[str, Any]:
@@ -287,6 +305,7 @@ def queue_section(
     mac: bool = False,
     workers: bool = False,
     slots: bool = False,
+    pause: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -299,7 +318,8 @@ def queue_section(
     ``stray``: the gateway takes the leftover engine named beside a memory hold.
     ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release.
     ``workers`` (FARM-2A-4): the gateway takes ``running_jobs``, every running job with the computer it runs on.
-    ``slots`` (FARM-2B-3): the gateway shows the setting for one job on each computer, and why it cannot be on."""
+    ``slots`` (FARM-2B-3): the gateway shows the setting for one job on each computer, and why it cannot be on.
+    ``pause``: the gateway shows who paused the queue and since when."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -360,6 +380,8 @@ def queue_section(
         ][:RUNNING_SHOWN]
     if slots:
         body["two_slots"] = two_slots.state_of(queue)
+    if pause and (paused_by := _pause_note(queue)):
+        body["pause_note"] = paused_by
     if batch:
         body["batch_cancel"] = True
     if order:
@@ -412,6 +434,7 @@ class QueueSectionSource:
         mac: bool = False,
         workers: bool = False,
         slots: bool = False,
+        pause: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -424,6 +447,7 @@ class QueueSectionSource:
         self._mac = mac
         self._workers = workers
         self._slots = slots
+        self._pause = pause
         self._clock = clock
         self._built: datetime | None = None
 
@@ -454,6 +478,7 @@ class QueueSectionSource:
             mac=self._mac,
             workers=self._workers,
             slots=self._slots,
+            pause=self._pause,
         )
         if section is None:
             return ()
@@ -471,6 +496,7 @@ __all__ = [
     "RUNNING_JOBS_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "STRAY_FEATURE",
+    "PAUSE_NOTE_FEATURE",
     "TWO_SLOTS_FEATURE",
     "VIDEO_HOLD_FEATURE",
     "BUILD_EVERY",

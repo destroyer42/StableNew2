@@ -47,6 +47,7 @@ from src.app.phone_control.sections_queue import (
     INBOX_FEATURE,
     MAC_HOLD_FEATURE,
     ORDER_FEATURE,
+    PAUSE_NOTE_FEATURE,
     RUNNING_JOBS_FEATURE,
     RUNTIME_HOLD_FEATURE,
     STRAY_FEATURE,
@@ -79,6 +80,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
+from src.queue.pause_note import PHONE
 from src.utils.stray_engine_process import GONE, STOPPED
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
@@ -185,8 +187,14 @@ def _pause(app: Any, service: Any, op: str) -> CompiledAction:
     if queue.is_paused() == pausing:
         raise ActionRefused("no_change")
 
+    def pause() -> None:
+        name = getattr(queue, "name_next_pause", None)
+        if callable(name):
+            name(PHONE)
+        app.on_pause_queue_v2()
+
     def apply() -> None:
-        _on_ui(app, app.on_pause_queue_v2 if pausing else app.on_resume_queue_v2)
+        _on_ui(app, pause if pausing else app.on_resume_queue_v2)
         if queue.is_paused() != pausing:
             raise ActionRefused("operation_unsupported")
 
@@ -642,6 +650,7 @@ class QueueOpHandler(ControlHandler):
             (MAC_HOLD_FEATURE, "mac"),
             (RUNNING_JOBS_FEATURE, "workers"),
             (TWO_SLOTS_FEATURE, "slots"),
+            (PAUSE_NOTE_FEATURE, "pause"),
         )
         features = [feature for feature, _ in parts]
         shown: list[tuple[str, Any]] = [(name, True) for _, name in parts]

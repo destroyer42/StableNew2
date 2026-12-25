@@ -625,6 +625,30 @@ def test_the_phones_own_jobs_are_marked_and_the_pause_is_shown(env):
     assert [job["phone"] for job in body["queued"]] == [True]
     assert [job["phone"] for job in body["finished"]] == [False]
     assert body["paused"] is True
+    assert "pause_note" not in body  # a gateway that does not list the part is not sent it
+
+
+def test_a_pause_from_the_phone_is_shown_as_the_phones(env):
+    env.add("one")
+    env.do("pause")
+    section = queue_section(env.app, pause=True)
+
+    note = section.body["pause_note"]
+    validate_def(section.body, "section_body_queue")
+    assert note["by"] == "the phone" and note["since"].endswith("Z")
+    env.do("resume")
+    assert "pause_note" not in queue_section(env.app, pause=True).body
+
+
+def test_a_script_name_with_a_path_in_it_still_passes_the_contract(env):
+    env.add("one")
+    env.jobs.job_queue.name_next_pause("C:\\work\\gpu/night")
+    env.jobs.job_queue.pause()
+
+    body = queue_section(env.app, pause=True).body
+
+    validate_def(body, "section_body_queue")
+    assert "/" not in body["pause_note"]["by"] and "\\" not in body["pause_note"]["by"]
 
 
 def test_two_thousand_waiting_jobs_are_bounded_and_counted(env):

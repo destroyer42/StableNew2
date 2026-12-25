@@ -32,6 +32,9 @@ QUIET_QUEUE = timedelta(minutes=5)
 OWNER_HOLDS = frozenset({"gpu", "runtime", "video"})
 #: ``runtime`` and ``video`` holds are checked again by the PC and may end by themselves at once.
 HELD_FOR = timedelta(minutes=2)
+#: A pause is the owner's own, or a script's, and is no trouble. Left in place with jobs waiting for this long it is told
+#: once: a forgotten pause looks like a working queue from everywhere else.
+PAUSED_FOR = timedelta(minutes=30)
 _LOG = logging.getLogger("review_gateway")
 
 
@@ -128,6 +131,8 @@ class PushEvents:
             state |= {"held_since": stamp(now), "held_told": True}  # not news to a new subscriber
         if self._trouble(state, queue, now, fresh):
             codes.append("job_trouble")
+        if self._paused(state, queue, now, fresh):
+            codes.append("queue_paused")
         if self._offline(state, status, seen, now, first):
             codes.append("pc_offline")
         received = _at(received_at)
@@ -155,6 +160,22 @@ class PushEvents:
             new = new or not state.get("held_told")
             state["held_told"] = True
         return new
+
+    @staticmethod
+    def _paused(state: dict[str, Any], queue: dict[str, Any], now: datetime, fresh: bool) -> bool:
+        """Once for each pause that has kept jobs waiting for ``PAUSED_FOR``, counted from when it was first seen so."""
+
+        if not fresh:
+            return False  # old news: the PC may have resumed since
+        if not (queue.get("paused") and queue.get("queued_total", 0) > 0):
+            state.pop("paused_since", None)
+            state.pop("paused_told", None)
+            return False
+        waited = now - _at(state.setdefault("paused_since", stamp(now)))
+        if waited < PAUSED_FOR or state.get("paused_told"):
+            return False
+        state["paused_told"] = True
+        return True
 
     def _offline(
         self,

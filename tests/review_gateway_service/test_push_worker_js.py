@@ -76,6 +76,7 @@ def test_each_code_has_its_own_fixed_words_and_screen(tmp_path) -> None:
         "pc_offline": "#/queue",
         "queue_quiet": "#/queue",
         "morning_summary": "#/",
+        "queue_paused": "#/queue",
     }
     assert len({one["title"] for one in shown}) == len({one["tag"] for one in shown}) == len(CODES)
     assert all(one["body"] and one["icon"] == "/s/v1/icons/icon-192.png" for one in shown)

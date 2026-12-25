@@ -124,6 +124,8 @@ class AppStateV2:
     # PR-111: Run Controls UX state flags
     is_run_in_progress: bool = False
     is_queue_paused: bool = False
+    #: Gives who paused the queue and since when ("by the phone since 14:05"); empty when that is not known.
+    queue_pause_words: Callable[[], str] | None = None
     last_run_job_id: str | None = None
     last_error_message: str | None = None
 

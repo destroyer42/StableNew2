@@ -261,6 +261,7 @@ FEATURES = (
     "queue_mac_hold",
     "queue_running_jobs",
     "queue_two_slots",
+    "queue_pause_note",
     "rating_history",
     "rating_outlook",
     "rating_partial",

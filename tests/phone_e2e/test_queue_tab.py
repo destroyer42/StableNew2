@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 from playwright.sync_api import expect
@@ -473,6 +474,20 @@ def test_an_older_pc_offers_no_moves(phone, gateway) -> None:
     expect(phone.locator(".queue-row")).not_to_have_count(0)
     expect(hook(phone, "queue.move")).to_have_count(0)
     expect(hook(phone, "queue.chip")).to_have_count(0)
+
+
+def test_a_paused_queue_says_who_paused_it_and_since_when(phone, gateway) -> None:
+    note = {"by": "gpu-night", "since": "2026-11-27T08:05:00.000Z"}
+    open_queue(phone, gateway, snapshot(paused=True, pause_note=note))
+
+    before, after = label("queue.paused_by", who="gpu-night", when="\n").split("\n")
+    shown = re.compile(re.escape(before) + r"\S+ \S+ \d{1,2}:\d{2}.*" + re.escape(after))
+    expect(hook(phone, "queue.paused")).to_have_text(
+        shown
+    )  # another day: the date comes with the time
+
+    publish(gateway, snapshot(paused=True))  # a PC that does not say it
+    expect(hook(phone, "queue.paused")).to_have_text(label("queue.paused"))
 
 
 def test_a_long_queue_is_shown_in_pages_with_how_many_wait(phone, gateway) -> None:

@@ -18,6 +18,7 @@ def resolve_queue_status_display(
     queue_count: int,
     dispatch_hold: str = "",
     running_count: int = 1,
+    pause_note: str = "",
 ) -> QueueStatusState:
     count = max(0, int(queue_count))
     if has_running_job and running_count > 1:
@@ -31,7 +32,9 @@ def resolve_queue_status_display(
             text=f"Queue: {count} pending{paused}. {dispatch_hold}", severity="held"
         )
     if is_paused:
-        return QueueStatusState(text=f"Queue: Paused ({count} pending)", severity="paused")
+        # ``pause_note``: "by the phone since 14:05", so a pause left behind is seen for what it is.
+        who = f" {pause_note}" if pause_note else ""
+        return QueueStatusState(text=f"Queue: Paused{who} ({count} pending)", severity="paused")
     if count > 0:
         suffix = "s" if count != 1 else ""
         return QueueStatusState(text=f"Queue: {count} job{suffix} pending", severity="pending")

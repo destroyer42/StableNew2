@@ -12,9 +12,13 @@ A thread of the gateway looks every 15 seconds. One push for each event:
 | `job_trouble` | A job failed, or a hold that needs the owner has lasted 2 minutes. |
 | `pc_offline` | The PC has not asked for 10 minutes (30 while its last word was that it is updating); once an absence. |
 | `queue_quiet` | After running, the queue was idle and empty for over 5 minutes. Not when the last job failed or a hold stopped it. |
+| `queue_paused` | The queue has been paused with jobs waiting for 30 minutes; once a pause. |
 
 - **Holds that need the owner** (the `queue` section's `held`): `gpu`, `runtime`, `video`. Not `closing`, `update` or
   `backend` (waiting for Forge), nor the owner's own pause.
+- **A pause** is not trouble, whoever set it. Left in place for 30 minutes while jobs wait, it is told once
+  (`queue_paused`), counted from when the gateway first saw the queue paused with work waiting; resuming it, or an
+  empty queue, starts the count again. The Queue tab says who paused it and since when (`pause_note`).
 - **A run** is what was submitted together: one batch, or jobs announced within 2 seconds of each other. None is told for a
   run whose last job was cancelled, nor for one in which no job completed (`job_trouble` said so). The PC works it out
   (`src/app/phone_runs.py`, open runs in `phone_runs.json` beside the live-update files) and sends `pc_status.runs` to a

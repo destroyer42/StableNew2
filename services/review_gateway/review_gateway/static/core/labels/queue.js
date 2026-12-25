@@ -33,6 +33,8 @@ export const queue =
     },
     "decision_saved": "1 decision is saved here. It goes out when this phone reaches the PC.",
     "decisions_saved": "{n} decisions are saved here. They go out when this phone reaches the PC.",
-    "none_today": "Nothing has finished today."
+    "none_today": "Nothing has finished today.",
+    "paused": "The queue is paused.",
+    "paused_by": "Paused by {who} since {when}."
   }
   /* labels:end */;

@@ -14,6 +14,10 @@ def test_resolve_queue_status_display_prioritizes_running_and_pause() -> None:
     paused = resolve_queue_status_display(is_paused=True, has_running_job=False, queue_count=2)
     assert paused.severity == "paused"
     assert paused.text == "Queue: Paused (2 pending)"
+    named = resolve_queue_status_display(
+        is_paused=True, has_running_job=False, queue_count=2, pause_note="by the phone since 14:05"
+    )
+    assert named.text == "Queue: Paused by the phone since 14:05 (2 pending)"
 
 
 def test_resolve_queue_status_display_pending_and_idle() -> None:

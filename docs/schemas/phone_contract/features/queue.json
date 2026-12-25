@@ -10,7 +10,8 @@
     "queue_stray_stop",
     "queue_mac_hold",
     "queue_running_jobs",
-    "queue_two_slots"
+    "queue_two_slots",
+    "queue_pause_note"
   ],
   "controls": {
     "queue_op": {
@@ -635,6 +636,26 @@
             "reason": {
               "type": "string",
               "maxLength": 300
+            }
+          }
+        },
+        "pause_note": {
+          "description": "Who paused the queue and since when, while it is paused and the PC knows it. by is the PC, the phone or the name a script gave itself (a claim, not checked). Sent only to a gateway that lists queue_pause_note.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "by",
+            "since"
+          ],
+          "properties": {
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[^\\\\/]*$"
+            },
+            "since": {
+              "$ref": "#/$defs/timestamp"
             }
           }
         }

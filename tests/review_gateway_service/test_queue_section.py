@@ -48,9 +48,20 @@ def test_the_pcs_chip_times_and_moves_are_kept_for_the_phone(queue_rig) -> None:
     assert queue_rig.phone.get("/api/catalog/queue").json()["body"] == ordered
 
 
+def test_who_paused_the_queue_and_since_when_is_kept_for_the_phone(queue_rig) -> None:
+    paused = body(paused=True, pause_note={"by": "gpu-night", "since": "2026-11-28T08:00:00.000Z"})
+
+    assert put(queue_rig, section(queue_rig, "queue", paused)).status_code == 200
+    assert queue_rig.phone.get("/api/catalog/queue").json()["body"] == paused
+
+
 @pytest.mark.parametrize(
     "change",
     [
+        {"pause_note": {"by": "gpu-night"}},
+        {"pause_note": {"by": "", "since": "2026-11-28T08:00:00.000Z"}},
+        {"pause_note": {"by": "a/b", "since": "2026-11-28T08:00:00.000Z"}},
+        {"pause_note": {"by": "x", "since": "2026-11-28T08:00:00.000Z", "why": "test"}},
         {"queued": [{**JOB, "priority": "high"}] * 51},
         {"finished": [{**JOB, "status": "failed", "at": "2026-11-28T09:00:00Z"}] * 21},
         {"queued": [{**JOB, "priority": "high", "label": "C:\\packs\\forest"}]},
