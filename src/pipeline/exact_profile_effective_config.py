@@ -135,7 +135,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     prompts = [(section, section.get("prompt")) for section in sections if "prompt" in section]
     normalize_profile_owned_values(config, changes)
     if on_comfy:
-        drop_unsupported_seed_variation(config, changes)
+        swap_unsupported_values(config, changes)
     # The projection blanks prompt channels; here the prompt is the real executable text.
     for section, prompt in prompts:
         section["prompt"] = prompt
