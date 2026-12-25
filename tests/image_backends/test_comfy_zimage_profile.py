@@ -379,3 +379,7 @@ def test_a_request_outside_the_envelope_sends_nothing(tmp_path: Path, changes: d
     with pytest.raises(ZImageComfyProfileError):
         backend.execute(Pipeline(), zimage_request(tmp_path, **changes))
     assert client.payloads == []
+
+
+def test_the_comfy_profile_takes_no_negative_prompt() -> None:
+    assert ZIMAGE_COMFY_FP8_V1.supports_negative_prompt is False

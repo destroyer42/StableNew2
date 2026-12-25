@@ -339,3 +339,14 @@ def test_an_online_svd_download_is_refused_on_a_full_drive(monkeypatch, tmp_path
 
     with pytest.raises(SVDModelLoadError, match="Download not started.*size is unknown"):
         SVDService()._load_pipeline(SVDInferenceConfig(local_files_only=False))
+
+
+def test_denoising_step_reports_the_share_of_steps_done() -> None:
+    reported: list[dict] = []
+    on_step_end = SVDService()._build_step_callback(
+        cancel_token=None, status_callback=reported.append, total_steps=4
+    )
+
+    on_step_end(None, 0, None, {})
+
+    assert reported[0]["progress"] == 0.25
