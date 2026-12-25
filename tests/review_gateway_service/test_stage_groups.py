@@ -111,6 +111,7 @@ def test_the_review_home_counts_a_group_once_for_a_phone_that_asks(world) -> Non
         "total": 2,
         "unreviewed": 2,
         "new": 2,
+        "pictures": 2,
     }
     assert counted("")["total"] == 3 and counted("")["unreviewed"] == 3
 

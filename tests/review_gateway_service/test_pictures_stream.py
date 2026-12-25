@@ -34,3 +34,25 @@ def test_the_pictures_stream_pages_by_the_same_rule(world):
     rest = stream(world, limit=1, after=first["next"])
     assert rest["next"] is None
     assert ids(first["items"] + rest["items"]) == ids(stream(world)["items"])
+
+
+def counted(rig) -> int:
+    response = rig.phone.get("/api/sections", params={"groups": 1})
+    return sum(entry["pictures"] for entry in response.json()["sections"])
+
+
+@pytest.mark.parametrize("verdict", ["keep", "delete", "hold"])
+def test_the_count_on_the_filter_is_what_the_stream_gives_after_rating(world, verdict):
+    assert counted(world) == stream(world)["totals"]["todo"] == 2
+    assert world.decide(world.picture, verdict).is_success
+    assert counted(world) == stream(world)["totals"]["todo"] == 1
+    assert world.decide(world.clip, "keep").is_success  # a clip changes neither
+    assert counted(world) == stream(world)["totals"]["todo"] == 1
+
+
+def test_a_picture_the_pc_refused_is_back_in_the_stream_and_the_count(world):
+    assert world.decide(world.picture, "keep").is_success
+    [record] = world.outbox()["records"]
+    assert world.acknowledge(record["record_id"], "refused", reason_code="digest_mismatch").is_success
+    assert counted(world) == stream(world)["totals"]["todo"] == 2
+    assert world.picture["library_id"] in ids(stream(world)["items"])
