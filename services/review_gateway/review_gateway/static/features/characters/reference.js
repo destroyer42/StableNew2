@@ -14,7 +14,7 @@ import { uploadSpot } from "../../core/uploads.js";
 import { picturePicker } from "./referencepicker.js";
 
 export const REFERENCE = "character_reference";
-const WORDS = [["", "Choose"], ["woman", "Woman"], ["man", "Man"]];
+const WORDS = [["", "Choose"], ["man", "Man"], ["woman", "Woman"]];
 
 const body = () => section(REFERENCE)?.body || null;
 // Whether this PC and gateway take the step from the phone; without it the page says what to do on the PC, as before.
