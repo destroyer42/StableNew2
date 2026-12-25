@@ -165,3 +165,9 @@ def test_window_is_never_taller_than_the_usable_screen(
 def test_the_backend_note_no_longer_sends_img2img_to_forge() -> None:
     assert "img2img for SDXL" in IMAGE_BACKEND_HELP
     assert "img2img and upscale need Forge" not in IMAGE_BACKEND_HELP
+
+
+def test_the_backend_note_names_what_comfyui_runs() -> None:
+    for name in ("Qwen-Image", "FLUX.2 Klein 4B", "Qwen Image Edit", "Ideogram 4.6", "ADetailer"):
+        assert name in IMAGE_BACKEND_HELP
+    assert "need Forge" in IMAGE_BACKEND_HELP

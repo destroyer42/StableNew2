@@ -41,6 +41,54 @@ def review_dialog(parent, title: str, text: str, *, accept="Confirm") -> bool:
     return answer[0]
 
 
+# The words the single-photo editor uses for the same settings (photo_optimize_layout).
+_STAGE_CAPTIONS = {"img2img": "img2img", "adetailer": "ADetailer", "upscale": "Upscale"}
+_FIELD_CAPTIONS = {
+    "model": "Model",
+    "vae": "VAE",
+    "geometry_policy": "Geometry",
+    "prompt": "positive prompt",
+    "negative_prompt": "negative prompt",
+    "sampler_name": "Sampler",
+    "scheduler": "Scheduler",
+    "steps": "Steps",
+    "cfg_scale": "CFG",
+    "denoising_strength": "Denoise",
+    "width": "Width",
+    "height": "Height",
+    "adetailer_model": "Model",
+    "adetailer_confidence": "Confidence",
+    "adetailer_steps": "Steps",
+    "adetailer_cfg": "CFG",
+    "adetailer_denoise": "Denoise",
+    "adetailer_sampler": "Sampler",
+    "upscaler": "Upscaler",
+    "upscaling_resize": "Factor",
+    "tile_size": "Tile Size",
+    "face_restore": "Face restore",
+    "face_restore_method": "Face restore method",
+}
+_GROUP_CAPTIONS = {
+    **_STAGE_CAPTIONS,
+    "model": "Model",
+    "vae": "VAE",
+    "stages": "Stages",
+    "geometry": "Geometry",
+}
+
+
+def field_caption(key: str) -> str:
+    """A settings key as the operator reads it; a setting without a caption shows its own words."""
+    head, _, rest = key.partition(".")
+    if head == "stage" and rest:
+        return f"Stage: {_STAGE_CAPTIONS.get(rest, rest)}"
+    if head == "config":
+        stage, _, name = rest.partition(".")
+        words = _FIELD_CAPTIONS.get(name) or name.replace("_", " ").replace(".", " ")
+        return f"{_STAGE_CAPTIONS.get(stage, stage)} {words}"
+    return _FIELD_CAPTIONS.get(key) or key.replace("_", " ").replace(".", " ")
+
+
 class PhotoBatchEditor(ttk.Frame):
     def __init__(self, parent, *, review):
         super().__init__(parent)
@@ -63,7 +111,9 @@ class PhotoBatchEditor(ttk.Frame):
         for row, (key, default) in enumerate(field_defaults().items(), start=2):
             mask = self.masks[key] = tk.BooleanVar(value=False)
             value = self.values[key] = tk.StringVar(value=str(default))
-            ttk.Checkbutton(self, text=key, variable=mask).grid(row=row, column=0, sticky="w")
+            ttk.Checkbutton(self, text=field_caption(key), variable=mask).grid(
+                row=row, column=0, sticky="w"
+            )
             if isinstance(default, bool):
                 options = ["True", "False"]
             elif key == "geometry_policy":
@@ -82,7 +132,7 @@ class PhotoBatchEditor(ttk.Frame):
         for key in ("prompt", "negative_prompt"):
             self.masks[key] = tk.BooleanVar(value=False)
             ttk.Checkbutton(
-                self, text=f"Saved {key} transformation", variable=self.masks[key]
+                self, text=f"Saved {field_caption(key)} transformation", variable=self.masks[key]
             ).grid(row=row, column=0, sticky="w")
             self.prompt_modes[key] = tk.StringVar(value="append")
             ttk.Combobox(
@@ -208,7 +258,8 @@ def pipeline_copy_dialog(parent, snapshot, scope, on_review):
         groups[name] = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             choices,
-            text=name + (" (explicit Custom override)" if name == "geometry" else ""),
+            text=_GROUP_CAPTIONS[name]
+            + (" (explicit Custom override)" if name == "geometry" else ""),
             variable=groups[name],
             command=lambda name=name: toggle(name),
         ).pack(side="left")
@@ -222,7 +273,7 @@ def pipeline_copy_dialog(parent, snapshot, scope, on_review):
     scroll.pack(fill="both", expand=True)
     for row, (key, value) in enumerate(candidates.items()):
         selected_fields[key] = tk.BooleanVar(value=False)
-        ttk.Checkbutton(scroll.inner, text=key, variable=selected_fields[key]).grid(
+        ttk.Checkbutton(scroll.inner, text=field_caption(key), variable=selected_fields[key]).grid(
             row=row, column=0, sticky="w"
         )
         rendered = parent._visibility_resolver().redact_text(repr(value))

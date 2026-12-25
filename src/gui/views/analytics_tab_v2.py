@@ -308,7 +308,10 @@ class AnalyticsTabFrameV2(ttk.Frame):
         refresh: Callable[[Path], str] | None = None,
     ) -> None:
         super().__init__(parent)
-        del app_controller, app_state  # read-only page: nothing to call
+        del app_state  # read-only page
+        # The one thing the page asks of the app: open Engine Settings when no catalogue is set up.
+        # It is looked up when the button is pressed, so building the page touches no controller.
+        self._app_controller = app_controller
         self.path = (
             Path(catalogue_path) if catalogue_path is not None else mc.default_catalogue_path()
         )
@@ -351,6 +354,11 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self._closed = True
         super().destroy()
 
+    def _open_engine_settings(self) -> None:
+        opener = getattr(self._app_controller, "on_open_settings", None)
+        if callable(opener):
+            opener()
+
     def reload(self) -> None:
         """Refresh and read the file on a worker; the page redraws when it is back."""
 
@@ -374,15 +382,21 @@ class AnalyticsTabFrameV2(ttk.Frame):
             message = f"{result.message}\n{self._refresh_note}".strip()
             self.status_var.set(message)
             self._show_message(message)
+            if result.status == "missing" and self.settings_button is not None:
+                self.settings_button.pack(anchor="w", padx=12)
             return
         self.doc = result.doc
         self.status_var.set(f"{cv.status_text(result.doc)} {self._refresh_note}".strip())
         self._message_label.pack_forget()
+        if self.settings_button is not None:
+            self.settings_button.pack_forget()
         self.sections.pack(fill="both", expand=True)
         self._render()
 
     def _show_message(self, text: str) -> None:
         self.sections.pack_forget()
+        if self.settings_button is not None:
+            self.settings_button.pack_forget()
         self._message_label.configure(text=text)
         self._message_label.pack(fill="x", padx=12, pady=16)
 
@@ -398,6 +412,11 @@ class AnalyticsTabFrameV2(ttk.Frame):
             fill="x", padx=8
         )
         self._message_label = ttk.Label(self, text="", wraplength=900, justify="left")
+        self.settings_button = (
+            ttk.Button(self, text="Open Engine Settings", command=self._open_engine_settings)
+            if self._app_controller is not None
+            else None
+        )
         self.sections = ttk.Notebook(self)
         self._frames: dict[str, ttk.Frame] = {}
         for name in cv.SECTIONS:
