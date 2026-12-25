@@ -1524,6 +1524,9 @@
   "services/review_gateway/review_gateway/static/core/kit/page.js": {
    "phone text demoSheet": "The page that shows the building blocks; nothing is set there"
   },
+  "services/review_gateway/review_gateway/static/core/loralabels.js": {
+   "phone search Find a LoRA to label": "A search box; its list shows at once what it does"
+  },
   "services/review_gateway/review_gateway/static/core/lorapicker.js": {
    "phone search Find a LoRA": "A search box; its list shows at once what it does"
   },

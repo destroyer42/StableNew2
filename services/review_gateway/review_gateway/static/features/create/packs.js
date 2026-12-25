@@ -11,7 +11,7 @@ import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
-import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine, shownModels } from "./packfit.js";
+import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine, shownModels, sizeOffer } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
@@ -390,7 +390,7 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
-    adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), adjust.node, options]) : null,
+    adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), sizeOffer(pack, state, descriptors, redraw), adjust.node, options]) : null,
     extrasSwitch(state),
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,

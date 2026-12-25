@@ -15,6 +15,7 @@ from typing import Any
 from src.controller.global_prompt_policy_service import overlay_current_policy
 from src.generation_profiles.contract import IDENTITY_EXACT, ModelIdentity
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
+from src.generation_profiles.lora_lookup import DESK
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline.recipe_extras import AppliedRecipe, RecipeExtrasLookup
 
@@ -78,6 +79,7 @@ class RecipeFit:
         self._lock = threading.Lock()
         self._found: tuple[Mapping[str, Any], Any] | None = None
         self._found_at = 0.0
+        self._labels = DESK.changes
 
     def support(self, model: str) -> ModelSupport:
         from src.image_backends.model_policy import Support
@@ -96,12 +98,15 @@ class RecipeFit:
 
     def _files(self, *, fresh: bool) -> tuple[Mapping[str, Any], Any]:
         with self._lock:
-            if fresh or self._found is None or time.monotonic() - self._found_at > _SCAN_SECONDS:
+            labels = DESK.changes  # a LoRA got its label: it is listed for its model at once
+            old = labels != self._labels or time.monotonic() - self._found_at > _SCAN_SECONDS
+            if fresh or self._found is None or old:
                 try:
                     self._found = self._scan()
                 except (OSError, ValueError, KeyError, RuntimeError) as exc:
                     raise RecipeExtrasError("The LoRA files could not be read.") from exc
                 self._found_at = time.monotonic()
+                self._labels = labels
             return self._found
 
     def problems(self, model: str, extras: RecipeExtras, *, fresh: bool = False) -> list[str]:

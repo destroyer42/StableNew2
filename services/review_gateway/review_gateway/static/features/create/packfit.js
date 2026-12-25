@@ -51,3 +51,25 @@ export function fitOf(body, pack, model) {
   const found = body?.packs?.find((entry) => entry.id === pack.id);
   return found && found.digest === pack.digest ? found.fits?.[model] || null : null;
 }
+// KLEIN-COMFY-SIZES: the picked model cannot make the pack's own size. The nearest one it can make is offered; only the
+// owner's press puts it in this run's Width and Height, and a second press takes it out again.
+export function sizeOffer(pack, state, descriptors, redraw) {
+  const body = fitBody();
+  const offer = fitOf(body, pack, chosenModel(body?.models || []))?.size_offer;
+  const keys = (descriptors?.settings || []).map((spec) => spec.key);
+  if (!offer || !keys.includes("width") || !keys.includes("height")) return null;
+  const { width: ownWidth, height: ownHeight, ...rest } = state.values;
+  const [width, height] = offer.use;
+  const chosen = ownWidth === width && ownHeight === height;
+  if (!chosen && (ownWidth !== undefined || ownHeight !== undefined)) return null; // a size of the owner's own
+  const asked = offer.asked.join("x");
+  const use = offer.use.join("x");
+  const press = () => {
+    state.values = chosen ? rest : { ...rest, width, height };
+    redraw();
+  };
+  return el("div", { class: "notice", hook: "create.size_offer" }, [
+    el("p", { text: chosen ? `This run is ${use} instead of the pack's ${asked}.` : `This model cannot make the pack's ${asked}. The nearest size is ${use}.` }),
+    el("button", { type: "button", hook: "create.size_use", text: chosen ? `Back to ${asked}` : `Use ${use} for this run`, onclick: press }),
+  ]);
+}

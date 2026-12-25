@@ -15,6 +15,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     capture_run_context,
     decide_run_settings,
 )
+from src.controller.app_controller_services.pack_run_size import with_run_size
 from src.pipeline.prompt_pack_parser import PackRow
 from src.pipeline.setting_sources import PACK, PACK_MODEL, PAGE, RECIPE, TYPED, SourceTrail
 from src.pipeline.site_create_settings import Choice, apply_site_settings
@@ -191,6 +192,7 @@ def prepare_pack_draft(
         randomizer_metadata = app._build_randomizer_metadata()
         draft_config = app._capture_pack_draft_config()
         run_context = capture_run_context(app)
+        run_sizes = dict(getattr(app.app_state, "pack_run_sizes", None) or {})
     except Exception as exc:  # noqa: BLE001 - refuse the entire Add to Job action
         report_failure(f"Could not add PromptPacks. {exc}")
         return
@@ -233,6 +235,13 @@ def prepare_pack_draft(
                         run_settings=run_settings,
                         trail=trail,
                     )
+                    if selection is None:  # the phone sends its own size
+                        config_snapshot, sized = with_run_size(
+                            config_snapshot, run_sizes.get(pack_id)
+                        )
+                        notes[pack_id] = " ".join(
+                            part for part in (run_settings.note, sized) if part
+                        )
                 except (TypeError, ValueError, AttributeError) as exc:
                     raise ValueError(f"Could not merge settings for '{pack_id}'. {exc}") from exc
 

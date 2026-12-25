@@ -96,8 +96,12 @@ def is_known(key: str) -> bool:
 
 
 def host_class(text: str) -> str:
-    """One RAM class: ``32 GB``, ``48 GB``, ``64 GB`` or ``unknown``. Never merges classes."""
+    """One RAM class of the PC (``32 GB``, ``48 GB``, ``64 GB``), a Mac as a host of its own (``Mac 64 GB``), or
+    ``unknown``. Never merges classes."""
 
+    if re.match(r"mac\b", str(text).strip().lower()):
+        ram = re.search(r"(\d+)[\s-]*gb", str(text).lower())
+        return f"Mac {ram.group(1)} GB" if ram else "Mac"
     match = re.search(r"(32|48|64)\s*gb|ram_(32|48|64)gb", str(text).lower())
     if not match:
         return "unknown"

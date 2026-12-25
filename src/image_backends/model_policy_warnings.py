@@ -230,7 +230,7 @@ def ideogram4_automatic_caption_warning(
 def untested_value_warnings(record: Any) -> tuple[PolicyWarning, ...]:
     """LIMITS-IMAGE: the size or FLUX.1 dev setting an image NJR froze that no run has checked (never a block).
 
-    Only the FLUX.1, Qwen-Image and Ideogram 4 versions that carry a ``SizeRange`` warn. A size counts as untested
+    Only the FLUX.1, FLUX.2 Klein, Qwen-Image and Ideogram versions that carry a ``SizeRange`` warn. A size counts as untested
     when it is not listed and has a longer side, or more pixels, than every listed size. Z-Image's own range
     (ZIMAGE-SIZE) is not one of them: it lists only 1024x1024 and runs its other sizes without this warning.
     """

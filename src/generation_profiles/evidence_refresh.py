@@ -111,13 +111,23 @@ def civitai_identification(data: dict[str, Any]) -> dict[str, str]:
     return {key: value for key, value in facts.items() if value}
 
 
+def civitai_trained_words(data: dict[str, Any]) -> list[str]:
+    """The trigger words the version page lists, as short plain labels."""
+    words = data.get("trainedWords")
+    found = [_label(word, 256) for word in words[:50]] if isinstance(words, list) else []
+    return list(dict.fromkeys(word for word in found if word))
+
+
 class EvidenceRefresh:
     def __init__(
         self,
         get: Callable[[str], dict[str, Any]] = public_get,
         clock: Callable[[], float] = time.monotonic,
+        *,
+        trained_words: bool = False,
     ) -> None:
         self.get, self.clock = get, clock
+        self._trained_words = trained_words
         self._next_lookup = 0.0
 
     def refresh(
@@ -171,6 +181,11 @@ class EvidenceRefresh:
                 **(
                     {"identification": civitai_identification(data)}
                     if lookup.service == "civitai" and matched
+                    else {}
+                ),
+                **(
+                    {"trained_words": civitai_trained_words(data)}
+                    if self._trained_words and lookup.service == "civitai" and matched
                     else {}
                 ),
             }

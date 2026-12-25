@@ -1,13 +1,15 @@
 """Merge the two private sources into one ``model_catalogue_v1`` document. Pure functions over loaded JSON.
 
 ``ours`` is the app owner's refreshed records (image_models.json, video_models.json, gateway_models.json,
-features.json, timings.json, qual_facts.json, ratings.json); ``theirs`` is the attached page's data
+features.json, timings.json, qual_facts.json, ratings.json, matrix_*.json); ``theirs`` is the attached page's data
 (duet_analysis.json). Rules:
 
 * Where both sources hold a figure for the same model, stage, warm or cold and host RAM class, ``ours`` is shown and
   ``theirs`` goes under ``also_recorded``. Another stage (a different size or an edit), warm/cold unknown, or another
   RAM class never pairs: both stay as rows.
 * The same model and feature in both sources: ``ours`` state is shown, the other state is kept under ``also_recorded``.
+* A recorded result (``record.py``) for a model and feature is shown before the state read from the code, which moves
+  under ``also_recorded``.
 * A name no rule matches, or a model only one source has, is kept and listed in ``unmatched``.
 * A missing figure stays null ("Not measured"); nothing is estimated and no RAM class is averaged.
 """
@@ -19,6 +21,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from src.analytics import model_catalogue as mc
+from tools.model_catalogue import recorded
 from tools.model_catalogue.names import canonical_key, host_class, is_known, slug, warm_cold
 
 OURS_LABEL = "ours: the app's own run records"
@@ -169,6 +172,8 @@ def merge_models(
             models.append(target)
         _fold(target, row)
         lookup[(row["origin"], row["area"], row["key"])] = target["id"]
+        # An exact id wins over the name rules: two workflow versions can share one key.
+        lookup[(row["origin"], row["area"], "id:" + row["raw_id"])] = target["id"]
     for target in models:
         target["source"] = " | ".join(target.pop("sources"))
     return models, lookup
@@ -194,6 +199,9 @@ def _resolve(
     lookup: dict[tuple[str, str, str], str], origin: str, area: str, name: str
 ) -> tuple[str | None, str]:
     key = canonical_key(area, name)
+    exact = lookup.get((origin, area, "id:" + name))
+    if exact:
+        return exact, key
     # a model row of either source carries the same key, so any origin's row will do
     for o in (origin, "ours", "theirs"):
         found = lookup.get((o, area, key))
@@ -223,6 +231,7 @@ def merge_timings(
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     own_rows = list(ours.get("timings") or []) + list(ours.get("qual_facts") or [])
+    own_rows += recorded.matrix_timing_rows(ours)
     for rec in own_rows:
         area = rec.get("domain") if rec.get("domain") in mc.AREAS else "image"
         name = str(rec.get("model") or "")
@@ -235,8 +244,8 @@ def merge_timings(
             settings.append(f"{rec['n']} runs")
         if rec.get("peak_vram_mib_median") not in (None, "", "not measured"):
             settings.append(f"peak VRAM {rec['peak_vram_mib_median']} MiB")
-        if rec.get("caveat"):
-            settings.append(str(rec["caveat"]))
+        settings += [str(rec[k]) for k in ("settings", "caveat") if rec.get(k)]
+        role = str(rec.get("role") or "")
         rows.append(
             {
                 "area": area,
@@ -247,7 +256,8 @@ def merge_timings(
                 "seconds": _num(rec.get("median_s")),
                 "low": _num(rec.get("min_s")),
                 "high": _num(rec.get("max_s")),
-                "warm_cold": warm_cold(str(rec.get("role") or "") + " " + stage),
+                # A plain role is the record's own word; the stage text helps only where there is none.
+                "warm_cold": role if role in mc.WARM_COLD else warm_cold(role + " " + stage),
                 "host": host_class(str(rec.get("host_class") or "")),
                 "date": _date_text(rec.get("dates")),
                 "settings": "; ".join(settings),
@@ -345,6 +355,9 @@ def _rating_rows(
                 "source": str(rec.get("source") or ""),
             }
         )
+    for row in recorded.rating_rows(ours):
+        row["model_id"], _ = _resolve(lookup, "ours", row["area"], row["model_name"])
+        out.append(row)
     for rec in theirs.get("ratings") or []:
         area = rec.get("area") if rec.get("area") in mc.AREAS else "image"
         name = str(rec.get("model") or "")
@@ -425,6 +438,22 @@ def _feature_rows(
                 }
                 out.append(row)
                 shown[(area, key, _feature_norm(feature))] = row
+    by_model = {
+        (row["model_id"] or row["model_name"], _feature_norm(row["feature"])): row for row in out
+    }
+    for row in recorded.feature_rows(ours):
+        model_id, key = _resolve(lookup, "ours", row["area"], row["model_name"])
+        code = by_model.get((model_id or row["model_name"], _feature_norm(row["feature"])))
+        if code is not None:
+            row["also_recorded"].append(recorded.as_also(code))
+            out.remove(code)
+        row["model_id"] = model_id
+        row["model_name"] = names.get((row["area"], row["model_name"]), row["model_name"])
+        out.append(row)
+        shown[(row["area"], key, _feature_norm(row["feature"]))] = row
+    for row in recorded.matrix_feature_rows(ours):
+        row["model_id"], _ = _resolve(lookup, "ours", row["area"], row["model_name"])
+        out.append(row)
     for rec in theirs.get("features") or []:
         area = rec.get("area") if rec.get("area") in mc.AREAS else "image"
         name = str(rec.get("model") or "")
@@ -541,7 +570,13 @@ def merge_all(
             }
         )
     timed = {row["model_id"] for row in doc["timings"] if row["seconds"] is not None}
-    rated = {row["model_id"] for row in doc["ratings"] if row["score"] is not None}
+    # An owner's result counts without a score: most sittings end in "better in 5 of 8".
+    rated = {
+        row["model_id"]
+        for row in doc["ratings"]
+        if row["score"] is not None
+        or (row["origin"] == "ours" and row["result"] != mc.NOT_MEASURED)
+    }
     for model in models:
         if model["id"] not in timed:
             gaps.append(
@@ -591,6 +626,6 @@ def _unmatched(doc: dict[str, Any], models: Iterable[dict[str, Any]]) -> list[di
             add(model["origins"][0], "model_in_one_source_only", model["name"], model["source"])
     for table in ("timings", "ratings", "features", "outside"):
         for row in doc[table]:
-            if row["model_id"] is None:
+            if row["model_id"] is None and row["source"] != recorded.MATRIX_SOURCE:
                 add(row["origin"], f"{table}_name_without_model", row["model_name"], row["source"])
     return out

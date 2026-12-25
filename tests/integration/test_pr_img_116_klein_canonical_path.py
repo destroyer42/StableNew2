@@ -38,8 +38,8 @@ MODULES = [
     {"model_name": "sdxl_vae.safetensors", "filename": "/data/models/VAE/sdxl_vae.safetensors"},
 ]
 PROFILE = {"id": KLEIN_PROFILE_ID, "version": 1}  # an explicit, persisted v1 reference
-#: what newly constructed work is stamped with since PR-IMG-117 (v1 records keep meaning exactly v1)
-PROFILE_NEW = {"id": KLEIN_PROFILE_ID, "version": 2}
+#: what newly constructed work is stamped with since KLEIN-COMFY-SIZES (v1 records keep meaning exactly v1)
+PROFILE_NEW = {"id": KLEIN_PROFILE_ID, "version": 3}
 _STUB_IDENTITY = {"transformer": {"name": KLEIN, "verified": "sha256"}}
 
 
@@ -180,7 +180,7 @@ def _run_or_refusal(njr, transport) -> str:
         ({"config": {"steps": 30}}, "steps 30 conflicts"),
         ({"config": {"cfg_scale": 7.0}}, "CFG 7.0 conflicts"),
         ({"config": {"sampler_name": "DPM++ 2M"}}, "sampler 'DPM++ 2M' conflicts"),
-        ({"config": {"width": 832, "height": 1216}}, "geometry 832x1216 is not qualified"),
+        ({"config": {"width": 832, "height": 1216}}, "832x1216 is not "),
         ({"negative_prompt": "blurry"}, "negative prompt"),
         ({"config": {"enable_hr": True}}, "hires fix"),
         ({"config": {"prompt_optimizer": {"enabled": True}}}, "prompt optimizer"),
@@ -393,8 +393,8 @@ def test_klein_edit_rejects_extra_stages_before_anything_is_built(tmp_path: Path
 
 
 def test_klein_edit_rejects_unqualified_source_geometry(tmp_path: Path) -> None:
-    source = _source_png(tmp_path, size=(832, 1216))
-    with pytest.raises(ValueError, match="geometry 832x1216 is not qualified"):
+    source = _source_png(tmp_path, size=(830, 1210))
+    with pytest.raises(ValueError, match="size 830x1210 is not supported"):
         _edit_njr(tmp_path, source=source)
 
 
@@ -650,14 +650,14 @@ def _review_default_njr(tmp_path: Path, stages: list[str], *, model: str = KLEIN
 def test_build_reprocess_job_stamps_the_profile_from_the_resolved_klein_model(tmp_path: Path) -> None:
     source = _source_png(tmp_path)
     njr = ReprocessJobBuilder().build_reprocess_job([source], ["adetailer"], model=KLEIN, output_dir=str(tmp_path / "out"))
-    assert njr.backend_options["image"]["model_profile"] == {"id": "flux2_klein_4b_fp8", "version": 2}
+    assert njr.backend_options["image"]["model_profile"] == {"id": "flux2_klein_4b_fp8", "version": 3}
     assert njr.backend_options["image"]["backend_id"] == "forge_webui"
 
 
 @pytest.mark.parametrize("stages", [["adetailer"], ["upscale"], ["img2img", "adetailer"]])
 def test_review_default_reprocess_of_a_klein_artifact_keeps_the_profile_and_fails_before_dispatch(tmp_path: Path, stages: list[str]) -> None:
     njr = _review_default_njr(tmp_path, stages)
-    assert njr.backend_options["image"]["model_profile"] == {"id": "flux2_klein_4b_fp8", "version": 2}
+    assert njr.backend_options["image"]["model_profile"] == {"id": "flux2_klein_4b_fp8", "version": 3}
     transport = _transport()
     assert "FLUX.2 Klein 4B FP8" in _run_or_refusal(njr, transport)
     assert transport.generation_calls == [] and _option_writes(transport) == []  # no generation, no options mutation

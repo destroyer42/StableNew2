@@ -22,6 +22,7 @@ from src.app.phone_control import (
     lane_ops,
     learned,
     learning,
+    lora_labels,
     motion_harvest,
     motion_scenes,
     pack_words,
@@ -62,6 +63,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "character_pictures": character_pictures.HANDLER,  # CHAR-TRAIN-3B1
         "character_reference": character_reference.HANDLER,  # CTW-2
         "character_angles": character_angles.HANDLER,  # CTW-3
+        "lora_labels": lora_labels.HANDLER,  # LORA-LABEL-IN-APP
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

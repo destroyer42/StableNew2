@@ -286,7 +286,7 @@ def test_validation_refuses_what_the_envelope_excludes() -> None:
     validate_ideogram46_config(P, {"width": 1024, "height": 1024, "steps": 12})
     with pytest.raises(Ideogram46ProfileError, match="negative"):
         validate_ideogram46_config(P, {}, negative="blurry")
-    with pytest.raises(Ideogram46ProfileError, match="sizes"):
+    with pytest.raises(Ideogram46ProfileError, match="size 1000x1000 is not supported"):
         validate_ideogram46_config(P, {"width": 1000, "height": 1000})
     with pytest.raises(Ideogram46ProfileError, match="12 steps"):
         validate_ideogram46_config(P, {"steps": 30})
@@ -405,7 +405,7 @@ def test_a_broken_authored_caption_is_refused_before_anything_runs(tmp_path: Pat
     ("changes", "match"),
     [
         ({"negative_prompt": "blurry"}, "negative"),
-        ({"width": 1000, "height": 1000}, "sizes"),
+        ({"width": 1000, "height": 1000}, "size 1000x1000 is not supported"),
         ({"stage_name": "img2img"}, "only txt2img"),
         ({"prompt": "  "}, "needs a prompt"),
         ({"selected_model": "other.safetensors"}, "exact model"),

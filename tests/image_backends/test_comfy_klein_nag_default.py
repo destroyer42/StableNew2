@@ -1,4 +1,4 @@
-"""KLEIN-NAG-DEFAULT: the model selection freezes version 2, so a FLUX.2 Klein on ComfyUI job uses its negative prompt."""
+"""KLEIN-NAG-DEFAULT: the model selection freezes a version with NAG, so a FLUX.2 Klein on ComfyUI job uses its negative prompt."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1 as V1,
 )
 from src.image_backends.comfy_klein_profile import (
-    KLEIN_COMFY_PROFILE_V2 as V2,
+    LATEST_KLEIN_COMFY_PROFILE as LATEST,
 )
 from src.image_backends.exact_model_profile import model_profile_for_model
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
@@ -40,10 +40,10 @@ V1_OPTIONS = {"image": {"backend_id": "comfyui", "model_profile": V1.reference()
 
 
 def test_the_model_selection_freezes_the_version_with_the_negative_prompt() -> None:
-    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME) is V2
-    assert model_profile_for_model(KLEIN_COMFY_MODEL_NAME) == V2.reference()
+    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME) is LATEST
+    assert model_profile_for_model(KLEIN_COMFY_MODEL_NAME) == LATEST.reference()
     plain = normalize_image_backend_options({}, model_name=KLEIN_COMFY_MODEL_NAME)
-    assert plain["image"]["model_profile"] == V2.reference()
+    assert plain["image"]["model_profile"] == LATEST.reference()
     assert resolve_model_policy(KLEIN_COMFY_MODEL_NAME).feature("negative_prompt").supported
     assert not resolve_model_policy(FORGE_NAME).feature("negative_prompt").supported
 
@@ -135,4 +135,4 @@ def test_a_pack_compiles_to_version_2_with_the_global_words_and_its_own_negative
     )
     (record,) = builder.build_jobs([entry])
     assert record.negative_prompt == ", ".join(filter(None, ["global-negative", own_negative]))
-    assert record.backend_options["image"]["model_profile"] == V2.reference()
+    assert record.backend_options["image"]["model_profile"] == LATEST.reference()
