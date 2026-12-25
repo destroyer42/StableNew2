@@ -21,6 +21,7 @@ from tools.qualification.comfy_facepass.plan import (
     lora_tags,
     plan_digest,
 )
+from tools.qualification.comfy_packs.plain import for_the_body
 
 SCHEMA = "stablenew.comfy-packs-plan.v1"
 ENGINES = (FORGE, COMFY)
@@ -91,7 +92,11 @@ class Compiled(NamedTuple):
 class PackSource(Protocol):
     def packs(self) -> Iterable[Pack]: ...
 
-    def compile(self, pack: Pack, row: int, engine: str, *, face_pass: str) -> Compiled: ...
+    def compile(
+        self, pack: Pack, row: int, engine: str, *, face_pass: str, words: str | None = None
+    ) -> Compiled:
+        """``words``: positive words in place of the pack's own, which then adds no words at all."""
+        ...
 
 
 def _left_out(pack: Pack) -> str | None:
@@ -108,8 +113,11 @@ def _left_out(pack: Pack) -> str | None:
     return None
 
 
-def _pair(source: PackSource, pack: Pack, row: int, face_pass: str) -> dict[str, Compiled]:
-    pair = {e: source.compile(pack, row, e, face_pass=face_pass) for e in ENGINES}
+def _pair(
+    source: PackSource, pack: Pack, row: int, face_pass: str, words: str | None
+) -> dict[str, Compiled]:
+    own = {} if words is None else {"words": words}
+    pair = {e: source.compile(pack, row, e, face_pass=face_pass, **own) for e in ENGINES}
     forge, comfy = pair[FORGE], pair[COMFY]
     if forge.prompt != comfy.prompt:
         raise CannotCompile("the planner picks other words for each engine")
@@ -186,9 +194,25 @@ def _parts(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return found
 
 
+def _body_lora(source: PackSource, pair: Mapping[str, Compiled]) -> str | None:
+    """Why a pack is left out of a plain-words plan, when one of its LoRAs is there for the body."""
+
+    words_of = getattr(source, "lora_words", str)
+    for name, _weight in lora_tags(pair[FORGE].prompt):
+        if for_the_body(words_of(name)):
+            return f"Its LoRA {name} is there for nudity or a body part."
+    return None
+
+
 def build_plan(
-    source: PackSource, *, face_pass: str = "pack", log: Callable[[str], None] = lambda _text: None
+    source: PackSource,
+    *,
+    face_pass: str = "pack",
+    prompts: Sequence[str] | None = None,
+    log: Callable[[str], None] = lambda _text: None,
 ) -> dict[str, Any]:
+    """``prompts``: plain positive words, taken in turn by the packs, in place of the packs' own."""
+
     if face_pass not in FACE_PASS:
         raise PlanRefused(f"the face pass is one of {FACE_PASS}")
     entries: list[dict[str, Any]] = []
@@ -198,13 +222,17 @@ def build_plan(
         if reason is None and pack.family not in FAMILIES:
             reason = f"StableNew does not know this model as SDXL or Klein ({pack.family})."
         skipped: list[dict[str, Any]] = []
+        words = prompts[len(entries) % len(prompts)] if prompts else None
         for row in range(min(pack.rows, ROWS_TRIED)) if reason is None else ():
             try:
-                pair = _pair(source, pack, row, face_pass)
+                pair = _pair(source, pack, row, face_pass, words)
             except CannotCompile as exc:
                 skipped.append({"row": row, "reason": str(exc)})
                 continue
-            entries.append(_entry(pack, row, skipped, pair))
+            if words is not None and (reason := _body_lora(source, pair)):
+                left_out.append({"pack": pack.name, "reason": reason})
+            else:
+                entries.append(_entry(pack, row, skipped, pair))
             break
         else:
             if reason is None:
@@ -222,6 +250,7 @@ def build_plan(
     return {
         "schema": SCHEMA,
         "face_pass": face_pass,
+        "words": "plain" if prompts else "pack",
         "seed": SEED,
         "variation_seed": VARIATION_SEED,
         "rules": RULES,
@@ -279,6 +308,20 @@ class LivePacks:
         self.manager = config_manager or ConfigManager()
         self.policy = read_current_policy(None, self.manager, lambda _text: None)
         self._read: dict[str, tuple[Any, dict[str, Any], list[Any], dict[str, Any]]] = {}
+        self._loras: Mapping[str, Any] | None = None
+
+    def lora_words(self, name: str) -> str:
+        """A LoRA's name and the trigger words its own files on this PC give."""
+
+        if self._loras is None:
+            from src.utils.lora_scanner import get_lora_scanner
+
+            try:
+                self._loras = get_lora_scanner(None).scan_loras(read_only=True)
+            except OSError:
+                self._loras = {}
+        found = self._loras.get(name)
+        return " ".join([name, *(found.keywords if found else ())])
 
     def packs(self) -> Iterator[Pack]:
         from src.image_backends.model_policy import RegistryFamilyLookup, resolve_model_policy
@@ -305,7 +348,9 @@ class LivePacks:
                 stages=tuple(s for s in _STAGES if switches.get(f"{s}_enabled")),
             )
 
-    def compile(self, pack: Pack, row: int, engine: str, *, face_pass: str) -> Compiled:
+    def compile(
+        self, pack: Pack, row: int, engine: str, *, face_pass: str, words: str | None = None
+    ) -> Compiled:
         from src.controller.app_controller_services.gui_config_service import PackDraftConfig
         from src.controller.app_controller_services.pack_draft_service import (
             build_pack_config,
@@ -317,6 +362,10 @@ class LivePacks:
 
         info, config, rows, matrix = self._read[pack.name]
         config = _fixed_seeds(config, self.output)
+        row_overrides = None
+        if words is not None:
+            config, matrix = _without_words(config), {}
+            row_overrides = {row: _plain_row(info.path, row, pack.family, words)}
         flags = {
             stage: stage in pack.stages and not (stage == "adetailer" and face_pass == "off")
             for stage in _STAGES
@@ -324,7 +373,16 @@ class LivePacks:
         config["pipeline"].update({f"{stage}_enabled": on for stage, on in flags.items()})
         randomizer = {"enabled": False}
         draft = build_pack_config(PackDraftConfig({}, self.policy, None), config, flags, randomizer)
-        entries = build_pack_entries(info.name, info, rows, draft, flags, randomizer, slots=(row,))
+        entries = build_pack_entries(
+            info.name,
+            info,
+            rows,
+            draft,
+            flags,
+            randomizer,
+            slots=(row,),
+            row_overrides=row_overrides,
+        )
         if matrix.get("enabled"):
             # One cell of the matrix, drawn from a fixed seed: the same words for both engines.
             one_cell = {**matrix, "limit": 1, "sample_seed": SEED}
@@ -382,6 +440,41 @@ def _fixed_seeds(config: Mapping[str, Any], output: str) -> dict[str, Any]:
     fixed.setdefault("adetailer", {})["seed"] = SEED
     fixed.setdefault("pipeline", {})["output_dir"] = output
     return fixed
+
+
+_WORD_SETTINGS = {
+    "txt2img": ("prompt", "negative_prompt"),
+    "adetailer": (
+        "adetailer_prompt",
+        "adetailer_negative_prompt",
+        "adetailer_hands_prompt",
+        "adetailer_hands_negative_prompt",
+    ),
+}
+
+
+def _without_words(config: Mapping[str, Any]) -> dict[str, Any]:
+    """The pack's settings without the words some of them hold."""
+
+    bare = deepcopy(dict(config))
+    for section, keys in _WORD_SETTINGS.items():
+        for key in keys:
+            (bare.get(section) or {}).pop(key, None)
+    return bare
+
+
+def _plain_row(path: Path, row: int, family: str, words: str) -> Any:
+    """The pack's row with its LoRAs and conditioning, and only these words: no negative words, no embeddings."""
+
+    from src.controller.app_controller_services.pack_draft_service import edited_row
+    from src.promptpacks.model_sections import apply_row_section
+    from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
+
+    rows = prompt_pack_rows(load_prompt_pack_document(path))
+    if row >= len(rows):
+        raise CannotCompile("the pack's row cannot be read")
+    found = apply_row_section(rows[row], family)[0]
+    return replace(edited_row(found, words, ""), embeddings=(), negative_embeddings=())
 
 
 def _settings_of(record: Mapping[str, Any]) -> dict[str, Any]:

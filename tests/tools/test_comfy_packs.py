@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from src.video.video_eval_rating_task import validate_spec
 from tests.app.test_phone_control_packs import write_pack
 from tools.qualification.bernini_trial.sittings import SittingRefused
 from tools.qualification.comfy_packs import __main__ as cli
-from tools.qualification.comfy_packs import checks, sitting
+from tools.qualification.comfy_packs import checks, plain, sitting
 from tools.qualification.comfy_packs import plan as plan_mod
 from tools.qualification.comfy_packs import run as run_mod
 from tools.qualification.comfy_packs import verdict as verdict_mod
@@ -468,6 +469,148 @@ def test_a_clean_pair_has_no_problem_and_embeddings_are_compared(tmp_path: Path)
     embedding = [("txt2img", "embedding")]
     found = _checked_pair(tmp_path / "one", FORGE, {"embeddings": ["EasyNeg"]}, embedding)
     assert found == ["ComfyUI reports no embedding, and the job has one"]
+
+
+def _embedding_pair(tmp_path: Path, forge: dict, comfy: dict) -> dict:
+    """The checked pair of a job with an embedding, with these facts changed on each engine."""
+
+    plan = make_plan(tmp_path, [pack(1)])
+    plan["pairs"][0]["features"].append(["txt2img", "embedding"])
+    results = run_everything(plan, tmp_path)
+    for row in results["rows"]:
+        row["facts"].update(forge if row["engine"] == FORGE else comfy)
+    return checks.collect(plan, results)["pairs"][0]
+
+
+def test_a_negative_embedding_that_forge_does_not_list_is_no_fault(tmp_path: Path) -> None:
+    found = _embedding_pair(
+        tmp_path,
+        {"negative": "blurry, EasyNeg", "embeddings": None},
+        {"negative": "blurry, embedding:EasyNeg", "embeddings": ["EasyNeg"]},
+    )
+
+    assert found["problems"] == [] and found["ok"]
+    assert found["notes"] == ["the negative embedding easyneg cannot be read from Forge's picture"]
+
+
+def test_a_positive_embedding_forge_does_not_list_is_still_a_fault(tmp_path: Path) -> None:
+    found = _embedding_pair(
+        tmp_path,
+        {"prompt": f"a lamp, Soft {LORA}", "negative": "blurry, EasyNeg", "embeddings": ["x"]},
+        {
+            "prompt": "a lamp, embedding:Soft",
+            "negative": "blurry, embedding:EasyNeg",
+            "embeddings": ["Soft", "x", "EasyNeg"],
+        },
+    )
+
+    assert [p["problem"] for p in found["problems"]] == [
+        "Forge did not use the embedding soft, and ComfyUI did"
+    ]
+
+
+@pytest.mark.parametrize("words", ["(Gone:1.2)", "<embedding:Gone>", "Gone"])
+def test_an_embedding_that_is_not_installed_is_a_note_and_no_fault(
+    tmp_path: Path, words: str
+) -> None:
+    found = _embedding_pair(
+        tmp_path,
+        {"prompt": f"a lamp, {words} {LORA}", "negative": "blurry", "embeddings": None},
+        {"negative": "blurry", "embeddings": [], "missing_embeddings": ["Gone"]},
+    )
+
+    assert found["problems"] == []
+    assert found["notes"] == [
+        "embedding gone: not installed, left out by ComfyUI, plain words on Forge"
+    ]
+
+
+def test_the_not_installed_names_are_read_from_the_jobs_notices() -> None:
+    notice = "The embedding Gone is not installed, so its name was left out of the words."
+    variant = {"image_backend_metadata": {"notices": [notice]}}
+
+    found = run_mod.facts_of([], {}, {"variants": [variant, variant]})
+
+    assert found["missing_embeddings"] == ["Gone"]
+
+
+# -- plain words ------------------------------------------------------------------------------------------------------
+
+
+def test_the_kept_prompts_are_sixteen_adults_places_and_things() -> None:
+    prompts = plain.read_prompts(plain.KEPT_PROMPTS)
+
+    assert len(prompts) == len(set(prompts)) == 16
+    for text in prompts:
+        ages = [int(age) for age in re.findall(r"(\d+)[- ]year[- ]old", text)]
+        assert all(30 <= age <= 70 for age in ages)
+        person = re.search(r"\b(man|woman|men|women|person|people|hands?)\b", text)
+        assert not person or ages, text
+
+
+@pytest.mark.parametrize(
+    ("name", "why"),
+    [
+        ("BigBreastsXL_v2", True),
+        ("nude-style", True),
+        ("Perfect_Ass", True),
+        ("glass_and_brass", False),
+        ("film grain", False),
+        ("detailed-hands", False),
+    ],
+)
+def test_a_lora_for_nudity_or_a_body_part_is_told_by_its_words(name: str, why: bool) -> None:
+    assert plain.for_the_body(name) is why
+
+
+def test_plain_words_replace_the_packs_and_a_body_lora_leaves_the_pack_out(
+    tmp_path: Path,
+) -> None:
+    class Sourced(MadeUpPacks):
+        def compile(self, pack, row, engine, *, face_pass, words=None):
+            made = super().compile(pack, row, engine, face_pass=face_pass)
+            tag = "<lora:topless:1>" if pack.name == "sdxl-02" else LORA
+            return made._replace(prompt=f"{words} {tag}")
+
+    packs = [pack(n) for n in (1, 2, 3)]
+
+    plan = plan_mod.build_plan(Sourced(packs, tmp_path), prompts=["a red kite"])
+
+    assert plan["words"] == "plain"
+    assert [entry["pack"] for entry in plan["pairs"]] == ["sdxl-01", "sdxl-03"]
+    (left,) = plan["left_out"]
+    assert left["pack"] == "sdxl-02" and "topless" in left["reason"]
+
+
+def test_the_planner_compiles_plain_words_without_the_packs_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "src.api.webui_runtime_identity.load_backend_settings",
+        lambda *_args, **_kwargs: {"image_backend_default": "automatic"},
+    )
+    monkeypatch.setattr(
+        "src.image_backends.comfy_klein_graphs.require_klein_comfy_files", lambda profile: None
+    )
+    folder = tmp_path / "packs"
+    folder.mkdir()
+    model = "flux-2-klein-4b-fp8.safetensors"
+    preset = {"txt2img": {"model": model, "width": 1024, "height": 1024}}
+    write_pack(folder, "lanterns", [{"text": "a paper lantern on a lake"}], preset)
+    manager = ConfigManager(
+        presets_dir=tmp_path / "presets",
+        packs_dir=folder,
+        global_prompt_dir=tmp_path / "words",
+        settings_dir=tmp_path / "settings",
+    )
+    source = plan_mod.LivePacks(tmp_path / "output", manager)
+
+    plan = plan_mod.build_plan(source, prompts=["a red kite over a hill"])
+
+    (entry,) = plan["pairs"]
+    for record in entry["records"].values():
+        text = json.dumps(record)
+        assert "a red kite over a hill" in text and "lantern on a lake" not in text
 
 
 def test_words_are_compared_without_what_the_engines_spell_differently() -> None:
