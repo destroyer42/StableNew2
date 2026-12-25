@@ -19,6 +19,7 @@ from src.image_backends import (
     ImageExecutionRequest,
     build_default_image_backend_registry,
 )
+from src.image_backends.comfy_sdxl_embeddings import record_context
 from src.image_backends.image_backend_types import RUNTIME_FAMILY_WEBUI
 from src.learning.experiment_naming import (
     build_learning_folder_label,
@@ -1693,9 +1694,8 @@ class PipelineRunner:
                 backend_options=thaw_json(getattr(njr, "backend_options", {})),
                 cancel_token=cancel_token,
                 context_metadata={
-                    "job_id": njr.job_id,
+                    **record_context(njr),
                     "stage": stage_name,
-                    "provenance": thaw_json(getattr(njr, "extra_metadata", {})),
                 },
                 stage_chain=tuple(
                     stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled

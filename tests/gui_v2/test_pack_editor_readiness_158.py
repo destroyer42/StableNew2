@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui.models.prompt_pack_model import MatrixConfig, MatrixSlot, PromptPackModel
 from src.gui.views import prompt_tab_frame_v2
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
@@ -67,6 +68,24 @@ def test_a_structurally_valid_pack_can_still_be_refused_by_the_target():
     assert not readiness.clean
     assert any("830x1216" in item for item in readiness.refusals)
     assert readiness.size_offer == ((830, 1216), (832, 1216))
+
+
+@pytest.mark.parametrize(
+    ("asked", "offered"),
+    [((1536, 640), None), ((256, 2048), None), ((2064, 2064), (2048, 2048)), ((1000, 1000), (992, 992))],
+)
+def test_flux1_takes_its_whole_size_range_and_offers_the_nearest_outside_it(asked, offered):
+    found = CompatibilityProfile(
+        CompatibilityStatus.RESOLVED, ModelFamily.FLUX, (), checkpoint_architecture="flux1_dev"
+    )
+    policy = resolve_model_policy("flux1-dev-Q4_K_S.gguf", family_lookup=lambda _name: found)
+    readiness = assess_pack_readiness(
+        pack(width=asked[0], height=asked[1]), policy, model_name="flux1-dev-Q4_K_S.gguf",
+        backend_id="forge_webui", dirty=False, lora_resolver=lambda name: None,
+    )  # fmt: skip
+    size = f"{asked[0]}x{asked[1]}"
+    assert readiness.size_offer == (None if offered is None else (asked, offered))
+    assert any(size in item for item in readiness.refusals) is (offered is not None)
 
 
 def test_a_size_zimage_will_swap_is_a_note_not_a_refusal():
