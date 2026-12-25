@@ -44,6 +44,14 @@ def test_a_frame_is_kept_once_under_the_phones_name_with_its_lineage(tmp_path) -
     assert desk.frame_origin_text(kept.path, {before: "walk.mp4"}).startswith("Frame 3 of walk.mp4")
     assert before[:16] in desk.frame_origin_text(kept.path, {})
 
+    # The window reads a later part of a long clip: the same frames as in the whole one.
+    whole = prepare_review_preview(clip).clip
+    part = prepare_review_preview(clip, start_frame=3, max_frames=2).clip
+    assert whole is not None and part is not None
+    assert (part.first_frame, part.frame_count) == (3, 2)
+    for at in range(2):
+        assert part.frame_image(at).tobytes() == whole.frame_image(3 + at).tobytes()
+
 
 @needs_ffmpeg
 def test_a_frame_outside_the_clip_and_a_missing_clip_write_nothing(tmp_path) -> None:
@@ -139,17 +147,6 @@ def test_the_window_closes_when_review_hides_its_media(tk_root, tmp_path, monkey
         assert not window.winfo_exists()
     finally:
         tab.destroy()
-
-
-@needs_ffmpeg
-def test_a_later_part_of_a_clip_is_the_same_frames(tmp_path) -> None:
-    clip = _clip(tmp_path / "walk.mp4")
-    whole = prepare_review_preview(clip).clip
-    part = prepare_review_preview(clip, start_frame=3, max_frames=2).clip
-    assert whole is not None and part is not None
-    assert (part.first_frame, part.frame_count) == (3, 2)
-    for at in range(2):
-        assert part.frame_image(at).tobytes() == whole.frame_image(3 + at).tobytes()
 
 
 @pytest.mark.gui
