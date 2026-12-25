@@ -10,12 +10,14 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import os
 import re
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from src.controller.app_controller_services import pack_model_batch_recipes as batch_recipes
 from src.controller.app_controller_services import pack_model_batch_service as batch
@@ -116,10 +118,13 @@ class World:
     """One temporary installation: real settings merge, real compiler, made-up packs and recipes."""
 
     def __init__(self, root: Path) -> None:
-        # Its own settings file, never this machine's: the output folder is in every record of the baseline.
+        # Its own settings file, never this machine's: the output folder and the engine choice are in every record
+        # of the baseline.
         settings = root / "settings"
         settings.mkdir(parents=True, exist_ok=True)
-        (settings / "settings.json").write_text('{"output_dir": "output"}', encoding="utf-8")
+        own = {"output_dir": "output", "image_backend_default": "automatic"}
+        (settings / "settings.json").write_text(json.dumps(own), encoding="utf-8")
+        self.settings = settings
         self.config = ConfigManager(
             presets_dir=root / "presets",
             packs_dir=root / "packs",
@@ -279,6 +284,12 @@ def frozen(records: Any, root: Path) -> list[Any]:
 
 def all_records(root: Path) -> dict[str, list[Any]]:
     world = World(root)
+    # The compiler reads the saved engine choice through this folder, not through the world's own settings object.
+    with patch.dict(os.environ, {"STABLENEW_SETTINGS_DIR": str(world.settings)}):
+        return _records_of(world, root)
+
+
+def _records_of(world: World, root: Path) -> dict[str, list[Any]]:
     found = {case: frozen(compile_case(world, case), root) for case in CASES}
     for override in (False, True):
         found["batch_override" if override else "batch"] = [
