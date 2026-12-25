@@ -32,7 +32,8 @@ QueueBatch = Callable[[BatchPlan, Callable[[int], None], Callable[[Exception], N
 _EXPLANATION = (
     "Models other than ordinary SDXL (and Lightning, Turbo, Hyper, DMD, LCM) always use their saved recipe or their "
     "own settings; a model with neither is left out and named. Ordinary SDXL uses the Pipeline tab's settings when "
-    "override is ticked there, else its saved recipe if the box below is ticked, else the pack's saved settings. "
+    "override is ticked there, else its saved recipe if the box below is ticked, else the pack's saved settings "
+    "(the program's defaults, not the Pipeline tab's values, for what a pack does not save). "
     "Plan compiles every combination first, so the totals below are exactly what Queue adds."
 )
 

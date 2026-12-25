@@ -1,10 +1,11 @@
 """N5: packs x models batch builder - plan, count, estimate and queue one named batch on the existing path.
 
 One *cell* is one PromptPack compiled for one checkpoint. Every cell compiles through the same
-``PromptPackNormalizedJobBuilder`` the Pipeline tab's Preview uses, from the Pipeline tab's working settings with the
-checkpoint, the model's saved recipe (``pack_model_batch_recipes``; owner decision 3, which the owner can turn off per
-batch) and the batch's ADetailer and upscale choices applied. So the totals the summary shows are the records Queue
-submits, not an estimate. Queue goes through ``PipelineController._submit_normalized_jobs`` (sorting by
+``PromptPackNormalizedJobBuilder`` the Pipeline tab's Preview uses, from each pack's saved settings (the program's
+defaults fill what a pack does not save, so the Pipeline tab's values reach a job only under "Override pack configs")
+with the checkpoint, the model's saved recipe (``pack_model_batch_recipes``; owner decision 3, which the owner can turn
+off per batch) and the batch's ADetailer and upscale choices applied. So the totals the summary shows are the records
+Queue submits, not an estimate. Queue goes through ``PipelineController._submit_normalized_jobs`` (sorting by
 the canonical checkpoint key, freezing N1 warnings) into ``JobService.submit_njrs``: there is no second queue.
 
 Each queued NJR records its batch in ``provenance.metadata["batch"]`` (``BATCH_SCHEMA``). The stamp is added at Queue
@@ -197,7 +198,7 @@ class BatchPlan:
         if choice.source == SOURCE_PIPELINE:
             source = "Pipeline tab settings (override ticked)"
         elif choice.source == SOURCE_PACK:
-            source = "each pack's saved settings, else the Pipeline tab's"
+            source = "each pack's saved settings, else the program's defaults"
         elif choice.source == SOURCE_RECIPE:
             source = f"recipe {choice.label}"
         else:

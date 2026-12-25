@@ -2,8 +2,8 @@
 
 A *recipe* is the generation profile the model picker applies when that model is chosen
 (``GenerationProfileService.plan_for_model``: the model's favorite, else its first Research profile). Which of the
-recipe, the model's own settings, the pack's or the Pipeline tab's a model gets is decided in
-``pack_model_batch_settings.decide_settings``; this module only gathers the facts.
+recipe, the model's own settings, the pack's or (only under "Override pack configs") the Pipeline tab's a model gets is
+decided in ``pack_model_batch_settings.decide_settings``; this module only gathers the facts.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ _KIND_LABELS = {"research": "Research", "learning": "Learning", "custom": "Custo
 
 @dataclass(frozen=True)
 class ModelRecipe:
-    """The recipe one batch model uses, or why it uses the Pipeline tab's settings."""
+    """The recipe one batch model uses, or why it has none."""
 
     model: str
     #: ``{"kind", "profile_id", "revision"}`` of the profile used; ``None`` when no recipe applies.
@@ -191,7 +191,7 @@ def _profile_settings(policy: Any, profile: Any) -> dict[str, Any]:
 
 
 def resolve_recipes(context: RecipeContext | None, models: Sequence[str]) -> dict[str, ModelRecipe]:
-    """Worker thread: each model's recipe. A model whose recipe cannot be read uses the Pipeline tab's settings."""
+    """Worker thread: each model's recipe. A model whose recipe cannot be read is planned without one."""
 
     if context is None:
         return {model: ModelRecipe(model, note="saved recipes are unavailable") for model in models}
