@@ -314,3 +314,33 @@ def test_the_editor_copies_a_research_recipe_and_then_edits_it(tmp_path: Path):
     controller.set_recipe_extras_enabled(False)
     assert controller.recipe_extras_lookup() is None
     assert controller.recipe_extras_lookup(True) is not None
+
+
+def test_add_to_job_leaves_out_what_the_model_cannot_use_and_preview_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """PHONE-SINGLE-LORA-FILTER: the PC's Add to Job uses the pack runs' filter."""
+
+    from src.controller.app_controller_services import add_to_job_extras
+    from src.pipeline.batch_extras_fit import ExtrasFit
+
+    harness = Harness(tmp_path)
+    _write_native_pack(
+        harness.packs["castles"].path, text="a castle on a hill <lora:made_up_style:0.8>"
+    )
+    pipeline = object.__new__(PipelineController)
+    pipeline._get_prompt_pack_builder = lambda: harness.builder
+    pipeline._app_controller = _app(lambda enabled=None: None)
+    entries = _entries(harness, SDXL_MODEL)
+
+    (kept,) = pipeline._build_njrs_from_pack_bundle(entries)
+    assert dict(_loras(kept)) == {"made_up_style": 0.8}
+    assert "Left out" not in job_notice(kept)
+
+    monkeypatch.setattr(
+        add_to_job_extras, "run_extras_fit", lambda _context, _model: ExtrasFit("z_image")
+    )
+    (filtered,) = pipeline._build_njrs_from_pack_bundle(entries)
+    assert _loras(filtered) == []
+    assert "<lora:" not in filtered.positive_prompt
+    assert "made_up_style" in job_notice(filtered)

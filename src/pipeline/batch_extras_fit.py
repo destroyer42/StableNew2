@@ -43,6 +43,8 @@ from src.utils.embedding_prompt_utils import (
 )
 
 FAMILY_SDXL = ModelFamily.SDXL.value
+#: Job metadata: the Preview line naming what "Add to Job" left out.
+LEFT_OUT_NOTICE_KEY = "extras_left_out_notice"
 _NOT_JUDGED = frozenset({"", "unknown"})
 
 _ZIMAGE_LABEL = re.compile(r"^(?:[\w-]+/)?z[\W_]*image", re.IGNORECASE)
@@ -157,6 +159,11 @@ class ExtrasFit:
     embedding_family: EmbeddingFamily = field(default_factory=EmbeddingFamilies)
     #: ``(kind, name) -> reason``, in the order first met.
     left_out: dict[tuple[str, str], str] = field(default_factory=dict)
+
+    def for_model(self, model: str | None) -> ExtrasFit:
+        """This filter: a pack run or a batch cell compiles one model."""
+
+        return self
 
     def apply(
         self, intent: PackPromptIntent, policy: ModelPolicy, evidence: LoraEvidenceContext

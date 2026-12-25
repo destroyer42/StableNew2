@@ -521,11 +521,10 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
-        if self._extras_fit is not None:  # before anything a model recipe adds
-            target = evidence.policy_for_job(
-                self._selected_model_name(source_config), source_config
-            )
-            intent = self._extras_fit.apply(intent, target, evidence.lora_evidence)
+        model = self._selected_model_name(source_config)
+        if self._extras_fit and (fit := self._extras_fit.for_model(model)):  # before recipe adds
+            target = evidence.policy_for_job(model, source_config)
+            intent = fit.apply(intent, target, evidence.lora_evidence)
         intent = add_to_entry(
             self._recipe_extras,
             entry.pack_id,
@@ -611,8 +610,9 @@ class PromptPackNormalizedJobBuilder:
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
-        if self._extras_fit is not None:
-            self._extras_fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
+        model = self._selected_model_name(prepared.source_config)
+        if self._extras_fit and (fit := self._extras_fit.for_model(model)):
+            fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
         record_metadata = after_adaptation(record_metadata, adapted.intent)
         prompt_resolution, adaptation_plan = (
             self._prompt_resolver.render_intent(adapted.intent),
