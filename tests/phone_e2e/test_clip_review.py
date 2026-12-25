@@ -451,9 +451,10 @@ def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway)
 
     expect(hook(phone, "inbox.review-all")).to_have_count(1)  # one start button
     expect(hook(phone, "inbox.review-all")).to_contain_text("(4)")
+    phone.locator("[data-segment='image']").click()
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(1)")
     phone.locator("[data-segment='clip']").click()
     expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
-    expect(phone.locator("[data-segment='image']")).to_have_count(0)  # no pictures-only stream yet
     phone.reload()  # kept on this phone
     expect(phone.locator("[data-segment='clip']")).to_have_attribute("aria-pressed", "true")
     expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
