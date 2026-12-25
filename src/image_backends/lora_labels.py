@@ -190,14 +190,14 @@ def file_names(record: Any) -> LoraFamily | None:
     return next((family for family in found if family is not None), None)
 
 
-def names_another_family(record: Any, family: str) -> bool:
-    """The label names a model outside ``family`` though the registry has no family for it (Pony, Z-Image, Wan)."""
+def label_for_another(record: Any, family: str) -> LoraLabel | None:
+    """The label, when it names a model outside ``family`` that the registry has no family for (Klein, Wan)."""
 
     status = getattr(getattr(record, "compatibility", None), "status", None)
     if status is not CompatibilityStatus.UNKNOWN:
-        return False
-    found = label_of(record).family
-    return found is not None and found.group != family
+        return None
+    label = label_of(record)
+    return label if label.family is not None and label.family.group != family else None
 
 
 # -- writing -------------------------------------------------------------------------------------------------------
