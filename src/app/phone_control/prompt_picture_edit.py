@@ -13,6 +13,7 @@ from src.app.phone_control.validate import plain_words
 from src.image_backends import comfy_ideogram46_edit, comfy_qwen_edit
 from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
 from src.image_backends.comfy_qwen_edit import QWEN_EDIT_PROFILE
+from src.image_backends.forge_klein_lora import extract_lora_tags
 from src.image_backends.forge_klein_profile import KleinProfileError, latest_klein_profile
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.klein_edit_reprocess import check_klein_edit_source
@@ -83,6 +84,9 @@ def picture_edit(
             instruction = comfy_ideogram46_edit.check_edit_instruction(
                 IDEOGRAM46_EDIT_PROFILE, instruction
             )
+        elif any(extract_lora_tags(instruction)):
+            name = latest_klein_profile().display_name
+            raise KleinProfileError(f"{name} takes no LoRA with an edit.")
     except KleinProfileError as error:  # the Ideogram and Qwen refusals are kinds of it
         why = setting_set(
             prompt_edit.ACTION,
