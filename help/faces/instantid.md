@@ -20,4 +20,4 @@ checked: "2026-12-24"
 ---
 
 InstantID reads the face picture twice: for who it is, and for where the eyes, nose and mouth are. Its settings were checked
-at a low CFG; the app suggests that value but does not change your CFG by itself.
+at a low CFG; the app suggests a low CFG but does not change your CFG by itself.

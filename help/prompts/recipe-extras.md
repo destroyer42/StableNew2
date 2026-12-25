@@ -12,8 +12,8 @@ settings:
     when: "It works through the favorite recipe only. LoRAs are offered for models that take them."
   - id: prompts.lora_strength
     name: LoRA strength
-    what: "How strongly the LoRA counts. A higher value pushes harder; a negative one pushes away."
-    when: "Too high can distort the picture. The right value depends on the LoRA."
+    what: "How strongly the LoRA counts. A higher number pushes harder; a negative one pushes away."
+    when: "Too high can distort the picture. The right strength depends on the LoRA."
   - id: prompts.recipe.revision
     name: Recipe revision
     what: "Which saved version of the recipe you see. A change is saved as the next one; old ones are kept."
