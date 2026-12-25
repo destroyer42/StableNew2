@@ -180,16 +180,22 @@ export async function runFixes(job) {
       closed ||= Date.now();
       return Date.now() - closed < FOLLOW_MS;
     };
-    const all = await inTurn(ready, (found) => confirm(found, follow), progress);
+    // Once the following has ended nothing more is sent: what is left was not queued, and that can be said for sure.
+    const all = await inTurn(ready, (found) => (follow() ? confirm(found, follow) : { ...found, failed: "Not sent" }), progress);
     const answers = all.filter((found) => !found.gone);
     if (job.mark) for (const found of answers.filter((one) => one.jobs && REWORK.has(one.action))) markRework(found.item, true);
     const queued = answers.filter((found) => found.jobs);
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
-    const not = [...all.filter((found) => !found.jobs), ...failed];
+    const not = [...answers.filter((found) => !found.jobs), ...failed];
+    const unknown = all.length - answers.length; // sent, and no answer was seen
     const watching = alive(); // ``finished`` ends the selection, which closes this sheet: the receipt follows it
-    job.finished(queued.map((found) => found.item), not.map((found) => found.item));
-    if (!watching) return toast(`${job.name}: ${queued.length} queued${not.length ? `, ${not.length} not` : ""}`);
+    // ``late``: the sheet was closed a while ago, so the screen may be on something else by now.
+    job.finished(queued.map((found) => found.item), not.map((found) => found.item), !watching);
+    if (!watching) {
+      const rest = `${not.length ? `, ${not.length} not` : ""}${unknown ? `, ${unknown} not known: look in Queue` : ""}`;
+      return toast(`${job.name}: ${queued.length} queued${rest}`);
+    }
     const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
     if (queued.length === flows.length) job.allQueued?.();
     const receipt = job.receipt || {};

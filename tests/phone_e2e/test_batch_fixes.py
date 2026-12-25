@@ -413,6 +413,8 @@ def test_a_queuing_sheet_that_is_closed_still_says_what_was_not_queued(phone, ga
     refuse(gateway, second)
 
     expect(phone.locator("#toast")).to_have_text("Fix hands: 1 queued, 1 not")
+    # The sheet was closed before the answers came: what is on screen by then is left as it is.
+    expect(phone.locator(".select-tools")).to_have_count(1)
 
 
 def test_a_confirm_whose_answer_is_lost_is_not_called_not_sent(phone, gateway) -> None:

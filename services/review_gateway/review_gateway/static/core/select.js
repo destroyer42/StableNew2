@@ -160,8 +160,9 @@ export function doButton(ordered, place) {
   const entries = slots.render("select.actions", context);
   if (!entries.length) return null;
   // ``queued``, when the action says it: the items it queued. With none of them queued the selection stays.
-  const done = (queued) => {
-    if (queued && !queued.length) return;
+  // ``late``: its sheet was closed before the answers came; what is on screen by now is left alone.
+  const done = (queued, _not, late) => {
+    if (late || (queued && !queued.length)) return;
     closeSheet();
     leave();
   };

@@ -74,6 +74,13 @@ function saveMarks() {
   writeSetting(STORE, all);
 }
 
+// The saved marks of ``items`` are dropped (their step screen is gone).
+function forget(items) {
+  const all = readSetting(STORE, {});
+  for (const item of items) delete all[key(item)];
+  writeSetting(STORE, all);
+}
+
 const marked = (kind) => run.items.filter((item) => run.marks.get(key(item)) === kind.id);
 
 // --- the screen ----------------------------------------------------------------------------------------------------
@@ -161,11 +168,16 @@ function reference(kind) {
 
 // ``done`` of a kind's sheet: its pictures are no longer marked, except those in ``not``, which were not queued.
 // The step screen is where it left off.
+// ``late``: the kind's sheet was closed before the answers came, so no sheet is closed and the screen is not ended.
 function queued(mine) {
-  return (_, not = []) => {
+  const mineRun = run;
+  return (_, not = [], late = false) => {
     const left = new Set(not.map(key));
-    for (const item of mine) if (!left.has(key(item))) run.marks.delete(key(item));
+    const gone = mine.filter((item) => !left.has(key(item)));
+    if (run !== mineRun) return forget(gone); // the step screen was left meanwhile: only the saved marks
+    for (const item of gone) run.marks.delete(key(item));
     saveMarks();
+    if (late) return draw();
     closeSheet();
     if (!run.marks.size) {
       const { done } = run;
