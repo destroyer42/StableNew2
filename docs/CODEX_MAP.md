@@ -1,7 +1,7 @@
 # StableNew task map
 
 Read the `docs/Subsystems/` record first.
-Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
+Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task
@@ -44,9 +44,9 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 
 ## Controller decomposition
 
-Controllers coordinate. New work goes in `src/controller/`: `app_controller_services/`,
+Controllers coordinate. New work: `src/controller/`: `app_controller_services/`,
 `pipeline_controller_services/` or a service with one owner; runtime ports: `ports/`.
-Ratcheted controllers may only shrink.
+Ratcheted ones only shrink.
 
 ## Documentation authority
 
@@ -54,4 +54,4 @@ Ratcheted controllers may only shrink.
 `docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
 ([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
 [1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md)
-[6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md)). Git history: last resort.
+[6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md) [11](roadmap/research/review_2026-12-25.md)). Git history: last resort.
