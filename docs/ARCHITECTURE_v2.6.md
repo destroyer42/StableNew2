@@ -135,7 +135,7 @@ checkpoint resume and sequence resume use it, with `history_lineage` for the par
 list of exact files, or when a model-family name appears here. Known and deliberate: PromptPack
 applies the model compile policy once per configuration shape (nested per prepared prompt, flat
 per record), so "once per record" does not hold for that route; unifying the two applications
-is an open design decision recorded in `docs/work_packages/P4-2_unified_njr_compiler_migration.md`.
+is an open design decision recorded in `docs/archive/work_packages/P4-2_unified_njr_compiler_migration.md`.
 
 ## 4. NormalizedJobRecord
 
@@ -276,6 +276,9 @@ and approval, and registering contacts nothing. The job's choice picks the route
 for the send, the stored attempt picks it for every read. Windows stays sole
 owner of queue, SQLite, History and final media, with one serial slot: **one job
 in total**, on either worker. No automatic choice, second slot or new machine.
+The database refuses a second running row for one worker (both Mac routes are one
+worker; an unreadable row counts for both). The queue is what keeps it to one in
+total: it claims nothing beside an open attempt.
 
 A Mac job never falls back to this PC. Off, unapproved or unsuitable: refused at
 Queue with the reason. Route off or approval changed after Queue or a restart:

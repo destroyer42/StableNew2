@@ -176,6 +176,7 @@ def build_shots_card(tab: Any, body: tk.Misc) -> None:
         on_queued=tab._on_sequence_queued,
         restore_form=tab._restore_form_for_storyboard,
         show_queue_button=False,
+        on_shots_changed=tab._refresh_run_summary,
         # RECIPES-3 RC-3: each shot has Recipes and Save shot... (fills that shot only; the form is untouched).
         recipe_support=ShotRecipeSupport(
             library_provider=lambda: library_of(tab.app_controller),

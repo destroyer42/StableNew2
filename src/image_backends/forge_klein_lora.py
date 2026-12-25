@@ -8,12 +8,13 @@ question for profile v2: "does the metadata the registry already preserved expli
 FLUX.2 Klein 4B?". It never hashes, scans, rewrites or caches anything, and it never infers compatibility
 from a filename, from Forge listing the adapter, from generic FLUX evidence, or from the operator's choice.
 
-Evidence rules (exact whole-value matches, no substring matching):
+Evidence rules (whole-value matches in one spelling, no substring matching):
 
-* an exact Klein-4B value in a supported embedded/sidecar base-model field -> compatible;
+* a Klein-4B value in a supported embedded/sidecar base-model field -> compatible;
 * an explicit other FLUX variant (a different FLUX.1/FLUX.2 form) -> incompatible;
 * a resolved SD1/SD2/SDXL/SD3 family -> incompatible;
 * Klein-4B evidence alongside any contradicting evidence -> conflicting;
+* a label that says FLUX.2 or Klein but no size -> the file's own layer width decides, where it can be read;
 * generic FLUX, unknown, or no evidence -> unverified (not runnable for Klein v2).
 """
 
@@ -35,21 +36,26 @@ from src.assets.compatibility import (
 from src.assets.presence import prefer_present
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
-#: Exact normalized values (lowercase, ``/`` separators) that identify FLUX.2 Klein 4B. The distilled model
+#: ``_squash``ed values (spaces, dots and dashes do not count) that identify FLUX.2 Klein 4B. The distilled model
 #: and the base model share the 4B architecture; adapters are trained on the base and run on the distilled
 #: model (Black Forest Labs' documented workflow). Only forms observed in real adapter metadata or published
 #: model identifiers belong here; extend it with a proven form, never with a pattern.
 KLEIN_4B_BASE_MODEL_VALUES = frozenset(
     {
-        "flux2_klein_4b",
-        "black-forest-labs/flux.2-klein-4b",
-        "black-forest-labs/flux.2-klein-base-4b",
+        "flux2klein4b",
+        "flux2kleinbase4b",
+        "blackforestlabs/flux2klein4b",
+        "blackforestlabs/flux2kleinbase4b",
     }
 )
 
-#: An anchored FLUX.1 / FLUX.2 identifier that is not Klein 4B (e.g. ``flux2_klein_9b``,
-#: ``black-forest-labs/FLUX.2-dev``, ``flux1_dev``). Anchored at both ends: never a substring test.
-_OTHER_FLUX_VALUE = re.compile(r"^(?:[a-z0-9_.-]+/)?flux[._-]?[12](?:[._-][a-z0-9._-]*)?$")
+#: ``_squash``ed values that fit Klein 4B but do not settle it: they neither establish the model nor name another one.
+_KLEIN_UNDECIDED_VALUES = frozenset(
+    {"klein", "flux2", "flux2klein", "blackforestlabs/flux2klein", "flux2klein4bbase"}
+)
+
+#: A FLUX.1 / FLUX.2 identifier, tested on ``_squash``ed values and anchored at the start: never a substring test.
+_FLUX_VALUE = re.compile(r"^(?:[a-z0-9]+/)?flux[12]")
 
 _LORA_TAG = compile_tag(LORA_OR_LYCO, body="capture_any", capture_kind=True)
 
@@ -101,14 +107,23 @@ def normalize_evidence_value(raw: Any) -> str:
 
 
 def is_klein_4b_value(raw: Any) -> bool:
-    return normalize_evidence_value(raw) in KLEIN_4B_BASE_MODEL_VALUES
+    return _squash(raw) in KLEIN_4B_BASE_MODEL_VALUES
+
+
+def is_undecided_klein_value(raw: Any) -> bool:
+    """A label such as ``flux2`` or ``FLUX.2 Klein`` that does not say which size is meant."""
+
+    return _squash(raw) in _KLEIN_UNDECIDED_VALUES
 
 
 def is_other_flux_value(raw: Any) -> bool:
-    """An explicit FLUX identifier that is not Klein 4B (never true for the Klein 4B values)."""
+    """An explicit FLUX identifier that is not Klein 4B (never true for the Klein 4B values or an undecided one)."""
 
-    value = normalize_evidence_value(raw)
-    return value not in KLEIN_4B_BASE_MODEL_VALUES and _OTHER_FLUX_VALUE.match(value) is not None
+    return (
+        _FLUX_VALUE.match(_squash(raw)) is not None
+        and not is_klein_4b_value(raw)
+        and not is_undecided_klein_value(raw)
+    )
 
 
 def _evidence_items(record: Any) -> list[tuple[str, str]]:
@@ -189,14 +204,22 @@ def _remedy(example: str) -> str:
     )
 
 
+def _proves_klein_4b(record: Any) -> tuple[str, str] | None:
+    from src.image_backends.comfy_klein_lora import klein_4b_width_proof  # it imports this module
+
+    return klein_4b_width_proof(record)
+
+
 KLEIN_4B_RULE = LoraFitRule(
     label="FLUX.2 Klein 4B",
     values=KLEIN_4B_BASE_MODEL_VALUES,
-    normalize=normalize_evidence_value,
+    normalize=_squash,
     names_other=is_other_flux_value,
     other_noun="different FLUX variant",
     registry_family=ModelFamily.FLUX,
     filename_hints_refuse=True,
+    remedy=_remedy("FLUX.2 Klein 4B"),
+    file_proof=_proves_klein_4b,
 )
 #: dev and schnell are the same transformer layout (19 double and 38 single blocks), so one adapter format fits both.
 #: Kontext, Fill and Krea name the family but not these two models: unverified, never refused as another family.
@@ -613,6 +636,7 @@ __all__ = [
     "find_lora_record",
     "is_klein_4b_value",
     "is_other_flux_value",
+    "is_undecided_klein_value",
     "observe_lora_consumption",
     "unavailable_decision",
 ]

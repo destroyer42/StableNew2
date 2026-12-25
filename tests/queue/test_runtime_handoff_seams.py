@@ -75,7 +75,11 @@ def test_peek_returns_the_next_claim_in_priority_then_fifo_order_without_claimin
         queue.peek_next_dispatch_candidate().job_id == "high"
     )  # an observation: nothing was popped or claimed
     assert queue.get_job("high").status is JobStatus.QUEUED
-    assert [queue.claim_next_job().job_id for _ in range(4)] == ["high", "n1", "n2", "low"]
+    claimed = []
+    for _ in range(4):
+        claimed.append(queue.claim_next_job().job_id)
+        queue.mark_completed(claimed[-1])
+    assert claimed == ["high", "n1", "n2", "low"]
     assert queue.peek_next_dispatch_candidate() is None
 
 

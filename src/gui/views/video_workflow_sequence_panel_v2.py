@@ -133,10 +133,12 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         restore_form: Callable[[dict[str, Any]], None] | None = None,
         show_queue_button: bool = True,
         recipe_support: ShotRecipeSupport | None = None,
+        on_shots_changed: Callable[[], None] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, title="Multi-shot", **kwargs)
         self._recipe_support = recipe_support
+        self._on_shots_changed = on_shots_changed or (lambda: None)
         self._session = session
         self._base_read_form = read_form
         self._base_frame_counts = frame_counts
@@ -237,6 +239,7 @@ class WorkflowSequencePanel(StoryboardPanelActions):
             row.shot_label_var,
         ):
             var.trace_add("write", self._changed)
+        row.length_var.trace_add("write", lambda *_args: self._on_shots_changed())
         self._sync_buttons()
         self._changed()
         return True
@@ -362,6 +365,8 @@ class WorkflowSequencePanel(StoryboardPanelActions):
             row.remove_button.configure(
                 state="normal" if len(self._rows) > MIN_SHOTS else "disabled"
             )
+        # Every add, remove, reorder and duplicate ends here: whoever summarizes the shots reads them again.
+        self._on_shots_changed()
 
     def _browse_keyframe(self, row: _ShotRow) -> None:
         chosen = filedialog.askopenfilename(

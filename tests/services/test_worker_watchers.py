@@ -30,6 +30,7 @@ from src.services.queue_idle_report import QueueIdleReporter
 from src.services.watchdog_system_v2 import SystemWatchdogV2
 from src.utils.snapshot_builder_v2 import build_job_snapshot
 from tests.helpers.njr_factory import make_pipeline_njr, make_queue_job
+from tests.helpers.two_workers import mac_job, run_on_mac
 
 NONE: tuple[str, ...] = ()
 PC, MAC, BOTH = ("pc",), ("mac",), ("mac", "pc")
@@ -54,13 +55,15 @@ def queue(tmp_path: Path):
 
 
 def _run(queue: JobQueue, names: tuple[str, ...]) -> list[Job]:
-    """One running row per name. Two are possible only here, past the claim."""
+    """One running row per name, at most one for each computer."""
     jobs = []
     for name in names:
+        if name.startswith("mac"):
+            jobs.append(run_on_mac(queue, mac_job(name)))
+            continue
         queue.submit(make_queue_job(name))
         job = queue.mark_running(name)
         assert job is not None
-        job._normalized_record = _njr(name, name.startswith("mac"))
         jobs.append(job)
     return jobs
 

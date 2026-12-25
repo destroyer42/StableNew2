@@ -47,7 +47,7 @@ from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict, pc_first, worker_of_job
-from src.queue.serial_attempt_runtime import SerialRoutes, refresh_serial_projection
+from src.queue.serial_attempt_runtime import SerialRoutes, claim_refused, refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -1100,7 +1100,7 @@ class JobQueue(DispatchSlot):
         """Atomically claim the next runnable job for the single-node worker."""
         claimed: Job | None = None
         with self._repository.defer_emissions(), self._transition_lock:
-            if self._serial_attempt_ids:
+            if self._serial_attempt_ids or self.running_jobs():  # one in total
                 refresh_serial_projection(self)
             with self._lock:
                 if self._paused or self._claims_closed():
@@ -1122,9 +1122,9 @@ class JobQueue(DispatchSlot):
                         expected_status=JobStatus.QUEUED,
                         counter=queue_item[1],
                     )
-                except AttemptConflict:
-                    refresh_serial_projection(self)
-                    return None  # repository refused a competing serial claim
+                except AttemptConflict as refused:
+                    claim_refused(self, job.job_id, refused)
+                    return None  # its worker already has a running row
                 claimed = job
         if claimed is not None:
             self._notify_status(claimed, JobStatus.RUNNING)

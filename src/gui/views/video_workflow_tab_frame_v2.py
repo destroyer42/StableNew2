@@ -487,7 +487,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.output_route_var = tk.StringVar(
             value=str(defaults.get("output_route") or OUTPUT_ROUTE_REPROCESS)
         )
-        self.status_var = tk.StringVar(value="Ready to queue a workflow-driven video job.")
+        self.status_var = tk.StringVar(value="")  # the Run summary bar says when it is ready
         self.workflow_detail_var = tk.StringVar(value="No workflow selected.")
         # Optional RIFE smoothing of the finished clip (a saved preference, unlike the per-job opt-in).
         self.smooth_var = tk.BooleanVar(value=False)

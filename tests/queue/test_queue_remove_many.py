@@ -46,7 +46,10 @@ def test_remove_many_cancels_only_the_requested_jobs_with_the_single_remove_reco
         ids[4],
         ids[5],
     ]
-    claimed = [stack.queue.claim_next_job().job_id for _ in range(3)]
+    claimed = []
+    for _ in range(3):
+        claimed.append(stack.queue.claim_next_job().job_id)
+        stack.queue.mark_completed(claimed[-1])
     assert claimed == [ids[0], ids[4], ids[5]]  # heap order of the survivors is intact
 
 

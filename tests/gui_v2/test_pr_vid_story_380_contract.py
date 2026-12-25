@@ -194,6 +194,7 @@ def test_row_validation_and_labels():
     assert len(c.validate_rows([_row("x")] * 7)) == 1
     assert c.queue_label("sequential", 2) == "Queue chain of 2"
     assert c.queue_label("parallel", 3) == "Queue 3 takes"
+    assert c.queue_label("parallel", 1) == "Queue 1 take"
 
 
 def test_continue_is_refused_from_missing_frames():
