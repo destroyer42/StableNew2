@@ -116,8 +116,15 @@ class World:
     """One temporary installation: real settings merge, real compiler, made-up packs and recipes."""
 
     def __init__(self, root: Path) -> None:
+        # Its own settings file, never this machine's: the output folder is in every record of the baseline.
+        settings = root / "settings"
+        settings.mkdir(parents=True, exist_ok=True)
+        (settings / "settings.json").write_text('{"output_dir": "output"}', encoding="utf-8")
         self.config = ConfigManager(
-            presets_dir=root / "presets", packs_dir=root / "packs", global_prompt_dir=root / "g"
+            presets_dir=root / "presets",
+            packs_dir=root / "packs",
+            global_prompt_dir=root / "g",
+            settings_dir=settings,
         )
         self.config.packs_dir.mkdir(parents=True, exist_ok=True)
         for name, pack in PACKS.items():
