@@ -314,7 +314,7 @@ export async function showPack(id, view, open = null, maxAge = undefined) {
   if (!view.alive()) return;
   reload = (again) => view.alive() && showPack(id, view, again, 0);
   const rows = rowsOf(pack);
-  const state = stateOf(pack);
+  const state = stateOf(pack, rows);
   draw(pack, rows, state, away);
   const row = open && rows.find((found) => found.index === open.row && found.known);
   if (row) editSheet(pack, row, state, () => draw(pack, rows, state, away), false, open.reason);
@@ -353,7 +353,6 @@ function draw(pack, rows, state, away) {
     error.textContent = found.problem || "";
     if (found.problem) return;
     remember("run_pack", found.params.settings || {});
-    delete state.note;
     askRun(pack, found.params, (text) => (error.textContent = text), { away });
   };
   const list = section("packs");

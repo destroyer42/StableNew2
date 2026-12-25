@@ -388,10 +388,11 @@ def test_the_global_prompts_are_offered_with_the_desktops_values_and_sent_only_w
     assert prepared["control_request"]["params"]["settings_version"] == 2
 
 
-def publish_changed_pack(gateway) -> None:
+def publish_changed_pack(gateway, **changed: str) -> None:
     """The pack as saved again on the PC: another digest, and row 2 reads differently."""
 
-    rows = [dict(row, positive="old oak, noon") if row["index"] == 2 else row for row in ROWS]
+    changed = changed or {"positive": "old oak, noon"}
+    rows = [dict(row, **changed) if row["index"] == 2 else row for row in ROWS]
     digest = "e" * 64
     listed = [
         {
@@ -451,3 +452,20 @@ def test_a_pack_that_changed_on_the_pc_keeps_the_rows_that_read_the_same(phone, 
     expect(phone.locator("#title")).to_have_text("Forest walk")
     wait_for(lambda: ticked(phone) == [True, False, False], what="row 1 still chosen", page=phone)
     expect(hook(phone, "create.pack-changed")).to_contain_text("1 of the rows")
+
+
+def test_a_row_whose_negative_changed_on_the_pc_is_not_kept(phone, gateway) -> None:
+    publish_pack(gateway)
+    gateway.outbox_page()
+    open_pack(phone, gateway)
+    hook(phone, "create.row_tick").nth(1).check()
+
+    publish_changed_pack(gateway, negative="washed out")
+    phone.reload()
+
+    expect(phone.locator("#title")).to_have_text("Forest walk")
+    wait_for(lambda: ticked(phone) == [False, False, False], what="row 2 left out", page=phone)
+    expect(hook(phone, "create.pack-changed")).to_contain_text("1 of the rows")
+    phone.reload()
+    expect(hook(phone, "create.row_tick")).to_have_count(3)
+    expect(hook(phone, "create.pack-changed")).to_have_count(0)
