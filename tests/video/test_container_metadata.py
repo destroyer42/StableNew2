@@ -4,9 +4,11 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from src.video import container_metadata
+from tests.helpers.motion_library_353 import FFMPEG, needs_ffmpeg
 
 
 def test_write_video_container_metadata_uses_standard_ffmpeg_tags(
@@ -189,6 +191,8 @@ def _written_description(
     monkeypatch.setattr(container_metadata, "_COMMAND_LINE_IS_LIMITED", limited)
 
     def _fake_run(cmd, **_kwargs):
+        if "ffmetadata" in cmd:  # these cases are about what is left when the tag file fails
+            return subprocess.CompletedProcess(cmd, 1, "", "no tag file here")
         calls.append(list(cmd))
         # What Windows does with a longer command line: the clip used to keep no StableNew tag at all.
         if limited and len(subprocess.list2cmdline(cmd).encode("utf-16-le")) // 2 > 32_767:
@@ -314,3 +318,83 @@ def test_a_command_still_too_long_after_shortening_says_so(
 
     assert ok is False and video_path.read_bytes() == b"mp4"
     assert "still too long" in caplog.text and "shortened to fit" not in caplog.text
+
+
+_NASTY = 'say "x" = y; # z \\ two\\\\\nsecond\r\nthird\r \u00e9t\u00e9 \u6f22\u5b57 \U0001f600 \\'
+
+
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_tags_too_long_for_a_command_line_go_whole_through_a_file_that_is_removed(
+    monkeypatch, tmp_path: Path, returncode: int
+) -> None:
+    video_path = tmp_path / "clip.mp4"
+    video_path.write_bytes(b"mp4")
+    files: list[tuple[Path, str]] = []
+    monkeypatch.setattr(
+        container_metadata, "resolve_ffmpeg_executable", lambda: tmp_path / "ffmpeg.exe"
+    )
+    monkeypatch.setattr(container_metadata, "_COMMAND_LINE_IS_LIMITED", True)
+
+    def _fake_run(cmd, **_kwargs):
+        if "ffmetadata" in cmd:
+            tags_file = Path(cmd[cmd.index("ffmetadata") + 2])
+            files.append((tags_file, tags_file.read_bytes().decode("utf-8")))
+            assert "-metadata" not in cmd and "copy" in cmd
+        Path(cmd[-1]).write_bytes(b"half" if returncode else b"tagged")
+        return subprocess.CompletedProcess(cmd, returncode, "", "failed")
+
+    monkeypatch.setattr(container_metadata.subprocess, "run", _fake_run)
+
+    ok = container_metadata.write_video_container_metadata(
+        video_path, {"job_id": "job-file"}, additional_tags={"raw": "y" * 100_000}
+    )
+
+    [(tags_file, text)] = files
+    assert text.startswith(";FFMETADATA1\n") and "y" * 100_000 in text
+    assert not tags_file.exists()
+    assert ok is (returncode == 0)
+    assert video_path.read_bytes() == (b"mp4" if returncode else b"tagged")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["clip.mp4"]
+
+
+def _ffmpeg(*args: str) -> bytes:
+    return subprocess.run(
+        [str(FFMPEG), "-v", "error", "-y", *args], capture_output=True, check=True, timeout=60
+    ).stdout
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_long_settings_read_back_equal_and_the_clip_keeps_its_own_tags_and_streams(
+    monkeypatch, tmp_path: Path, suffix: str
+) -> None:
+    monkeypatch.setattr(container_metadata, "resolve_ffmpeg_executable", lambda: Path(str(FFMPEG)))
+    clip = tmp_path / f"clip{suffix}"
+    movflags = ["-movflags", "use_metadata_tags"] if suffix == ".mp4" else []
+    _ffmpeg(
+        *("-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=8"),
+        *("-f", "lavfi", "-i", "sine=duration=1"),
+        *("-c:v", "mpeg4", "-c:a", "aac", *movflags),
+        *("-metadata", 'prompt={"a": "b=c; #d"}', "-metadata", "workflow=graph"),
+        *("-metadata", "title=old title", str(clip)),
+    )
+    streams = ("-map", "0", "-codec", "copy", "-f", "streamhash", "-")
+    before = _ffmpeg("-i", str(clip), *streams)
+    value = _NASTY * (100_000 // len(_NASTY) + 1)
+
+    assert container_metadata.write_video_container_metadata(
+        clip,
+        {"job_id": "job-real", "config": {"note": value}},
+        additional_tags={"raw": value, "after": "still its own tag"},
+    )
+
+    tags = {
+        key.lower(): text
+        for key, text in container_metadata.read_video_container_metadata(clip).items()
+    }
+    assert json.loads(tags["description"])["config"] == {"note": value}
+    assert tags["raw"] == value and tags["after"] == "still its own tag"
+    assert tags["prompt"] == '{"a": "b=c; #d"}' and tags["workflow"] == "graph"
+    assert tags["title"] == "clip"  # ours wins over the clip's own
+    assert _ffmpeg("-i", str(clip), *streams) == before
+    assert [path.name for path in tmp_path.iterdir()] == [clip.name]
