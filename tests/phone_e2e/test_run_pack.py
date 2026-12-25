@@ -287,7 +287,7 @@ def test_a_check_from_a_pc_without_the_list_shows_no_empty_one(phone, gateway) -
     publish_pack(gateway)
     gateway.outbox_page()  # the PC has just been there
     open_pack(phone, gateway)
-    phone.get_by_label("Row 1", exact=True).check()
+    hook(phone, "create.row_tick").first.check()
     hook(phone, "create.go").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     summary = {

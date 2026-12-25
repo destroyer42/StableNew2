@@ -184,7 +184,7 @@ def test_a_pack_run_carries_the_list_for_a_check_only(site: Any) -> None:  # noq
 
 
 def test_hidden_content_mode_hides_lora_names_on_the_phone(site: Any, monkeypatch: Any) -> None:  # noqa: F811
-    from src.app.phone_control import run_pack
+    from src.app import review_gateway_setting_lines
 
     seen: list[bool] = []
 
@@ -192,7 +192,7 @@ def test_hidden_content_mode_hides_lora_names_on_the_phone(site: Any, monkeypatc
         seen.append(visible)
         return source_lines(maps, visible=visible, page=page)
 
-    monkeypatch.setattr(run_pack, "source_lines", lines)
+    monkeypatch.setattr(review_gateway_setting_lines, "source_lines", lines)
     site.context = replace(site.context, explain=True)
     for mode in ("sfw", "nsfw"):
         monkeypatch.setattr(site.app.app_state, "content_visibility_mode", mode, raising=False)

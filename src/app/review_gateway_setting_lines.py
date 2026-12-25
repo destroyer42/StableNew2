@@ -6,11 +6,12 @@ they are not part of the summary's revision, and an admitted receipt has none.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from typing import Any, Final
 
 from src.app.review_gateway_protocol import ActionSummary, encode_json, scrub_text
-from src.pipeline.setting_source_lines import SourceLines
+from src.pipeline.setting_source_lines import PHONE_PAGE, SourceLines, source_lines
 
 MAX_SOURCES_SHORT: Final = 12
 MAX_SOURCES_FULL: Final = 60
@@ -18,6 +19,13 @@ MAX_SOURCES_LINE: Final = 300
 MAX_SOURCES_BYTES: Final = 8 * 1024
 #: Room for the closing line of a list and for the names of the two lists.
 _SPARE: Final = 200
+
+
+def pack_sources(app: Any, maps: Sequence[Mapping[str, Any] | None]) -> SourceLines:
+    """What will run and why, as the PC's Preview words it. LoRA names stay hidden in hidden-content mode."""
+
+    mode = getattr(getattr(app, "app_state", None), "content_visibility_mode", None)
+    return source_lines(maps, visible=str(mode or "nsfw") != "sfw", page=PHONE_PAGE)
 
 
 def _text(line: str) -> str:
@@ -67,4 +75,4 @@ def checked_summary(summary: ActionSummary, sources: SourceLines | None) -> Acti
     return CheckedSummary(**same, sources=sources)
 
 
-__all__ = ["CheckedSummary", "checked_summary", "sources_payload"]
+__all__ = ["CheckedSummary", "checked_summary", "pack_sources", "sources_payload"]

@@ -45,6 +45,7 @@ from src.app.phone_control.sections_packs import (
 )
 from src.app.phone_control.validate import SEED_MAX, SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
+from src.app.review_gateway_setting_lines import pack_sources
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
@@ -58,7 +59,6 @@ from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
-from src.pipeline.setting_source_lines import PHONE_PAGE, SourceLines, source_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
@@ -714,7 +714,7 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
-            sources=_sources(context, draft) if context.explain else None,
+            sources=pack_sources(context.app, draft.sources) if context.explain else None,
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
@@ -730,13 +730,6 @@ class RunPackHandler(ControlHandler):
                 ),
             },
         )
-
-
-def _sources(context: ControlContext, draft: Any) -> SourceLines:
-    """UXM-05: what will run and why, as the PC's Preview words it. LoRA names stay hidden in hidden-content mode."""
-
-    mode = getattr(getattr(context.app, "app_state", None), "content_visibility_mode", None)
-    return source_lines(draft.sources, visible=str(mode or "nsfw") != "sfw", page=PHONE_PAGE)
 
 
 def _policy(context: ControlContext) -> dict[str, Any] | None:
