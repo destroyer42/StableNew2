@@ -402,3 +402,12 @@ def test_a_lora_that_is_gone_refuses_the_run_and_says_why(tmp_path, pack_run):
         assert "was not found" in ack["receipt"]["result"]["run_pack"]["why"]
     finally:
         env.close()
+
+
+def test_the_phone_is_offered_lora_names_in_the_pickers_order(world):
+    fit = _fit("mira 10", "Zed", "Mira 2", "anna")
+
+    section = section_body(world.service, fit, True)
+
+    names = [model["loras"] for model in section.body["models"] if model["loras"]]
+    assert names and all(found == ["anna", "Mira 2", "mira 10", "Zed"] for found in names)

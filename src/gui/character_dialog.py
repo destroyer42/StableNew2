@@ -18,6 +18,7 @@ from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.utils.picker_order import in_picker_order
 
 #: Called with the record fields and the new pictures; raises when the save is refused.
 SaveCharacter = Callable[[dict[str, Any], list[str]], None]
@@ -67,7 +68,9 @@ class CharacterDialog(tk.Toplevel):
         for row, (label, variable, choices) in enumerate(rows):
             ttk.Label(body, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
             field: ttk.Widget = (
-                ttk.Combobox(body, textvariable=variable, values=choices, state="readonly")
+                ttk.Combobox(
+                    body, textvariable=variable, values=in_picker_order(choices), state="readonly"
+                )
                 if choices
                 else ttk.Entry(body, textvariable=variable, width=48)
             )

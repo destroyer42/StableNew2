@@ -34,6 +34,7 @@ from src.generation_profiles.contract import (
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.utils import review_gateway_flags as gateway_flags
+from src.utils.picker_order import in_picker_order
 
 CONTROL = "recipe_extras"
 FEATURE = gateway_flags.RECIPE_EXTRAS
@@ -147,6 +148,8 @@ def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
         left = len(names) - len(entry["loras"])
         entry["not_listed"] += left
         truncated = truncated or left > 0
+        # Cut first (above), then shown in the pickers' order.
+        entry["loras"] = in_picker_order(entry["loras"])
     return Section("recipe_extras", {"on": on, "models": models, "recipes": recipes}, truncated)
 
 

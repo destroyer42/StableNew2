@@ -291,7 +291,7 @@ class Scan:
     def _called(self, node: ast.Call, scope: Scope, env: Env, depth: int, unknown: Source) -> Any:
         name = last_name(node.func)
         given = [self.value(one, scope, env, depth + 1) for one in node.args]
-        if name in ("tuple", "list", "sorted") and len(given) == 1:
+        if name in ("tuple", "list", "sorted", "in_picker_order") and len(given) == 1:
             worth = tuple(given[0]) if isinstance(given[0], tuple | dict) else unknown
             return (
                 tuple(sorted(worth, key=str))
