@@ -523,7 +523,8 @@ def test_an_embedding_that_is_not_installed_is_a_note_and_no_fault(
 
     assert found["problems"] == []
     assert found["notes"] == [
-        "embedding gone: not installed, left out by ComfyUI, plain words on Forge"
+        "embedding gone: not installed, left out by ComfyUI, plain words on Forge",
+        "no embedding is installed: left out of the sets and the verdict",
     ]
 
 
