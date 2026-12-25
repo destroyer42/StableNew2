@@ -1,4 +1,5 @@
 """ANIMATE2-FINISH-LEFT: the finishing choices of a clip that follows a movement, from the phone to the job."""
+# ruff: noqa: F811 (imported fixtures are used as arguments)
 
 from __future__ import annotations
 
