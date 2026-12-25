@@ -132,7 +132,6 @@ def test_klein_and_zimage_keep_independent_fixed_model_settings(tmp_path):
         (lambda c: c["pipeline"].update(adetailer_enabled=True), "stage chain"),
         (lambda c: c["pipeline"].update(upscale_enabled=True), "stage chain"),
         (lambda c: c["txt2img"].update(batch_size=2), "batch_size"),
-        (lambda c: c["txt2img"].update(subseed=5, subseed_strength=0.4), "subseed_strength"),
     ],
 )
 def test_genuinely_incompatible_shared_constraints_fail_the_whole_study(tmp_path, change, match):
@@ -142,6 +141,15 @@ def test_genuinely_incompatible_shared_constraints_fail_the_whole_study(tmp_path
     with pytest.raises(ValueError, match=match):
         build(tmp_path, models=[SDXL, ZIMAGE], config=config)
     assert config == original  # nothing was normalized to force qualification
+
+
+def test_a_shared_variation_seed_reaches_every_arm(tmp_path):
+    config = shared_baseline()
+    config["txt2img"].update(subseed=5, subseed_strength=0.4)
+    _, snapshot = build(tmp_path, models=[SDXL, ZIMAGE], config=config)
+    for arm in snapshot["model_comparison"]["arms"]:
+        section = arm["effective_config"]["txt2img"]
+        assert (section["subseed"], section["subseed_strength"]) == (5, 0.4)
 
 
 def test_shared_sample_count_is_not_normalized_for_a_single_image_profile(tmp_path):

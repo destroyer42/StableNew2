@@ -98,6 +98,7 @@ from src.image_backends.forge_klein_profile import (
 from src.image_backends.forge_klein_profile import (
     resolve_model_profile as resolve_klein,
 )
+from src.image_backends.forge_zimage_lora import spell_zimage_loras
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_IDS,
     ZImageProfile,
@@ -291,6 +292,15 @@ def refuse_unproven_loras(njr: Any) -> None:
         raise error(refusal)
 
 
+def zimage_lora_profile(backend_options: Any) -> ZImageProfile | None:
+    """The Z-Image profile whose LoRA rules a job follows, on Forge or on ComfyUI (which runs the same LoRA pins)."""
+
+    profile = resolve_model_profile(backend_options)
+    if isinstance(profile, ZImageComfyProfile):
+        return profile.forge
+    return profile if isinstance(profile, ZImageProfile) else None
+
+
 def profile_prompt_refusal(
     profile: ExactModelProfile | None, text: str, lora_resolver: LoraResolver | None = None
 ) -> str | None:
@@ -317,7 +327,7 @@ def profile_prompt_refusal(
             else None
         )
     if isinstance(profile, ZImageComfyProfile):
-        return zimage_comfy_prompt_problem(profile, text)
+        return zimage_comfy_prompt_problem(profile, spell_zimage_loras(profile.forge, text))
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text, profile=profile)
@@ -326,6 +336,7 @@ def profile_prompt_refusal(
         return _typed_lora_refusal(profile, text, lora_resolver)
     if not isinstance(profile, ZImageProfile):
         return _typed_lora_refusal(profile, text, lora_resolver)
+    text = spell_zimage_loras(profile, text)  # as the compiler writes them
     try:
         validate_zimage_config({}, prompt=text, profile=profile)
     except ZImageProfileError as exc:

@@ -225,7 +225,8 @@ def test_a_changed_version_has_no_frozen_graph() -> None:
         ({"width": 1000, "height": 1024}, "cannot make 1000x1024"),
         ({"width": 4096, "height": 4096}, "cannot make"),
         ({"model": "juggernaut.safetensors"}, "cannot run the checkpoint"),
-        ({"subseed_strength": 0.4}, "seed"),
+        ({"subseed_strength": 1.4}, "outside 0 to 1"),
+        ({"seed_resize_from_h": 512}, "seed_resize_from_h is unsupported"),
     ],
 )
 def test_settings_outside_the_recipe_are_refused(config: dict[str, Any], words: str) -> None:

@@ -468,7 +468,10 @@ def test_replay_never_reinterprets_and_a_newer_ruleset_cannot_change_an_existing
 
 def test_adaptation_rules_live_only_in_the_engine_not_in_the_builder_or_resolver() -> None:
     root = Path(__file__).resolve().parents[2] / "src" / "pipeline"
-    for name in ("prompt_pack_job_builder.py", "resolution_layer.py", "compile_evidence.py"):
+    # Every module of the builder, a new one included, falls under the rule.
+    builder = {path.name for path in root.glob("prompt_pack_*.py")}
+    assert {"prompt_pack_job_builder.py", "prompt_pack_stage_chain.py", "prompt_pack_conditioning.py"} <= builder
+    for name in (*sorted(builder), "resolution_layer.py", "compile_evidence.py"):
         text = (root / name).read_text(encoding="utf-8")
         for name_only in ("klein_selected", "forge_klein", "klein_face_pass"):  # imports, not rules
             text = text.replace(name_only, "")

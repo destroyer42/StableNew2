@@ -29,6 +29,12 @@ from src.image_backends.comfy_sdxl_img2img import (
     stage_settings,
     upload_input_picture,
 )
+from src.image_backends.comfy_seed_variation import (
+    record_seed_variation,
+    seed_variation_of,
+    seed_variation_problems,
+    with_seed_variation,
+)
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.comfy_zimage_graphs import (
     ZImageComfyGraph,
@@ -211,6 +217,8 @@ class ZImageComfyLegMixin:
         )
 
         profile, plan, picture = self._validate_zimage_comfy_request(request)
+        # As on Forge, a picture-to-picture stage has no variation seed.
+        variation = {} if picture else seed_variation_of(request, getattr(self, "_rng", None))
         loras = self._zimage_comfy_lora_files(profile, str(request.prompt or ""))
         graph = (
             graph_for_zimage_comfy_profile(profile, len(loras))
@@ -240,6 +248,7 @@ class ZImageComfyLegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **variation,
         }
         if picture is not None:
             strength = zimage_comfy_strength(profile, stage_settings(request.stage_config))
@@ -294,6 +303,7 @@ class ZImageComfyLegMixin:
             )
         evidence["object_info_reused"] = reused
         problems = list(probe_zimage_comfy_graph(profile, graph, info))
+        problems += seed_variation_problems(evidence, info, self._process_manager)  # type: ignore[attr-defined]
         files = evidence.get("loras", ())
         names, missing = self._zimage_comfy_listed(info, files)
         problems += missing
@@ -326,6 +336,7 @@ class ZImageComfyLegMixin:
             prompt_graph = build_zimage_rework_graph(
                 profile, start_step=evidence["img2img"]["start_step"], picture=stored, **slots
             )
+        prompt_graph = with_seed_variation(prompt_graph, evidence)
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
                 pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -419,6 +430,7 @@ class ZImageComfyLegMixin:
         names = model_choice_of(request.context_metadata.get("provenance"))
         if names is not None:
             metadata[MODEL_CHOICE_KEY] = names
+        record_seed_variation(metadata, evidence)
         return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,

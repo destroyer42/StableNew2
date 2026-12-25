@@ -22,6 +22,7 @@ from src.image_backends.model_policy import (
     CONTROL_SCHEDULER,
     CONTROL_STEPS,
     CONTROL_VAE,
+    FAMILY_IDEOGRAM4,
     STAGE_ADETAILER,
     STAGE_IMG2IMG,
     STAGE_UPSCALE,
@@ -56,6 +57,9 @@ FEATURES: Mapping[str, tuple[str, str | None]] = {
 }
 #: KLEIN-FACE-PASS: the off-by-default switch, shown for FLUX.2 Klein on ComfyUI only.
 KLEIN_FACE_PASS = "klein_face_pass"
+#: The variation seed's two rows, and the families whose engine starts from one seed only.
+_VARIATION_KEYS = ("subseed", "subseed_strength")
+_ONE_SEED_FAMILIES = (FAMILY_IDEOGRAM4,)
 #: Stages the PC may switch, for the "N stages not used" line. img2img has no policy feature: ``policy.stages`` alone
 #: says whether the model runs it.
 STAGES = (STAGE_IMG2IMG, STAGE_ADETAILER, STAGE_UPSCALE)
@@ -102,6 +106,9 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
         elif key == KLEIN_FACE_PASS:
             if not klein:
                 hidden.append(key)
+        elif key in _VARIATION_KEYS:
+            if policy.family in _ONE_SEED_FAMILIES:
+                hidden.append(key)
         elif key == STAGE_ADETAILER and klein:
             continue  # shown: its Klein switch lets the stage run
         elif key == STAGE_IMG2IMG:
@@ -110,6 +117,12 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
         elif key in FEATURES and not _uses_feature(policy, *FEATURES[key]):
             hidden.append(key)
     return SettingsFit(tuple(hidden), tuple(fixed))
+
+
+def panel_keys() -> list[str]:
+    """The run settings that have a row of their own on the PC's Base Generation panel."""
+
+    return [*CONTROLS, *_VARIATION_KEYS]
 
 
 def hidden_stages(policy: ModelPolicy | None) -> tuple[str, ...]:
@@ -171,6 +184,7 @@ __all__ = [
     "fixed_text",
     "hidden_stages",
     "not_applied_text",
+    "panel_keys",
     "settings_fit",
     "unused_stages_text",
     "uses_global_negative",

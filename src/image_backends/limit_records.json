@@ -782,15 +782,15 @@
         {"id": "Q4", "limit": "Euler / Simple fixed; 8 steps (the default: CFG 1, shift 3, the pinned Lightning LoRA, no negative prompt) or 10 to 50 steps (CFG 4, shift 3.1).", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",
-          "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^variation seeds are unsupported"},
-          "limit": "Variation seeds (subseed, strength, resize) are swapped off with a Preview notice; frozen NJRs and Model Comparison arms still refuse them.",
+          "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^(variation seeds are|seed_resize_from_[hw] is) unsupported"},
+          "limit": "A variation seed (subseed and strength) runs; seed resize is swapped off with a Preview notice, and frozen NJRs and Model Comparison arms still refuse it.",
           "origin": "qualification",
           "behaviour": "swap",
           "evidence": {
-            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
-            "date": "2026-12-04",
+            "ref": "src/image_backends/comfy_seed_variation.py",
+            "date": "2026-12-25",
             "kind": "code_reading",
-            "note": "Section 6 item 2 status (LIM-IMAGE). The stock graph has no variation node."
+            "note": "The noise node mixes a second seed; it draws no noise of another size."
           }
         },
         {"id": "Q7", "limit": "txt2img only, one image, no embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^adetailer(_enabled)? is unsupported"}},
