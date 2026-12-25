@@ -163,7 +163,9 @@ def test_an_answer_that_came_while_the_app_was_closed_is_read_in_recent(phone, g
     confirmed = send_and_close(phone, gateway)
     # The gateway has the request before the phone has read its number; closed in between, the phone cannot ask for it.
     wait_for(
-        lambda: phone.evaluate("(localStorage.getItem('rg.start.recent') || '').includes('record')"),
+        lambda: phone.evaluate(
+            "(localStorage.getItem('rg.start.recent') || '').includes('record')"
+        ),
         what="the request's number kept on the phone",
         page=phone,
     )
