@@ -17,7 +17,6 @@ const offered = () => Boolean(section("learning")?.body?.variables?.length);
 const card = () => ({
   id: "learn",
   order: 68,
-  sections: ["learning", "learned"],
   hook: "create.learn",
   title: t("create.learn.title"),
   summary: t("create.learn.summary"),
@@ -34,6 +33,7 @@ const formTool = ({ item }) =>
 export default {
   id: "learn",
   order: 68,
+  sections: ["learning", "learned"],
   serves: ["form.tools@item"],
   routes: [
     { pattern: "#/create/tests", tab: "create", render: (params, view) => showTests(view), back: () => "#/create" },

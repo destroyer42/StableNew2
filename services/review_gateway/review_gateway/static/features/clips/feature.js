@@ -59,7 +59,6 @@ function makeClips({ items }) {
 const card = () => ({
   id: "clips",
   order: 65,
-  sections: ["engines"],
   hook: "clips.lab",
   title: t("create.clips.title"),
   summary: t("create.clips.summary"),
@@ -70,6 +69,7 @@ const card = () => ({
 export default {
   id: "clips",
   order: 65,
+  sections: ["engines"],
   serves: ["item.tools@continue", "item.tools@again", "item.tools@whole"],
   shows: ["item.tools@whole", "form.tools@item", "form.tools@batch"],
   // Make clips and Continue on a selection open the sheet for many: no single item, so none of its tools.

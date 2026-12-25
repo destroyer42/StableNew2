@@ -9,10 +9,15 @@ import { allRecipes, editable, isRecipeList } from "./book.js";
 import { moreRow, showCopy, showList, showNew, showRecipe } from "./list.js";
 import { formTools, infoRecipe } from "./tools.js";
 
+// A recipe opened before its added text and LoRAs were on this phone: its page has no such part yet.
+const lacksExtras = (name) =>
+  name === "recipe_extras" && /^#\/recipes\/[^/]+$/.test(location.hash) && !document.querySelector(".recipe-extras textarea");
+
 // More › Recipes is drawn again when the PC's recipes change (a save or delete there lists the PC's answer once the
 // PC sends it), unless that would lose what the owner is doing: an editor, a question to the PC, an unsaved order.
 function changed(name) {
-  if (!isRecipeList(name) || !location.hash.startsWith("#/recipes")) return;
+  if (!isRecipeList(name) && !lacksExtras(name)) return;
+  if (!location.hash.startsWith("#/recipes")) return;
   if (document.querySelector(".recipe-editor, .recipe-ask > *, .recipe-order-save:not([hidden])")) return;
   route();
 }
