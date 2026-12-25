@@ -318,6 +318,7 @@ def test_tools_matrix_never_queues_or_runs_jobs():
             assert used == {
                 "src.app.batch_inbox.rating_sitting",
                 "src.app.review_gateway_ratings",
+                "src.video.rating_set_rules",
                 "src.video.video_eval_rating_task",
             }
             text = text.replace("from src.app.batch_inbox.rating_sitting import", "")
