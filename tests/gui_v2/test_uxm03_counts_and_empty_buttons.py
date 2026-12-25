@@ -14,6 +14,7 @@ from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.review_clip_rules_v2 import NOTHING_HIGHLIGHTED_TEXT, NOTHING_SHOWN_TEXT
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.storyboard_tab_frame_v2 import NO_TARGET_TEXT
+from src.gui.views.video_workflow_driver_library_picker_v2 import DriverLibraryPicker
 from src.video.motion_library.importer import import_video
 from src.video.motion_library.search import SearchQuery
 from tests.gui_v2.test_pr_vid_motion_lib_353_panel import WORKFLOWS, ManualRunner
@@ -52,6 +53,36 @@ def test_total_is_rows_plus_hidden_for_ready_made_and_library_clips(tmp_path: Pa
     assert searched.rows and searched.hidden_by_visibility == 1
     assert searched.total == len(searched.rows) + searched.hidden_by_visibility
     assert searched.total < searched.library_total == everything.library_total
+
+
+@pytest.mark.gui
+def test_the_picker_says_nothing_matches_with_the_library_count(tk_root, tmp_path):
+    store, inspector = new_store(tmp_path), FakeInspector()
+    for name, tags in (("walk", "walk"), ("secret", "nude")):
+        clip = write_clip(tmp_path / "in" / f"{name}.mp4", name.encode())
+        import_video(store, clip, annotations={"tags": tags}, inspect=inspector)
+    runner = ManualRunner()
+    picker = DriverLibraryPicker(
+        tk_root,
+        ports=make_ports(store, inspector, WORKFLOWS),
+        selected_workflow=lambda: ("driving_wf", "1.0.0"),
+        on_handoff=lambda _plan: None,
+        mode_provider=lambda: "sfw",
+        runner=runner,
+    )
+    try:
+        runner.run_all()
+        said = "Nothing matches. The library has 2 clip(s)."
+
+        picker.search_var.set("nothing like this")
+        assert picker.session.view().total == 0 and picker.status_var.get() == said
+
+        picker.search_var.set("secret")  # its only match is hidden by the content mode
+        view = picker.session.view()
+        assert view.hidden_by_visibility == view.total == 1 and not view.rows
+        assert picker.status_var.get() == said
+    finally:
+        picker.destroy()
 
 
 @pytest.mark.gui
