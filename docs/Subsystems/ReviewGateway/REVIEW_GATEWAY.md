@@ -1548,7 +1548,7 @@ A held item stays *waiting* (or *started* once a job runs from it) until decided
 - A `hold` on a decided item is refused `already_decided` (gateway 409; the PC checks its own evidence).
 - Keep or Favourite leaves an item in its lane. In Rework the Immich upload waits until it leaves; Gallery sends it now.
 - A Favourite stays one when moved (`lanes` says `favorite: true`, only to a gateway listing `lane_hold`).
-- A later Keep on the phone leaves the star; only **Remove ★** (a favourite's ★ button) or a Delete takes it off.
+- A later Keep leaves the star; only **Remove ★** (its button) or a Delete takes it off.
 - Delete takes it out of its lane. Each lane tap is its own record, so Undo takes back the last.
 
 **The phone** (only while the lists say `lane_hold`). Triage: the first thin line under the picture is the lanes of the item
