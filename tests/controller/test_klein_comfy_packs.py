@@ -185,7 +185,7 @@ def test_a_size_outside_the_limits_is_refused_with_an_offer(tmp_path) -> None:
     fit = phone_fit(sized(tmp_path, 570, 1000))
     assert fit["mark"] == "cannot_run"
     assert fit["size_offer"] == {"asked": [570, 1000], "use": [576, 1008]}
-    listed = {"id": "lanterns", "digest": "d" * 64, "fits": {"klein": fit}}
+    listed = {"id": "0" * 16, "digest": "d" * 64, "fits": {"klein": fit}}
     validate_def(
         {"models": [{"id": "klein", "label": "Klein"}], "packs": [listed]}, "section_body_pack_fit"
     )
@@ -201,6 +201,5 @@ def test_the_size_chosen_on_the_pc_is_the_one_the_job_gets(native, tmp_path) -> 
     native.app.on_pipeline_add_packs_to_job(["lanterns"])
     entries = native.app.app_state.job_draft.packs
     (record,) = native.app.pipeline_controller._get_prompt_pack_builder().build_jobs(entries)
-    (stage,) = record.stage_chain
-    assert (stage.width, stage.height) == (576, 1008)
+    assert (record.width, record.height) == (576, 1008)
     assert pack.info.path.read_bytes() == written  # the pack keeps its own size

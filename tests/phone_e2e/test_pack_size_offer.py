@@ -6,6 +6,7 @@ from __future__ import annotations
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, wait_for
+from tests.phone_e2e.sizes import PACK_ASKED, PACK_OFFERED
 from tests.phone_e2e.test_run_pack import (
     DIGEST,
     PACK,
@@ -22,7 +23,7 @@ FIT = {
     "mark": "cannot_run",
     "left_out": [],
     "reasons": ["size 570x1000 is not supported"],
-    "size_offer": {"asked": [570, 1000], "use": [576, 1008]},
+    "size_offer": {"asked": list(PACK_ASKED), "use": list(PACK_OFFERED)},
 }
 
 
@@ -54,4 +55,4 @@ def test_the_offered_size_is_used_only_after_a_press(phone, gateway) -> None:
     hook(phone, "create.go").click()
     wait_for(lambda: len(controls(gateway, "prepare")) == 1, what="the check", page=phone)
     sent = controls(gateway, "prepare")[0]["control_request"]["params"]["settings"]
-    assert (sent["width"], sent["height"]) == (576, 1008)
+    assert (sent["width"], sent["height"]) == PACK_OFFERED

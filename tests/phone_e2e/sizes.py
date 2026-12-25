@@ -24,6 +24,9 @@ LANDSCAPE = [(height, width) for width, height in SIZES]
 
 #: Not a screen: the original of every picture the harness publishes, in its own pixels.
 PICTURE = (240, 360)
+#: Not screens: the size a pack asks for, and the nearest one its model can make.
+PACK_ASKED = (570, 1000)
+PACK_OFFERED = (576, 1008)
 
 
 def viewport(size: tuple[int, int]) -> dict[str, int]:
