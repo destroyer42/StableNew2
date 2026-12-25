@@ -29,14 +29,18 @@ CRITERIA = (
 
 
 def build_sitting(
-    plan: Mapping[str, Any], results: Mapping[str, Any], folder: Path, key_file: Path
+    plan: Mapping[str, Any],
+    results: Mapping[str, Any],
+    folder: Path,
+    key_file: Path,
+    task_id: str = TASK_ID,
 ) -> dict[str, Any]:
     if folder.exists() or key_file.exists():
         raise SittingRefused("a sitting is never rebuilt over its answers or its key")
     rows = passes_of(results)
     units = sorted(
         (c["id"] for c in plan["cases"]),
-        key=lambda case: _neutral(0, TASK_ID, f"{plan_mod.plan_digest(plan)}-{case}"),
+        key=lambda case: _neutral(0, task_id, f"{plan_mod.plan_digest(plan)}-{case}"),
     )
     (folder / "clips").mkdir(parents=True)
     items, key = [], {}
@@ -56,7 +60,7 @@ def build_sitting(
         key[item_id] = {"case": case, "engines": dict(zip("AB", engines, strict=True))}
     spec = {
         "schema": SCHEMA,
-        "task_id": TASK_ID,
+        "task_id": task_id,
         "title": "Two repairs of the same picture",
         "kind": "choice",
         "instructions": "Each pair is one picture repaired twice. Look at the faces and hands.",
@@ -73,18 +77,18 @@ def build_sitting(
             for ident, label, options in CRITERIA
         ],
         "items": items,
-        "result": {"adapter": "answer_file", "path": f"answers/{TASK_ID}.json"},
+        "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
     }
     validate_spec(spec)
     key_file.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(key_file, {"task_id": TASK_ID, "key": key}, indent=1)
+    atomic_write_json(key_file, {"task_id": task_id, "key": key}, indent=1)
     atomic_write_json(folder / "rating_set.json", spec, indent=1)
     return {"items": len(items), "spec": str(folder / "rating_set.json")}
 
 
 def read_answers(folder: Path, key_file: Path) -> list[dict[str, Any]]:
-    key = json.loads(key_file.read_text(encoding="utf-8"))["key"]
-    path = folder / "answers" / f"{TASK_ID}.json"
+    kept = json.loads(key_file.read_text(encoding="utf-8"))
+    key, path = kept["key"], folder / "answers" / f"{kept['task_id']}.json"
     answers = (
         json.loads(path.read_text(encoding="utf-8")).get("answers", []) if path.is_file() else []
     )

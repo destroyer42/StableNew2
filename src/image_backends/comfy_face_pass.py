@@ -300,6 +300,9 @@ def require_detector_files(settings: Mapping[str, Any]) -> None:
         raise FacePassError(str(exc)) from exc
 
 
+#: Share of a mask that must turn black before the redraw counts as failed (the failures seen were 0.72 to 0.88).
+BLACK_SHARE_ADDED = 0.3
+
 # -- the loop -------------------------------------------------------------------------------------------------------
 
 
@@ -328,6 +331,23 @@ def latent_mask(crop: Crop) -> Image.Image:
     size = (crop.mask.width // 8, crop.mask.height // 8)
     small = crop.mask.convert("L").resize(size, Image.Resampling.BICUBIC)
     return small.point(lambda value: 255 if value > 127 else 0)
+
+
+def black_share(picture: Image.Image, mask: Image.Image) -> float:
+    """The share of the masked pixels that is black (every channel 3 or less); 0 without a masked pixel."""
+
+    import numpy as np
+
+    inside = np.asarray(mask.convert("L").resize(picture.size, Image.Resampling.NEAREST)) > 127
+    if not inside.any():
+        return 0.0
+    return float((np.asarray(picture.convert("RGB"))[inside].max(axis=1) <= 3).mean())
+
+
+def turned_black(before: Image.Image, after: Image.Image, mask: Image.Image) -> bool:
+    """A failed (NaN) redraw arrives as black pixels: true when much of the mask is black that was not black before."""
+
+    return black_share(after, mask) - black_share(before, mask) >= BLACK_SHARE_ADDED
 
 
 def _boxes_record(detections: Sequence[Any], size: tuple[int, int], args: Mapping[str, Any]) -> Any:
@@ -399,6 +419,11 @@ def run_passes(
             )
             job = Redraw(plan, index, (seed + index) % 2**32, crop.image, latent_mask(crop))
             redrawn, report = redraw(job)
+            if turned_black(job.image, redrawn, job.mask):
+                raise FacePassError(
+                    f"ComfyUI returned a black {plan.label} redraw (mask {index + 1}), so nothing was published. "
+                    "The checkpoint may be damaged; choose Forge as the image engine for this picture."
+                )
             current = paste_back(current, redrawn, crop)
             masks.append(
                 {
@@ -456,11 +481,13 @@ __all__ = [
     "PassPlan",
     "PassRun",
     "Redraw",
+    "black_share",
     "latent_mask",
     "model_choice",
     "plan_passes",
     "require_detector_files",
     "run_passes",
     "stage_texts",
+    "turned_black",
     "validate_face_pass",
 ]

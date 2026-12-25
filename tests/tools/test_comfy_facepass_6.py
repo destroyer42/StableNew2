@@ -51,7 +51,7 @@ def _make_plan(tmp_path: Path, lora_pictures: int = 8, per_kind: int = 9) -> dic
     for kind in ("large", "small", "several", "hands"):
         for number in range(per_kind):
             path = folder / f"{kind}-{number}.png"
-            path.write_bytes(f"{kind}{number}".encode())
+            Image.new("RGB", (8, 8), (90, 40 + len(names), 200)).save(path)
             names.append(path)
     tagged = {p.name for p in sorted(names, key=lambda p: (p.stem[-1], p.stem))[:lora_pictures]}
 
@@ -304,6 +304,18 @@ def test_a_dot_in_a_lora_name_is_kept(requested: str, name: str) -> None:
     assert checks._lora_name(requested) == name
 
 
+def test_check_6_fails_alone_on_a_black_redraw(tmp_path: Path) -> None:
+    plan, results = _complete(tmp_path)
+    row = _comfy_row(results)
+    row["output"] = str(tmp_path / "black.png")
+    Image.new("RGB", (8, 8)).save(row["output"])
+
+    found = checks.collect(plan, results)
+
+    assert found["checks"].pop("6_not_black") == [f"{row['job_id']}: face mask 1 turned black"]
+    assert not any(found["checks"].values()) and not found["passed"]
+
+
 def test_check_3_fails_alone(tmp_path: Path) -> None:
     plan, results = _complete(tmp_path)
     _comfy_row(results)["preserved"] = False
@@ -386,6 +398,20 @@ def test_the_sitting_is_blind_and_balanced(tmp_path: Path) -> None:
     assert "forge" not in shown and "comfy" not in shown
     key = json.loads((tmp_path / "key.json").read_text(encoding="utf-8"))["key"]
     assert sum(entry["engines"]["A"] == COMFY for entry in key.values()) == 12
+
+
+def test_a_second_sitting_has_its_own_task_and_answers(tmp_path: Path) -> None:
+    plan, results = _complete(tmp_path)
+    folder, key = tmp_path / "sitting", tmp_path / "key.json"
+    sitting.build_sitting(plan, results, folder, key, "comfy-facepass-again")
+    spec = json.loads((folder / "rating_set.json").read_text(encoding="utf-8"))
+    assert spec["task_id"] == "comfy-facepass-again"
+    values = {"better": "same", "broken": "none"}
+    (folder / "answers").mkdir()
+    (folder / spec["result"]["path"]).write_text(
+        json.dumps({"answers": [{"item_id": "s01", "values": values}]}), encoding="utf-8"
+    )
+    assert [a["better"] for a in sitting.read_answers(folder, key)] == ["same"]
 
 
 def _answers(forge: int, same: int = 0, comfy_broken: int = 0, forge_broken: int = 0) -> list:
