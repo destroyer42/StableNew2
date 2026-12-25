@@ -394,6 +394,13 @@ def _project_loras(
 # -- entry point ------------------------------------------------------------------------------------------------------
 
 
+def _why(policy: ModelPolicy) -> dict[str, Any]:
+    """The job's own reason for leaving the negative out (Qwen-Image 20B at 8 steps); most models have none."""
+
+    reason = policy.feature("negative_prompt").reason
+    return {"reason": reason} if reason else {}
+
+
 def adapt_prompt_for_target(
     policy: ModelPolicy,
     source: PromptAdaptationInput,
@@ -439,7 +446,7 @@ def adapt_prompt_for_target(
     if negative_unsupported:
         negative = ""
         if source.negative_text.strip():
-            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {}))
+            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, _why(policy)))
     elif natural_language:
         negative = _adapt_text(source.negative_text, SCOPE_NEGATIVE, operations)
     else:
@@ -470,7 +477,7 @@ def adapt_prompt_for_target(
     ) and source.global_negative_present:
         operations.append(
             AdaptationOperation(
-                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
+                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, _why(policy)
             )
         )
 
@@ -743,7 +750,7 @@ def adapt_structured_prompt(
     if not channel:
         negative = tuple("" for _ in source.negative_prose)
         if any(text.strip() for text in source.negative_prose):
-            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {}))
+            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, _why(policy)))
     elif natural_language:
         negative = _adapt_texts(source.negative_prose, SCOPE_NEGATIVE, operations)
     else:
@@ -800,7 +807,7 @@ def adapt_structured_prompt(
     if (not channel or not policy.global_negative_applies) and source.global_negative_present:
         operations.append(
             AdaptationOperation(
-                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
+                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, _why(policy)
             )
         )
     return build(

@@ -25,6 +25,7 @@ from src.image_backends.comfy_klein_profile import (
 )
 from src.image_backends.exact_model_profile import profile_prompt_refusal
 from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
+from src.image_backends.frozen_negative import policy_at_saved_steps
 from src.image_backends.model_policy import ModelPolicy, resolve_model_profile_for_policy
 from src.image_backends.openpose_capability import (
     STATUS_UNVERIFIED as OPENPOSE_TARGET_UNVERIFIED,
@@ -224,6 +225,7 @@ def assess_pack_readiness(
 ) -> PackReadiness:
     """Evaluate one in-memory pack against one selected target. Pure; mutates nothing."""
 
+    policy = policy_at_saved_steps(policy, getattr(pack, "preset_data", None))
     refusals: list[str] = []
     size_notes: list[str] = []
     profile = resolve_model_profile_for_policy(policy)

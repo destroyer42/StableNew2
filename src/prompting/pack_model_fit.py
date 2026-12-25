@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
+from src.image_backends.frozen_negative import policy_at_saved_steps
 from src.image_backends.model_policy import ModelPolicy
 from src.pipeline.prompt_pack_parser import PackRow
 from src.prompting.pack_target_readiness import assess_pack_readiness
@@ -139,6 +140,7 @@ def pack_model_fit(
 
     if target_is_unverified(policy) and not policy.qualified:
         return PackFit(MARK_NOT_IDENTIFIED)
+    policy = policy_at_saved_steps(policy, preset_data)
     family = policy.family
     sectioned = False
     slots = []

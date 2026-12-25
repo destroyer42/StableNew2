@@ -40,7 +40,13 @@ def resolve_policy(model: str, controller=None, config=None) -> ModelPolicy:
 def policy_from_context(context: dict) -> ModelPolicy:
     contract = context["contract"]
     controls = {
-        name: ControlPolicy(ControlMode(raw["mode"]), raw["value"], tuple(raw["allowed"]))
+        name: ControlPolicy(
+            ControlMode(raw["mode"]),
+            raw["value"],
+            tuple(raw["allowed"]),
+            at_steps=raw.get("at_steps"),
+            other_value=raw.get("other_value"),
+        )
         for name, raw in contract["controls"].items()
     }
     features = {

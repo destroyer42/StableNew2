@@ -96,6 +96,8 @@ def step_values(target: ResolvedModel) -> tuple[int, ...]:
         return ()
     if control.allowed:
         values = tuple(control.allowed)[:4]
+    elif fast := getattr(profile, "fast", None):
+        values = (fast.steps, fast.steps_without)
     else:
         default, limits = getattr(profile, "steps", None), getattr(profile, "steps_range", None)
         if type(default) is not int or not limits:

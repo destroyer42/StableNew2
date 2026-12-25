@@ -761,7 +761,7 @@ def verify_arm(
         ("vae", "vae"),
     ):
         control = policy.control(name, "txt2img")
-        if control.mode is ControlMode.FIXED and section.get(key) != control.value:
+        if control.mode is ControlMode.FIXED and section.get(key) != control.value_at(section.get("steps")):
             raise ValueError("Frozen effective settings differ from canonical fixed policy")
     effective_intent = pack_prompt_intent_from_dict(arm["effective_intent"])
     adapted_rendered = render_pack_intent(effective_intent)

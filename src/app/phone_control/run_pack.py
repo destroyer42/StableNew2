@@ -50,6 +50,7 @@ from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
+from src.gui_v2.adaptation_notice import negative_left_out
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.batch_extras_fit import describe_left_out
@@ -655,7 +656,12 @@ class RunPackHandler(ControlHandler):
                 "for this run only."
             )
         lines.append("The pack file is not changed.")
-        added = dict.fromkeys(line for record in records for line in record_extras_lines(record))
+        added = dict.fromkeys(
+            line
+            for record in records
+            for line in (negative_left_out(record), *record_extras_lines(record))
+            if line
+        )
         lines.extend(line[:200] for line in [*added][: 8 - len(lines)])
         settings = dict(values)
         resolved = {

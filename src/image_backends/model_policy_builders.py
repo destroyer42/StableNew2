@@ -540,8 +540,36 @@ def _qwen_steps_policy(profile: QwenImageProfile) -> ControlPolicy:
     if profile.steps_range is None:
         return ControlPolicy(ControlMode.FIXED, profile.steps)
     low, high = profile.steps_range
+    fast = "" if profile.fast is None else f"{profile.fast.steps}, or "
     return ControlPolicy(
-        ControlMode.CONFIGURABLE, reason=f"{low} to {high} steps (default {profile.steps})"
+        ControlMode.CONFIGURABLE, reason=f"{fast}{low} to {high} steps (default {profile.steps})"
+    )
+
+
+def _qwen_cfg_policy(profile: QwenImageProfile) -> ControlPolicy:
+    """CFG is the profile's; the fast recipe has its own at its one step count."""
+
+    fast = profile.fast
+    if fast is None:
+        return ControlPolicy(ControlMode.FIXED, profile.cfg_scale)
+    return ControlPolicy(
+        ControlMode.FIXED,
+        fast.cfg_scale,
+        at_steps=fast.steps,
+        other_value=profile.cfg_scale,
+    )
+
+
+def _qwen_fast_note(profile: QwenImageProfile) -> str:
+    """What was rated about the fast recipe, and what was not."""
+
+    fast = profile.fast
+    if fast is None:
+        return "Not yet physically qualified in StableNew."
+    return (
+        f"{fast.steps} steps use {fast.lora.filename} at cfg {fast.cfg_scale:g}, which StableNew adds by itself. "
+        f"{fast.negative_note} Rated on this PC against {fast.steps_without} steps at 1328x1328 without other "
+        "LoRAs only: other sizes and your own LoRAs are not tested at this step count."
     )
 
 
@@ -555,7 +583,7 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
         profile_ref=profile.reference(), stages=(STAGE_TXT2IMG,), modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler), scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=_qwen_steps_policy(profile), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+            steps=_qwen_steps_policy(profile), cfg_scale=_qwen_cfg_policy(profile),
             vae=ControlPolicy(fixed, ""), geometry=_size_control(profile),
         ),
         features=_features(
@@ -571,10 +599,10 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
               f"releases its own Forge/A1111 and SVD runtimes; ComfyUI is stopped after each job, so each job loads the "
               f"model again. "
               + (
-                  f"Steps {profile.steps_range[0]}-{profile.steps_range[1]} (default {profile.steps}), "
+                  _qwen_steps_policy(profile).reason + ", "
                   if profile.steps_range else f"Fixed {profile.steps} steps, "
               )
-              + f"cfg {profile.cfg_scale:g}; listed sizes are "
+              + f"cfg {_qwen_cfg_policy(profile).value_text}; listed sizes are "
               + (
                   "the model card's own: 1328x1328, 1664x928, 928x1664, 1584x1056 and 1056x1584. "
                   if profile.structural_transformer and profile.version > 1
@@ -594,7 +622,8 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
                   f"Licence: {profile.licence}. "
                   if profile.structural_transformer else "Non-commercial licence (Qwen Research License). "
               )
-              + "Not yet physically qualified in StableNew."),
+              + _qwen_fast_note(profile)),
+        negative_prompt_note=profile.fast.negative_note if profile.fast else "",
     )  # fmt: skip
 
 

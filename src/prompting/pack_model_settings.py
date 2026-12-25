@@ -84,7 +84,7 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
                 continue
             hidden.append(key)
             if control.mode is ControlMode.FIXED and control.value not in (None, ""):
-                value = control.value
+                value = control.value if control.at_steps is None else control.value_text
                 if CONTROLS[key] == CONTROL_GEOMETRY and isinstance(value, tuple | list):
                     value = value[0 if key == "width" else 1]
                 fixed.append((key, value))
@@ -124,7 +124,8 @@ def fixed_text(fixed: tuple[tuple[str, Any], ...]) -> str:
     if "steps" in values:
         parts.append(f"{values['steps']} steps")
     if "cfg_scale" in values:
-        parts.append(f"CFG {values['cfg_scale']:g}")
+        cfg = values["cfg_scale"]
+        parts.append(f"CFG {cfg}" if isinstance(cfg, str) else f"CFG {cfg:g}")
     names = [str(values[key]) for key in ("sampler", "scheduler") if key in values]
     if names:
         parts.append(" / ".join(names))

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, EvidenceConfidence
 from src.assets.registry import AssetKind, AssetRegistrySnapshot
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
+from src.image_backends.comfy_qwen_image_lora import is_step_lora
 from src.image_backends.forge_klein_lora import (
     KLEIN_4B_RULE,
     KleinLoraDecision,
@@ -40,6 +41,8 @@ def target_profile(snapshot: AssetRegistrySnapshot, model_name: str) -> Compatib
 
 
 def visible_resource(resource: LoRAResource, mode: str) -> bool:
+    if is_step_lora(resource.name):
+        return False  # StableNew adds it by itself with the 8-step choice; it is never the owner's to pick
     subject = dict(resource.visibility)
     subject.update(name=resource.name, keywords=resource.keywords, description=resource.description)
     # Failed metadata reads cannot establish a safe projection of the remaining strings or preview.
