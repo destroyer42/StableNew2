@@ -17,8 +17,6 @@ from threading import Event
 from typing import Any
 
 from src.app.review_gateway_protocol import SCHEMA_VERSION, scrub_text
-from src.queue.failure_triage import triage_failure
-from src.queue.job_model import JobStatus
 from src.review.review_lanes import LaneIndex
 from src.utils.review_gateway_flags import REWORK_ENDED
 
@@ -31,10 +29,18 @@ MAX_REASON = 120
 
 
 class ReworkEnds:
-    def __init__(self, ledger: Any, lanes: LaneIndex, repository: Callable[[], Any]) -> None:
+    def __init__(
+        self,
+        ledger: Any,
+        lanes: LaneIndex,
+        repository: Callable[[], Any],
+        failure_label: Callable[[Any], str],
+    ) -> None:
         self._ledger = ledger
         self._lanes = lanes
         self._repository = repository
+        #: The failure of a job entry in the words the PC's Batches uses, never the raw error (it can hold paths).
+        self._failure_label = failure_label
         #: Ends noted here that the gateway has not taken (an older one never does, so they wait for a newer one).
         self._unsent: dict[str, dict[str, str]] = {}
         self._refused = False
@@ -64,22 +70,22 @@ class ReworkEnds:
             return
         found = repository.job_statuses_by_id_prefix(waiting)
         states = {job: found[job] for job in waiting if job in found}
-        finished = [job for job, state in states.items() if state == JobStatus.COMPLETED.value]
+        finished = [job for job, state in states.items() if state == "completed"]
         if finished:
             self._ledger.close_reworks(finished)
-        failed = [job for job, state in states.items() if state == JobStatus.FAILED.value][:BATCH]
+        failed = [job for job, state in states.items() if state == "failed"][:BATCH]
         entries = repository.get_job_entries(failed) if failed else {}
-        ends = {job: _failed(entries[job]) for job in failed if job in entries}
+        ends = {job: self._failed(entries[job]) for job in failed if job in entries}
         ends.update(
-            {
-                job: {"outcome": "cancelled"}
-                for job, state in states.items()
-                if state == JobStatus.CANCELLED.value
-            }
+            {job: {"outcome": "cancelled"} for job, state in states.items() if state == "cancelled"}
         )
         if ends:
             self._lanes.note_job_ends(ends)
             self._unsent.update(ends)
+
+    def _failed(self, entry: Any) -> dict[str, str]:
+        reason = scrub_text(self._failure_label(entry), MAX_REASON)
+        return {"outcome": "failed", **({"reason": reason} if reason else {})}
 
 
 def rework_ends(ends: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
@@ -90,18 +96,6 @@ def rework_ends(ends: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
         "type": "rework_ends",
         "jobs": [{"job_id": job_id, "end": dict(end)} for job_id, end in ends.items()],
     }
-
-
-def _failed(entry: Any) -> dict[str, str]:
-    """The failure in the words the PC's Batches uses, never the raw error (it can hold paths)."""
-
-    triage = triage_failure(
-        error_message=entry.error_message,
-        envelope=entry.error_envelope,
-        result=entry.result if isinstance(entry.result, Mapping) else None,
-    )
-    reason = scrub_text(triage.label, MAX_REASON)
-    return {"outcome": "failed", **({"reason": reason} if reason else {})}
 
 
 __all__ = ["ReworkEnds", "rework_ends"]

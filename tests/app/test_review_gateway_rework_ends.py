@@ -46,8 +46,13 @@ def env(tmp_path):
     environment.close()
 
 
+def label(entry) -> str:
+    return "Out of memory" if "CUDA" in entry.error_message else entry.error_message
+
+
 def attach(env, jobs) -> None:
-    env.sync.attach_rework_ends(ReworkEnds(env.ledger, env.applier.lanes, lambda: jobs))
+    ends = ReworkEnds(env.ledger, env.applier.lanes, lambda: jobs, label)
+    env.sync.attach_rework_ends(ends)
 
 
 def told(env) -> dict[str, str]:
@@ -67,7 +72,7 @@ def test_only_failed_and_cancelled_reworks_are_told_and_only_once(env):
     assert told(env) == {"job-1": "failed", "job-2": "cancelled"}
     assert len(env.gateway.rework_ends) == 2
     [reason] = [job["end"]["reason"] for job in env.gateway.rework_ends if "reason" in job["end"]]
-    assert reason and "owner" not in reason
+    assert reason == "Out of memory"
     assert env.ledger.open_reworks() == ["job-3", "job-4", "job-gone"]
 
     jobs.states["job-4"] = "queued"  # requeued: not an end
@@ -105,6 +110,6 @@ def test_a_job_list_that_cannot_be_read_does_not_stop_the_sync(env):
         raise RuntimeError("no repository")
 
     env.ledger.remember_rework(["job-1"], "lib-a", SHA)
-    env.sync.attach_rework_ends(ReworkEnds(env.ledger, env.applier.lanes, unreadable))
+    env.sync.attach_rework_ends(ReworkEnds(env.ledger, env.applier.lanes, unreadable, label))
     env.publish_all()
     assert env.ledger.open_reworks() == ["job-1"]

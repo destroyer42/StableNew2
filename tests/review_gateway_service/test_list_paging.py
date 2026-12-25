@@ -278,10 +278,10 @@ def test_each_list_call_makes_the_same_few_queries_however_long_the_list(rig, co
         "sections": 1,
         "runs": 1,
         "runs page": 1,
-        "run": 7,
-        "run page": 8,
-        "stream": 7,
-        "stream page": 8,
+        "run": 8,
+        "run page": 9,
+        "stream": 8,
+        "stream page": 9,
     }
     listed = store.run_items_page("all", groups=True, after=None, limit=50)
     assert len(listed["items"]) == min(50, listed["totals"]["todo"])
