@@ -951,14 +951,13 @@ def validate_prepared_record(
     recorded = _mapping(data.get("contract"))
     if not (original and derived and recorded):
         raise PreparedMotionSourceError("The prepared motion source record is incomplete.")
-    for key, expected in contract.to_record().items():
-        if key in {"runtime_revision", "consumption_rule"}:
-            continue
-        if recorded.get(key) != expected:
-            raise PreparedMotionSourceError(
-                f"The motion source was prepared for {key.replace('_', ' ')} {recorded.get(key)!r}, "
-                f"but the form now has {expected!r}. Prepare it again."
-            )
+    difference = contract.first_difference(recorded)
+    if difference:
+        key, expected = difference
+        raise PreparedMotionSourceError(
+            f"The motion source was prepared for {key.replace('_', ' ')} {recorded.get(key)!r}, "
+            f"but the form now has {expected!r}. Prepare it again."
+        )
     plan = _mapping(data.get("plan"))
     indices = plan.get("source_indices")
     if (
