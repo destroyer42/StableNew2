@@ -11,5 +11,5 @@ checked: "2026-12-24"
 
 The choice is shown on the phone only while the Mac picture route is switched on in the PC's settings.
 
-A run that waits for the PC is checked when the PC is back. If the Mac cannot take it then, it is refused with the reason and
+A run that waits for the PC is checked when the PC is back. If the Mac cannot take it then, the phone shows the reason and
 nothing is queued.

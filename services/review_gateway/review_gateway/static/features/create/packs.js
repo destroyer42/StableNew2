@@ -327,7 +327,7 @@ export async function showPack(id, view, open = null, maxAge = undefined) {
   await Promise.all(pages.map((name) => refreshSection(name, maxAge)));
   try { await refreshSection("pack_fit"); await refreshWords(pack); } catch { /* an older gateway: the basic words, as before */ }
   try { await refreshSection("pack_settings"); } catch { /* an older gateway: the whole list, as before */ }
-  try { await refreshSection("step_choices"); } catch { /* an older gateway or PC: the Steps number, as before */ }
+  try { await Promise.all(["step_choices", "worker_choice"].map((name) => refreshSection(name))); } catch { /* an older gateway or PC: the Steps number and no choice of the computer */ }
   const away = await pcAway();
   if (!view.alive()) return;
   reload = (again) => view.alive() && showPack(id, view, again, 0);
