@@ -99,7 +99,7 @@ def make_backend(
         transition=transition,
         process_manager=manager,
         client_factory=lambda base_url: client,
-        installation=lambda profile: status,
+        installation=lambda profile, **_: status,
         clock=lambda: float(next(ticks)),
         sleep=lambda seconds: None,
         rng=random.Random(5),
@@ -585,7 +585,7 @@ def _structural_qwen_runner(tmp_path, monkeypatch, *, config_extra=None):
     assert policy.required_backend == "comfyui"
 
     monkeypatch.setattr(qwen, "_structural_lookup", lambda name: name == checkpoint.name)
-    monkeypatch.setattr(comfy_image_readiness, "comfy_model_folders", lambda: folders)
+    monkeypatch.setattr(comfy_image_readiness, "comfy_model_folders", lambda *_: folders)
     config = {
         "model": checkpoint.name,
         "prompt": "A ceramic teapot.",
@@ -634,8 +634,8 @@ def _structural_qwen_runner(tmp_path, monkeypatch, *, config_extra=None):
         transition=FakeTransition(),
         process_manager=manager,
         client_factory=lambda _: client,
-        installation=lambda _: check_installation(
-            test_profile, model_name=checkpoint.name, verify_sha256=True
+        installation=lambda _, **options: check_installation(
+            test_profile, model_name=checkpoint.name, verify_sha256=True, **options
         ),
         temp_root=str(tmp_path),
     )

@@ -1,5 +1,5 @@
 {
-  "about": "QWEN20-STEPS-CHOICE: which checkpoints offer two plain step choices in a pack run (fast or best).",
+  "about": "QWEN20-STEPS-CHOICE: which checkpoints offer plain step choices in a pack run.",
   "gateway_features": [
     "step_choices"
   ],

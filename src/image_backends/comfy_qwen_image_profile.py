@@ -11,285 +11,43 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_assets import (
     QWEN_IMAGE_FAMILY,
-    QWEN_IMAGE_LICENCE,
-    QWEN_IMAGE_REPO_ID,
-    QWEN_IMAGE_REVISION,
     ComfyModelAsset,
     QwenImageProfileError,
     QwenImageResources,
 )
-from src.image_backends.forge_klein_profile import _model_key
-from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
-from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
-
-_TEXT_ENCODER = ComfyModelAsset(
-    "text_encoder",
-    "text_encoders",
-    "qwen3vl_8b_int8_convrot.safetensors",
-    9_350_798_360,
-    "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
-)
-_VAE = ComfyModelAsset(
-    "vae",
-    "vae",
-    "qwen_image_2.1_vae_bf16.safetensors",
-    675_509_688,
-    "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
-)
-#: Half of the official 4 MP aspect table: the templates' 1-megapixel class, every side a multiple of 16.
-_GEOMETRIES: tuple[tuple[int, int], ...] = (
-    (1024, 1024),
-    (1200, 896),
-    (896, 1200),
-    (1264, 848),
-    (848, 1264),
-    (1376, 768),
-    (768, 1376),
-)
-
-
-@dataclass(frozen=True, slots=True)
-class QwenImageProfile:
-    profile_id: str
-    display_name: str
-    #: The pinned diffusion asset, or the published example name for a structural profile.
-    diffusion_model: ComfyModelAsset
-    #: The frozen graph (``comfy_image_graphs``) this profile runs.
-    graph_id: str
-    graph_version: str
-    steps: int
-    sampler: str
-    scheduler: str
-    cfg_scale: float = 1.0
-    version: int = 1
-    family: str = QWEN_IMAGE_FAMILY
-    backend_id: str = COMFY_IMAGE_BACKEND_ID
-    repo_id: str = QWEN_IMAGE_REPO_ID
-    revision: str = QWEN_IMAGE_REVISION
-    licence: str = QWEN_IMAGE_LICENCE
-    text_encoder: ComfyModelAsset = _TEXT_ENCODER
-    vae: ComfyModelAsset = _VAE
-    geometries: tuple[tuple[int, int], ...] = _GEOMETRIES
-    max_images: int = 1
-    modes: tuple[str, ...] = ("txt2img",)
-    max_loras: int = 0
-    resources: QwenImageResources = QwenImageResources()
-    structural_transformer: bool = False
-    #: Inclusive ``(low, high)`` step counts the operator may choose; ``None`` keeps ``steps`` fixed.
-    steps_range: tuple[int, int] | None = None
-    #: Sizes admitted beyond ``geometries``; ``None`` keeps the listed sizes only.
-    size_range: SizeRange | None = None
-
-    @property
-    def model_name(self) -> str:
-        return self.diffusion_model.filename
-
-    @property
-    def supports_negative_prompt(self) -> bool:
-        """The negative branch is only sampled above cfg 1.
-
-        The Qwen-Image 20B model card passes ``negative_prompt`` with ``true_cfg_scale=4.0``
-        (https://huggingface.co/Qwen/Qwen-Image), and diffusers' ``QwenImagePipeline`` applies it whenever that scale is
-        above 1. The 2.1 profiles run at cfg 1.
-        """
-        return self.cfg_scale > 1
-
-    @property
-    def selectable_steps(self) -> bool:
-        return self.steps_range is not None
-
-    def steps_allowed(self, steps: Any) -> bool:
-        """Whether ``steps`` is a step count this version runs (a real ``int``; never a bool or a float)."""
-
-        if type(steps) is not int:
-            return False
-        if self.steps_range is None:
-            return steps == self.steps
-        return self.steps_range[0] <= steps <= self.steps_range[1]
-
-    @property
-    def assets(self) -> tuple[ComfyModelAsset, ...]:
-        return (self.diffusion_model, self.text_encoder, self.vae)
-
-    def reference(self) -> dict[str, Any]:
-        return {"id": self.profile_id, "version": self.version}
-
-
-QWEN_IMAGE_21_PROFILE_V1 = QwenImageProfile(
-    profile_id="qwen_image_21_int8_comfy",
-    display_name="Qwen-Image 2.1 int8 (Comfy)",
-    diffusion_model=ComfyModelAsset(
-        "diffusion_model",
-        "diffusion_models",
-        "qwen_image_2.1_int8_convrot.safetensors",
-        7_256_783_064,
-        "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
-    ),
-    graph_id="qwen_image_21_t2i",
-    graph_version="1.0.0",
-    steps=25,
-    sampler="euler",
-    scheduler="simple",
-)
-QWEN_IMAGE_21_TURBO_PROFILE_V1 = QwenImageProfile(
-    profile_id="qwen_image_21_turbo_int8_comfy",
-    display_name="Qwen-Image 2.1 Turbo int8 (Comfy)",
-    diffusion_model=ComfyModelAsset(
-        "diffusion_model",
-        "diffusion_models",
-        "qwen_image_2.1_turbo_int8_convrot.safetensors",
-        7_256_787_829,
-        "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c",
-    ),
-    graph_id="qwen_image_21_turbo_t2i",
-    graph_version="1.0.0",
-    steps=8,
-    sampler="euler",
-    scheduler="Turbo manual sigmas (8 steps)",
-)
-#: Sides ComfyUI produces exactly as asked (a multiple of 16). The upper bound is the longest side the 2.1 card lists
-#: for its larger output class; nothing above the listed sizes was measured here.
-QWEN_IMAGE_SIZE_RANGE = SizeRange(stride=16, min_side=256, max_side=2752)
-#: v2 of both 2.1 profiles (2026-12-07, LIMITS-IMAGE Q1): sizes above the 1-megapixel list run with a Preview warning.
-#: Same nodes as v1 as graph 1.1.0 (a graph is bound to one profile version). v1 is never edited.
-QWEN_IMAGE_21_PROFILE_V2 = replace(
-    QWEN_IMAGE_21_PROFILE_V1, version=2, graph_version="1.1.0", size_range=QWEN_IMAGE_SIZE_RANGE
-)
-QWEN_IMAGE_21_TURBO_PROFILE_V2 = replace(
-    QWEN_IMAGE_21_TURBO_PROFILE_V1,
-    version=2,
-    graph_version="1.1.0",
-    size_range=QWEN_IMAGE_SIZE_RANGE,
-)
-#: IMG-LORA-FAMILIES 2: the newest version of each profile adds LoRAs (``comfy_qwen_image_lora``). ComfyUI chains any
-#: number; three is StableNew's bound, not the model's. Not run on the GPU yet. Earlier versions keep refusing LoRAs.
-QWEN_IMAGE_MAX_LORAS = 3
-QWEN_IMAGE_21_PROFILE_V3 = replace(
-    QWEN_IMAGE_21_PROFILE_V2, version=3, graph_version="1.2.0", max_loras=QWEN_IMAGE_MAX_LORAS
-)
-QWEN_IMAGE_21_TURBO_PROFILE_V3 = replace(
-    QWEN_IMAGE_21_TURBO_PROFILE_V2,
-    version=3,
-    graph_version="1.2.0",
-    max_loras=QWEN_IMAGE_MAX_LORAS,
-)
-#: What fresh work on a 2.1 transformer freezes.
-QWEN_IMAGE_PROFILES: tuple[QwenImageProfile, ...] = (
-    QWEN_IMAGE_21_PROFILE_V3,
-    QWEN_IMAGE_21_TURBO_PROFILE_V3,
-)
-QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
-    profile_id="qwen_image_20b_fp8",
-    display_name="Qwen-Image 20B FP8 (Comfy)",
-    diffusion_model=ComfyModelAsset(
-        "diffusion_model",
-        "diffusion_models",
-        "qwen_image_fp8_e4m3fn.safetensors",
-        0,
-        "",
-    ),
-    graph_id="qwen_image_20b_fp8_t2i",
-    graph_version="1.0.0",
-    steps=20,
-    sampler="euler",
-    scheduler="simple",
-    cfg_scale=4.0,
-    repo_id="Comfy-Org/Qwen-Image",
-    revision="25608066f9bf5cdc28020836ce9549587053f346",
-    licence="Apache-2.0",
-    text_encoder=ComfyModelAsset(
-        "text_encoder",
-        "text_encoders",
-        "qwen_2.5_vl_7b_fp8_scaled.safetensors",
-        9_384_670_680,
-        "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
-    ),
-    vae=ComfyModelAsset(
-        "vae",
-        "vae",
-        "qwen_image_vae.safetensors",
-        253_806_246,
-        "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
-    ),
-    resources=QwenImageResources(min_free_vram_bytes=11 * 1024**3, min_free_ram_bytes=28 * 1024**3),
-    structural_transformer=True,
-)
-#: The card's own sizes (https://huggingface.co/Qwen/Qwen-Image, read 2026-12-05): 1:1, 16:9, 9:16 and 3:2, 2:3, each
-#: with both sides a multiple of 16 (ComfyUI floors a latent side to a multiple of 8 and the pipeline packs 2x2 latent
-#: patches, so only such sizes come out exactly as asked). The card's 4:3 and 3:4 sizes (1472x1140, 1140x1472) are not
-#: a multiple of 16 and would come out 1472x1136: v2 does not admit them, v3 admits 1472x1136 and 1136x1472. v2 admits
-#: these five first (the default is the first, 1328x1328), then the 1-megapixel set v1 had, so a size v1 ran still runs.
-_QWEN_20B_CARD_GEOMETRIES: tuple[tuple[int, int], ...] = (
-    (1328, 1328),
-    (1664, 928),
-    (928, 1664),
-    (1584, 1056),
-    (1056, 1584),
-)
-#: v2 (2026-12-05, LIM-QWEN): v1 plus the card's own sizes, a negative prompt (v1 already sends one at cfg 4) and a
-#: selectable step count. The card's example runs 50 steps and the ComfyUI template 20 (the default, kept); the range
-#: is a proposal, no step count was measured. v1 is never edited, so stored jobs replay unchanged.
-QWEN_IMAGE_20B_FP8_PROFILE_V2 = replace(
-    QWEN_IMAGE_20B_FP8_PROFILE_V1,
-    version=2,
-    graph_version="1.1.0",
-    geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_GEOMETRIES),
-    steps_range=(10, 50),
-)
-#: The card's 4:3 and 3:4 sizes (1472x1140, 1140x1472) rounded down to multiples of 16, the sizes the reference
-#: pipeline really produces from them. Admitted by v3 (owner decision 2026-12-05).
-_QWEN_20B_FOUR_THREE_GEOMETRIES: tuple[tuple[int, int], ...] = (
-    (1472, 1136),
-    (1136, 1472),
-)
-#: v3 (2026-12-05, LIM-QWEN owner decision 1): v2 plus 1472x1136 and 1136x1472, listed after the card's own sizes so
-#: the default stays 1328x1328. Same steps range, negative prompt and nodes as v2, so the graph is the 1.1.0 nodes as
-#: graph 1.2.0 (a graph is bound to one profile version and checks that profile's sizes). v1 and v2 are never edited.
-QWEN_IMAGE_20B_FP8_PROFILE_V3 = replace(
-    QWEN_IMAGE_20B_FP8_PROFILE_V2,
-    version=3,
-    graph_version="1.2.0",
-    geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_QWEN_20B_FOUR_THREE_GEOMETRIES, *_GEOMETRIES),
-)
-#: v4 (2026-12-07, LIMITS-IMAGE Q1): v3 plus any size in ``QWEN_IMAGE_SIZE_RANGE``, with a Preview warning above the
-#: listed sizes. The same nodes as graph 1.3.0. v1-v3 are never edited.
-QWEN_IMAGE_20B_FP8_PROFILE_V4 = replace(
-    QWEN_IMAGE_20B_FP8_PROFILE_V3,
-    version=4,
-    graph_version="1.3.0",
-    size_range=QWEN_IMAGE_SIZE_RANGE,
-)
-QWEN_IMAGE_20B_FP8_PROFILE_V5 = replace(
-    QWEN_IMAGE_20B_FP8_PROFILE_V4,
-    version=5,
-    graph_version="1.4.0",
-    max_loras=QWEN_IMAGE_MAX_LORAS,
-)
-#: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
-QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
+from src.image_backends.comfy_qwen_image_catalog import (
+    LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_20B_FP8_PROFILE_V4,
     QWEN_IMAGE_20B_FP8_PROFILE_V5,
-)
-LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
-_PUBLISHED: tuple[QwenImageProfile, ...] = (
+    QWEN_IMAGE_20B_FP8_PROFILE_V6,
+    QWEN_IMAGE_20B_FP8_PROFILES,
     QWEN_IMAGE_21_PROFILE_V1,
-    QWEN_IMAGE_21_TURBO_PROFILE_V1,
     QWEN_IMAGE_21_PROFILE_V2,
+    QWEN_IMAGE_21_PROFILE_V3,
+    QWEN_IMAGE_21_TURBO_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V2,
-    *QWEN_IMAGE_PROFILES,
-    *QWEN_IMAGE_20B_FP8_PROFILES,
+    QWEN_IMAGE_21_TURBO_PROFILE_V3,
+    QWEN_IMAGE_LIGHTNING_8_STEP,
+    QWEN_IMAGE_PROFILES,
+    QWEN_IMAGE_PUBLISHED,
+    QWEN_IMAGE_SIZE_RANGE,
+    QwenImageProfile,
 )
+from src.image_backends.forge_klein_profile import _model_key
+from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.size_range import size_allowed, size_refusal
+
 _BY_ID: dict[str, tuple[QwenImageProfile, ...]] = {}
-for _published in _PUBLISHED:
+for _published in QWEN_IMAGE_PUBLISHED:
     _BY_ID[_published.profile_id] = (*_BY_ID.get(_published.profile_id, ()), _published)
 
 _structural_lookup: Callable[[str], bool] | None = None
@@ -437,6 +195,8 @@ def validate_qwen_image_config(
     sizes = {side for geometry in p.geometries for side in geometry}
     selection_key = qwen_transformer_loader_name if p.structural_transformer else _model_key
     selected_key = selection_key(model_name) if model_name else None
+    run_steps = p.resolved_steps(config)
+    cfg = p.cfg_for(run_steps)
     for section in (*_sections(config), pipeline if isinstance(pipeline, Mapping) else {}):
         for key in _MODEL_KEYS:
             requested = section.get(key)
@@ -455,9 +215,10 @@ def validate_qwen_image_config(
             problems.append(
                 f"scheduler {section['scheduler']!r} conflicts with the fixed {p.scheduler!r}"
             )
-        if section.get("cfg_scale") is not None and section["cfg_scale"] != p.cfg_scale:
+        if section.get("cfg_scale") is not None and section["cfg_scale"] != cfg:
             problems.append(
-                f"cfg_scale {section['cfg_scale']!r} conflicts with the fixed {p.cfg_scale:g}"
+                f"cfg_scale {section['cfg_scale']!r} conflicts with the fixed {cfg:g}"
+                + (f" at {run_steps} steps" if p.fast else "")
             )
         steps = section.get("steps")
         if steps is not None and not p.steps_allowed(steps):
@@ -466,6 +227,7 @@ def validate_qwen_image_config(
             else:
                 problems.append(
                     f"steps {steps!r} is not an integer from {p.steps_range[0]} through {p.steps_range[1]}"
+                    + (f" (or {p.fast.steps})" if p.fast else "")
                 )
         width, height = section.get("width"), section.get("height")
         if (
@@ -497,7 +259,7 @@ def validate_qwen_image_config(
         for key in ("vae", "sd_vae", "vae_name"):
             if str(section.get(key) or "").strip().lower() not in _NO_VAE:
                 problems.append(f"{key} is unsupported (the profile pins its own VAE)")
-        for key in _fixed_empty(p):
+        for key in _fixed_empty(p, run_steps):
             if str(section.get(key) or "").strip():
                 problems.append(f"{key} is unsupported")
         for key in _UNSUPPORTED_FLAGS:
@@ -515,9 +277,14 @@ def validate_qwen_image_config(
         stages = section.get("stages")
         if stages and tuple(stages) != ("txt2img",):
             problems.append("only the txt2img stage is supported")
-    if str(negative or "").strip() and not p.supports_negative_prompt:
+    if str(negative or "").strip() and not p.takes_negative(run_steps):
         problems.append(
             "a negative prompt is unsupported (at cfg 1 the negative branch is not sampled)"
+            + (
+                f"; {p.fast.steps} steps run at cfg 1, choose {p.fast.steps_without} steps to use it"
+                if p.fast
+                else ""
+            )
         )
     if problems:
         raise QwenImageProfileError(
@@ -525,11 +292,11 @@ def validate_qwen_image_config(
         )
 
 
-def _fixed_empty(profile: QwenImageProfile) -> tuple[str, ...]:
-    """The prompt channels this profile cannot take; its own negative prompt is one only at cfg 1."""
+def _fixed_empty(profile: QwenImageProfile, steps: int) -> tuple[str, ...]:
+    """The prompt channels this profile cannot take at ``steps``; its own negative prompt is one only at cfg 1."""
 
     return tuple(
-        k for k in _FIXED_EMPTY if k != "negative_prompt" or not profile.supports_negative_prompt
+        k for k in _FIXED_EMPTY if k != "negative_prompt" or not profile.takes_negative(steps)
     )
 
 
@@ -542,15 +309,16 @@ def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> Non
     """
 
     sections = [config, *(s for s in (config.get("txt2img"),) if isinstance(s, dict))]
+    steps = profile.resolved_steps(config)
     for section in sections:
-        for key in (*_fixed_empty(profile), "vae", "sd_vae", "vae_name"):
+        for key in (*_fixed_empty(profile, steps), "vae", "sd_vae", "vae_name"):
             if key in section:
                 section[key] = ""
         for key, value in (
             ("sampler", profile.sampler),
             ("sampler_name", profile.sampler),
             ("scheduler", profile.scheduler),
-            ("cfg_scale", profile.cfg_scale),
+            ("cfg_scale", profile.cfg_for(steps)),
             ("steps", profile.steps),
         ):
             # A version with selectable steps keeps a step count it admits; any other value is the default.
@@ -567,6 +335,18 @@ def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> Non
         for key in list(pipeline):
             if key.startswith(("apply_global_positive_", "apply_global_negative_")):
                 pipeline[key] = False
+
+
+def unused_negative_note(config: Mapping[str, Any]) -> str:
+    """Why this configuration's step count leaves negative words out, or ``""`` (an unknown reference makes no claim)."""
+
+    try:
+        profile = frozen_qwen_image_profile(config.get("backend_options"))
+    except QwenImageProfileError:
+        return ""
+    profile = profile or qwen_image_selected(config)
+    fast = None if profile is None else profile.fast_for(profile.resolved_steps(config))
+    return "" if fast is None else fast.negative_note
 
 
 def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
@@ -614,18 +394,21 @@ def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     if profile.structural_transformer:
         from src.image_backends.comfy_image_readiness import check_installation
 
-        readiness = check_installation(profile, model_name=model_name)
+        readiness = check_installation(
+            profile, model_name=model_name, steps=profile.resolved_steps(config)
+        )
         if not readiness.ready:
             raise QwenImageProfileError(readiness.summary)
     config["backend_options"] = options
     stage = config.setdefault("txt2img", {})
     width, height = profile.geometries[0]
+    steps = profile.resolved_steps(config)
     defaults: dict[str, Any] = {
         "model": model_name,
         "sampler_name": profile.sampler,
         "scheduler": profile.scheduler,
-        "steps": profile.steps,
-        "cfg_scale": profile.cfg_scale,
+        "steps": steps,
+        "cfg_scale": profile.cfg_for(steps),
         "width": width,
         "height": height,
         "negative_prompt": "",
@@ -705,15 +488,17 @@ def validate_qwen_image_njr(njr: Any, stage_names: list[str] | None = None) -> N
         negative=str(getattr(njr, "negative_prompt", "") or ""),
         model_name=model_name,
     )
+    steps = getattr(njr, "steps", None)
     validate_qwen_image_config(
         profile,
         {
-            "steps": getattr(njr, "steps", None),
+            "steps": steps,
             "width": getattr(njr, "width", None),
             "height": getattr(njr, "height", None),
             "seed": getattr(njr, "seed", None),
             "images_per_prompt": getattr(njr, "images_per_prompt", None),
         },
+        negative=str(getattr(njr, "negative_prompt", "") or "") if steps else "",
     )
 
 
@@ -773,6 +558,7 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_PROFILE_V3",
     "QWEN_IMAGE_20B_FP8_PROFILE_V4",
     "QWEN_IMAGE_20B_FP8_PROFILE_V5",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V6",
     "QWEN_IMAGE_21_PROFILE_V1",
     "QWEN_IMAGE_21_PROFILE_V2",
     "QWEN_IMAGE_21_PROFILE_V3",
@@ -780,6 +566,7 @@ __all__ = [
     "QWEN_IMAGE_21_TURBO_PROFILE_V2",
     "QWEN_IMAGE_21_TURBO_PROFILE_V3",
     "QWEN_IMAGE_FAMILY",
+    "QWEN_IMAGE_LIGHTNING_8_STEP",
     "QWEN_IMAGE_PROFILES",
     "QWEN_IMAGE_SIZE_RANGE",
     "ComfyModelAsset",
@@ -794,6 +581,7 @@ __all__ = [
     "qwen_image_profile_for_reference",
     "qwen_image_selected",
     "resolve_qwen_image_plan",
+    "unused_negative_note",
     "validate_qwen_image_config",
     "validate_qwen_image_njr",
 ]

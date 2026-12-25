@@ -378,7 +378,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         installation = (
             self._installation(profile)
             if self._installation is not None
-            else check_installation(profile, model_name=request.selected_model, verify_sha256=True)
+            else check_installation(
+                profile, model_name=request.selected_model, verify_sha256=True, steps=plan.steps
+            )
         )
         if not installation.ready:
             raise ComfyImageUnavailable(
@@ -1311,7 +1313,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
                 "height": plan.height,
                 "sampler_name": profile.sampler,
                 "scheduler": profile.scheduler,
-                "cfg_scale": profile.cfg_scale,
+                "cfg_scale": profile.cfg_for(plan.steps),
                 "seed": plan.seed,
             },
             "expected_images": 1,
