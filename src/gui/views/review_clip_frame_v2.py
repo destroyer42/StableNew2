@@ -32,7 +32,8 @@ class SaveFrameDialog(tk.Toplevel):
     def __init__(self, tab: Any, path: Path, clip: PreviewClip, frame: int) -> None:
         super().__init__(tab)
         self._tab, self._path, self._clip = tab, path, clip
-        self._root, self._repository = tab._output_root(), tab._review_repository()
+        # Not `_root`: that name is Tk's own, and a window that hides it cannot make a variable.
+        self._output, self._repository = tab._output_root(), tab._review_repository()
         self.position = max(0, min(frame, clip.frame_count - 1))
         self.saved: Path | None = None
         self._photo: ImageTk.PhotoImage | None = None
@@ -103,7 +104,7 @@ class SaveFrameDialog(tk.Toplevel):
         self.status_var.set("Saving...")
         self._work.submit(
             "clip-frame",
-            lambda: save_clip_frame(self._path, frame, self._root, self._repository),
+            lambda: save_clip_frame(self._path, frame, self._output, self._repository),
             on_result=self._saved,
             on_error=self._failed,
         )
