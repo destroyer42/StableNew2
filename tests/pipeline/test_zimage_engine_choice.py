@@ -154,7 +154,7 @@ def test_a_pack_compiles_to_the_same_words_and_settings_on_both_engines(
     assert runs_on(record) == expected
     assert record.positive_prompt == "golden hour, An angelic knight"
     assert not record.negative_prompt
-    (stage,) = record.stage_chain
+    (stage,) = [stage for stage in record.stage_chain if stage.enabled]
     assert (record.width, record.height, stage.steps, stage.cfg_scale) == (768, 1024, 9, 1.0)
     assert stage.sampler_name == "Euler"
 
