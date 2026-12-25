@@ -58,6 +58,7 @@ CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
     "undo-left",  # the countdown on Undo, core.css hides it elsewhere
     "left-handed",  # the page as Settings has it; the choices themselves turn in kit.css
     "info",  # the info panel is core.css's; in the sheet it is no band over the picture
+    "sound-toggle",  # core.css's button; the full-size viewer puts it under its close button
 }
 
 

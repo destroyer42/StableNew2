@@ -1027,17 +1027,17 @@ class VideoSequenceExecutor:
         finally:
             shutil.rmtree(self._run_dir / "sequence" / "lead_in_smoothed", ignore_errors=True)
         smoothed = Path(result.video_path)
-        for path, role in ((native, OUTPUT_ROLE_RETAINED_SOURCE), (smoothed, OUTPUT_ROLE_PRIMARY)):
-            write_video_container_metadata(
-                path, {"job_id": self._job_id, "stage": self._plan.stage, "output_role": role}
-            )
-        add_cut_sound(
+        add_cut_sound(  # before the tags: writing the sound drops StableNew's own
             smoothed,
             sound,
             fps=self._plan.fps,
             hash_file=self._hash_file,
             cancel_token=self._cancel_token,
         )
+        for path, role in ((native, OUTPUT_ROLE_RETAINED_SOURCE), (smoothed, OUTPUT_ROLE_PRIMARY)):
+            write_video_container_metadata(
+                path, {"job_id": self._job_id, "stage": self._plan.stage, "output_role": role}
+            )
         assembly = dict(self._ledger.assembly)
         assembly["native"] = {
             "output_path": str(native),
