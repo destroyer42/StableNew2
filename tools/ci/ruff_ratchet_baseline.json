@@ -72,7 +72,6 @@
       "src/photo_optimize/store.py",
       "src/photo_optimize/submission.py",
       "src/pipeline/compile_evidence.py",
-      "src/pipeline/exact_profile_effective_config.py",
       "src/pipeline/global_prompt_policy.py",
       "src/pipeline/openpose_compile.py",
       "src/pipeline/pipeline_runner.py",

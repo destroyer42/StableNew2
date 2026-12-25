@@ -331,6 +331,31 @@ def profile_prompt_refusal(
     return _typed_lora_refusal(profile, text, lora_resolver)
 
 
+def _validate_zimage_comfy_intent(profile: ZImageComfyProfile, intent: Mapping[str, Any]) -> str:
+    name = profile.display_name
+    if intent["backend_id"] != profile.backend_id or tuple(intent["stage_names"]) != profile.modes:
+        raise ZImageComfyProfileError(
+            f"{name} supports only txt2img on the '{profile.backend_id}' backend"
+        )
+    if intent.get("unsupported_features"):
+        raise ZImageComfyProfileError(
+            f"{name} unsupported features: " + "; ".join(intent["unsupported_features"])
+        )
+    validate_zimage_comfy_config(
+        profile,
+        {
+            "model": intent["model_name"],
+            "sampler_name": intent.get("sampler"),
+            **{
+                key: intent.get(key)
+                for key in ("scheduler", "steps", "cfg_scale", "width", "height")
+            },
+        },
+        negative=str(intent.get("negative_prompt") or ""),
+    )
+    return "txt2img"
+
+
 def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
     if isinstance(profile, KleinProfile):
         return validate_klein_intent(profile, **intent)
@@ -406,31 +431,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         )
         return MODE_SINGLE_REFERENCE_EDIT
     if isinstance(profile, ZImageComfyProfile):
-        name = profile.display_name
-        if (
-            intent["backend_id"] != profile.backend_id
-            or tuple(intent["stage_names"]) != profile.modes
-        ):
-            raise ZImageComfyProfileError(
-                f"{name} supports only txt2img on the '{profile.backend_id}' backend"
-            )
-        if intent.get("unsupported_features"):
-            raise ZImageComfyProfileError(
-                f"{name} unsupported features: " + "; ".join(intent["unsupported_features"])
-            )
-        validate_zimage_comfy_config(
-            profile,
-            {
-                "model": intent["model_name"],
-                "sampler_name": intent.get("sampler"),
-                **{
-                    key: intent.get(key)
-                    for key in ("scheduler", "steps", "cfg_scale", "width", "height")
-                },
-            },
-            negative=str(intent.get("negative_prompt") or ""),
-        )
-        return "txt2img"
+        return _validate_zimage_comfy_intent(profile, intent)
     if isinstance(profile, KleinComfyProfile):
         stages = tuple(intent["stage_names"])
         edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES

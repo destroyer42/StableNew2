@@ -1110,16 +1110,9 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def require_zimage_options(selected: ZImageProfile, backend_id: str, frozen: Any) -> None:
-    """Fresh work is Forge's, and its frozen profile reference is the selected transformer's own.
+    """Fresh work keeps its own frozen profile. "comfyui" passes: ``on_fixed_engine`` or admission decides there."""
 
-    ComfyUI passes here only: the compiler core then translates the name to its ComfyUI entry (``on_fixed_engine``), and
-    a job that itself asks for this Forge file on ComfyUI is refused by its frozen profile.
-    """
-
-    from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
-
-    allowed = (selected.backend_id, COMFY_IMAGE_BACKEND_ID)
-    if backend_id not in allowed or not isinstance(frozen, ZImageProfile):
+    if backend_id not in (selected.backend_id, "comfyui") or not isinstance(frozen, ZImageProfile):
         raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
     if frozen.transformer != selected.transformer:
         raise ZImageProfileError(
