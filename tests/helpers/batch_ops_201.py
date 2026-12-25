@@ -20,6 +20,7 @@ from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope
 from src.utils.watchdog_v2 import WatchdogConfig
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 
 REVIEW_SHA = "a" * 64
@@ -76,7 +77,7 @@ class Stack:
 
 
 def make_stack(tmp_path: Path, *, name: str = "jobs.sqlite3", **service_options: Any) -> Stack:
-    repository = JobRepository(tmp_path / name)
+    repository = closed_after_test(JobRepository(tmp_path / name))
     queue = JobQueue(repository=repository)
     runner = FakeRunner()
     service = JobService(queue, runner, watchdog_config=WatchdogConfig(enabled=False))

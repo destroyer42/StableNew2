@@ -74,8 +74,8 @@ def open_and_close(phone, help_id: str) -> None:
 
 def test_make_a_clip_has_a_button_for_each_page_and_none_for_a_hidden_field(phone, gateway) -> None:
     phone.set_viewport_size(viewport(SMALL))
-    wanted = ("video.engine", "video.length", "video.motion_preset", "video.vary")
-    help_is(phone, *map(page, (*wanted, "video.end_picture")))
+    wanted = ("video.workflow", "video.workflow.frame_count", "video.motion_preset", "video.vary")
+    help_is(phone, *map(page, (*wanted, "video.workflow.end_anchor")))
     open_make_a_clip(phone, gateway, info=False)
     phone.locator("#sheet textarea").first.fill("a quiet street")
 
@@ -84,7 +84,7 @@ def test_make_a_clip_has_a_button_for_each_page_and_none_for_a_hidden_field(phon
     hook(phone, "clips.variants").click()
     open_and_close(phone, "video.vary")
     # The end picture is offered by another engine only: its button is away with it.
-    expect(about(phone, "video.end_picture")).to_be_hidden()
+    expect(about(phone, "video.workflow.end_anchor")).to_be_hidden()
     assert fits(phone)
 
 
@@ -141,7 +141,7 @@ def test_a_recipe_editor_has_buttons_and_keeps_what_was_typed(phone, gateway) ->
     help_is(
         phone,
         page("prompts.recipe.revision"),
-        page("video.negative_prompt", ("negative",)),
+        page("video.workflow.negative", ("negative",)),
     )
     phone.set_viewport_size(viewport(SMALL))
     publish_editor(gateway, [SEA])
@@ -149,6 +149,6 @@ def test_a_recipe_editor_has_buttons_and_keeps_what_was_typed(phone, gateway) ->
     names(phone).first.click()
     phone.locator("[aria-label='Motion words']").fill("bows")
 
-    for help_id in ("video.negative_prompt", "prompts.recipe.revision"):
+    for help_id in ("video.workflow.negative", "prompts.recipe.revision"):
         open_and_close(phone, help_id)
     assert fits(phone)

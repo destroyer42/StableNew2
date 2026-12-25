@@ -19,6 +19,7 @@ The commands are in the docstring of `__main__.py`.
 - A picture uses the character LoRA rule when its prompt has a tag named with `--character-lora`.
 - Mask check: on at least 23 of 24 pictures the same number of masks, and there every mask has a partner overlapping
   0.95 or more (the stricter reading).
+- Black check: no mask may have 30% more black pixels after the pass than before it (a NaN redraw is saved as black).
 - "Broken" is asked as none, A, B or both, because the rule counts broken pictures per engine.
 - The pictures of each group are split over the two halves; a pass that finds no mask keeps the input as its result.
 - A job that does not complete stops the run; the same command carries on and tries it again.

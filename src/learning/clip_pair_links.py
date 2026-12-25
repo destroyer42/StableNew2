@@ -25,7 +25,6 @@ Blocking (it hashes files and reads the job repository read-only) and Tk-free.
 
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
 import time
@@ -44,6 +43,7 @@ from src.learning.learning_record import (
     LearningRecordWriter,
     evidence_file_lock,
 )
+from src.learning.record_store import rows_of_kind
 
 log = logging.getLogger(__name__)
 
@@ -157,20 +157,10 @@ def read_links(records_path: str | Path) -> dict[tuple[str, str], ClipPairLink]:
     found: dict[tuple[str, str], ClipPairLink] = {}
     if not path.is_file():
         return found
-    with open(path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if CLIP_PAIR_LINK_KIND not in line:
-                continue  # cheap prefilter: most lines are large image records that are never parsed
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            metadata = row.get("metadata") if isinstance(row, dict) else None
-            if not isinstance(metadata, dict) or metadata.get("record_kind") != CLIP_PAIR_LINK_KIND:
-                continue
-            link = _parsed(metadata.get(LINK_KEY))
-            if link is not None:
-                found.setdefault(link.key, link)
+    for row in rows_of_kind(path, (CLIP_PAIR_LINK_KIND,)):
+        link = _parsed(row["metadata"].get(LINK_KEY))
+        if link is not None:
+            found.setdefault(link.key, link)
     return found
 
 

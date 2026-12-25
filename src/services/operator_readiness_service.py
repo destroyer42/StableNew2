@@ -93,7 +93,7 @@ def product_support_surfaces() -> tuple[ProductSupportSurface, ...]:
     return (
         ProductSupportSurface(
             id="a1111_still_image",
-            display_name="A1111 still-image create-to-replay",
+            display_name="Still-image create-to-replay (Forge)",
             state=ProductSupportState.SUPPORTED,
             summary="Accepted queue-first still-image journey through canonical artifacts and replay.",
             source="PR-MVP-060 accepted product state",
@@ -425,7 +425,7 @@ class OperatorReadinessService:
         if outage is not None and outage.get("start_not_needed") is True:
             return OperatorReadinessRecord(
                 id="webui",
-                display_name="A1111 / WebUI",
+                display_name="Forge (WebUI)",
                 state=OperatorReadinessState.OPTIONAL,
                 summary=str(outage.get("message") or "Forge is off because no job needs it yet."),
                 blocking_reasons=(),
@@ -453,7 +453,7 @@ class OperatorReadinessService:
             )
             return _action_record(
                 "webui",
-                "A1111 / WebUI",
+                "Forge (WebUI)",
                 headline,
                 reasons,
                 ()
@@ -464,7 +464,7 @@ class OperatorReadinessService:
         if self._webui_connection is None:
             return _unknown_record(
                 "webui",
-                "A1111 / WebUI",
+                "Forge (WebUI)",
                 "WebUI connection authority was not supplied to the readiness projection.",
                 "WebUIConnectionController",
             )
@@ -472,7 +472,7 @@ class OperatorReadinessService:
         if state == "ready":
             return OperatorReadinessRecord(
                 id="webui",
-                display_name="A1111 / WebUI",
+                display_name="Forge (WebUI)",
                 state=OperatorReadinessState.READY,
                 summary="WebUI connection authority reports READY.",
                 blocking_reasons=(),
@@ -492,7 +492,7 @@ class OperatorReadinessService:
         )
         return _action_record(
             "webui",
-            "A1111 / WebUI",
+            "Forge (WebUI)",
             "WebUI is not ready for the supported still-image path.",
             (reason, *pending),
             ("Use the existing WebUI connection controls, then refresh readiness.",),

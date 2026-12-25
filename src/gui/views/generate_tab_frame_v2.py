@@ -78,7 +78,7 @@ class GenerateTabFrameV2(ttk.Frame):
         ttk.Label(header, text="Packs × Models batch", font=("TkDefaultFont", 11, "bold")).pack(
             side="left"
         )
-        self.refresh_button = ttk.Button(header, text="Refresh lists", command=self.refresh_sources)
+        self.refresh_button = ttk.Button(header, text="Refresh lists", command=self.refresh_lists)
         self.refresh_button.pack(side="right")
         plan_batch, queue_batch = batch_callbacks(self._controller)
         self.batch_panel = BatchBuilderPanel(
@@ -129,6 +129,14 @@ class GenerateTabFrameV2(ttk.Frame):
     def _controller(self) -> Any:
         sidebar = self._sidebar_provider()
         return getattr(sidebar, "controller", None) or self.app_controller
+
+    def refresh_lists(self) -> bool:
+        """The Refresh lists button: rescan the pack folder as the Pipeline card's Refresh does, then re-read."""
+
+        rescan = getattr(self._sidebar_provider(), "refresh_prompt_packs", None)
+        if callable(rescan):
+            rescan()
+        return self.refresh_sources()
 
     def refresh_sources(self) -> bool:
         """Re-read packs, models and stage toggles from the Pipeline tab's PromptPack card (cheap, in memory)."""

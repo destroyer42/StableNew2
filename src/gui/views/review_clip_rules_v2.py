@@ -1,6 +1,6 @@
 """What a clip in the Review list may do: Retain, Discard and Hold, as on the phone. The picture tools are off for it.
 
-A tool that is off says why in its tooltip. A handler that a key, a double-click or an old button state can still
+Compare and Make Video are also off while there is nothing to act on. A tool that is off says why in its tooltip. A handler that a key, a double-click or an old button state can still
 reach refuses with the same words (``refuse_clips``).
 """
 
@@ -36,6 +36,10 @@ _HIGHLIGHTED_TOOLS = {
 }
 
 
+NOTHING_SHOWN_TEXT = "Compare needs an image: open some and pick one in the Images list."
+NOTHING_HIGHLIGHTED_TEXT = "Make Video needs an image highlighted in the Images list."
+
+
 def clip_reason(tool: str, paths: Iterable[Path]) -> str:
     """Why ``tool`` is off for ``paths``, or ``""`` when no clip is among them."""
 
@@ -69,7 +73,8 @@ def one_media(keys: Sequence[str]) -> str:
 class PictureToolGate:
     """Switches the picture tools off while a clip is shown or highlighted, and back to what they were.
 
-    It touches a tool only while it is off for a clip, so a list of pictures behaves as if there were no gate.
+    It touches a tool only while it is off for a clip (or, for Compare and Make Video, while there is nothing to act
+    on), so otherwise a list of pictures behaves as if there were no gate.
     """
 
     def __init__(self) -> None:
@@ -77,10 +82,16 @@ class PictureToolGate:
 
     def refresh(self, tab: Any) -> None:
         shown = [tab._selected_image_path] if tab._selected_image_path is not None else []
-        highlighted = tab._highlighted_image_paths() or shown
+        selected = tab._highlighted_image_paths()
+        highlighted = selected or shown
+        empty = {
+            "compare_button": "" if shown else NOTHING_SHOWN_TEXT,
+            "send_video_button": "" if selected else NOTHING_HIGHLIGHTED_TEXT,
+        }
         for tools, paths in ((_SHOWN_TOOLS, shown), (_HIGHLIGHTED_TOOLS, highlighted)):
             for name, tool in tools.items():
-                self._apply(name, getattr(tab, name), clip_reason(tool, paths))
+                reason = clip_reason(tool, paths) or empty.get(name, "")
+                self._apply(name, getattr(tab, name), reason)
 
     def _apply(self, name: str, widget: Any, reason: str) -> None:
         if reason:

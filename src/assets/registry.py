@@ -74,6 +74,10 @@ logger = logging.getLogger(__name__)
 #: Verified entries a save could not publish, by cache path. Every instance in this process reads them over the disk
 #: copy, and the next save writes them.
 _UNSAVED: dict[Path, dict[str, dict[str, Any]]] = {}
+#: The snapshot last made from each cache file as it was read: ``(file entries, unsaved entries, snapshot)``. Making one
+#: costs far more than the ``stat`` that finds the file unchanged, and many callers make a registry of their own for one
+#: question. Both entry dicts are replaced, never edited, so the same two objects mean the same snapshot.
+_SNAPSHOTS: dict[Path, tuple[object, object, AssetRegistrySnapshot]] = {}
 
 
 def _structure_is_current(entry: dict[str, Any]) -> bool:
@@ -400,8 +404,11 @@ class AssetRegistry:
         )
         roots = [ObservationRoot(kind, path, label) for kind, path, label in layout]
         known = {root.path for root in roots}
-        roots.extend(ObservationRoot(kind.value, path, path.relative_to(self.webui_root).as_posix())
-                     for kind, path in self.supported_roots() if path not in known)
+        roots.extend(
+            ObservationRoot(kind.value, path, path.relative_to(self.webui_root).as_posix())
+            for kind, path in self.supported_roots()
+            if path not in known
+        )
         return tuple(roots)
 
     def _cached_entry(self, path: Path) -> tuple[str | None, dict[str, Any] | None]:
@@ -526,7 +533,12 @@ class AssetRegistry:
             raise TimeoutError("AssetRegistry cache is temporarily unreadable; retry Preview")
         counters = self.last_refresh = RefreshCounters()
         entries, computed, hits = self._prepare_refresh(
-            kinds, checkpoint_paths, cancelled, progress, counters, read_only=not persist,
+            kinds,
+            checkpoint_paths,
+            cancelled,
+            progress,
+            counters,
+            read_only=not persist,
             observed_files=observed_files,
         )
         selected = set(kinds) if kinds is not None else set(_DEFAULT_REFRESH_KINDS)
@@ -534,7 +546,9 @@ class AssetRegistry:
             self._commit_entries(
                 entries,
                 cancelled=cancelled,
-                prune_kinds={item.value for item in selected} if checkpoint_paths is None and observed_files is None else None,
+                prune_kinds={item.value for item in selected}
+                if checkpoint_paths is None and observed_files is None
+                else None,
             )
         else:
             # Browsing uses the same identity/evidence reader without modifying user cache files.
@@ -542,8 +556,11 @@ class AssetRegistry:
             if cancelled and cancelled():
                 raise InterruptedError("Asset discovery cancelled")
             retained = {
-                key: value for key, value in self._entries.items()
-                if checkpoint_paths is not None or observed_files is not None or value.get("kind") not in {item.value for item in selected}
+                key: value
+                for key, value in self._entries.items()
+                if checkpoint_paths is not None
+                or observed_files is not None
+                or value.get("kind") not in {item.value for item in selected}
             }
             self._entries = {**retained, **entries}
             self._snapshot = self._make_snapshot()
@@ -657,7 +674,11 @@ class AssetRegistry:
                     CheckpointMiss.CURRENT if current else CheckpointMiss.SIDECAR_CHANGED,
                     self._cache_state,
                 )
-        reason = CheckpointMiss.CURRENT if cached.get("sidecar_path") is None else CheckpointMiss.SIDECAR_CHANGED
+        reason = (
+            CheckpointMiss.CURRENT
+            if cached.get("sidecar_path") is None
+            else CheckpointMiss.SIDECAR_CHANGED
+        )
         return CheckpointStatus(reason, self._cache_state)
 
     def checkpoint_is_current(self, path: Path) -> bool:
@@ -730,7 +751,9 @@ class AssetRegistry:
 
         approximate = any(part.lower() == "vae-approx" for part in path.parts)
         # Registry sidecar reads are bounded and use a current sidecar fingerprint.
-        sidecar = _resolve_sidecar(path, None)["sidecar_metadata"] if vae and not approximate else None
+        sidecar = (
+            _resolve_sidecar(path, None)["sidecar_metadata"] if vae and not approximate else None
+        )
         return inspect_picker_file(path, name, vae=vae, approximate=approximate, sidecar=sidecar)
 
     def inspect_checkpoint(self, path: Path) -> CheckpointInspection:
@@ -743,18 +766,29 @@ class AssetRegistry:
         fields = checkpoint_header_evidence(path)
         sidecar = _resolve_sidecar(path, None)
         location = AssetLocation(
-            AssetKind.CHECKPOINT, path, path.parent, path.stem, path.stat().st_size,
+            AssetKind.CHECKPOINT,
+            path,
+            path.parent,
+            path.stem,
+            path.stat().st_size,
             Path(sidecar["sidecar_path"]) if sidecar["sidecar_path"] else None,
-            sidecar["sidecar_metadata"], sidecar["sidecar_provenance"], sidecar["sidecar_error"],
+            sidecar["sidecar_metadata"],
+            sidecar["sidecar_provenance"],
+            sidecar["sidecar_error"],
         )
         record = self._build_record(
-            "", [location], (fields["metadata"], "safetensors_header", fields["metadata_error"]),
+            "",
+            [location],
+            (fields["metadata"], "safetensors_header", fields["metadata_error"]),
             fields["structure"],
         )
         assert record.compatibility is not None
         return CheckpointInspection(
-            record.compatibility, record.embedded_metadata, record.embedded_metadata_error,
-            record.locations, record.structural_evidence,
+            record.compatibility,
+            record.embedded_metadata,
+            record.embedded_metadata_error,
+            record.locations,
+            record.structural_evidence,
         )
 
     def locate_checkpoint(self, model_name: str) -> Path | None:
@@ -800,7 +834,9 @@ class AssetRegistry:
         cancelled: Callable[[], bool] | None,
         progress: Callable[[Path, int, int], None] | None,
         counters: RefreshCounters,
-        *, read_only: bool = False, observed_files: Iterable[ObservedFile] | None = None,
+        *,
+        read_only: bool = False,
+        observed_files: Iterable[ObservedFile] | None = None,
     ) -> tuple[dict[str, dict[str, Any]], int, int]:
         selected = set(kinds) if kinds is not None else set(_DEFAULT_REFRESH_KINDS)
         next_entries: dict[str, dict[str, Any]] = {}
@@ -820,7 +856,10 @@ class AssetRegistry:
                 path = Path(item.path)
                 if not path.resolve().is_relative_to(observation_root.path.resolve()):
                     raise ValueError("Asset outside local library")
-                if any(not candidate.resolve().is_relative_to(observation_root.path.resolve()) for candidate in _sidecar_candidates(path)):
+                if any(
+                    not candidate.resolve().is_relative_to(observation_root.path.resolve())
+                    for candidate in _sidecar_candidates(path)
+                ):
                     raise ValueError("Sidecar outside local library")
                 stat = path.stat()
                 if (stat.st_size, stat.st_mtime_ns) != (item.size, item.mtime_ns):
@@ -865,7 +904,10 @@ class AssetRegistry:
                     # Browsing never follows model/sidecar aliases outside the configured library.
                     if not path.resolve().is_relative_to(root.resolve()):
                         raise ValueError("Asset outside local library")
-                    if any(not item.resolve().is_relative_to(root.resolve()) for item in _sidecar_candidates(path)):
+                    if any(
+                        not item.resolve().is_relative_to(root.resolve())
+                        for item in _sidecar_candidates(path)
+                    ):
                         raise ValueError("Sidecar outside local library")
                 reason = self._identity_reason(cached, kind, stat)
                 if reason is CheckpointMiss.NO_ENTRY:
@@ -880,9 +922,14 @@ class AssetRegistry:
                     if kind in _IMAGE_KINDS or kind in _AUXILIARY_KINDS
                     else _resolve_sidecar(path, cached if model_valid else None)
                 )
-                sidecar_changed = model_valid and cached is not None and (
-                    sidecar_fields["sidecar_path"] != cached.get("sidecar_path")
-                    or sidecar_fields["sidecar_fingerprint"] != cached.get("sidecar_fingerprint")
+                sidecar_changed = (
+                    model_valid
+                    and cached is not None
+                    and (
+                        sidecar_fields["sidecar_path"] != cached.get("sidecar_path")
+                        or sidecar_fields["sidecar_fingerprint"]
+                        != cached.get("sidecar_fingerprint")
+                    )
                 )
                 structure_stale = (
                     kind is AssetKind.CHECKPOINT
@@ -893,8 +940,10 @@ class AssetRegistry:
                 if model_valid:
                     # The digest is reusable; record why (if at all) the evidence needed any refresh.
                     counters.note(
-                        CheckpointMiss.STRUCTURE_STALE if structure_stale
-                        else CheckpointMiss.SIDECAR_CHANGED if sidecar_changed
+                        CheckpointMiss.STRUCTURE_STALE
+                        if structure_stale
+                        else CheckpointMiss.SIDECAR_CHANGED
+                        if sidecar_changed
                         else CheckpointMiss.CURRENT
                     )
                 else:
@@ -903,7 +952,8 @@ class AssetRegistry:
                     counters.sidecar_reads += 1
                 header_fields = (
                     checkpoint_header_evidence(path)
-                    if kind is AssetKind.CHECKPOINT and (not model_valid or structure_stale) else None
+                    if kind is AssetKind.CHECKPOINT and (not model_valid or structure_stale)
+                    else None
                 )
                 if header_fields is not None:
                     counters.header_reads += 1
@@ -943,7 +993,8 @@ class AssetRegistry:
                 else:
                     metadata, error = (
                         _safetensors_metadata(path)
-                        if path.suffix.lower() == ".safetensors" else ({}, None)
+                        if path.suffix.lower() == ".safetensors"
+                        else ({}, None)
                     )
                 entry = {
                     "path": key,
@@ -971,14 +1022,18 @@ class AssetRegistry:
         return next_entries, computed, hits
 
     @staticmethod
-    def _refresh_paths(root: Path, read_only: bool, cancelled: Callable[[], bool] | None) -> Iterable[Path]:
+    def _refresh_paths(
+        root: Path, read_only: bool, cancelled: Callable[[], bool] | None
+    ) -> Iterable[Path]:
         if not read_only:
             yield from root.rglob("*")
             return
+
         # pathlib.rglob suppresses directory errors; that could turn an inaccessible folder into
         # an authoritative empty browser. Fail the projection instead, preserving working choices.
         def failed(error: OSError) -> None:
             raise error
+
         for directory, folders, files in root.walk(on_error=failed, follow_symlinks=False):
             if cancelled and cancelled():
                 raise InterruptedError("Asset discovery cancelled")
@@ -1014,7 +1069,10 @@ class AssetRegistry:
             entries = known.entries if known is not None else {}
         overlay = _UNSAVED.get(self.cache_path)
         self._entries = {**entries, **(overlay or {})}
-        self._snapshot = self._make_snapshot()
+        made = _SNAPSHOTS.get(self.cache_path)
+        if made is None or made[0] is not entries or made[1] is not overlay:
+            made = _SNAPSHOTS[self.cache_path] = (entries, overlay, self._make_snapshot())
+        self._snapshot = made[2]
         # Set last: a registry shared with a worker thread is never seen half-loaded.
         self._cache_state, self._signature, self._overlay = found.state, found.signature, overlay
         self._loaded = True
@@ -1117,7 +1175,9 @@ class AssetRegistry:
                 ),
             )
         records = tuple(
-            self._build_record(digest, locations, content_metadata[digest], structures.get(digest, {}))
+            self._build_record(
+                digest, locations, content_metadata[digest], structures.get(digest, {})
+            )
             for digest, locations in sorted(grouped.items())
         )
         return AssetRegistrySnapshot(records)
@@ -1143,8 +1203,11 @@ class AssetRegistry:
         structure = structure or {}
         architecture = str(structure.get("architecture") or "unrecognized") if structure else None
         structural_family = {
-            "sdxl_base": ModelFamily.SDXL, "sdxl_refiner": ModelFamily.SDXL,
-            "sdxl_inpaint": ModelFamily.SDXL, "sd1": ModelFamily.SD1, "sd2": ModelFamily.SD2,
+            "sdxl_base": ModelFamily.SDXL,
+            "sdxl_refiner": ModelFamily.SDXL,
+            "sdxl_inpaint": ModelFamily.SDXL,
+            "sd1": ModelFamily.SD1,
+            "sd2": ModelFamily.SD2,
             "qwen_image_dit": ModelFamily.QWEN_IMAGE,
             "qwen_image_20b_fp8": ModelFamily.QWEN_IMAGE,
             "z_image_dit": ModelFamily.Z_IMAGE,
@@ -1152,10 +1215,14 @@ class AssetRegistry:
             **dict.fromkeys(FLUX_ARCHITECTURE_IDS, ModelFamily.FLUX),
         }.get(architecture or "")
         if structural_family is not None:
-            evidence.append(FamilyEvidence(
-                structural_family, "safetensors_structure", architecture or "",
-                EvidenceConfidence.STRUCTURAL,
-            ))
+            evidence.append(
+                FamilyEvidence(
+                    structural_family,
+                    "safetensors_structure",
+                    architecture or "",
+                    EvidenceConfidence.STRUCTURAL,
+                )
+            )
         for location in ordered:
             if location.sidecar_metadata:
                 evidence.extend(
@@ -1176,10 +1243,15 @@ class AssetRegistry:
         )
 
         profile = resolve_compatibility_profile(
-            tuple(evidence), metadata_field_present=metadata_field_present,
+            tuple(evidence),
+            metadata_field_present=metadata_field_present,
             checkpoint_architecture=architecture,
         )
         profile = replace(
-            profile, checkpoint_architecture=architecture, structural_error=structure.get("error"),
+            profile,
+            checkpoint_architecture=architecture,
+            structural_error=structure.get("error"),
         )
-        return AssetRecord(digest, ordered, metadata, provenance, metadata_error, profile, structure)
+        return AssetRecord(
+            digest, ordered, metadata, provenance, metadata_error, profile, structure
+        )

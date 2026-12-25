@@ -335,3 +335,11 @@ def test_a_file_spelled_model_of_one_source_joins_the_other_sources_row() -> Non
         {"image_models": [{"model": "sdxl\\dream_v2.safetensors [a1b2c3d4e5]"}]},
     )
     assert [m["origins"] for m in doc["models"]] == [["ours", "theirs"]]
+
+
+def test_the_missing_message_names_the_setting_before_the_command(tmp_path: Path) -> None:
+    message = mc.load_catalogue(tmp_path / "absent.json").message
+    assert message.index('Engine Settings, Paths, "Model catalogue folder"') < message.index(
+        "tools.model_catalogue.export"
+    )
+    assert "settings.json" not in message

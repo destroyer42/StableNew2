@@ -70,8 +70,9 @@ _IMAGE_BACKEND_LABEL = {
     IMAGE_BACKEND_DEFAULT_AUTOMATIC: "Automatic",
 }
 IMAGE_BACKEND_HELP = (
-    "ComfyUI supports txt2img for SDXL and Qwen-Image and img2img for SDXL; hires fix, ADetailer and upscale "
-    "need Forge. "
+    "ComfyUI supports txt2img and img2img for SDXL, with the ADetailer face and hand pass; txt2img for "
+    "Qwen-Image; txt2img and picture edits for FLUX.2 Klein 4B; and picture edits with Qwen Image Edit. It "
+    "also makes and edits pictures with Ideogram 4.6. Hires fix, refiner, upscale and ControlNet need Forge. "
     "Automatic uses ComfyUI for a job only when everything in it is proven there, and Forge for the rest. "
     "Applies to new jobs at once; no restart is needed."
 )
@@ -191,9 +192,10 @@ class EngineSettingsDialog(ttk.Frame):
         self._body.configure(style="TFrame")  # the dialog's own page surface
         self._body.columnconfigure(0, weight=1)
         if status_text:
+            engine = "A1111" if running_runtime_identity == A1111_WEBUI_IDENTITY else "Forge"
             ttk.Label(
                 self._body,
-                text=f"WebUI status: {status_text}",
+                text=f"{engine} status: {status_text}",
                 style="Page.Muted.TLabel",
             ).grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 4))
 

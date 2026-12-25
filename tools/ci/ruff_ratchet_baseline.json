@@ -11,7 +11,6 @@
       "src/assets/checkpoint_structure.py",
       "src/assets/component_evidence.py",
       "src/assets/controlnet_structure.py",
-      "src/assets/registry.py",
       "src/conditioning/openpose.py",
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
@@ -66,7 +65,6 @@
       "src/learning/model_comparison.py",
       "src/learning/model_evidence_readiness.py",
       "src/learning/output_scanner.py",
-      "src/learning/recommendation_engine.py",
       "src/learning/review_workspace.py",
       "src/main.py",
       "src/photo_optimize/models.py",
@@ -365,7 +363,7 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 59,
+        "BLE001": 58,
         "C901": 1,
         "S110": 26,
         "S112": 2
@@ -714,10 +712,6 @@
       "src/learning/fix_strength.py": {
         "C901": 1
       },
-      "src/learning/learning_analytics.py": {
-        "BLE001": 1,
-        "S110": 1
-      },
       "src/learning/learning_record.py": {
         "BLE001": 4,
         "S110": 2
@@ -742,7 +736,7 @@
         "C901": 1
       },
       "src/learning/recommendation_engine.py": {
-        "BLE001": 2
+        "BLE001": 1
       },
       "src/main.py": {
         "BLE001": 19,

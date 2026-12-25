@@ -47,6 +47,7 @@ from src.app.phone_control.sections_learned import (
     model_label,
     words,
 )
+from src.app.phone_control.sitting_marks import SittingMarks
 from src.app.review_gateway_protocol import ControlRequest
 from src.gui.controllers.learning_loop_loader import LearningLoop
 from src.learning import experiment_abandon as abandon
@@ -67,6 +68,7 @@ from src.learning.probe_verdict import VerdictStore
 from src.queue.job_stamps import read_job_stamps
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
+from src.utils.part_times import part
 
 log = logging.getLogger(__name__)
 
@@ -410,12 +412,13 @@ class LearnedSectionSource:
         self._built: tuple[Any, Section | None] = (None, None)
         #: The evidence view, derived again only when a file or captured setting behind it changed (PC-LEARNED-SLOW).
         self._view: tuple[str | None, Any] = (None, None)
+        self._sittings = SittingMarks()
         self._starts_mark: str | None = None
         self._starts_by_model: dict[str, list[Any] | None] = {}
 
     def _stamp(self, loop: LearningLoop, service: Any) -> str:
         """Everything the evidence view is derived from. A finished job is not in it: the view reads History only for
-        jobs that are already rated, whose snapshots never change."""
+        jobs that are already rated, whose snapshots never change. Nor are the sittings: only the open block reads them."""
 
         favourites = service.store.favorites()
         profiles = getattr(service.store, "root", None)
@@ -426,11 +429,6 @@ class LearnedSectionSource:
         paths.extend(sorted(VerdictStore().root.glob("*.json")))  # a probe's rating
         if profiles is not None and profiles.is_dir():
             paths.extend(sorted(profiles.rglob("*.json")))  # the profiles and the selected evidence
-        if self._open:
-            folder = learning.rating_folder(self._context)
-            if folder is not None and folder.is_dir():
-                paths.extend(sorted(folder.glob("*.json")))
-                paths.extend(sorted((folder / "state").glob("*.json")))
         found = []
         for path in paths:
             try:
@@ -442,14 +440,16 @@ class LearnedSectionSource:
 
     def _section(self, loop: LearningLoop, view: Any) -> Section:
         decisions = loop.decisions()
-        starts = self._starts(view)
+        with part("starts"):
+            starts = self._starts(view)
         if not self._open:
             return learned_section(view, decisions, starts=starts)
         try:
             found = learning_open.parts(self._context)
         except ActionRefused:
             return learned_section(view, decisions, starts=starts)
-        survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
+        with part("open_experiments"):
+            survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
         return learned_section(
             view,
             decisions,
@@ -502,7 +502,8 @@ class LearnedSectionSource:
             return ()
         service = self._context.app.generation_profiles.service
         inputs = self._stamp(loop, service)
-        stamp = (inputs, self._history_mark())
+        folder = learning.rating_folder(self._context) if self._open else None
+        stamp = (inputs, self._sittings.read(folder), self._history_mark())
         if self._built[0] != stamp or self._built[1] is None:
             if self._view[0] != inputs:
                 view = loop.load(check_starts=False)

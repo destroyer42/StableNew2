@@ -297,7 +297,7 @@ def probe_object_info(
     profile = graph.profile
     names = loader_names or {}
     problems = [
-        f"ComfyUI has no '{node_class}' node (the pinned v0.38.0 runtime provides it)"
+        f"ComfyUI has no '{node_class}' node (the pinned runtime provides it)"
         for node_class in graph.required_node_classes
         if node_class not in object_info
     ]
@@ -347,7 +347,7 @@ def probe_sdxl_graph(
     if not isinstance(object_info, Mapping) or not object_info:
         return ("ComfyUI returned no node information",)
     problems = [
-        f"ComfyUI has no '{node_class}' node (the pinned v0.38.0 runtime provides it)"
+        f"ComfyUI has no '{node_class}' node (the pinned runtime provides it)"
         for node_class in required_classes
         if node_class not in object_info
     ]

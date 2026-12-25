@@ -34,52 +34,30 @@
    "phone input characters"
   ],
   "services/review_gateway/review_gateway/static/features/clips/again.js": [
-   "phone chipRow Length",
-   "phone chipRow Motion",
    "phone seedControl Seed",
-   "phone selectBox Motion preset: choices , As it was",
    "phone wordsInput Motion words: choices Empty: as it was, 2000, 2000",
    "phone wordsInput Prompt: choices Empty: as it was, 2000, 2000"
   ],
   "services/review_gateway/review_gateway/static/features/clips/again_batch.js": [
-   "phone chipRow Length",
-   "phone chipRow Motion",
    "phone seedControl Seed",
-   "phone selectBox Motion preset: choices , As it was",
    "phone wordsInput Motion words: choices Empty: each clip's own, 2000, 2000",
    "phone wordsInput Prompt: choices Empty: each clip's own, 2000, 2000"
   ],
   "services/review_gateway/review_gateway/static/features/clips/again_engine.js": [
    "phone selectBox clips.again_batch_helpers_ask: choices , without, leave",
-   "phone selectBox clips.again_engine: choices ",
-   "phone tickBox clips.again_without_helpers",
-   "phone tickBox clips.show_experimental"
+   "phone tickBox clips.again_without_helpers"
   ],
   "services/review_gateway/review_gateway/static/features/clips/continue.js": [
-   "phone chipRow Length",
-   "phone chipRow Start from",
    "phone growing Motion: choices Motion · what happens next, she sits down, 1000",
-   "phone growing Negative prompt: choices Negative prompt, Empty: the clip's own, 4000",
-   "phone growing Scene prompt: choices Scene prompt, Empty: the clip's own, 4000",
-   "phone selectBox clips.end_from_continue"
+   "phone growing Scene prompt: choices Scene prompt, Empty: the clip's own, 4000"
   ],
   "services/review_gateway/review_gateway/static/features/clips/continue_batch.js": [
-   "phone chipRow Length",
-   "phone chipRow Start from",
    "phone growing Motion: choices Motion · what happens next, Empty: each clip's own",
-   "phone growing Negative prompt: choices Negative prompt, Empty: each clip's own",
    "phone growing Scene prompt: choices Scene prompt, Empty: each clip's own"
-  ],
-  "services/review_gateway/review_gateway/static/features/clips/continue_motion.js": [
-   "phone chipRow clips.kind",
-   "phone chipRow clips.movement_length",
-   "phone number clips.movement_start: from 0; step 0.1"
   ],
   "services/review_gateway/review_gateway/static/features/clips/form.js": [
    "phone selectBox How many seeds: choices 2, 2 seeds, 3, 3 seeds, 4, 4 seeds",
-   "phone selectBox Vary: choices , Nothing",
    "phone tickBox build",
-   "phone wordsInput Negative prompt: choices 2000",
    "phone wordsInput Variation: choices Variation ${n}, 300"
   ],
   "services/review_gateway/review_gateway/static/features/clips/helper_variants.js": [
@@ -88,23 +66,11 @@
    "phone selectBox Vary the strength of",
    "phone tickBox which"
   ],
-  "services/review_gateway/review_gateway/static/features/clips/helpers.js": [
-   "phone selectBox select",
-   "phone selectBox strength: choices high, High, low, Low"
-  ],
   "services/review_gateway/review_gateway/static/features/clips/lines.js": [
    "phone text Motion line for: longest 300"
   ],
-  "services/review_gateway/review_gateway/static/features/clips/ltx_lora.js": [
-   "phone selectBox LTX LoRA",
-   "phone selectBox LTX LoRA strength"
-  ],
   "services/review_gateway/review_gateway/static/features/clips/sheets.js": [
-   "phone chipRow Length",
    "phone seedControl Seed",
-   "phone selectBox Engine",
-   "phone selectBox Motion preset",
-   "phone tickBox Show experimental",
    "phone wordsInput Motion words: choices she waves at the camera",
    "phone wordsInput Prompt: choices 3 [511db412]"
   ],
@@ -116,12 +82,8 @@
    "phone select Model: choices , none, Not identified, none, ",
    "phone textarea positive: choices Prompt, Negative prompt, Prompt, Negative prompt"
   ],
-  "services/review_gateway/review_gateway/static/features/create/packwords.js": [
-   "phone checkbox create.own_: choices text, negative"
-  ],
   "services/review_gateway/review_gateway/static/features/create/units.js": [
    "phone checkbox create.face.cfg",
-   "phone number boxes: from 0; step 0.05; choices 2, 2, 1, 1",
    "phone select create.face.model",
    "phone select picture: choices , None, Face reference, Pose, Face reference, Pose"
   ],
@@ -220,7 +182,6 @@
    "phone setting less_motion: default false",
    "phone setting more_motion: default false",
    "phone setting motion",
-   "phone setting negative",
    "phone setting preset",
    "phone setting preset: default \"none\"",
    "phone setting prompt",
@@ -237,7 +198,6 @@
    "phone setting frame: default \"sharpest\"",
    "phone setting frame_s: from 0; to 3600; step 0.01",
    "phone setting motion",
-   "phone setting negative",
    "phone setting prompt"
   ],
   "src/app/phone_control/paint_part.py": [
@@ -910,10 +870,7 @@
   ],
   "src/gui/views/photo_optimize_editors.py": [
    "Checkbutton Captured live Pipeline fields below. Groups select fields; u",
-   "Checkbutton Saved negative_prompt transformation",
-   "Checkbutton Saved prompt transformation",
    "Checkbutton adetailer",
-   "Checkbutton geometry (explicit Custom override)",
    "Checkbutton img2img",
    "Checkbutton mask: default false",
    "Checkbutton model",
@@ -1223,9 +1180,6 @@
    "Entry start_var",
    "Text plan_view"
   ],
-  "src/gui/views/video_workflow_continue_v2.py": [
-   "Scale frame_scale: from 0; to 0"
-  ],
   "src/gui/views/video_workflow_controls_panel_v2.py": [
    "Entry variable",
    "Text text_widget"
@@ -1242,7 +1196,6 @@
    "Checkbutton tagged_var"
   ],
   "src/gui/views/video_workflow_experiment_panel_v2.py": [
-   "Combobox variable_var: choices Nothing; default \"Nothing\"",
    "Combobox widget",
    "Entry variable",
    "Text preview_text",
@@ -1263,7 +1216,6 @@
    "Entry upscale_detail"
   ],
   "src/gui/views/video_workflow_helper_loras_v2.py": [
-   "Combobox helper: default \"None\"",
    "Entry high",
    "Entry low"
   ],
@@ -1281,7 +1233,6 @@
    "Radiobutton expert_var: choices both, high, low"
   ],
   "src/gui/views/video_workflow_ltx_lora_v2.py": [
-   "Combobox name_var: default \"None\"",
    "Entry strength_var"
   ],
   "src/gui/views/video_workflow_media_pane_v2.py": [
@@ -1292,8 +1243,7 @@
   ],
   "src/gui/views/video_workflow_motion_intent_v2.py": [
    "Combobox duration_var",
-   "Entry phrase_var",
-   "Radiobutton preset_var: default \"None\""
+   "Entry phrase_var"
   ],
   "src/gui/views/video_workflow_motion_library_panel_v2.py": [
    "Checkbutton achieved_only_var: default false",
@@ -1369,9 +1319,6 @@
   ],
   "src/gui/views/video_workflow_recipe_host.py": [
    "Combobox pick_var: choices Recipes ▾; default \"Recipes ▾\""
-  ],
-  "src/gui/views/video_workflow_sections_v2.py": [
-   "Checkbutton show_experimental_var"
   ],
   "src/gui/views/video_workflow_sequence_panel_v2.py": [
    "Combobox length_var",
@@ -1516,7 +1463,6 @@
   "screen:#/create/tests",
   "screen:#/create/tests/picture",
   "screen:#/create/upload",
-  "screen:#/follow",
   "screen:#/harvest/:item",
   "screen:#/kit",
   "screen:#/lanes",
@@ -1616,6 +1562,11 @@
   },
   "src/gui/views/lora_composition_design_frame.py": {
    "Entry query_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/photo_optimize_editors.py": {
+   "Checkbutton geometry": "A tick box whose caption names the saved setting it applies",
+   "Checkbutton negative_prompt": "A tick box whose caption names the saved setting it applies",
+   "Checkbutton prompt": "A tick box whose caption names the saved setting it applies"
   },
   "src/gui/views/recipes_tab_v2.py": {
    "Entry find_var": "A search box; its list shows at once what it does"

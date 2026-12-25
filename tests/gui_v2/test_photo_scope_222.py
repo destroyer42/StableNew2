@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 import tkinter as tk
 from unittest.mock import Mock, patch
@@ -271,7 +272,7 @@ def test_pipeline_copy_dialog_can_select_exactly_one_field(tk_root, photos):
         next(
             w
             for w in widgets
-            if w.winfo_class() == "TCheckbutton" and w.cget("text") == "config.img2img.scheduler"
+            if w.winfo_class() == "TCheckbutton" and w.cget("text") == "img2img Scheduler"
         ).invoke()
         next(
             w for w in widgets if w.winfo_class() == "TButton" and w.cget("text") == "Review copy…"
@@ -453,3 +454,51 @@ def test_all_visible_excludes_archived_and_selected_archived_refuses(tk_root, ph
         assert "archived" in error.call_args.args[1].lower()
     finally:
         tab.destroy()
+
+
+def test_batch_edit_captions_show_no_config_keys(tk_root, photos):
+    store, _ = photos
+    tab = PhotoOptimizeTabFrameV2(tk_root, store=store)
+    raw_key = re.compile(r"\w[._]\w")
+
+    def captions(widget):
+        for child in widget.winfo_children():
+            if child.winfo_class() in ("TCheckbutton", "TLabel"):
+                yield str(child.cget("text"))
+            yield from captions(child)
+
+    try:
+        shown = list(captions(tab.batch_workspace))
+        pipeline_copy_dialog(
+            tab,
+            {
+                "model": "live",
+                "vae": "",
+                "config": {
+                    "img2img": {"scheduler": "karras", "extra_setting": 1},
+                    "adetailer": {"ad_model": "face", "ad_cfg_scale": 5},
+                    "upscale": {"upscale_factor": 2},
+                },
+                "stage_defaults": {},
+            },
+            "Batch Edit",
+            Mock(),
+        )
+        window = next(w for w in tab.winfo_children() if isinstance(w, tk.Toplevel))
+        # The repr of each value sits beside its caption; only the captions are checked.
+        shown += [
+            str(w.cget("text")) for w in _descendants(window) if w.winfo_class() == "TCheckbutton"
+        ]
+        window.destroy()
+        assert "img2img Scheduler" in shown
+        assert "ADetailer CFG" in shown
+        assert "Saved negative prompt transformation" in shown
+        assert [text for text in shown if raw_key.search(text)] == []
+    finally:
+        tab.destroy()
+
+
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)

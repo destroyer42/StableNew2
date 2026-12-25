@@ -47,7 +47,6 @@ class RuntimeProjectionCoordinator:
         self._summarize_running_job = summarize_running_job
         #: Every running job. The screens still show one, the PC's first.
         self.rows = RunningRows()
-        self._ran_together: set[str] = set()
         self._describe_dispatch_hold = describe_dispatch_hold
         self._logger = logger or logging.getLogger(__name__)
         self._lock = threading.RLock()
@@ -174,6 +173,9 @@ class RuntimeProjectionCoordinator:
     def owns_progress(self, job: Any) -> bool:
         return self.rows.owns_progress(job)
 
+    def end_shows(self, job: Any) -> bool:
+        return self.rows.end_shows(job)
+
     def publish_running_job(self, job: Any | None, *, ended: Any | None = None) -> int:
         """Show a job that started, or (``None``) take away the one that ``ended``; without one, all of them."""
         self.rows.update(job, ended)
@@ -187,22 +189,13 @@ class RuntimeProjectionCoordinator:
     def _publish_running_rows(self) -> int:
         revision = self._next_revision("runtime")
         jobs = self.rows.jobs()
-        if len(jobs) > 1:
-            self._ran_together = {job.job_id for job in jobs}
-        rows = tuple(row for job in jobs if (row := self._running_row(job)) is not None)
+        rows = tuple(row for job in jobs if (row := self._summarize_running_job(job)) is not None)
         self._sink.apply_runtime_projection(
             RuntimeProjection(
                 revision=revision, running_job=rows[0] if rows else None, running_jobs=rows
             )
         )
         return revision
-
-    def _running_row(self, job: Any) -> UnifiedJobSummary | None:
-        row = self._summarize_running_job(job)
-        if row is None or job.job_id not in self._ran_together:
-            return row
-        # The other job's start or finish publishes this row again: it must keep its real start.
-        return replace(row, started_at=job.started_at)
 
     def publish_runtime_status(self, status: RuntimeJobStatus | None) -> int:
         revision = self._next_revision("runtime")

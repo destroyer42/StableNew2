@@ -185,11 +185,11 @@ def test_an_untouched_choice_sends_nothing_and_a_missing_half_is_off(phone, gate
 def test_a_workflow_without_helpers_hides_the_choice(phone, gateway) -> None:
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-low")
-    phone.get_by_label("Show experimental").check()
-    phone.get_by_label("Engine").select_option(LTX)
+    phone.get_by_label("Show experimental", exact=True).check()
+    phone.get_by_label("Engine", exact=True).select_option(LTX)
 
     expect(slot(phone, 1)).to_be_hidden()
-    phone.get_by_label("Engine").select_option(FULL)
+    phone.get_by_label("Engine", exact=True).select_option(FULL)
     expect(slot(phone, 1)).to_have_value("helper-low")
     assert asked(phone, gateway)["settings"] == {"helper_1": "helper-low", "helper_1_low": 0.5}
 
@@ -197,9 +197,9 @@ def test_a_workflow_without_helpers_hides_the_choice(phone, gateway) -> None:
 def test_engine_variants_hide_helpers_unless_every_engine_takes_them(phone, gateway) -> None:
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-a")
-    phone.get_by_label("Show experimental").check()
+    phone.get_by_label("Show experimental", exact=True).check()
     phone.get_by_text("Try variations").click()
-    phone.get_by_label("Vary").select_option("workflow_id")
+    phone.get_by_label("Vary", exact=True).select_option("workflow_id")
     phone.get_by_role("checkbox", name="A14B full picture").check()
     expect(slot(phone, 1)).to_be_visible()
     phone.get_by_role("checkbox", name="LTX-2.5").check()
@@ -213,7 +213,7 @@ def test_length_variants_carry_the_helpers(phone, gateway) -> None:
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-b")
     phone.get_by_text("Try variations").click()
-    phone.get_by_label("Vary").select_option("duration_seconds")
+    phone.get_by_label("Vary", exact=True).select_option("duration_seconds")
     phone.get_by_role("checkbox", name="2.1 s").check()
     phone.get_by_role("checkbox", name="5.1 s").check()
 

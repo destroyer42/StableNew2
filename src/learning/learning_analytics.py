@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.learning_record import LearningRecordWriter
+from src.learning.record_store import read_records
 from src.learning.value_identity import (
     VariantValueError,
     canonical_value_key,
@@ -224,44 +225,26 @@ class LearningAnalytics:
 
     def _read_all_records(self) -> list[dict[str, Any]]:
         """Read all records from the JSONL file."""
-        import json
-
         records: list[dict[str, Any]] = []
-        records_path = self.record_writer.records_path
-
-        if not records_path.exists():
-            return records
-
         try:
-            with open(records_path, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        record = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    metadata = record.get("metadata") if isinstance(record, dict) else None
-                    if (
-                        isinstance(metadata, dict)
-                        and metadata.get("record_kind")
-                        in (
-                            "review_disposition",
-                            "review_job_link",  # DATA-HOLES: names a decided clip's job, not a rating
-                            "review_rework_result",  # DATA-HOLES: a re-work's outputs, not a rating
-                            "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
-                            "blind_sitting_outcome",  # LEARN-LOOP LOOP-4: a sitting's result, not a rating
-                            "clip_pair_link",  # LEARN-PAIR P1b: a clip's source picture, not a rating
-                            "ai_look",  # SMART-REVIEW-200: an AI's unverified answer, not a rating
-                        )
-                    ):
-                        # PR-REVIEW-LEARN-622: a Review Retain / Discard carries a soft score for the recommendation
-                        # engine, which counts each image once. It is not a rating, and a superseded or undone
-                        # decision would otherwise still be summed here.
-                        continue
-                    records.append(record)
-        except Exception:
+            found = read_records(self.record_writer.records_path)
+            for record in found.rows:
+                metadata = record.get("metadata") if isinstance(record, dict) else None
+                if isinstance(metadata, dict) and metadata.get("record_kind") in (
+                    "review_disposition",
+                    "review_job_link",  # DATA-HOLES: names a decided clip's job, not a rating
+                    "review_rework_result",  # DATA-HOLES: a re-work's outputs, not a rating
+                    "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
+                    "blind_sitting_outcome",  # LEARN-LOOP LOOP-4: a sitting's result, not a rating
+                    "clip_pair_link",  # LEARN-PAIR P1b: a clip's source picture, not a rating
+                    "ai_look",  # SMART-REVIEW-200: an AI's unverified answer, not a rating
+                ):
+                    # PR-REVIEW-LEARN-622: a Review Retain / Discard carries a soft score for the recommendation
+                    # engine, which counts each image once. It is not a rating, and a superseded or undone
+                    # decision would otherwise still be summed here.
+                    continue
+                records.append(record)
+        except OSError:
             pass
 
         return records

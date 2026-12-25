@@ -195,7 +195,7 @@
     "src/controller/app_controller.py": {
       "daemon_threads": 1,
       "controller_gui_imports": 3,
-      "broad_excepts": 78
+      "broad_excepts": 77
     },
     "src/controller/app_controller_services/ai_assist_integration.py": {
       "broad_excepts": 10
@@ -724,9 +724,6 @@
     "src/learning/feedback_save.py": {
       "broad_excepts": 1
     },
-    "src/learning/learning_analytics.py": {
-      "broad_excepts": 1
-    },
     "src/learning/learning_record.py": {
       "broad_excepts": 4
     },
@@ -746,7 +743,7 @@
       "broad_excepts": 1
     },
     "src/learning/recommendation_engine.py": {
-      "broad_excepts": 2
+      "broad_excepts": 1
     },
     "src/learning/video_quality_review.py": {
       "broad_excepts": 1

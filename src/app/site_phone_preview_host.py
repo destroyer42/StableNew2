@@ -326,6 +326,8 @@ class PhonePreviewHost:
         )
         baseline = app.extract_reprocess_baseline(path)
         target = resolve_target(baseline, fallback, "adetailer")
+        if target.engine_refusal:  # the PC's Review gives the reason in words
+            raise SiteOutputError("operation_unsupported")
         action = Action.FACE if face else Action.HANDS
         verdict = target_verdict(action, target)
         if not verdict.allowed:  # N1b: only a positively identified other family is a real block

@@ -185,13 +185,13 @@ class DriverLibraryPicker(tk.Toplevel):
             pass  # the window is going away
 
     def _status(self, view: LibraryView) -> str:
-        if view.configured and view.total and not view.rows and not view.busy:
+        if view.configured and view.library_total and not view.rows and not view.busy:
             if self.tags and self.tagged_var.get():
                 return (
                     f"No clip tagged {', '.join(self.tags)} matches. Untick the tag filter to see all "
-                    f"{view.total} clip(s)."
+                    f"{view.library_total} clip(s)."
                 )
-            return f"Nothing matches. The library has {view.total} clip(s)."
+            return f"Nothing matches. The library has {view.library_total} clip(s)."
         return self.session.status
 
     def _render_rows(self, view: LibraryView) -> None:

@@ -53,8 +53,18 @@ SCHEDULER_MAP: Mapping[str, str] = {
     "SGM Uniform": "sgm_uniform",
     "KL Optimal": "kl_optimal",
 }
-#: ``Automatic`` resolves per model inside Forge; the explicit closest ComfyUI scheduler is ``normal`` (as in QUAL-100).
+#: What ``Automatic`` means for SDXL in Forge: the sampler's own default schedule (``sd_samplers_kdiffusion.py``), else
+#: ``normal``. A wrong one changes the noise an img2img or face pass starts from.
 AUTOMATIC_SCHEDULER = "normal"
+AUTOMATIC_SCHEDULERS: Mapping[str, str] = {
+    "DPM2": "karras",
+    "DPM2 a": "karras",
+    "DPM++ 2S a": "karras",
+    "DPM++ 2M": "karras",
+    "DPM++ SDE": "karras",
+    "DPM++ 2M SDE": "exponential",
+    "DPM++ 3M SDE": "exponential",
+}
 _AUTOMATIC = {"", "automatic", "none"}
 #: A1111-style combined names ("DPM++ 2M Karras") carry their scheduler in the sampler name.
 _SCHEDULER_SUFFIXES = ("Karras", "Exponential")
@@ -94,7 +104,7 @@ def map_sampling(sampler: str | None, scheduler: str | None) -> SamplingMap:
         )
     effective = suffix_scheduler or scheduler_text
     if effective.lower() in _AUTOMATIC:
-        comfy_scheduler = AUTOMATIC_SCHEDULER
+        comfy_scheduler = AUTOMATIC_SCHEDULERS.get(sampler_text, AUTOMATIC_SCHEDULER)
         approximations.append(f"scheduler 'Automatic' -> {comfy_scheduler!r}")
     else:
         comfy_scheduler = SCHEDULER_MAP.get(effective) or ""
@@ -197,6 +207,7 @@ def translate_prompt(
 
 __all__ = [
     "AUTOMATIC_SCHEDULER",
+    "AUTOMATIC_SCHEDULERS",
     "SAMPLER_MAP",
     "SCHEDULER_MAP",
     "ComfySdxlMappingError",

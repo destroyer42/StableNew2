@@ -282,6 +282,16 @@ class SdxlGraphSlots:
     mask_image: str = ""
 
 
+def sdxl_clip_layer(clip_skip: int) -> int:
+    """``stop_at_clip_layer`` for an SDXL job; 1 and 2 are the same layer, as in Forge.
+
+    SDXL is trained on the last layer but one. Many checkpoints carry a last layer nobody uses, and some store it as NaN:
+    asking for it (-1) gives a black picture there and a wrong prompt everywhere else.
+    """
+
+    return -max(2, int(clip_skip))
+
+
 def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
     """SDXL txt2img: checkpoint -> LoRA chain -> CLIP skip -> two prompts -> KSampler -> VAE decode -> save.
 
@@ -309,7 +319,7 @@ def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
         model, clip = [node_id, 0], [node_id, 1]
     nodes["3"] = {
         "class_type": "CLIPSetLastLayer",
-        "inputs": {"clip": clip, "stop_at_clip_layer": -int(slots.clip_skip)},
+        "inputs": {"clip": clip, "stop_at_clip_layer": sdxl_clip_layer(slots.clip_skip)},
     }
     nodes["4"] = {
         "class_type": "CLIPTextEncode",
@@ -572,15 +582,15 @@ class ComfySdxlGraph:
         }
 
 
-SDXL_T2I = ComfySdxlGraph("sdxl_t2i", "1.0.0", _sdxl_t2i)
-SDXL_T2I_VARIATION = ComfySdxlGraph("sdxl_t2i_variation", "1.0.0", _sdxl_t2i, varies=True)
-SDXL_I2I = ComfySdxlGraph("sdxl_i2i", "1.0.0", _sdxl_i2i, takes_image=True)
+SDXL_T2I = ComfySdxlGraph("sdxl_t2i", "1.1.0", _sdxl_t2i)
+SDXL_T2I_VARIATION = ComfySdxlGraph("sdxl_t2i_variation", "1.1.0", _sdxl_t2i, varies=True)
+SDXL_I2I = ComfySdxlGraph("sdxl_i2i", "1.1.0", _sdxl_i2i, takes_image=True)
 SDXL_I2I_VARIATION = ComfySdxlGraph(
-    "sdxl_i2i_variation", "1.0.0", _sdxl_i2i, varies=True, takes_image=True
+    "sdxl_i2i_variation", "1.1.0", _sdxl_i2i, varies=True, takes_image=True
 )
 #: There is no masked graph with variation noise: the variation node ignores a latent's mask.
 SDXL_I2I_MASKED = ComfySdxlGraph(
-    "sdxl_i2i_masked", "1.0.0", _sdxl_i2i_masked, takes_image=True, masked=True
+    "sdxl_i2i_masked", "1.1.0", _sdxl_i2i_masked, takes_image=True, masked=True
 )
 
 QWEN_IMAGE_21_T2I = ComfyImageGraph(

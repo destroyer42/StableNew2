@@ -17,10 +17,13 @@ from src.image_backends.image_backend_types import (
 )
 from src.image_backends.masked_inpaint import require_mask_target
 from src.image_backends.model_policy import FamilyLookup
-from src.image_backends.operation_compatibility import require_njr_operation
+from src.image_backends.operation_compatibility import (
+    OperationNotSupportedError,
+    require_njr_operation,
+)
 from src.image_backends.sdxl_target import OP_MASKED_INPAINT, OP_OUTPAINT
 from src.pipeline.image_edit_inputs import EDIT_OPERATION_KEY, KEY, freeze_inputs, verified_inputs
-from src.pipeline.image_engine_choice import followup_engine_id
+from src.pipeline.image_engine_choice import picture_work_engine
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
 from src.pipeline.reprocess_builder import ImageEditSpec, ReprocessJobBuilder, ReprocessSourceItem
@@ -150,11 +153,13 @@ def prepare_mask_edit(
         ):
             raise ValueError("The mask draft does not match the inspected source.")
         target = resolve_target(baseline, fallback_config, "img2img", family_lookup=family_lookup)
-        if (target.model, target.backend) != (
+        current = picture_work_engine(
+            target.model, ("img2img",), configured=configured_image_backend_id()
+        )
+        if (target.model, target.backend, current.engine) != (
             guided.model,
             guided.backend,
-        ) or target.backend != followup_engine_id(
-            {"image": {"backend_id": configured_image_backend_id()}}, None, ("img2img",)
+            guided.backend,
         ):
             raise ValueError("The correction target changed. Reopen Inspect & Improve.")
     return build_frozen_edit_preview(
@@ -208,10 +213,13 @@ def build_frozen_edit_preview(
         or ""
     )
     options = normalize_image_backend_options(config.get("backend_options"), model_name=model)
+    # Checked for the engine the compile will send it to; the compile itself moves the job and records why.
+    work = picture_work_engine(model, ("img2img",), options)
+    if work.refusal is not None:
+        raise OperationNotSupportedError(work.refusal)
     target = require_mask_target(
         model,
-        # Checked for the engine the compile will send it to; the compile itself moves the job and records why.
-        {"image": {"backend_id": followup_engine_id(options, model, ("img2img",))}},
+        {"image": {"backend_id": work.engine}},
         family_lookup=family_lookup,
         operation=OP_OUTPAINT if operation == "outpaint" else OP_MASKED_INPAINT,
     )

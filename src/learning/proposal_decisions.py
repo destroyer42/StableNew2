@@ -15,7 +15,6 @@ PromptPack, or rewrites earlier evidence.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
@@ -44,6 +43,7 @@ from src.learning.learning_record import (
     evidence_file_lock,
 )
 from src.learning.profile_publication import ProfilePublicationService
+from src.learning.record_store import rows_of_kind
 
 log = logging.getLogger(__name__)
 
@@ -200,18 +200,9 @@ def read_decisions(records_path: str | os.PathLike[str]) -> tuple[ProposalDecisi
     path = Path(records_path)
     if not path.is_file():
         return ()
-    found = []
-    with evidence_file_lock(path), open(path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if PROPOSAL_DECISION_KIND not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(row, Mapping) and (parsed := _parse(row)) is not None:
-                found.append(parsed)
-    return tuple(found)
+    with evidence_file_lock(path):
+        rows = rows_of_kind(path, (PROPOSAL_DECISION_KIND,))
+        return tuple(parsed for row in rows if (parsed := _parse(row)) is not None)
 
 
 def _hidden_by_owner(proposal: Proposal, latest: Mapping[str, ProposalDecision]) -> bool:

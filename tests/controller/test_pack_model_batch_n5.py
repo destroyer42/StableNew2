@@ -27,6 +27,7 @@ from src.queue.job_repository import JobRepository
 from src.utils.file_io import read_prompt_pack
 from src.utils.prompt_packs import PromptPackInfo
 from tests.controller.test_job_service_unit import FakeRunner
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.pipeline.test_prompt_pack_job_builder import (
     BASE_PACK_CONFIG,
     SequentialIdGenerator,
@@ -90,7 +91,7 @@ class Harness:
             randomizer_metadata={"enabled": False, "max_variants": 0},
             recipe_context=_sdxl_recipe_context(tmp_path),
         )
-        self.repository = JobRepository(tmp_path / "jobs.sqlite3")
+        self.repository = closed_after_test(JobRepository(tmp_path / "jobs.sqlite3"))
         self.service = JobService(
             JobQueue(repository=self.repository),
             runner=FakeRunner(),

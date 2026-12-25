@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from src.promptpacks.paths import resolve_prompt_pack_dir
+from src.promptpacks.storage import PromptPackFormatError, load_prompt_pack_document
 from src.utils.file_io import read_prompt_pack
 from src.utils.prompt_packs import PromptPackInfo, discover_packs
 
@@ -33,20 +35,31 @@ class PromptPackAdapterV2:
     def load_summaries(self) -> list[PromptPackSummary]:
         """Return prompt pack summaries for display."""
 
-        descriptors = self._discover(self.packs_dir)
-        summaries: list[PromptPackSummary] = []
-        for info in descriptors:
-            prompts = self._safe_read_pack(info.path)
-            description = self._first_positive_prompt(prompts)
-            summaries.append(
-                PromptPackSummary(
-                    name=info.name,
-                    path=info.path,
-                    description=description,
-                    prompt_count=len(prompts),
-                )
-            )
-        return summaries
+        return [self._summary(info.name, info.path) for info in self._discover(self.packs_dir)]
+
+    def load_summary(self, pack_path: Path | str) -> PromptPackSummary | None:
+        """The summary of one file; None unless a folder scan would list it (a native pack in this folder)."""
+
+        path = Path(pack_path)
+        folder, parent = (
+            os.path.normcase(os.path.abspath(p)) for p in (self.packs_dir, path.parent)
+        )
+        if folder != parent or path.suffix.lower() != ".json":
+            return None
+        try:
+            load_prompt_pack_document(path)
+        except (PromptPackFormatError, OSError):
+            return None
+        return self._summary(path.stem, self.packs_dir / path.name)
+
+    def _summary(self, name: str, path: Path) -> PromptPackSummary:
+        prompts = self._safe_read_pack(path)
+        return PromptPackSummary(
+            name=name,
+            path=path,
+            description=self._first_positive_prompt(prompts),
+            prompt_count=len(prompts),
+        )
 
     def refresh_packs(self) -> None:
         """Force reload of pack list from disk."""

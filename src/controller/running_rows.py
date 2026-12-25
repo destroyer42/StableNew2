@@ -70,12 +70,24 @@ class RunningRows:
             self._jobs[worker_of_job(job)] = job
 
     def ended(self, job: Any | None) -> None:
-        """Free the place of ``job``'s worker, or every place when no job is named."""
+        """Free the place that shows ``job``, or every place when no job is named."""
         with self._lock:
             if job is None:
                 self._jobs.clear()
             else:
-                self._jobs.pop(worker_of_job(job), None)
+                self._jobs = {
+                    worker: shown
+                    for worker, shown in self._jobs.items()
+                    if shown.job_id != job.job_id
+                }
+
+    def end_shows(self, job: Any | None) -> bool:
+        """Whether the end of ``job`` changes the display: not when other jobs run and it has no row of its own.
+
+        A waiting job that is cancelled ends without ever having run.
+        """
+        shown = self.ids()
+        return job is None or not shown or job.job_id in shown
 
     def replace(self, jobs: Iterable[Any]) -> None:
         with self._lock:
@@ -116,6 +128,8 @@ class RunningRows:
 
 def show_rows(state: Any, rows: RunningRows, job: Any | None, ended: Any | None) -> None:
     """Note a start or an end in ``rows`` and show them in the application's ``state``."""
+    if job is None and not rows.end_shows(ended):
+        return
     progress_over = job is None and rows.owns_progress(ended)
     rows.update(job, ended)
     running = rows.jobs()

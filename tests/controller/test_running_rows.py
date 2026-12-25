@@ -24,6 +24,7 @@ from src.controller.running_rows import (
     show_rows,
 )
 from src.gui.app_state_v2 import AppStateV2
+from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.serial_attempt import CONSENT_KEY
@@ -145,6 +146,87 @@ def test_progress_made_here_never_lands_on_the_mac_row() -> None:
     assert pc_row(app) is None and pc_stage_labels(app) == []
     app._on_job_started(_job("pc"))
     assert pc_row(app).job_id == "pc"
+
+
+# A waiting job ends --------------------------------------------------------------------------------------------
+
+
+def _snapshot(state: Any) -> tuple[Any, ...]:
+    return state.running_job, state.running_jobs, state.runtime_status
+
+
+@pytest.mark.parametrize("waiting", ["pc-waiting", "mac-waiting"])
+@pytest.mark.parametrize("running", [("pc",), ("mac",), ("pc", "mac"), ("mac", "pc")])
+def test_a_waiting_jobs_end_leaves_the_rows_progress_and_status(running, waiting) -> None:
+    app = make_test_app_controller()
+    for name in running:
+        app._on_job_started(_job(name))
+    status = SimpleNamespace(job_id=running[0])
+    app.app_state.set_runtime_status(status)
+    app._last_runtime_status = status
+    before = _snapshot(app.app_state)
+    assert len(before[1]) == len(running)
+
+    app._on_job_failed(_job(waiting))
+
+    assert _snapshot(app.app_state) == before
+    assert app._last_runtime_status is status
+
+    for name in running:
+        app._on_job_finished(_job(name))
+    assert _snapshot(app.app_state) == (None, (), None)
+
+
+@pytest.mark.parametrize("waiting", ["pc-waiting", "mac-waiting"])
+@BOTH_ORDERS
+def test_the_pipeline_controllers_rows_ignore_a_waiting_jobs_end(order, waiting) -> None:
+    state, rows = AppStateV2(), RunningRows()
+    for name in order:
+        show_rows(state, rows, _job(name), None)
+    state.set_runtime_status(SimpleNamespace(job_id="pc"))
+    before = _snapshot(state)
+
+    show_rows(state, rows, None, _job(waiting))
+    assert _snapshot(state) == before and rows.ids() == ["pc", "mac"]
+
+    show_rows(state, rows, None, None)  # an end that names no job clears every row
+    assert _snapshot(state) == (None, (), None)
+
+
+def test_cancelling_a_waiting_job_in_the_queue_leaves_the_running_one_shown() -> None:
+    """The whole way: the queue cancels, the service reports a failed job, the controller shows it."""
+    app = make_test_app_controller()
+    queue = JobQueue()
+    service = JobService(queue, runner=StubRunner(queue))
+    service.register_callback(JobService.EVENT_JOB_STARTED, app._on_job_started)
+    service.register_callback(JobService.EVENT_JOB_FAILED, app._on_job_failed)
+    ended: list[str] = []
+    service.register_completion_handler(lambda job, _result: ended.append(job.job_id))
+    for name in ("running", "waiting"):
+        queue.submit(make_queue_job(name))
+    queue.mark_running("running")
+    status = SimpleNamespace(job_id="running")
+    app.app_state.set_runtime_status(status)
+
+    service.cancel_job("waiting")
+
+    assert queue.get_job("waiting").status is JobStatus.CANCELLED and ended == ["waiting"]
+    assert _ids(app.app_state.running_jobs) == ["running"]
+    assert app.app_state.runtime_status is status
+
+    service.cancel_job("running")
+    assert ended == ["waiting", "running"]
+    assert _snapshot(app.app_state) == (None, (), None)
+
+
+def test_one_running_job_shows_its_start_so_the_queue_chip_counts() -> None:
+    app = make_test_app_controller()
+    job = _job("pc")
+    job.started_at = datetime(2026, 1, 1)
+    app._on_job_started(job)
+    assert app.app_state.running_job.started_at == job.started_at
+    chip, still = (queue_chip_of(app.app_state, None, clock=clock) for clock in (True, False))
+    assert chip != still
 
 
 # Stopping rows -------------------------------------------------------------------------------------------------

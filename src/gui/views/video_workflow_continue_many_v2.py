@@ -25,6 +25,7 @@ from src.controller.continue_clips import (
     queue_continuations,
 )
 from src.gui import theme_v2 as theme_mod
+from src.gui.help_tooltip import attach_help
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
@@ -133,6 +134,8 @@ class ContinueManyDialog(tk.Toplevel):
                 else ttk.Entry(body, textvariable=variable, width=60)
             )
             box.grid(row=row, column=1, sticky="ew", pady=2)
+            if variable is self.start_var:
+                attach_help(box, "video.continue.start_from")
             self.inputs.append(box)
             variable.trace_add("write", self._on_changed)
 

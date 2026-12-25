@@ -280,13 +280,24 @@ def survey(
         if isinstance(payload, dict) and payload.get("current_experiment"):
             payloads[handle.experiment_id] = payload
     ratings = ratings_by_experiment(records_path)
+    # Closed for certain (one whose saved session cannot be read is still offered): nothing in History reopens it.
+    done = {
+        identity
+        for identity, payload in payloads.items()
+        if closure_of(payload) is not None
+        and derive_outcome(payload, ratings.get(identity, {})).closed
+    }
+    lookup = abandon.asked_once(
+        lookup, [payload for identity, payload in payloads.items() if identity not in done]
+    )
     items: list[OpenItem] = []
     closed: list[ClosedItem] = []
     for identity, payload in payloads.items():
-        saved = ratings.get(identity, {})
-        found = _reconciled_item(identity, names[identity], payload, saved, lookup)
-        if found is not None:
-            items.append(found)
+        if identity not in done:
+            saved = ratings.get(identity, {})
+            found = _reconciled_item(identity, names[identity], payload, saved, lookup)
+            if found is not None:
+                items.append(found)
         when = closed_from_phone(payload)
         if when:
             closed.append(ClosedItem(identity, names[identity], when))
