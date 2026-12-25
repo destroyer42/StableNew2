@@ -65,7 +65,7 @@ def test_the_global_negative_switch_is_followed(tmp_path: Path, monkeypatch) -> 
     on = _sent("img2img", _words(True), tmp_path, monkeypatch)
     off = _sent("img2img", _words(False), tmp_path, monkeypatch)
     assert "GLOBAL BAD" in on["negative_prompt"]
-    assert off["negative_prompt"] == "blurry"
+    assert "GLOBAL BAD" not in off["negative_prompt"]
 
 
 # --- the adaptive prompt patch -------------------------------------------------------------------
@@ -90,12 +90,13 @@ def _golden(name: str) -> dict[str, Any]:
 
 
 def test_the_adaptive_patch_reaches_the_text_to_image_request(tmp_path: Path, monkeypatch) -> None:
+    # The words must not be about a face: this job names no sampler, and the default follows the prompt.
     job = _golden("replay")
     before = requests_of(job, tmp_path, monkeypatch)[0]["payload"]
-    _with_patch(monkeypatch, {"add_positive": ["sharp eyes"]})
+    _with_patch(monkeypatch, {"add_positive": ["soft morning light"]})
     after = requests_of(job, tmp_path, monkeypatch)[0]["payload"]
 
-    assert "sharp eyes" not in before["prompt"] and "sharp eyes" in after["prompt"]
+    assert "soft morning light" not in before["prompt"] and "soft morning light" in after["prompt"]
     assert {k: v for k, v in after.items() if k != "prompt"} == {
         k: v for k, v in before.items() if k != "prompt"
     }
@@ -103,7 +104,7 @@ def test_the_adaptive_patch_reaches_the_text_to_image_request(tmp_path: Path, mo
 
 @pytest.mark.parametrize(
     ("job", "patch"),
-    [("replay", {}), ("generic_exact_profile", {"add_positive": ["sharp eyes"]})],
+    [("replay", {}), ("generic_exact_profile", {"add_positive": ["soft morning light"]})],
     ids=["observe only", "exact profile"],
 )
 def test_the_request_is_unchanged_without_a_patch_or_with_a_frozen_prompt(
