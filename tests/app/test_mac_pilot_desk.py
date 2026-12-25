@@ -52,8 +52,16 @@ class Config:
         return True
 
 
+def answer_limit(monkeypatch, seconds):
+    for module in ("serial_mac_forward", "serial_mac_link", "mac_ssh_forward"):
+        monkeypatch.setattr(f"src.video.{module}.OBSERVATION_SECONDS", seconds)
+
+
 @pytest.fixture
 def desk(env, tmp_path, monkeypatch):  # noqa: F811 - pytest fixture
+    # Every fake SSH connection starts a Python process, which a loaded machine does not always do within the app's
+    # 5 s. Only a limit against hanging here; the test of the limit itself puts the 5 s back.
+    answer_limit(monkeypatch, 60.0)
     monkeypatch.setattr(
         "src.video.frames_out.export_image_sequence_video",
         lambda **kw: atomic_write_bytes(kw["output_path"], b"synthetic encoder evidence"),
@@ -230,7 +238,8 @@ def test_restart_collects_with_a_new_connector(desk):
     assert prompts(desk) == 1 and closed(desk)
 
 
-def test_slow_helper_fits_and_a_too_slow_connection_waits_before_any_attempt(desk):
+def test_slow_helper_fits_and_a_too_slow_connection_waits_before_any_attempt(desk, monkeypatch):
+    answer_limit(monkeypatch, 5.0)
     turn_on(desk)
     desk.env.state.update(slow_connect=1.0, slow_answer=0.5)
     started = time.monotonic()
