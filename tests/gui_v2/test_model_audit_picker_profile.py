@@ -129,7 +129,7 @@ def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_neg
 
 def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_prompt() -> None:
     policy = resolve_model_policy(FOLDER_QWEN, family_lookup=_resolved_20b)
-    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 5
+    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 6
     assert policy.required_backend == "comfyui"
     projection = project_model_controls(policy, "forge_webui", model_name=FOLDER_QWEN)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -140,7 +140,7 @@ def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_pro
     assert (1472, 1140) not in sizes and (1140, 1472) not in sizes
     assert set(sizes) == set(QWEN_LATEST.geometries)
     assert policy.control(CONTROL_STEPS).mode is ControlMode.CONFIGURABLE
-    assert "10-50" in policy.note
+    assert "8, or 10 to 50 steps (default 8)" in policy.note
     assert policy.control(CONTROL_GEOMETRY).offered[0] == (1328, 1328)
     assert policy.feature("negative_prompt").support is Support.SUPPORTED
 
@@ -215,7 +215,7 @@ def test_a_qwen_20b_selection_freezes_the_latest_profile_with_its_size_and_steps
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "comfyui",
-        "model_profile": {"id": QWEN.profile_id, "version": 5},
+        "model_profile": {"id": QWEN.profile_id, "version": 6},
     }
     assert (record.width, record.height, record.steps) == (width, height, 32)
     assert record.negative_prompt == "blurry"
@@ -245,7 +245,7 @@ def test_qwen_20b_resets_a_step_count_outside_10_to_50_to_the_default(steps: int
     record = JobBuilderV2(time_fn=lambda: 1, id_fn=lambda: "audit-qwen").build_jobs(
         base_config=config
     )[0]
-    assert record.steps == 20
+    assert (record.steps, record.cfg_scale) == (8, 1.0)
 
 
 @pytest.mark.usefixtures("isolated_cwd")
@@ -261,7 +261,7 @@ def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_the_latest_prof
     result = runner.run_njr(record)
     assert result.success, result.error
     payload = client.payloads[0]
-    assert payload["extra_data"]["version"] == "1.4.0"
+    assert payload["extra_data"]["version"] == "1.5.0"
     assert payload["prompt"]["6"]["inputs"]["width"] == width
     assert payload["prompt"]["7"]["inputs"]["steps"] == 24
 

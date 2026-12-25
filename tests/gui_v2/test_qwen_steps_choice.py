@@ -1,4 +1,4 @@
-"""QWEN20-STEPS-CHOICE on the PC: Qwen-Image 20B offers fast (20 steps) or best (40); no other model changes."""
+"""QWEN20-STEPS-CHOICE on the PC: Qwen-Image 20B offers fast (8 steps), full (20) or best (40); no other model changes."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import pytest
 
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
+from src.image_backends.comfy_qwen_image_catalog import QWEN_IMAGE_LIGHTNING_8_STEP
 from src.image_backends.comfy_qwen_image_profile import install_qwen_structure_lookup
 from src.image_backends.qwen_step_choices import QWEN_IMAGE_20B_STEP_CHOICES
 
@@ -20,7 +21,7 @@ _QWEN_EVIDENCE = CompatibilityProfile(
     (),
     checkpoint_architecture="qwen_image_20b_fp8",
 )
-FAST, BEST = (label for _, label in QWEN_IMAGE_20B_STEP_CHOICES)
+FAST, FULL, BEST = (label for _, label in QWEN_IMAGE_20B_STEP_CHOICES)
 
 
 @pytest.fixture(autouse=True)
@@ -60,14 +61,18 @@ def test_qwen_20b_starts_fast_takes_best_and_goes_back(tk_root: tk.Tk) -> None:
         combo = panel._steps_choice.combo
         assert _shown(panel) == (True, False)
         assert (panel.steps_var.get(), combo.get(), tuple(combo["values"])) == (
-            20,
+            8,
             FAST,
-            (FAST, BEST),
+            (FAST, FULL, BEST),
         )
+        note = panel._steps_choice.note
+        assert note.grid_info() and note.cget("text") == QWEN_IMAGE_LIGHTNING_8_STEP.negative_note
+        _pick(panel, FULL)
+        assert panel.steps_var.get() == 20 and not note.grid_info()
         _pick(panel, BEST)
-        assert panel.steps_var.get() == 40
+        assert panel.steps_var.get() == 40 and not note.grid_info()
         _pick(panel, FAST)
-        assert panel.steps_var.get() == 20
+        assert panel.steps_var.get() == 8 and note.grid_info()
         _pick(panel, BEST)
         panel.model_var.set(SDXL)
         assert panel.steps_var.get() == 30 and _shown(panel) == (False, True)

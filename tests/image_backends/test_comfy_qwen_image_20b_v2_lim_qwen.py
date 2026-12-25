@@ -43,6 +43,9 @@ from src.image_backends.comfy_qwen_image_profile import (
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V5 as V5,
 )
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_20B_FP8_PROFILE_V6 as V6,
+)
 from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.model_policy import policy_for_profile
 
@@ -86,17 +89,17 @@ def _build(graph, *, negative: str = "", width: int = 1328, height: int = 1328, 
 def test_versions_are_published_side_by_side_and_v1_is_untouched() -> None:
     assert (V1.version, V2.version, V3.version, V4.version, V5.version) == (1, 2, 3, 4, 5)
     assert V1.profile_id == V2.profile_id == V3.profile_id == V4.profile_id == V5.profile_id
-    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V5
+    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V6
     # Fresh work freezes the latest; a stored reference resolves to exactly the version it names.
-    assert qwen_image_profile_for_model(MODEL) is V5
+    assert qwen_image_profile_for_model(MODEL) is V6
     assert qwen_image_profile_for_reference(V1.reference()) is V1
     assert qwen_image_profile_for_reference(V2.reference()) is V2
     assert qwen_image_profile_for_reference(V3.reference()) is V3
     assert resolve_model_profile({"image": {"model_profile": V1.reference()}}) is V1
     assert resolve_model_profile({"image": {"model_profile": V2.reference()}}) is V2
     assert qwen_image_profile_for_reference(V4.reference()) is V4
-    with pytest.raises(QwenImageProfileError, match="v1, v2, v3, v4, v5"):
-        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 6})
+    with pytest.raises(QwenImageProfileError, match="v1, v2, v3, v4, v5, v6"):
+        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 7})
     # v1's envelope is exactly what it was: the 1 MP set, 20 fixed steps, cfg 4, a negative prompt.
     assert V1.geometries == qwen._GEOMETRIES and V1.steps_range is None
     assert (V1.steps, V1.cfg_scale, V1.graph_version) == (20, 4.0, "1.0.0")
@@ -153,14 +156,14 @@ def test_v3_adds_the_four_three_sizes_after_the_card_sizes_and_keeps_the_default
 
 
 @pytest.mark.parametrize(("width", "height"), [*CARD_SIZES, *FOUR_THREE])
-def test_fresh_compile_freezes_v5_at_the_cards_sizes_and_the_four_three_sizes(
+def test_fresh_compile_freezes_v6_at_the_cards_sizes_and_the_four_three_sizes(
     width: int, height: int
 ) -> None:
     config = apply_qwen_image_compile_policy(
-        _config(width=width, height=height, negative_prompt="blurry")
+        _config(width=width, height=height, steps=20, negative_prompt="blurry")
     )
-    assert config["backend_options"]["image"]["model_profile"] == V5.reference()
-    assert resolve_model_profile(config["backend_options"]) is V5
+    assert config["backend_options"]["image"]["model_profile"] == V6.reference()
+    assert resolve_model_profile(config["backend_options"]) is V6
     stage = config["txt2img"]
     assert (stage["width"], stage["height"], stage["steps"]) == (width, height, 20)
     assert stage["negative_prompt"] == "blurry"  # kept, not cleared
@@ -273,7 +276,7 @@ def test_compile_keeps_an_admitted_step_count_and_resets_a_carried_one_outside_t
     kept = apply_qwen_image_compile_policy(_config(steps=35))
     assert kept["txt2img"]["steps"] == 35
     carried = apply_qwen_image_compile_policy({**_config(steps=150), "steps": 150})
-    assert carried["txt2img"]["steps"] == 20 and carried["steps"] == 20
+    assert carried["txt2img"]["steps"] == 8 and carried["steps"] == 8
     # A flat mirror that disagrees with the stage follows the stage (the stage value is what is dispatched).
     mirrored = apply_qwen_image_compile_policy({**_config(steps=30), "steps": 40})
     assert mirrored["txt2img"]["steps"] == 30 and mirrored["steps"] == 30
@@ -324,7 +327,7 @@ def test_the_policy_projects_the_card_sizes_and_a_selectable_steps_control() -> 
     assert policy.profile_ref == V2.reference()
     assert policy.control(CONTROL_STEPS).mode is ControlMode.CONFIGURABLE
     assert policy.control(CONTROL_GEOMETRY).allowed[0] == (1328, 1328)
-    assert "1664x928" in policy.note and "10-50" in policy.note
+    assert "1664x928" in policy.note and "10 to 50" in policy.note
     old = policy_for_profile(V1)
     assert (
         old.control(CONTROL_STEPS).mode is ControlMode.FIXED

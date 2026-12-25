@@ -95,7 +95,7 @@ def _finished(proposal_id: str) -> ExperimentView:
 
 
 @pytest.mark.parametrize(
-    ("kind", "values"), [(IDEOGRAM, [20, 12, 48]), (FLUX, [20, 40]), (QWEN20, [20, 40])]
+    ("kind", "values"), [(IDEOGRAM, [20, 12, 48]), (FLUX, [20, 40]), (QWEN20, [8, 20])]
 )
 def test_a_profile_with_step_choices_gets_a_steps_test_inside_them(kind, values):
     context = _case(kind)

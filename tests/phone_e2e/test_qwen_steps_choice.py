@@ -1,9 +1,10 @@
-"""QWEN20-STEPS-CHOICE in a real browser: a Qwen-Image 20B pack run offers fast or best in place of the Steps number."""
+"""QWEN20-STEPS-CHOICE in a real browser: a Qwen-Image 20B pack run offers fast, full or best in place of the Steps number."""
 
 from __future__ import annotations
 
 from playwright.sync_api import expect
 
+from src.image_backends.qwen_step_choices import QWEN_IMAGE_20B_STEP_CHOICES
 from tests.phone_e2e.harness import hook, wait_for
 from tests.phone_e2e.test_pack_model_settings import SDXL, SETTINGS, _setting
 from tests.phone_e2e.test_run_pack import (
@@ -14,16 +15,15 @@ from tests.phone_e2e.test_run_pack import (
     put_section,
 )
 
-FAST = "Fast (20 steps)"
-BEST = "Best (40 steps, about 1.8 times as long)"
+FAST, FULL, BEST = (label for _, label in QWEN_IMAGE_20B_STEP_CHOICES)
 CHOICES = {
-    "options": [{"value": 20, "label": FAST}, {"value": 40, "label": BEST}],
+    "options": [{"value": steps, "label": label} for steps, label in QWEN_IMAGE_20B_STEP_CHOICES],
     "checkpoints": [SDXL],  # stands for the Qwen-Image 20B checkpoint
     "current": False,
 }
 
 
-def test_best_sends_40_and_fast_sends_20(phone, gateway) -> None:
+def test_best_sends_40_and_fast_sends_8(phone, gateway) -> None:
     gateway.publish("one")
     publish_pack(gateway)
     put_section(gateway, "settings", {"sets": [RUN_SET]})
@@ -43,11 +43,11 @@ def test_best_sends_40_and_fast_sends_20(phone, gateway) -> None:
     _setting(phone, "model").select_option(SDXL)
     hook(phone, "core.adjust").click()
     steps = _setting(phone, "steps")
-    expect(steps.locator("option")).to_have_text(["As the PC has it", FAST, BEST])
+    expect(steps.locator("option")).to_have_text(["As the PC has it", FAST, FULL, BEST])
     steps.select_option(label=BEST)
     hook(phone, "create.row_tick").first.check()
     steps.select_option(label=FAST)
-    expect(steps).to_have_value("20")
+    expect(steps).to_have_value("8")
     steps.select_option(label=BEST)
     hook(phone, "create.go").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
