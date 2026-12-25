@@ -32,7 +32,11 @@ from src.app.batch_inbox.image_edits import (
     with_conditioning,
 )
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
-from src.app.batch_inbox.recipe_carried import check_carried
+from src.app.batch_inbox.recipe_carried import (
+    FACE_PASS_SECTION,
+    asks_face_pass,
+    check_carried,
+)
 from src.app.batch_inbox.schema import (
     CONTINUE_FIELD,
     OWNER_PLAN,
@@ -583,14 +587,17 @@ class ImageRecipePlanner:
         if intent.controlnet is not None:
             require_controlnet_model(intent.controlnet, self._controlnet_folder())
             txt2img[SLOT_FIELD], evidence = freeze_unit(intent.controlnet, model)
+        face_pass = asks_face_pass(profile, intent)
         config: dict[str, object] = {
             "txt2img": txt2img,
             "pipeline": {
                 "img2img_enabled": False,
-                "adetailer_enabled": False,
+                "adetailer_enabled": face_pass,
                 "upscale_enabled": False,
             },
         }
+        if face_pass:
+            config["adetailer"] = dict(FACE_PASS_SECTION)
         record = build_cli_njr(prompt=intent.prompt, config=config, batch_size=1, run_name=None)
         return with_conditioning(record, evidence) if evidence is not None else record
 

@@ -478,3 +478,29 @@ def test_a_recipe_with_a_source_is_an_img2img_reprocess_job(inbox, tmp_path) -> 
 
 def test_every_kind_has_a_distinct_planner_key() -> None:
     assert len({INTENT_EVAL_SUITE_RUN, INTENT_IMAGE_RECIPE, INTENT_VIDEO_WORKFLOW}) == 3
+
+
+@pytest.mark.parametrize("asked_by", ["intent", "recipe"])
+def test_a_batch_that_asks_for_the_face_pass_gets_it(inbox, asked_by) -> None:
+    saved = profile()
+    saved.phone_values = {"adetailer": True} if asked_by == "recipe" else {}
+    batch = recipe_batch(inbox, **({"face_pass": True} if asked_by == "intent" else {}))
+    planner = ImageRecipePlanner(lambda r, v: saved, lambda: ["juggernaut.safetensors"])
+
+    (record,) = planner.plan(batch, 0, batch.intents[0])
+
+    face = [stage for stage in record.stage_chain if stage.stage_type == "adetailer"]
+    assert len(face) == 1
+    assert face[0].extra["enable_hands_pass"] is False
+
+
+def test_no_face_pass_unless_asked_and_none_over_a_source(inbox) -> None:
+    saved = profile()
+    saved.phone_values = {}
+    batch = recipe_batch(inbox, face_pass=False)
+    planner = ImageRecipePlanner(lambda r, v: saved, lambda: ["juggernaut.safetensors"])
+    (record,) = planner.plan(batch, 0, batch.intents[0])
+    assert [stage.stage_type for stage in record.stage_chain] == ["txt2img"]
+
+    with pytest.raises(BatchRejected, match="new pictures"):
+        recipe_batch(inbox, face_pass=True, source=str(inbox.source))
