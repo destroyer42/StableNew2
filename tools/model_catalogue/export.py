@@ -29,7 +29,13 @@ def load_source(folder: Path) -> tuple[dict[str, Any], dict[str, Any], str]:
         data = folder
     ours: dict[str, Any] = {name: _read(data / f"{name}.json") for name in _OURS_FILES}
     facts = data / "qual_facts.json"
-    ours["qual_facts"] = (_read(facts) or {}).get("facts", []) if facts.is_file() else []
+    store = (_read(facts) or {}) if facts.is_file() else {}
+    ours["qual_facts"] = store.get("facts", [])
+    ours["recorded_ratings"] = store.get("ratings", [])
+    ours["recorded_features"] = store.get("features", [])
+    for name in ("matrix_features", "matrix_timings"):
+        path = data / f"{name}.json"
+        ours[name] = _read(path) if path.is_file() else {}
     theirs = _read(data / "duet_analysis.json")
     analysis = folder / "analysis.md"
     gaps = analysis.read_text(encoding="utf-8") if analysis.is_file() else ""
