@@ -28,8 +28,10 @@ from src.video.motion_alignment_preparation import (
     verify_aligned_dispatch,
 )
 from src.video.motion_alignment_support import (
+    OUTCOME_STALE,
     alignment_support,
     comfy_center_crop_offsets,
+    fallback_warning,
     resize_is_spatially_inert,
 )
 from src.video.video_workflow_njr_builder import PREPARED_MOTION_SOURCE_FIELD
@@ -434,3 +436,10 @@ def test_nothing_in_admission_imports_the_advisory_or_gui_layers():
     assert not any(name.startswith(("src.gui", "src.queue", "src.controller")) for name in imported)
     assert "src.video.motion_alignment_compatibility" not in imported
     assert "src.video.motion_source_readiness" not in imported
+
+
+def test_the_fallback_warning_says_why_and_has_words_when_no_reason_was_given():
+    assert fallback_warning(OUTCOME_STALE, "The picture changed.").why.startswith(
+        "The picture changed. "
+    )
+    assert fallback_warning(OUTCOME_STALE).why.startswith("The line-up was out of date. ")

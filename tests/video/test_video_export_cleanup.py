@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from PIL import Image
 
 from src.video import video_export
+from src.video.svd_errors import SVDExportError
 
 
 class _LockingCreator:
@@ -29,3 +31,12 @@ def test_export_video_mp4_survives_locked_scratch_frame(tmp_path, monkeypatch):
         if _LockingCreator.handle is not None:
             _LockingCreator.handle.close()
     assert result == out and out.read_bytes() == b"mp4"
+
+
+def test_an_export_of_no_images_is_refused_before_anything_is_made(tmp_path):
+    out = tmp_path / "clips" / "clip.mp4"
+    with pytest.raises(SVDExportError, match="No image paths"):
+        video_export.export_image_sequence_video(
+            image_paths=[], output_path=out, fps=16, creator=_LockingCreator()
+        )
+    assert not out.parent.exists()

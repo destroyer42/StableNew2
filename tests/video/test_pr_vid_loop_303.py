@@ -118,6 +118,12 @@ def test_invalid_requests_are_refused(mode: str, seconds: float, message: str) -
         build_loop_frames([0, 1, 2], mode=mode, extend_to_seconds=seconds, fps=7)
 
 
+@pytest.mark.parametrize("fps", [0, -8])
+def test_a_frame_rate_below_one_is_refused(fps: int) -> None:
+    with pytest.raises(ValueError, match="fps must be a positive integer"):
+        build_loop_frames([0, 1, 2], mode="none", extend_to_seconds=0, fps=fps)
+
+
 def test_the_whole_sequence_is_bounded_not_only_the_duration() -> None:
     with pytest.raises(ValueError, match=str(MAX_LOOP_FRAMES)):
         build_loop_frames(list(range(25)), mode="none", extend_to_seconds=60, fps=200)
