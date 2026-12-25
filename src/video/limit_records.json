@@ -3194,6 +3194,62 @@
     },
     {
       "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.15.0",
+      "runtime": "comfyui",
+      "requalify": "comfyui-0.48.2-2026-12-20",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_wan_a14b_svi_pro.py",
+        "date": "2026-12-24",
+        "kind": "offline_only",
+        "note": "VIDEO-05A: A14B with SVI 2.0 Pro conditioning and LoRAs; offline tests only, not run."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "The approved 1.0.0 frame policy; nothing has been run with the SVI 2.0 Pro graph.",
+            "ref": "src/video/workflow_catalog_wan_a14b_svi_pro.py"
+          },
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_a14b_svi_pro.py",
+            "date": "2026-12-24",
+            "kind": "offline_only",
+            "note": "VIDEO-05A: not run."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "V9",
+          "limit": "Two sizes only, 480x832 and 832x480, from the source picture's orientation; a previous latent file must be from a clip of the same size.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_a14b_svi_pro.py",
+            "date": "2026-12-24",
+            "kind": "offline_only",
+            "note": "VIDEO-05A: the approved 1.0.0 source preparation; the node refuses a latent of another size. Not run."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
       "id": "wan21_wanmove_i2v_v1",
       "version": "1.0.0",
       "runtime": "comfyui",
