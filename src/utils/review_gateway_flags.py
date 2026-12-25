@@ -105,6 +105,7 @@ RATING_PARTIAL: Final = "rating_partial"
 RATING_THUMBS: Final = "rating_thumbs"
 RATING_REFERENCE_THUMBS: Final = "rating_reference_thumbs"
 RECIPE_EXTRAS: Final = "recipe_extras"
+SETTING_SOURCES: Final = "setting_sources"
 STEP_CHOICES: Final = "step_choices"
 USE_PICTURE: Final = "use_picture"
 
@@ -209,6 +210,7 @@ ALL_FLAGS: Final = frozenset(
         RATING_THUMBS,
         RATING_REFERENCE_THUMBS,
         RECIPE_EXTRAS,
+        SETTING_SOURCES,
         STEP_CHOICES,
         USE_PICTURE,
     }

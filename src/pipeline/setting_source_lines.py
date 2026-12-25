@@ -29,11 +29,14 @@ from src.pipeline.unread_settings import LABELS as UNREAD_LABELS
 
 SHORT_LINES = 8
 NOT_RECORDED = "Source not recorded."
+#: What the settings of the Pipeline tab are called on the PC itself and on the phone.
+PC_PAGE = "the Pipeline page"
+PHONE_PAGE = "the PC's page"
 
 _WHERE: Mapping[str, str] = {
     PROGRAM: "the program",
     APP: "from the app's settings",
-    PAGE: "from the Pipeline page",
+    PAGE: "from {page}",
     PACK: "the pack",
     PACK_MODEL: "the pack, for this model",
     RECIPE: "the model's recipe",
@@ -45,7 +48,7 @@ _WHERE: Mapping[str, str] = {
 #: What the replaced value is introduced with. The program's own default is no news, so it has none.
 _WAS: Mapping[str, str] = {
     APP: "the app's settings say {}",
-    PAGE: "the Pipeline page says {}",
+    PAGE: "{page} says {}",
     PACK: "the pack says {}",
     PACK_MODEL: "the pack says {} for this model",
     RECIPE: "the model's recipe says {}",
@@ -105,7 +108,7 @@ def _value(name: str, value: Any) -> str:
     return str(value)
 
 
-def _line(name: str, source: Source, visible: bool) -> str:
+def _line(name: str, source: Source, visible: bool, page: str) -> str:
     label = _LABELS.get(name, name)
     if source.unused:
         by = "picture engine" if name in UNREAD_LABELS else "model"
@@ -119,13 +122,14 @@ def _line(name: str, source: Source, visible: bool) -> str:
         return f"{label} {names}: {tail}"
     if source.layer == DRAWN and name in ("seed", "matrix"):
         return f"{label}: {_WHERE[DRAWN]}"
-    line = f"{label} {_value(name, source.value)}: {_WHERE.get(source.layer, source.layer)}"
+    where = _WHERE.get(source.layer, source.layer).replace("{page}", page)
+    line = f"{label} {_value(name, source.value)}: {where}"
     was = _WAS.get(source.was_layer)
     if was is None or source.was in (None, ""):
         return line
-    if source.layer == RULES and source.was_layer == PAGE:
+    if source.layer == RULES and source.was_layer == PAGE and page == PC_PAGE:
         was = _WAS[CHANGED]
-    return f"{line} ({was.format(_value(name, source.was))})"
+    return f"{line} ({was.replace('{page}', page).format(_value(name, source.was))})"
 
 
 def _with_size(sources: Mapping[str, Source]) -> dict[str, Source]:
@@ -175,9 +179,11 @@ def _rank(source: Source) -> int | None:
 
 
 def source_lines(
-    maps: Sequence[Mapping[str, Source] | None], *, visible: bool = True
+    maps: Sequence[Mapping[str, Source] | None], *, visible: bool = True, page: str = PC_PAGE
 ) -> SourceLines:
-    """The lines for the previewed jobs, one map per job (``None``: its sources were not recorded)."""
+    """The lines for the previewed jobs, one map per job (``None``: its sources were not recorded).
+
+    ``page`` is what the reader calls the Pipeline tab's settings: ``PHONE_PAGE`` on the phone."""
 
     known = [_with_size(sources) for sources in maps if sources is not None]
     if not known:
@@ -189,7 +195,7 @@ def source_lines(
         found = [sources.get(name) for sources in known]
         first = next(source for source in found if source is not None)
         if all(source is not None and _agree(first, source) for source in found):
-            line, rank = _line(name, first, visible), _rank(first)
+            line, rank = _line(name, first, visible, page), _rank(first)
         else:
             ranks = [rank for source in found if source and (rank := _rank(source)) is not None]
             line = f"{_LABELS.get(name, name)}: differs per picture"
@@ -216,4 +222,11 @@ def source_lines(
     return SourceLines(tuple(short), tuple(full))
 
 
-__all__ = ["NOT_RECORDED", "SHORT_LINES", "SourceLines", "source_lines"]
+__all__ = [
+    "NOT_RECORDED",
+    "PC_PAGE",
+    "PHONE_PAGE",
+    "SHORT_LINES",
+    "SourceLines",
+    "source_lines",
+]

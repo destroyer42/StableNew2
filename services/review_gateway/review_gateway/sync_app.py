@@ -159,6 +159,7 @@ PAGE_LIMIT = 500
 #: ``rating_outlook`` (TO-RATE-FLOW): ``/sync/v1/rating-outlook``, why the phone has nothing to rate.
 #: ``rating_history`` (TO-RATE-HISTORY): ``/sync/v1/rating-history``, the PC's list of every set it ever sent.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
+#: ``setting_sources`` (UXM-05): an ``action_summary``'s ``settings_sources`` (what decided each setting of the run).
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

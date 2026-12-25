@@ -1,0 +1,37 @@
+{
+  "about": "UXM-05: what will run and what decided each setting, in the check before queueing.",
+  "gateway_features": [
+    "setting_sources"
+  ],
+  "definitions": {
+    "setting_sources": {
+      "description": "UXM-05: one line per setting with its value and what decided it, in the PC's own words; short is always shown, full on a press. Only on a check, never on an admitted receipt, and not part of revision. A list that did not fit ends with a line that says how many settings are missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "short",
+        "full"
+      ],
+      "properties": {
+        "short": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "full": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

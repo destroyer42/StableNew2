@@ -45,6 +45,7 @@ from src.app.phone_control.sections_packs import (
 )
 from src.app.phone_control.validate import SEED_MAX, SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
+from src.app.review_gateway_setting_lines import pack_sources
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
@@ -353,6 +354,8 @@ def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
 
 
 class RunPackHandler(ControlHandler):
+    explains = True
+
     def ready(
         self, context: ControlContext, request: ControlRequest | ActionRequest | None
     ) -> bool:
@@ -496,6 +499,7 @@ class RunPackHandler(ControlHandler):
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
             section_family=family,
+            explain=context.explain,
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -710,6 +714,7 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
+            sources=pack_sources(context.app, draft.sources) if context.explain else None,
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
