@@ -6,6 +6,7 @@ sync secret like every other sync route (S2).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 
 from starlette.concurrency import run_in_threadpool
@@ -62,6 +63,21 @@ def phone_rating_routes(ratings: RatingStore, session: Session) -> list[Route]:
         )
         return JSONResponse({"submission_id": submission_id, "state": state})
 
+    async def archive(request: Request) -> Response:
+        await session(request)
+        body = await read_json(request)
+        if body.keys() != {"archived"} or not isinstance(body["archived"], bool):
+            raise GatewayError(422, "invalid_record")
+        await run_in_threadpool(ratings.archive, request.path_params["task_id"], body["archived"])
+        return JSONResponse({"archived": body["archived"]})
+
+    async def history(request: Request) -> Response:
+        await session(request)
+        words, offset = request.query_params.get("q", ""), request.query_params.get("offset", "0")
+        if len(words) > 100 or not re.fullmatch(r"[0-9]{1,6}", offset):
+            raise GatewayError(422, "invalid_record")
+        return JSONResponse(await run_in_threadpool(ratings.history, words, int(offset)))
+
     async def media(request: Request) -> Response:
         await session(request)
         digest = request.path_params["sha256"]
@@ -79,6 +95,8 @@ def phone_rating_routes(ratings: RatingStore, session: Session) -> list[Route]:
         Route("/api/rating/tasks/{task_id}", task, methods=["GET"]),
         Route("/api/rating/tasks/{task_id}/answers", answers, methods=["POST"]),
         Route("/api/rating/tasks/{task_id}/submit", submit, methods=["POST"]),
+        Route("/api/rating/tasks/{task_id}/archive", archive, methods=["POST"]),
+        Route("/api/rating/history", history, methods=["GET"]),
         Route("/rating-media/{task_id}/{sha256}", media, methods=["GET"]),
     ]
 
@@ -98,6 +116,11 @@ def sync_rating_routes(ratings: RatingStore) -> list[Route]:
         body = await payload(request, "rating_outlook")
         await run_in_threadpool(ratings.set_outlook, body)
         return JSONResponse({"status": "ok"})
+
+    async def history(request: Request) -> Response:
+        body = await payload(request, "rating_history", limit=TASK_LIMIT)
+        held = await run_in_threadpool(ratings.add_history, body["rows"])
+        return JSONResponse({"held": held})
 
     async def media(request: Request) -> Response:
         digest = request.path_params["digest"]
@@ -138,6 +161,7 @@ def sync_rating_routes(ratings: RatingStore) -> list[Route]:
 
     return [
         Route("/sync/v1/rating-tasks", tasks, methods=["POST"]),
+        Route("/sync/v1/rating-history", history, methods=["POST"]),
         Route("/sync/v1/rating-outlook", outlook, methods=["POST"]),
         Route("/sync/v1/rating-media/{digest}", media, methods=["PUT", "HEAD"]),
         Route("/sync/v1/rating-submissions", submissions, methods=["GET"]),

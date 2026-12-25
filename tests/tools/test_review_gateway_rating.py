@@ -207,3 +207,34 @@ def test_a_refused_registration_exits_with_its_reason(tmp_path: Path, capsys) ->
     )
     assert code == 1
     assert "task_id" in capsys.readouterr().err
+
+
+def test_registering_warns_about_what_the_rater_cannot_see(
+    pairwise_folder: Path, tmp_path: Path, capsys
+) -> None:
+    (pairwise_folder / "HOW_TO_RATE.txt").write_text("Rate each pair.\n", encoding="utf-8")
+    folder = tmp_path / "registry"
+    args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
+
+    assert main([*args, "--task-id", "ck-bare"]) == 0
+    said = capsys.readouterr().err
+    assert "warning: 2 item(s) show no prompt: p01, p02" in said
+    assert "on purpose" in said
+
+    assert main(["--folder", str(folder), "withdraw", "ck-bare"]) == 0
+    assert main([*args, "--task-id", "ck-said", "--on-purpose", "a placeholder look"]) == 0
+    said = capsys.readouterr().err
+    assert "no prompt" in said and "--on-purpose" not in said
+    assert "On purpose in every picture: a placeholder look" in _only(folder).data["instructions"]
+
+
+def test_a_complete_set_and_a_question_give_no_warning(
+    pairwise_folder: Path, tmp_path: Path, capsys
+) -> None:
+    folder = tmp_path / "registry"
+    args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
+    assert main([*args, "--task-id", "ck-ab", "--on-purpose", "none"]) == 0
+    question = ["choice", "--task-id", "owner-q1", "--title", "t", "--question", "q"]
+    options = ["--option", "a=A", "--option", "b=B"]
+    assert main(["--folder", str(folder), *question, *options]) == 0
+    assert "warning" not in capsys.readouterr().err

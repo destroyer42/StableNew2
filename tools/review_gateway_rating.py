@@ -57,7 +57,7 @@ from src.video.video_eval_rubric import (
     OVERALL_COLUMN,
     SCORE_DIMENSIONS,
 )
-from tools.rating_inbox import write_sidecar
+from tools.rating_inbox import OUTCOME_LIMIT, write_outcome, write_sidecar
 
 _PAIR_LABELS = {
     "fidelity_better": "Looks like the source",
@@ -396,6 +396,11 @@ def _parser() -> argparse.ArgumentParser:
         sub.add_argument("--package", default="", help="the work package this set decides")
         sub.add_argument("--report", default="", help="the report file")
         sub.add_argument("--score-command", default="", help="the scoring command (kept as text)")
+        sub.add_argument(
+            "--on-purpose",
+            default="",
+            help="what every picture has on purpose (a LoRA's look, a trigger word), or: none",
+        )
         sub.add_argument("--pass-rule", default="", help="what passes (text)")
     commands.add_parser("list")
     commands.add_parser("withdraw").add_argument("task_id")
@@ -450,6 +455,13 @@ def _record_outcomes(args: argparse.Namespace) -> int:
             failed += 1
             continue
         print(f"{task_id}: {result.message}")
+        if not args.dry_run:
+            # TO-RATE-HISTORY: a sentence somebody wrote by hand is kept.
+            said = sitting_outcomes.describe(result.outcome.document)[:OUTCOME_LIMIT]
+            try:
+                write_outcome(args.folder, task_id, said, replace=False)
+            except (OSError, ValueError) as error:
+                print(f"{task_id}: the History has no outcome: {error}", file=sys.stderr)
     return 1 if failed else 0
 
 
@@ -471,6 +483,37 @@ def sitting_status(folder: Path, task_id: str) -> str:
     except (OSError, ValueError):
         return "not sent yet"
     return str(state.get("status", "not sent yet"))
+
+
+def _say_on_purpose(data: dict[str, Any], what: str) -> None:
+    """``--on-purpose``: one more line of the set's instructions, which the phone shows above it."""
+
+    if not what.strip():
+        return
+    if what.strip().casefold() == "none":
+        line = "Nothing was put in every picture on purpose."
+    else:
+        line = f"On purpose in every picture: {what.strip()}"
+    data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
+
+
+def context_warnings(data: dict[str, Any]) -> list[str]:
+    """RATING-SET-CONTEXT: what a person cannot see from the set itself. A question without pictures needs neither."""
+
+    shown = [item for item in data["items"] if item.get("clips")]
+    if not shown:
+        return []
+    found = []
+    bare = [str(item["item_id"]) for item in shown if not str(item.get("context") or "").strip()]
+    if bare:
+        names = ", ".join(bare[:5]) + (f" and {len(bare) - 5} more" if len(bare) > 5 else "")
+        found.append(f"{len(bare)} item(s) show no prompt: {names}")
+    if "on purpose" not in str(data.get("instructions") or "").casefold():
+        found.append(
+            "the set does not say what every picture has on purpose, such as a LoRA's look or trigger "
+            "word (--on-purpose TEXT, or --on-purpose none)"
+        )
+    return found
 
 
 def _sidecar(args: argparse.Namespace, data: dict[str, Any]) -> None:
@@ -541,11 +584,14 @@ def main(argv: list[str] | None = None) -> int:
             data = choice_set(args)
         if args.order is not None and not args.prepared:
             raise RatingSpecError("--order goes with --prepared")
+        _say_on_purpose(data, args.on_purpose)
         path = register_rating_task(data, args.folder, prepared=args.prepared, order=args.order)
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
         print(f"review_gateway_rating: {error}", file=sys.stderr)
         return 1
+    for warning in context_warnings(data):
+        print(f"warning: {warning}", file=sys.stderr)
     word = "prepared" if args.prepared else "registered"
     print(f"{word} {data['task_id']} ({data['kind']}, {len(data['items'])} item(s)): {path}")
     return 0
