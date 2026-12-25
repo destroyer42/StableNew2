@@ -213,7 +213,7 @@ function macHold(hold) {
   ]);
 }
 
-// One tap, with an Undo (hold.js); ``done`` runs once the PC has answered the cancel.
+// One tap, with an Undo (hold.js); ``done`` runs once the cancel has ended, whichever way.
 const cancelHeld = (job) =>
   holdCancel(job, { send: (done) => ask("cancel", job.job, undefined, false, undefined, undefined, done), redraw: draw });
 
@@ -345,7 +345,7 @@ function queueNodes(kept, line, rows) {
     pause,
     twoSlots(queue.two_slots, button),
     ...rows,
-    ...leftCancels(queue, { cancel: cancelHeld, redraw: draw }),
+    ...leftCancels(queue, { cancel: cancelHeld, redraw: draw, off: busy || away() }),
     ...waiting(queue),
     ...inboxBatches(queue),
     ...finished(queue.finished),

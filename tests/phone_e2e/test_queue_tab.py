@@ -314,7 +314,20 @@ def test_a_held_cancel_is_asked_at_once_when_the_app_is_hidden(phone, gateway) -
     confirm = next_request(phone, gateway)
     assert params(confirm)[1]["step"] == "confirm"
     answer(gateway, confirm, "Cancel a waiting job")
-    # The PC has answered: nothing is left to tell at the next visit.
+    # Nobody saw how it ended: the note stays, and the next visit drops it or shows it, as the queue then says.
+    phone.wait_for_timeout(1500)
+    assert phone.evaluate(NOTED) is not None
+
+
+def test_a_held_cancel_that_ends_on_a_page_in_view_leaves_no_note(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    cancel_of(phone, 1).click()
+    assert phone.evaluate(NOTED) is not None
+    prepare = wait_for(lambda: controls(gateway), what="the cancel", timeout=12, page=phone)[0]
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    answer(gateway, confirm, "Cancel a waiting job")
     wait_for(lambda: phone.evaluate(NOTED) is None, what="the note to go", page=phone)
 
 
@@ -328,7 +341,7 @@ def test_a_cancel_the_app_was_left_during_is_shown_at_the_next_visit(phone, gate
     for record in controls(gateway):
         answer(gateway, record, "Cancel a waiting job")
     phone.goto(gateway.url)
-    phone.locator("#tabs a", has_text="Queue").click()
+    phone.locator("#tabs a[href='#/queue']").click()
 
     left = hook(phone, "queue.cancel-left")
     expect(left).to_contain_text("was not finished before the app was left")
@@ -357,7 +370,7 @@ def test_a_left_cancel_can_be_let_go_and_is_dropped_when_the_job_no_longer_waits
     body = ordered()
     publish(gateway, {**body, "queued": body["queued"][:2], "queued_total": 2})
     phone.goto(gateway.url)
-    phone.locator("#tabs a", has_text="Queue").click()
+    phone.locator("#tabs a[href='#/queue']").click()
 
     left = hook(phone, "queue.cancel-left")
     expect(left).to_have_count(1)
