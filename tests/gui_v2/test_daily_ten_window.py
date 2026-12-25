@@ -123,3 +123,19 @@ def test_an_empty_window_says_why_no_other_set_is_there(tk_root, rig: Rig) -> No
     _settle(window)
     assert window.status_var.get() == "Nothing to rate now. Other sets: No set is prepared."
     window.destroy()
+
+
+def test_the_prompt_stands_beside_the_picture_and_sfw_hides_it(tk_root, rig: Rig) -> None:
+    rig.add(1, prompt="a lighthouse at dusk")
+    hidden = [False]
+    window = DailyTenWindow(tk_root, rig.daily, sfw=lambda: hidden[0])
+    _settle(window)
+    assert window.asked_text.get("1.0", "end-1c") == "Prompt: a lighthouse at dusk"
+    assert window.asked_frame.winfo_manager() == "pack"
+    assert str(window.asked_text.cget("state")) == "disabled"
+    hidden[0] = True
+    window.reload()
+    _settle(window)
+    assert window.asked_text.get("1.0", "end-1c") == ""
+    assert window.asked_frame.winfo_manager() == ""
+    window.destroy()

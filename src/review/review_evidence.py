@@ -35,6 +35,7 @@ from src.review.review_metadata_service import (
     ReviewMetadataService,
     ReviewMetadataStampResult,
 )
+from src.utils.embedding_prompt_utils import without_comfy_embedding_prefix
 from src.utils.image_metadata import (
     extract_embedded_metadata,
     resolve_model_vae_fields,
@@ -42,6 +43,8 @@ from src.utils.image_metadata import (
 )
 
 log = logging.getLogger(__name__)
+
+_FINISHING_STAGES = frozenset({"adetailer", "upscale"})
 
 RATING_KIND = "review_tab_feedback"
 RATING_SOURCE = "review_tab"
@@ -279,10 +282,30 @@ def revise_image_rating(
     return record
 
 
-def image_settings(path: Path) -> dict[str, Any]:
-    """The generation settings in a picture's own metadata (``{}`` when it has none)."""
+def image_settings_and_prompt(path: Path) -> tuple[dict[str, Any], str]:
+    """A picture's generation settings and the prompt it was made from, in one read (``{}`` and ``""`` without them)."""
 
-    return _settings_from_image_metadata(_image_metadata(path))
+    metadata = _image_metadata(path)
+    return _settings_from_image_metadata(metadata), _picture_prompt(metadata)
+
+
+def _picture_prompt(metadata: dict[str, Any]) -> str:
+    """The sent prompt of the stage that made the picture: a face pass or an upscale after it records its own words."""
+
+    manifest = _section(metadata.get("stage_manifest"))
+    history = metadata.get("stage_history")
+    earlier = (
+        [entry for entry in history if isinstance(entry, dict)] if isinstance(history, list) else []
+    )
+    for entry in (manifest, *reversed(earlier)):
+        if str(_first(entry.get("stage"), metadata.get("stage")) or "") in _FINISHING_STAGES:
+            continue
+        found = _first(entry.get("final_prompt"), entry.get("prompt"))
+        if found:
+            return without_comfy_embedding_prefix(str(found)).strip()
+    if str(_first(manifest.get("stage"), metadata.get("stage")) or "") == "adetailer":
+        return ""  # only the words of the face pass are recorded
+    return resolve_prompt_fields(metadata)[0].strip()
 
 
 def image_source_job(path: Path) -> str:
@@ -1236,7 +1259,7 @@ __all__ = [
     "build_inspection_cleared_record",
     "build_inspection_record",
     "build_review_rating_record",
-    "image_settings",
+    "image_settings_and_prompt",
     "clear_inspection",
     "file_sha256",
     "lookup_disposition",

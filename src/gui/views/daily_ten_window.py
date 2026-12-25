@@ -17,7 +17,7 @@ from typing import Any
 from PIL import Image, ImageOps, ImageTk
 
 from src.gui.help_tooltip import attach_help
-from src.gui.theme_v2 import apply_toplevel_theme
+from src.gui.theme_v2 import apply_toplevel_theme, style_text_widget
 from src.learning.daily_ten import DailyTen, DayItem, DayView
 from src.review.review_scores import OVERALL
 from src.utils.thread_registry import get_thread_registry
@@ -50,7 +50,8 @@ class DailyTenWindow(tk.Toplevel):
     ) -> None:
         super().__init__(master)
         self.title("Today's ten")
-        self.geometry(f"700x{min(860, self.winfo_screenheight() - 96)}")
+        width = min(980, self.winfo_screenwidth() - 40)
+        self.geometry(f"{width}x{min(860, self.winfo_screenheight() - 96)}")
         apply_toplevel_theme(self)
         self._daily, self._busy, self._sfw = daily, busy, sfw
         self._phone_sets, self._why = phone_sets, ""
@@ -91,8 +92,18 @@ class DailyTenWindow(tk.Toplevel):
         self.form = ttk.Frame(self, padding=8)
         self.form.pack(side="bottom", fill="x")
         self.note_var = tk.StringVar(self)
-        self.picture = ttk.Label(self, anchor="center")
-        self.picture.pack(fill="both", expand=True, padx=8, pady=8)
+        body = ttk.Frame(self, padding=8)
+        body.pack(fill="both", expand=True)
+        self.asked_frame = ttk.Frame(body, padding=(8, 0, 0, 0))
+        ttk.Label(self.asked_frame, text="What was asked").pack(anchor="w")
+        self.asked_text = tk.Text(self.asked_frame, width=34, height=4, wrap="word")
+        style_text_widget(self.asked_text)
+        scroll = ttk.Scrollbar(self.asked_frame, command=self.asked_text.yview)
+        self.asked_text.configure(yscrollcommand=scroll.set, state="disabled")
+        scroll.pack(side="right", fill="y")
+        self.asked_text.pack(side="left", fill="both", expand=True)
+        self.picture = ttk.Label(body, anchor="center")
+        self.picture.pack(side="left", fill="both", expand=True)
         self.bind("<Destroy>", self._on_destroy, add="+")
         self.reload()
 
@@ -164,6 +175,7 @@ class DailyTenWindow(tk.Toplevel):
         self._scores = {}
         self.note_var.set("")
         item = self._item()
+        self._show_asked(item.asked if item is not None and not self._sfw() else "")
         if item is None:
             self.picture.configure(image="", text="")
             text = "Nothing to rate now." if view.enabled else "The daily set is off."
@@ -182,6 +194,18 @@ class DailyTenWindow(tk.Toplevel):
         if not item.rated:
             self._build_form(view)
         self._buttons()
+
+    def _show_asked(self, text: str) -> None:
+        """The prompt beside the picture. A set made before prompts were kept has none, and SFW mode hides it too."""
+
+        self.asked_text.configure(state="normal")
+        self.asked_text.delete("1.0", "end")
+        self.asked_text.insert("1.0", text)
+        self.asked_text.configure(state="disabled")
+        if text:
+            self.asked_frame.pack(side="right", fill="y", before=self.picture)
+        else:
+            self.asked_frame.pack_forget()
 
     def _build_form(self, view: DayView) -> None:
         for row, (name, label) in enumerate(view.criteria):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
@@ -14,13 +15,25 @@ from src.utils.image_metadata import build_contract_kv, write_image_metadata
 
 
 def picture(
-    path: Path, number: int, *, model: str = "common.safetensors", sampler: str = "Euler a"
+    path: Path,
+    number: int,
+    *,
+    model: str = "common.safetensors",
+    sampler: str = "Euler a",
+    prompt: str = "a red teapot on a table",
+    face_words: str = "",
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (16, 16), (number % 256, number // 256, 90)).save(path)
     config = {"sampler_name": sampler, "scheduler": "Karras", "steps": 20, "model": model}
-    payload = {"stage": "txt2img", "stage_manifest": {"stage": "txt2img", "config": config}}
-    kv = build_contract_kv(payload, job_id="job", run_id="run", stage="txt2img")
+    made: dict[str, Any] = {"stage": "txt2img", "config": config}
+    if prompt:
+        made |= {"original_prompt": "the words before", "final_prompt": prompt}
+    payload: dict[str, Any] = {"stage": "txt2img", "stage_manifest": made}
+    if face_words:
+        face = {"stage": "adetailer", "config": config, "final_prompt": face_words}
+        payload = {"stage": "adetailer", "stage_manifest": face, "stage_history": [made]}
+    kv = build_contract_kv(payload, job_id="job", run_id="run", stage=payload["stage"])
     assert write_image_metadata(path, kv)
     return path
 

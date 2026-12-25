@@ -52,6 +52,7 @@ def test_the_days_set_reaches_the_phone_once_and_never_while_a_job_runs(both: Bo
     [task] = both.env.tasks()
     assert (task["state"], task["total"]) == ("open", 10)
     shown = json.dumps(both.env.task(task["task_id"]))
+    assert shown.count("Prompt: a red teapot on a table") == 10
     for secret in (".png", str(both.rig.output), "common", "Euler"):
         assert secret not in shown, secret
 
