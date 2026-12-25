@@ -1,4 +1,4 @@
-"""QWEN20-STEPS-CHOICE: which checkpoints offer the two step choices, and the steps a job keeps."""
+"""QWEN20-STEPS-CHOICE: which checkpoints offer the step choices, and the steps a job keeps."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def qwen_20b_known():
 
 
 def test_only_qwen_image_20b_offers_the_choice() -> None:
-    assert [value for value, _ in step_choices_for_model(QWEN)] == [20, 40]
+    assert [value for value, _ in step_choices_for_model(QWEN)] == [8, 20, 40]
     assert step_choices_for_model("qwen_image_2.1_int8_convrot.safetensors") == ()
     assert step_choices_for_model(SDXL) == step_choices_for_model("") == ()
 
@@ -38,7 +38,7 @@ def test_the_phone_section_names_the_checkpoints_and_the_pc_current_one() -> Non
     body = pack_settings.step_choices(resources, SimpleNamespace(host=host))
 
     assert body["checkpoints"] == [named[QWEN]]
-    assert [option["value"] for option in body["options"]] == [20, 40]
+    assert [option["value"] for option in body["options"]] == [8, 20, 40]
     assert body["current"] is True
     validate_def(body, "section_body_step_choices")
     none = pack_settings.step_choices({"models": [SDXL]}, None)

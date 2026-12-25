@@ -14,6 +14,7 @@ from src.image_backends.model_policy import (
     LORA_POLICY_ZIMAGE_PINNED,
     SDXL_RUN_EVIDENCE,
     ControlMode,
+    ControlPolicy,
     ModelPolicy,
 )
 from src.image_backends.model_policy_lora import assess_lora_selection
@@ -28,6 +29,14 @@ from src.learning.variable_metadata import (
 def variable_name(value: str) -> str:
     meta = get_variable_metadata(value) or get_variable_by_internal_name(value)
     return meta.name if meta else ""
+
+
+def _step_rule(control: ControlPolicy) -> dict[str, Any]:
+    """A fixed value that follows the step count; absent for every other control, so old contexts stay equal."""
+
+    if control.at_steps is None:
+        return {}
+    return {"at_steps": control.at_steps, "other_value": control.other_value}
 
 
 def policy_context(policy: ModelPolicy, model: str, stage: str) -> dict[str, Any]:
@@ -51,6 +60,7 @@ def policy_context(policy: ModelPolicy, model: str, stage: str) -> dict[str, Any
                     "mode": policy.control(name, stage).mode.value,
                     "value": policy.control(name, stage).value,
                     "allowed": list(policy.control(name, stage).allowed),
+                    **_step_rule(policy.control(name, stage)),
                 }
                 for name in (*LEARNING_VARIABLES, "geometry")
             },

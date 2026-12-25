@@ -741,14 +741,14 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_20b_fp8",
-      "version": 5,
+      "version": 6,
       "runtime": "comfyui",
       "requalify": "comfyui-0.48.2-2026-12-20",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
         "kind": "offline_only",
-        "note": "The cited record is offline; the 20B model has since run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05) without a run."
+        "note": "The cited record is offline; the 20B model has since run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05) without a run. 8 steps became the default on 2026-12-24 after a blind owner rating against 20 steps (8 prompts, same seeds: better on 3, worse on 1, same on 4), at 1328x1328 without other LoRAs only."
       },
       "limits": [
         {
@@ -779,7 +779,7 @@
             "reason": "^size NxN is not one of the supported sizes"
           }
         },
-        {"id": "Q4", "limit": "Euler / Simple and shift 3.1 fixed; steps selectable 10 to 50 (default 20, the ComfyUI template; the card example uses 50).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q4", "limit": "Euler / Simple fixed; 8 steps (the default: CFG 1, shift 3, the pinned Lightning LoRA, no negative prompt) or 10 to 50 steps (CFG 4, shift 3.1).", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",
           "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^variation seeds are unsupported"},

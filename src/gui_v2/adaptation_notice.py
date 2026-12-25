@@ -72,6 +72,30 @@ def manifest_from_effective_configuration(evidence: Mapping[str, Any] | None) ->
     return {"operations": operations}
 
 
+_NEGATIVE_CODES = ("negative_prompt_dropped_unsupported", "global_negative_not_applied")
+
+
+def _negative_reason(operation: Mapping[str, Any]) -> str:
+    details = operation.get("details")
+    if operation.get("code") not in _NEGATIVE_CODES or not isinstance(details, Mapping):
+        return ""
+    return str(details.get("reason") or "").rstrip(".")
+
+
+def negative_left_out(job: Any) -> str:
+    """Why this compiled job leaves its negative words out, when its own settings decide it; else ``""``."""
+
+    metadata = getattr(job, "extra_metadata", None) or {}
+    manifest = metadata.get("prompt_adaptation") or manifest_from_effective_configuration(
+        metadata.get("effective_configuration")
+    )
+    operations = manifest.get("operations") if isinstance(manifest, Mapping) else None
+    for operation in operations or ():
+        if isinstance(operation, Mapping) and (reason := _negative_reason(operation)):
+            return f"{reason}."
+    return ""
+
+
 def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
     """One short line for a ``prompt_adaptation`` manifest, or ``""`` when nothing was adapted."""
 
@@ -115,7 +139,7 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
             cause = str(details.get("cause") or "") if isinstance(details, Mapping) else ""
             lora_notes.append(_LORA_LEFT_OUT.get(cause, _LORA_LEFT_OUT["model_not_named"]))
             continue
-        phrase = _PHRASES.get(code)
+        phrase = _negative_reason(operation) or _PHRASES.get(code)
         if phrase and phrase not in phrases:
             phrases.append(phrase)
     if settings:
@@ -155,6 +179,7 @@ def job_notice(job: Any) -> str:
 
 __all__ = [
     "job_notice",
+    "negative_left_out",
     "compact_adaptation_notice",
     "manifest_from_effective_configuration",
     "preview_warning_notice",

@@ -30,7 +30,7 @@ from tools.qualification.limits_item5 import results as results_mod
 
 pytestmark = pytest.mark.tool_nightly
 
-PLAN_DIGEST = "e01a7559deec0108500d79592c8e304771b1c3d7bfadb915e1f571c62cf916de"
+PLAN_DIGEST = "09b73e8707732f26c3482f3ddcca30a35c0f5105625daa82cf8e2e5778eb9d11"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}
     for key in ("ideogram4", "qwen20", "qwen21", "qwen21_turbo")

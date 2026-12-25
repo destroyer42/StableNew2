@@ -148,6 +148,22 @@ class ControlPolicy:
     offered: tuple[Any, ...] = ()
     #: ... and the rule a typed size must satisfy (``size_range.SizeRange``).
     size_rule: Any = None
+    #: ``value`` holds only at this step count and ``other_value`` at every other one (a fast recipe's CFG).
+    at_steps: int | None = None
+    other_value: Any = None
+
+    def value_at(self, steps: Any) -> Any:
+        """The fixed value a job with ``steps`` runs."""
+
+        return self.value if self.at_steps in (None, steps) else self.other_value
+
+    @property
+    def value_text(self) -> str:
+        """The fixed value in words, with the step count it depends on."""
+
+        if self.at_steps is None:
+            return str(self.value)
+        return f"{self.value:g} at {self.at_steps} steps, {self.other_value:g} at other step counts"
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +175,8 @@ class FeaturePolicy:
     compatibility_policy: str = ""
     #: Empty means every model-supported stage; otherwise support is stage-local.
     stages: tuple[str, ...] = ()
+    #: Why this job cannot use the feature, when its own settings decide it (few steps). Display only.
+    reason: str = ""
 
     @property
     def supported(self) -> bool:

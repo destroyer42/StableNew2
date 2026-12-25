@@ -68,6 +68,39 @@ def _selected_model(config: dict[str, Any]) -> str | None:
     return None
 
 
+def _global_negative_applies(config: dict[str, Any]) -> bool:
+    """Whether stored global negative terms would reach this job."""
+
+    if not has_frozen_global_prompt_policy(config):
+        return False
+    applies = bool((config.get("pipeline") or {}).get(GLOBAL_NEGATIVE_STAGE_FLAGS[0], True))
+    return applies and bool(str(config.get("global_negative_prompt") or "").strip())
+
+
+def _unused_negative(config: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    """The notice that a Qwen-Image 20B job's step count leaves its negative words out (never their content)."""
+
+    from src.image_backends.comfy_qwen_image_profile import unused_negative_note
+    from src.prompting.prompt_adaptation import (
+        EFFECT_DROPPED,
+        OP_NEGATIVE_DROPPED,
+        SCOPE_NEGATIVE,
+        AdaptationOperation,
+    )
+
+    note = unused_negative_note(config)
+    if not note:
+        return ()
+    sections = [item for item in (config, config.get("txt2img")) if isinstance(item, dict)]
+    own = any(str(section.get("negative_prompt") or "").strip() for section in sections)
+    if not own and not _global_negative_applies(config):
+        return ()
+    operation = AdaptationOperation(
+        OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {"reason": note}
+    )
+    return (operation.to_dict(),)
+
+
 def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     """Prepare one merged generic configuration for its exact profile (in place on the supplied copy)."""
 
@@ -78,7 +111,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
         drop_unsupported_seed_variation(config, swapped)
-        return EffectiveProfileConfig(config, tuple(swapped))
+        return EffectiveProfileConfig(config, tuple(swapped), operations=_unused_negative(config))
     status = ""
     if has_frozen_global_prompt_policy(config):
         terms = str(config.get("global_positive_prompt") or "").strip()
@@ -89,12 +122,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
             status = "not_applied"
     else:
         terms, enabled = "", False
-    negative_status = ""
-    if has_frozen_global_prompt_policy(config):
-        pipeline = config.get("pipeline") or {}
-        applies = bool(pipeline.get(GLOBAL_NEGATIVE_STAGE_FLAGS[0], True))
-        if str(config.get("global_negative_prompt") or "").strip() and applies:
-            negative_status = "omitted"
+    negative_status = "omitted" if _global_negative_applies(config) else ""
     changes: list[dict[str, Any]] = []
     operations: tuple[dict[str, Any], ...] = ()
     sections = [item for item in (config, config.get("txt2img")) if isinstance(item, dict)]
