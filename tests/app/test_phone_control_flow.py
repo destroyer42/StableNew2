@@ -410,6 +410,7 @@ LANDED = {
     "character_pictures",
     "character_reference",
     "character_angles",
+    "lora_labels",
 }
 
 

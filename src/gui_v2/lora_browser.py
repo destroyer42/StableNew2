@@ -15,6 +15,7 @@ from src.image_backends.forge_klein_lora import (
     classify_lora_fit,
     unavailable_decision,
 )
+from src.image_backends.lora_labels import label_of, names_another_family
 from src.image_backends.model_policy import EVIDENCE_REGISTRY, ModelPolicy
 from src.image_backends.model_policy_lora import assess_lora_selection, lora_off_sentence
 from src.utils.lora_scanner import LoRAResource
@@ -154,6 +155,9 @@ def project_adapter(
                 status = "Possibly compatible — family evidence only; pair not physically qualified"
             elif family in _KNOWN_FAMILIES and policy.family in _KNOWN_FAMILIES:
                 status, unfit = "Incompatible family evidence", UNFIT_OTHER_MODEL
+        elif policy.family in _KNOWN_FAMILIES and names_another_family(record, policy.family):
+            # Labels the registry has no family for: a Z-Image or Wan LoRA is not an SDXL one.
+            status, unfit = "Incompatible family evidence", UNFIT_OTHER_MODEL
     if profile and profile.status is CompatibilityStatus.CONFLICTING:
         family, status = "Conflicting model-family evidence", "Unknown / conflicting metadata"
     if resource.errors:
@@ -162,6 +166,16 @@ def project_adapter(
         # Filename hints remain observable in the registry; they cannot decide a pairing here.
         status = "Unknown / unverified compatibility (filename hint only)"
     return AdapterProjection(family, status, sources, unfit, reason)
+
+
+def unlabelled_loras(resources: Iterable[LoRAResource]) -> list[str]:
+    """The names a menu lists under "No label yet": readable files that name no model."""
+
+    return [
+        item.name
+        for item in resources
+        if item.record is not None and label_of(item.record, item.path).missing
+    ]
 
 
 def menu_loras(

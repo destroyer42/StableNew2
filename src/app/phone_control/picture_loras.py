@@ -21,6 +21,7 @@ from typing import Any, Final
 
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
+from src.generation_profiles.lora_lookup import DESK
 from src.image_backends.forge_klein_lora import LoraTag, extract_lora_tags
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.picker_order import in_picker_order
@@ -58,6 +59,7 @@ class Inventory:
 
 _LOCK = threading.Lock()
 _LAST: list[tuple[float, Inventory]] = []
+_LABELS: list[int] = [0]  # ``DESK.changes`` when ``_LAST`` was read: a new label ends it at once
 
 
 def _scan() -> Inventory:
@@ -73,7 +75,8 @@ def inventory(*, fresh: bool = False) -> Inventory | None:
 
     with _LOCK:
         now = time.monotonic()
-        if _LAST and not fresh and now - _LAST[0][0] < SCAN_SECONDS:
+        labels = DESK.changes
+        if _LAST and not fresh and labels == _LABELS[0] and now - _LAST[0][0] < SCAN_SECONDS:
             return _LAST[0][1]
         try:
             found = _scan()
@@ -81,6 +84,7 @@ def inventory(*, fresh: bool = False) -> Inventory | None:
             log.debug("The LoRA list could not be read (%s)", type(error).__name__)
             return None
         _LAST[:] = [(now, found)]
+        _LABELS[0] = labels
         return found
 
 
@@ -196,7 +200,15 @@ def _sections(context: ControlContext) -> tuple[Section, ...]:
 
 
 def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
-    return (SectionSource(lambda: _sections(context), BUILD_SECONDS, feature=FEATURE),)
+    seen = [-1]
+
+    def build() -> tuple[Section, ...]:
+        seen[0] = DESK.changes
+        return _sections(context)
+
+    return (
+        SectionSource(build, BUILD_SECONDS, due=lambda: DESK.changes != seen[0], feature=FEATURE),
+    )
 
 
 # -- the check -----------------------------------------------------------------------------------------------------
