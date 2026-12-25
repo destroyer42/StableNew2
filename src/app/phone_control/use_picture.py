@@ -16,6 +16,7 @@ import hashlib
 import logging
 from collections import OrderedDict
 from collections.abc import Mapping
+from operator import itemgetter
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -35,6 +36,7 @@ from src.app.review_gateway_protocol import ActionInput
 from src.conditioning.reference_map.contracts import MapRequest, PreparedMap, ReferenceMapError
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -174,7 +176,10 @@ class UsePictureHandler(ControlHandler):
             FEATURE,
             {
                 "tools": tools,
-                "models": [{"id": key, "label": _label(name)} for key, name in models.items()],
+                "models": in_picker_order(
+                    [{"id": key, "label": _label(name)} for key, name in models.items()],
+                    key=itemgetter("label"),
+                ),
             },
         )
 
@@ -467,7 +472,9 @@ def _form(
 
     limit = ranges.MAX_PROMPT
     positive = entry("positive", "What the new picture shows", "text", max_length=limit)
-    choices = [choice_entry(key, _label(name)) for key, name in models.items()]
+    choices = in_picker_order(
+        [choice_entry(key, _label(name)) for key, name in models.items()], key=itemgetter("label")
+    )
     settings = [
         entry("tool", "Tool", "fixed", default=tool),
         {**positive, "value": prompt_edit.shown_words(recorded, limit)},

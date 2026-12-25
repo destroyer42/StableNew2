@@ -21,7 +21,7 @@ from PIL import Image
 from src.app.phone_control import clips
 from src.app.phone_control.plan import ControlContext
 from src.app.phone_control.sections import settings_section
-from src.app.phone_control.sections_engines import engines_section
+from src.app.phone_control.sections_engines import engines_section, shown_engines
 from src.app.review_gateway_protocol import parse_record
 from src.app.review_gateway_publish import job_batch_reader
 from src.app.review_gateway_store import SyncLedger
@@ -556,3 +556,27 @@ def test_the_picture_prompt_becomes_plain_scene_words_for_a_clip() -> None:
     host = SimpleNamespace(image_baseline=lambda path: baseline)
     context = SimpleNamespace(host=host)
     assert _image_prompt(context, Path("a.png")) == "a woman in a red dress, smiling"
+
+
+def test_the_engines_are_listed_by_name_inside_their_groups_and_the_first_stays() -> None:
+    def engine(label: str, *, recommended=False, approved=True, hidden=False) -> Any:
+        entry = {
+            "label": label,
+            "recommended": recommended,
+            "approved": approved,
+            "needs_show_experimental": hidden,
+        }
+        return SimpleNamespace(label=label, entry=entry)
+
+    def shown(*engines: Any) -> list[str]:
+        return [item.label for item in shown_engines(engines)]
+
+    tried = engine("Aa", approved=False, hidden=True)
+    assert shown(engine("Wan", recommended=True), engine("wan v10"), engine("Wan v2"), tried) == [
+        "Wan",
+        "Wan v2",
+        "wan v10",
+        "Aa",
+    ]
+    # None recommended: the first is what a form starts on.
+    assert shown(engine("Zeta"), engine("beta"), engine("Alpha")) == ["Zeta", "Alpha", "beta"]

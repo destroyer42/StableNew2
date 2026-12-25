@@ -30,6 +30,7 @@ from src.gui.theme_v2 import apply_toplevel_theme, style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import BackgroundWorkRunner, WorkOutcome, pooled_spawn
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
+from src.utils.picker_order import in_picker_order
 
 #: Behind "More": everything but the tool, the words and the model.
 _MORE = ("strength", "start", "end", "steps", "cfg", "seed")
@@ -218,7 +219,9 @@ class UsePictureDialog(tk.Toplevel):
         ttk.Label(self.body, text=str(self._words["model"]), style="Dark.TLabel").grid(
             row=2, column=0, sticky="w", pady=(8, 0)
         )
-        choices = entries["checkpoint"]["choices"]
+        choices = in_picker_order(
+            entries["checkpoint"]["choices"], key=lambda choice: choice["label"]
+        )
         self._choice_ids = [choice["id"] for choice in choices]
         model = ttk.Combobox(
             self.body,

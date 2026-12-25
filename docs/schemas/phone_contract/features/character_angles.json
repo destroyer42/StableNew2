@@ -1,0 +1,318 @@
+{
+  "about": "CTW-3: step 3 of the character training walkthrough on the phone: the angle pictures, what can be pressed now, and the control that queues it.",
+  "gateway_features": [
+    "character_angles"
+  ],
+  "controls": {
+    "character_angles": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    }
+  },
+  "sections": {
+    "character_angles": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_character_angles": {
+      "description": "CTW-3: the angle pictures of each character whose set-up is done. actions are the buttons of the step in the PC's words, the most useful first; reference and rate open another page, the others are the character_angles control's params. task is the waiting sitting in To Rate. left_out names the characters that did not fit. A character hidden by the PC's SFW mode is not listed. No path and no prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "characters",
+        "left_out"
+      ],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "run",
+              "lines",
+              "table",
+              "actions",
+              "task"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "^(run-[0-9]{4,9})?$"
+              },
+              "lines": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "table": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "made",
+                    "kept",
+                    "rejected"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "made": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "kept": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "rejected": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              },
+              "actions": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "act",
+                    "label",
+                    "text",
+                    "rows",
+                    "angle",
+                    "editor"
+                  ],
+                  "properties": {
+                    "act": {
+                      "enum": [
+                        "make",
+                        "rest",
+                        "more",
+                        "retry",
+                        "reference",
+                        "rate"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 400
+                    },
+                    "rows": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                      }
+                    },
+                    "angle": {
+                      "enum": [
+                        "",
+                        "front",
+                        "three_quarter_left",
+                        "three_quarter_right",
+                        "side_left",
+                        "side_right",
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "editor": {
+                      "enum": [
+                        "",
+                        "klein_edit",
+                        "qwen_edit"
+                      ]
+                    }
+                  }
+                }
+              },
+              "task": {
+                "type": "string",
+                "pattern": "^([a-z0-9][a-z0-9-]{0,79})?$"
+              }
+            }
+          }
+        },
+        "left_out": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      }
+    },
+    "control_params_character_angles": {
+      "description": "CTW-3: one button of the angle pictures as the section showed it; it queues exactly the named rows as picture edits. run is the set the phone showed (empty: none). When the PC no longer offers that button it refuses settings_stale with its words in why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "act": {
+          "enum": [
+            "make",
+            "rest",
+            "more",
+            "retry"
+          ]
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^(run-[0-9]{4,9})?$"
+        },
+        "angle": {
+          "enum": [
+            "",
+            "front",
+            "three_quarter_left",
+            "three_quarter_right",
+            "side_left",
+            "side_right",
+            "up",
+            "down"
+          ]
+        },
+        "editor": {
+          "enum": [
+            "",
+            "klein_edit",
+            "qwen_edit"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "act",
+              "run",
+              "angle",
+              "editor",
+              "rows"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_character_angles": {
+      "description": "The set as it is now, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^(run-[0-9]{4,9})?$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    }
+  }
+}

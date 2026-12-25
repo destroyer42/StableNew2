@@ -48,9 +48,9 @@ def test_the_default_engine_lists_the_pinned_helpers_and_nothing_else(env) -> No
     assert tab.helper_loras_panel.grid_info()
     assert list(tab.helper_loras_panel.helper_combos[0].cget("values")) == [
         "None",
-        "WAN General NSFW v0.08a",
         DR_LABEL,
         "K3NK 4llinOne Helper v1.0",
+        "WAN General NSFW v0.08a",
     ]
     assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == PAIR
     assert tab.get_video_workflow_state(for_submission=True)["frame_count"] in (81, "81")

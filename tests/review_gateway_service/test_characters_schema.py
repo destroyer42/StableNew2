@@ -8,6 +8,7 @@ import pytest
 from review_gateway.contract import Contract, ContractError
 
 from tests.phone_e2e.characters_fixture import (
+    angles_body,
     characters_body,
     coached_body,
     making_body,
@@ -31,6 +32,7 @@ def test_the_browser_fixture_is_valid() -> None:
     Contract(SCHEMA_PATH).validate(
         "section_body_character_reference", reference_body("a" * 64, "b" * 64)
     )
+    Contract(SCHEMA_PATH).validate("section_body_character_angles", angles_body())
 
 
 @pytest.mark.parametrize(

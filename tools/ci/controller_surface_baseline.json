@@ -6,7 +6,7 @@
     "src/controller/app_controller.py": 3804,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1515
+    "src/controller/pipeline_controller.py": 1505
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1688
@@ -20,7 +20,7 @@
     "src/gui/main_window_v2.py": 2067,
     "src/gui/preview_panel_v2.py": 1837,
     "src/gui/prompt_ai_suggestions.py": 2090,
-    "src/gui/sidebar_panel_v2.py": 1660,
+    "src/gui/sidebar_panel_v2.py": 1659,
     "src/gui/views/experiment_design_panel.py": 2755,
     "src/gui/views/learning_tab_frame_v2.py": 2696,
     "src/gui/views/model_evidence_window.py": 1920,
@@ -28,8 +28,8 @@
     "src/gui/views/recipes_tab_v2.py": 1627,
     "src/gui/views/review_tab_frame_v2.py": 3939,
     "src/gui/views/storyboard_tab_frame_v2.py": 1505,
-    "src/gui/views/svd_tab_frame_v2.py": 1919,
-    "src/gui/views/video_workflow_tab_frame_v2.py": 4020,
+    "src/gui/views/svd_tab_frame_v2.py": 1918,
+    "src/gui/views/video_workflow_tab_frame_v2.py": 4019,
     "src/image_backends/forge_webui_backend.py": 1537,
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,

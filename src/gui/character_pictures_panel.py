@@ -174,7 +174,9 @@ class PictureRatingDialog(tk.Toplevel):
         self.answers: dict[str, tuple[str, str]] = {}
         self.at = 0
         self._photo: ImageTk.PhotoImage | None = None
-        advice = ttk.Label(self, text=RATE_TEXT, justify="left", padding=8)
+        advice = ttk.Label(
+            self, text=sitting.data.get("instructions") or RATE_TEXT, justify="left", padding=8
+        )
         advice.pack(fill="x")
         bind_wraplength(advice)
         self.title_var, self.message_var = tk.StringVar(self), tk.StringVar(self)

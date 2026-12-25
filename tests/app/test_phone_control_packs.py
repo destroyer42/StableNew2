@@ -479,3 +479,24 @@ def test_instantid_from_the_phone_compiles_to_exactly_both_units_and_is_shown_fi
     assert with_cfg.records[0].cfg_scale == 4.5
     assert "CFG 4.5" in next(c["to"] for c in with_cfg.changes if c["key"] == "row_2_face")
     assert "row_2_face" not in [change["key"] for change in plain.changes]
+
+
+def test_the_packs_and_the_runs_settings_are_listed_by_name(site, tmp_path):
+    from src.app.phone_control.run_pack import descriptor_set
+
+    site.app.packs = [
+        PromptPackInfo(name, write_pack(tmp_path, name)) for name in ("set 10", "Set 2", "alpha")
+    ]
+    listed = build_sections(site.context)[0].body["packs"]
+    assert [pack["label"] for pack in listed] == ["alpha", "Set 2", "set 10"]
+
+    found = descriptor_set(
+        {"models": ["z/Alpha.safetensors", "a/beta.safetensors"], "samplers": ["Euler", "DDIM"]}
+    )
+    entries = {entry["key"]: entry for entry in found["settings"]}
+    assert [choice["label"] for choice in entries["model"]["choices"]] == [
+        "Alpha.safetensors",
+        "beta.safetensors",
+    ]
+    assert [choice["id"] for choice in entries["sampler"]["choices"]] == ["DDIM", "Euler"]
+    assert "default" not in entries["model"] and "default" not in entries["sampler"]

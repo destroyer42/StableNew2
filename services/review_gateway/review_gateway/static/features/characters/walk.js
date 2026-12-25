@@ -1,12 +1,13 @@
 // CTW-1: one character's walkthrough, the same the PC's Character Training tab draws (src/characters/coaching.py): the
 // step bar, what the coach says, the checklist and the one next action. The first step chooses what is trained, saved
-// after "Check with the PC"; step 2 holds the reference pictures (reference.js); the pictures and rate steps show the picture plan (pictures.js). A step that cannot be done yet says so in words.
+// after "Check with the PC"; step 2 holds the reference pictures (reference.js) and step 3 the angles (angles.js); the pictures and rate steps show the picture plan (pictures.js). A step that cannot be done yet says so in words.
 
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest } from "../../core/ask.js";
 import { refusalText } from "../../core/catalog.js";
 import { closeSheet, el } from "../../core/dom.js";
 import { checkButton, checkWithPc } from "../../core/flow.js";
+import { anglesNodes, anglesOf, MAKE_ANGLES, openSitting } from "./angles.js";
 import { picturesNodes, PICTURE_ACTIONS, sittingOf, viewOf } from "./pictures.js";
 import { referenceNodes, takesReference } from "./reference.js";
 
@@ -49,16 +50,15 @@ function checklist(gate) {
 }
 
 // The one thing to do now. What the phone cannot do is said, not offered as a button.
-function nextAction(one, handlers, shown, atReference) {
+function nextAction(one, handlers, shown, stepId) {
   const { walk } = one;
   const { next } = walk;
   const pictures = PICTURE_ACTIONS.includes(next.id);
-  const task = walk.steps[4]?.state === "waiting_for_owner" ? sittingOf(one.id) : "";
+  const angles = next.id === MAKE_ANGLES;
+  const training = walk.steps[4]?.state === "waiting_for_owner" ? sittingOf(one.id) : "";
+  const task = walk.current === 3 ? anglesOf(one.id)?.task : training;
   const rate = next.id === "rate" && next.button;
-  const go = () => {
-    handlers.close();
-    location.hash = task ? `#/rate/${task}` : "#/rate";
-  };
+  const go = () => openSitting(task, handlers);
   return el("div", { class: "character-next", hook: "characters.next" }, [
     heading("Next"),
     rate
@@ -74,8 +74,11 @@ function nextAction(one, handlers, shown, atReference) {
           onclick: () => handlers.open(walk.current),
         })
       : null,
-    pictures && !viewOf(one.id) ? muted("Do this on the PC: Character Training.") : null,
-    next.id === "edit_character" && takesReference() && !atReference
+    angles && stepId !== "angles" && anglesOf(one.id)
+      ? el("button", { type: "button", class: "wide", hook: "characters.angles.open", text: "Open this step", onclick: () => handlers.open(3) })
+      : null,
+    (pictures && !viewOf(one.id)) || (angles && !anglesOf(one.id)) ? muted("Do this on the PC: Character Training.") : null,
+    next.id === "edit_character" && takesReference() && stepId !== "reference"
       ? el("button", { type: "button", class: "wide", hook: "characters.reference.open", text: "Open this step", onclick: () => handlers.open(2) })
       : null,
     next.id === "edit_character" && !takesReference() ? muted("Do this on the PC: Character Training, Edit character.") : null,
@@ -157,8 +160,9 @@ export function walkNodes(one, coach, at, handlers) {
     step.advice ? el("div", { class: "character-coach", hook: "characters.advice" }, [heading("AI advice"), el("p", { text: step.advice })]) : null,
     step.id === "type" ? choices(one, coach, handlers) : null,
     ...checklist(here.gate),
-    nextAction(one, handlers, onPictures, step.id === "reference"),
+    nextAction(one, handlers, onPictures, step.id),
     ...(step.id === "reference" ? referenceNodes(one, handlers) : []),
+    ...(step.id === "angles" ? anglesNodes(one, handlers) : []),
     ...(onPictures ? picturesNodes(one, handlers) : []),
   ];
 }

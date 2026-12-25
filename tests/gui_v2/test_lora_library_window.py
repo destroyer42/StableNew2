@@ -38,7 +38,10 @@ def _add(env, name: str, fill: int = 0) -> None:
 
 
 def _listed(env) -> list[str]:
-    return list(env.panel.helper_combos[1].cget("values"))[4:]
+    """The LoRAs added here: the list also holds "None" and the app's own helpers, all by name."""
+
+    built_in = {item.label for item in library.WAN_HELPER_LORAS}
+    return [name for name in env.panel.helper_combos[1].cget("values")[1:] if name not in built_in]
 
 
 def test_the_expert_must_be_chosen_before_a_lora_can_be_added(env) -> None:

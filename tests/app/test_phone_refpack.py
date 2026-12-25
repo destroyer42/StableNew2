@@ -206,3 +206,13 @@ def test_numbers_that_do_not_fit_are_refused(monkeypatch, tmp_path, extra):
     with pytest.raises(ActionRefused) as error:
         refpack.row_units(_face(digest, **extra), (1,))
     assert error.value.detail == "setting_invalid"
+
+
+def test_the_pictures_are_listed_by_name_with_numbers_in_order(monkeypatch):
+    _pictures(monkeypatch, ("b/pose10.png", "z/Ann.png", "a/pose2.png"))
+    names = [picture["name"] for picture in refpack.section().body["pictures"]]
+    assert [name for name in names if name in ("pose10.png", "Ann.png", "pose2.png")] == [
+        "Ann.png",
+        "pose2.png",
+        "pose10.png",
+    ]

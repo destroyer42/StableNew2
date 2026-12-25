@@ -231,6 +231,16 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "character_angles": frozenset(
+        {
+            "character",
+            "act",
+            "run",
+            "angle",
+            "editor",
+            "rows",
+        }
+    ),
     "character_pictures": frozenset(
         {
             "character",
@@ -378,6 +388,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "character_angles": frozenset(
+        {
+            "",
+        }
+    ),
     "character_pictures": frozenset(
         {
             "",
@@ -490,6 +505,7 @@ SECTION_NAME = re.compile(
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
     r"|backend_status"
+    r"|character_angles"
     r"|character_pictures"
     r"|character_set"
     r"|character_reference"

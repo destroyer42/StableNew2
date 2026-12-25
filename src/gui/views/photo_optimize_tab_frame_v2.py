@@ -24,6 +24,7 @@ from src.photo_optimize.settings import (
 )
 from src.review.workflow_adapter import ReviewWorkflowAdapter
 from src.utils.bounded_work_pool import get_gui_work_pool
+from src.utils.picker_order import in_picker_order
 
 from .photo_optimize_handoff import PhotoOptimizeHandoffMixin
 from .photo_optimize_layout import PhotoOptimizeLayoutMixin
@@ -1162,7 +1163,7 @@ class PhotoOptimizeTabFrameV2(
                 unique_values.append(item)
         if current and current not in unique_values:
             unique_values.append(current)
-        combo["values"] = unique_values
+        combo["values"] = in_picker_order(unique_values)
 
     @staticmethod
     def _merge_nested_dicts(base: dict[str, Any], update: dict[str, Any]) -> dict[str, Any]:

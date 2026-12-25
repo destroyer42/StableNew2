@@ -21,6 +21,7 @@ from src.learning.two_axis_grid import (
     SUPPORTED_VARIABLES,
     plan_summary,
 )
+from src.utils.picker_order import in_picker_order
 
 _DEFAULTS = {
     "CFG Scale": ("5, 7, 9", "5", "9", "2"),
@@ -180,7 +181,7 @@ class TwoAxisDesignFrame(ttk.LabelFrame):
                 widget.grid_remove()
         if uses_lora and self._lora_provider is not None:
             try:
-                self.lora_combo.configure(values=list(self._lora_provider()))
+                self.lora_combo.configure(values=in_picker_order(self._lora_provider()))
             except (OSError, RuntimeError, ValueError, KeyError, AttributeError, TypeError):
                 self.lora_combo.configure(values=())
         self.refresh_summary()

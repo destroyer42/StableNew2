@@ -27,6 +27,7 @@ from src.prompting.prompt_adaptation import (
 )
 from src.prompting.prompt_compatibility import target_is_unverified
 from src.promptpacks.model_sections import apply_row_section
+from src.utils.picker_order import picker_key
 
 #: The marks, in the order the lists sort them (design section 6). ``not_identified``: StableNew cannot identify the
 #: checkpoint, so every pack is shown as it is and nothing is converted.
@@ -207,10 +208,10 @@ def pack_model_fit(
     return PackFit(mark, left_out)
 
 
-def sort_key(fit: PackFit, name: str) -> tuple[int, str]:
+def sort_key(fit: PackFit, name: str) -> tuple[Any, ...]:
     """Packs sort by mark (design section 6), then by name."""
 
-    return MARKS.index(fit.mark), name.casefold()
+    return MARKS.index(fit.mark), picker_key(name)
 
 
 __all__ = [

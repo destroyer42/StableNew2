@@ -22,7 +22,7 @@ from typing import Any, Final
 from src.app.phone_control import clip_files
 from src.app.phone_control.clip_sets import LABELS, finishing_entries
 from src.app.phone_control.descriptors import choice_entry, entry
-from src.app.phone_control.sections_engines import Engine
+from src.app.phone_control.sections_engines import Engine, shown_engines
 from src.video.comfy_finishing_passes import FILM_METHOD
 from src.video.finishing_controls import (
     CHOICE_DEFAULTS,
@@ -77,7 +77,7 @@ def entries(engines: Sequence[Engine]) -> list[dict[str, Any]]:
             ENGINE_KEY,
             LABELS[ENGINE_KEY],
             "choice",
-            choices=[choice_entry(item.key, item.label) for item in engines],
+            choices=[choice_entry(item.key, item.label) for item in shown_engines(engines)],
         ),
         entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced"),
         *finishing_entries(),
@@ -201,7 +201,7 @@ def choices(parent: IntentSnapshot, parent_spec: Any, engines: Sequence[Engine])
 
     rows: list[dict[str, Any]] = []
     own = next((item.key for item in engines if is_own(parent, item)), "")
-    for engine in engines:
+    for engine in shown_engines(engines):
         row: dict[str, Any] = {
             "id": engine.key,
             "label": engine.label,

@@ -64,11 +64,7 @@ class CharacterStep:
 SET_UP = "set_up"
 STEPS: tuple[CharacterStep, ...] = (
     CharacterStep(SET_UP, "Set up"),
-    CharacterStep(
-        "reference_sheet",
-        "Reference sheet",
-        unavailable="making pictures at several head angles is not built",
-    ),
+    CharacterStep("reference_sheet", "Reference sheet"),
     CharacterStep(
         "training_stills",
         "Training stills",
@@ -123,7 +119,7 @@ class StepRun:
     created_at: str = ""
     updated_at: str = ""
     schema_version: int = SCHEMA_VERSION
-    #: CHAR-TRAIN-3B1: what happened to each planned picture, by its plan id (``picture_rows``). Only that step has any.
+    #: CHAR-TRAIN-3B1: what happened to each planned picture, by its plan id (``picture_rows``); the angle pictures too.
     rows: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     #: CHAR-TRAIN-3B2: the training folders asked for and made from the kept pictures, oldest first (``picture_set``).
     exports: tuple[Mapping[str, Any], ...] = ()
@@ -273,6 +269,12 @@ class StepRunStore:
         found = [path.name for path in folder.iterdir() if _RUN_RE.match(path.name)]
         return sorted(found, key=lambda name: int(name[4:]))
 
+    def next_id(self, character_id: str, step: str) -> str:
+        """The id the next new run of the step gets."""
+
+        ids = self._run_ids(character_id, step)
+        return f"run-{int(ids[-1][4:]) + 1 if ids else 1:04d}"
+
     def runs(self, character_id: str, step: str, lookup: JobLookup | None = None) -> list[StepRun]:
         """Every readable run of the step, oldest first."""
 
@@ -335,19 +337,19 @@ class StepRunStore:
         repeated_from: str = "",
         replacing: str = "",
         rows: Mapping[str, Mapping[str, Any]] | None = None,
+        expect: str = "",
     ) -> StepRun:
-        ids = self._run_ids(character_id, step)
-        number = int(ids[-1][4:]) + 1 if ids else 1
-        if replacing:
-            if self._stored(character_id, step, replacing).state != NOT_STARTED:
-                raise StepRefused(f"{replacing} has already started.")
-            number = int(replacing[4:])
+        run_id = replacing or self.next_id(character_id, step)
+        if replacing and self._stored(character_id, step, replacing).state != NOT_STARTED:
+            raise StepRefused(f"{replacing} has already started.")
+        if expect and run_id != expect:
+            raise StepRefused("This was already started elsewhere. Look at it again.")
         now = self._shelf.store.now()
         return self._write(
             StepRun(
                 character_id,
                 step,
-                f"run-{number:04d}",
+                run_id,
                 inputs,
                 repeated_from=repeated_from,
                 created_at=now,
@@ -368,10 +370,12 @@ class StepRunStore:
         settings: Mapping[str, Any] | None = None,
         rows: Mapping[str, Mapping[str, Any]] | None = None,
         replacing: str = "",
+        expect: str = "",
     ) -> StepRun:
         """A new run in ``not_started``, with its input files hashed. Refused before set-up is finished.
 
-        ``replacing`` names a run that has not started; the new one takes its place."""
+        ``replacing`` names a run that has not started; the new one takes its place. ``expect`` is the id the
+        caller's jobs were made for; when another run took it, nothing is written."""
 
         home = self._shelf.home(character_id).resolve()
         self._folder(character_id, step)
@@ -397,7 +401,9 @@ class StepRunStore:
                 recipe,
                 dict(settings or {}),
             )
-            run = self._new_run(character_id, step, inputs, replacing=replacing, rows=rows)
+            run = self._new_run(
+                character_id, step, inputs, replacing=replacing, rows=rows, expect=expect
+            )
         self._shelf.store.state.wrote()
         return run
 

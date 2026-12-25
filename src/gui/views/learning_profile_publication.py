@@ -21,6 +21,7 @@ from src.learning.profile_publication import (
 )
 from src.learning.resource_access import get_projected_resources
 from src.learning.variable_selection_contract import normalize_resource_entries
+from src.utils.picker_order import in_picker_order
 
 
 class LearningProfilePublicationPanel(ttk.Frame):
@@ -117,7 +118,9 @@ class LearningProfilePublicationPanel(ttk.Frame):
         self.publish_button.configure(state="disabled")
         if state == "proposal":
             self._proposal = value
-            self._lineages = value.lineages
+            self._lineages = tuple(
+                in_picker_order(value.lineages, key=lambda p: f"{p.name} — revision {p.revision}")
+            )
             labels = ("New Learning profile",) + tuple(
                 f"{p.name} — revision {p.revision}" for p in self._lineages
             )
