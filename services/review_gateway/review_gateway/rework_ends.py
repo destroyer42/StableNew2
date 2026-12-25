@@ -19,7 +19,7 @@ TABLE = (
 _JOBS = "json_each(outbox.acknowledgement, '$.receipt.job_ids')"
 #: An outbox row whose jobs have all ended. One whose list of jobs was cut short is never said to have.
 ENDED = (
-    "(json_extract(outbox.acknowledgement, '$.receipt.job_ids_truncated') IS NULL"
+    "(COALESCE(json_extract(outbox.acknowledgement, '$.receipt.job_ids_truncated'), 0) = 0"
     f" AND EXISTS (SELECT 1 FROM {_JOBS})"
     f" AND NOT EXISTS (SELECT 1 FROM {_JOBS} AS job"
     " WHERE NOT EXISTS (SELECT 1 FROM rework_end WHERE rework_end.job_id = job.value)))"

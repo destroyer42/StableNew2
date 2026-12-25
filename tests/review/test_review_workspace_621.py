@@ -337,6 +337,39 @@ def test_queued_failed_and_returned_states_come_from_the_repository_and_survive_
     assert len(again.returned_rows()) == 2
 
 
+def test_a_rework_that_failed_or_was_cancelled_is_undecided_with_a_note(tmp_path):
+    stack, workspace = _lineage_workspace(tmp_path)
+    session = workspace.session
+    session.set_items(workspace.images)
+    session.decide(workspace.key(0), "rework")
+    session.decide(
+        workspace.key(1), "rework"
+    )  # the third was sent from the phone: no decision here
+    ids = admit(
+        stack,
+        [_child(f"c{i}", workspace.images[i], digest=_sha(workspace.images[i])) for i in range(3)],
+    )
+    stack.queue.cancel_if_queued(ids[1])
+    settle_fifo(stack, {0: "failed", 1: "failed"}, error="backend refused")
+    session.refresh()
+
+    assert [session.state_of(workspace.key(i)) for i in range(3)] == [
+        ItemState.REWORK_FAILED,
+        ItemState.REWORK_CANCELLED,
+        ItemState.TO_REVIEW,
+    ]
+    failed, cancelled, sent = (session.row_text(session.item(workspace.key(i))) for i in range(3))
+    assert "[Re-work failed]" in failed and "not decided: " in failed
+    assert "[Re-work cancelled]" in cancelled and "not decided" in cancelled
+    assert "[To review]" in sent and "re-work failed: " in sent
+    assert {item.key for item in session.rework_scope()} == {workspace.key(0), workspace.key(1)}
+    assert session.next_undecided(None) == workspace.key(0)
+
+    session.decide(workspace.key(2), "retain")
+    session.refresh()
+    assert "re-work" not in session.row_text(session.item(workspace.key(2)))
+
+
 def test_marking_a_returned_source_again_puts_it_back_in_scope_only_for_newer_work(tmp_path):
     stack, workspace = _lineage_workspace(tmp_path)
     session = workspace.session

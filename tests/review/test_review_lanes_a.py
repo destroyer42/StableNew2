@@ -294,6 +294,36 @@ def test_an_admitted_job_starts_a_lane_item_and_a_decided_result_finishes_it(env
     assert state == "done" and done_at == env.index.decided_at(result)
 
 
+def test_a_job_that_failed_or_was_cancelled_leaves_the_item_waiting_with_its_end(env):
+    facts = Facts()
+    original = env.decide("a", lane="rework")
+    entry = _entry(env, original)
+    env.index.note_jobs(original, ["job-1"], _later())
+    env.index.note_jobs(original, ["job-2"], _later())
+    before = env.index.fingerprint()
+
+    env.index.note_job_ends({"job-1": {"outcome": "failed", "reason": "Out of memory"}})
+    assert env.index.fingerprint() != before
+    assert lane_state(entry, env.index, facts) == ("started", "")  # the other one still runs
+
+    env.index.note_job_ends({"job-2": {"outcome": "cancelled"}})
+    env.index.note_job_ends({"job-2": {"outcome": "failed"}})  # told twice: the first stays
+    assert lane_state(entry, env.index, facts) == ("waiting", "")
+    assert env.index.job_end(original, entry.since) == {"outcome": "cancelled"}
+    [(_name, body, _truncated)] = lane_documents(
+        env.index.entries(),
+        lane_ids=["rework"],
+        state_of=lambda one: lane_state(one, env.index, facts),
+        published_of=facts.published,
+        now=datetime.now(UTC),
+        budget=100_000,
+        ended_of=lambda one: env.index.job_end(one.digest, one.since),
+    )
+    _valid(body)
+    [item] = body["lanes"][0]["items"]
+    assert item["state"] == "waiting" and item["rework_ended"] == {"outcome": "cancelled"}
+
+
 @pytest.mark.parametrize("lane", ["continue", "again"])
 def test_a_clip_lane_is_done_when_a_clip_made_from_it_has_been_decided(env, lane):
     # CLIP-REVIEW CR-4: ``continue`` and ``again`` are done when a result of the action has been decided (or by Mark done).
