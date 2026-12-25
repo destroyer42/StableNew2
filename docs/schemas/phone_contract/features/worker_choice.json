@@ -1,0 +1,24 @@
+{
+  "about": "FARM-PHONE-WORKER-CHOICE: whether the phone may choose the computer that makes a pack run.",
+  "gateway_features": [
+    "worker_choice"
+  ],
+  "sections": {
+    "worker_choice": {}
+  },
+  "definitions": {
+    "section_body_worker_choice": {
+      "description": "FARM-PHONE-WORKER-CHOICE: offered says whether the PC's Mac picture route is switched on in its settings. While it is not, the phone shows no choice and sends no worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offered"
+      ],
+      "properties": {
+        "offered": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

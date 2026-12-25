@@ -13,7 +13,7 @@ import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
 import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine, shownModels, sizeOffer } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
-import { MAX_JOBS, askRun, queueLater } from "./run.js";
+import { MAX_JOBS, askRun } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
 
@@ -371,8 +371,7 @@ function draw(pack, rows, state, away) {
     error.textContent = found.problem || "";
     if (found.problem) return;
     remember("run_pack", found.params.settings || {});
-    if (away) queueLater(pack, found.params);
-    else askRun(pack, found.params, (text) => (error.textContent = text));
+    askRun(pack, found.params, (text) => (error.textContent = text), { away });
   };
   const list = section("packs");
   const asOf = list?.received_at ? ` · updated ${ago(list.received_at, new Date().toISOString())}` : "";

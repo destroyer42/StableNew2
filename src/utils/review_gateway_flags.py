@@ -105,6 +105,7 @@ RATING_REFERENCE_THUMBS: Final = "rating_reference_thumbs"
 RECIPE_EXTRAS: Final = "recipe_extras"
 STEP_CHOICES: Final = "step_choices"
 USE_PICTURE: Final = "use_picture"
+WORKER_CHOICE: Final = "worker_choice"
 
 #: Every flag above.
 ALL_FLAGS: Final = frozenset(
@@ -207,5 +208,6 @@ ALL_FLAGS: Final = frozenset(
         RECIPE_EXTRAS,
         STEP_CHOICES,
         USE_PICTURE,
+        WORKER_CHOICE,
     }
 )

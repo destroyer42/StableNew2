@@ -1441,9 +1441,6 @@
    "Checkbutton advanced_var",
    "Radiobutton _destination_var: choices analytics, character_training, generate, learning, motion_library, movie_clips, photo_optimize, pipeline, prompt, recipes, review, storyboard, svd, video_workflow",
    "Radiobutton _group_var: choices advanced, create, edit, learn, motion"
-  ],
-  "src/gui/worker_choice_bar.py": [
-   "Combobox choice: choices This PC, The Mac; default \"This PC\""
   ]
  },
  "features": [

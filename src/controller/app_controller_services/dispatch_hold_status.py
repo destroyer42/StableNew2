@@ -21,6 +21,8 @@ FORGE_WAIT_HINT = "with autostart on, it starts by itself when their turn comes"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
 MAC_WAIT_HINT = "nothing was sent and they never run on this PC; StableNew asks again by itself, at most 10 minutes later"
+MAC_AWAY_WORDS = "waiting because the Mac cannot be reached"
+ROUTE_OFF_WORDS = "waiting for the Mac: its route is off, or its approval changed"
 WORKER_HINT = (
     "they never run on this PC. In Engine Settings, open Mac pilot and press Save to start the Mac route "
     "with the same approval, or cancel them"
@@ -55,12 +57,10 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
             parts.append(str(summary["serial_hold"]).rstrip("."))
     held_mac_wait = min(int(summary.get("held_mac_wait") or 0), held_worker)
     if held_mac_wait > 0:
-        parts.append(f"{held_mac_wait} waiting because the Mac cannot be reached ({MAC_WAIT_HINT})")
+        parts.append(f"{held_mac_wait} {MAC_AWAY_WORDS} ({MAC_WAIT_HINT})")
         held_worker -= held_mac_wait
     if held_worker > 0:
-        parts.append(
-            f"{held_worker} waiting for the Mac: its route is off, or its approval changed ({WORKER_HINT})"
-        )
+        parts.append(f"{held_worker} {ROUTE_OFF_WORDS} ({WORKER_HINT})")
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
     held_probe = int(summary.get("held_gpu_probe") or 0)
