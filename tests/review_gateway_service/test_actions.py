@@ -443,3 +443,17 @@ def test_a_storyboard_action_takes_its_own_kind_of_item(rig, action: str, takes:
         "action": action,
         "params": {"step": "prepare", "text": "the harbour"},
     }
+
+
+def test_a_request_is_looked_up_by_its_key_by_the_phone_that_sent_it(queue_rig) -> None:
+    key = "sent-and-never-heard-of"
+    ask = f"/api/actions?idempotency_key={key}"
+    assert queue_rig.phone.get(ask).json() == {"found": None}
+
+    record_id = prepare(queue_rig, queue_rig.item, key=key).json()["record_id"]
+    assert queue_rig.phone.get(ask).json()["found"]["record_id"] == record_id
+
+    other_phone = queue_rig.new_phone()
+    queue_rig.pair(other_phone, code="Q2W3E4R5", scopes=("review", "queue"))
+    assert other_phone.get(ask).json() == {"found": None}
+    assert queue_rig.phone.get("/api/actions?idempotency_key=").status_code == 422

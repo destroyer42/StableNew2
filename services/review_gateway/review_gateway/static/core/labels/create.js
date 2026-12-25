@@ -63,6 +63,8 @@ export const create =
       "summary": "What you asked the PC to make, to run again with changes.",
       "none": "Nothing has been sent from this phone yet.",
       "again": "Run again with changes",
+      "retry": "Try again",
+      "lost": "This never reached the PC.",
       "rows": "Rows picked: {n}",
       "picture": "Picture",
       "clip": "Clip",

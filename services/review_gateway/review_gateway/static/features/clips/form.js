@@ -155,6 +155,7 @@ export function variantPicker(keys, choices, changed, extra = null) {
       reader = () => Array.from({ length: Number(count.value) }, randomSeed);
     } else {
       const boxes = choices(key).map(([value, text]) => [value, tickBox(text)]);
+      boxes.forEach(([value, box]) => (box.input.value = String(value)));
       area.replaceChildren(...boxes.map(([, box]) => box.node));
       reader = () => boxes.filter(([, box]) => box.input.checked).map(([value]) => value);
     }
@@ -182,7 +183,38 @@ export function variantPicker(keys, choices, changed, extra = null) {
   const sync = () => {
     if (extra && vary.value === extra.watches && extra.stamp() !== seen) build();
   };
-  return { node, key: () => (sent ? sent() : vary.value), values: () => reader(), rebuild: build, offer, sync };
+  // PHONE-TRY-AGAIN-FORM: the variations a refused request asked for, chosen again; false when this form cannot.
+  const set = ({ key, values = [] }) => {
+    const strength = /^helper_(\d+)_strength$/.exec(key);
+    const wanted = strength ? "helper_strength" : key;
+    vary.value = wanted;
+    if (vary.value !== wanted) return ((vary.value = NOTHING), build(), false);
+    build();
+    node.open = true;
+    const choose = (name, value) => {
+      const select = area.querySelector(`[data-hook="${name}"]`);
+      if (!select) return;
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    };
+    if (strength) {
+      choose("clips.vary-slot", String(Number(strength[1]) - 1));
+      choose("clips.vary-count", String(values.length));
+      const rows = area.querySelectorAll('[data-hook^="clips.vary-value-"]');
+      values.flatMap((pair) => String(pair).split("/")).forEach((value, at) => rows[at] && (rows[at].value = value));
+    } else if (key === "motion" || key === "prompt") {
+      area.querySelectorAll("input").forEach((input, at) => (input.value = values[at] || ""));
+    } else if (key === "seed") {
+      area.querySelector("select").value = String(values.length);
+      reader = () => values; // the same seeds, until the list is drawn again
+    } else {
+      const picked = values.map(String);
+      area.querySelectorAll('input[type="checkbox"]').forEach((input) => (input.checked = picked.includes(input.value)));
+    }
+    changed();
+    return true;
+  };
+  return { node, key: () => (sent ? sent() : vary.value), values: () => reader(), rebuild: build, offer, sync, set };
 }
 
 // -- shared by the Make a clip and Again with changes sheets ---------------------------------------------------------

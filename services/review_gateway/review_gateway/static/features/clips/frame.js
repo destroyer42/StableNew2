@@ -1,6 +1,6 @@
 // The sheet around a clip form (PHONE-CONTROL W5), shared by Make a clip, Continue and Again with changes.
 
-import { applyReport } from "../../core/applied.js";
+import { applyReport, NO_FIELD } from "../../core/applied.js";
 import { bus } from "../../core/bus.js";
 import { settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
@@ -29,19 +29,34 @@ function suggestedLine({ filled, skipped }) {
 // (P5). ``values()`` is what the sheet holds, for "Save as recipe"; ``shown()`` runs each time the form is drawn.
 // RECIPES-2: a recipe holds everything the form holds, so ``values`` is not only what a request would send.
 // PB-2: a sheet about many pictures has no ``item``; its ``ask(params, back)`` and ``context`` (``batch``: how many)
-// stand in for the one picture's.
+// stand in for the one picture's. A "form:apply" with ``asked`` (a refused request) fills the form with all it asked
+// for, ``tries`` its variants and ``restore`` what a recipe does not hold.
 export function frame(item, action, title, fields, read, fill = {}, hooks = {}) {
-  const { values = () => ({}), apply = () => {}, shown = () => {}, context = {} } = hooks;
+  const { values = () => ({}), apply = () => {}, shown = () => {}, context = {}, restore = () => {}, tries = null } = hooks;
   const ask = hooks.ask || ((params, back) => askClip(item, action, params, back));
   const error = el("p", { class: "error", role: "alert", hook: "clips.problem" });
   const said = el("p", { class: "muted setting-from", role: "status", hook: "clips.suggested" });
   said.hidden = true;
   let recipe = null;
   let suggestion = ""; // as core/controls.js keeps it: every later fill replaces it
-  const applied = ({ target, values: wanted = {}, recipe: named, suggestion: from, name = "" }) => {
+  // PHONE-TRY-AGAIN-FORM: the form as it was sent. What it cannot set is said, never left out quietly.
+  const refill = ({ settings, text, variants, recipe: named, assist }) => {
+    const wanted = { ...settings, ...(text && !settings?.motion ? { motion: text } : {}) };
+    const report = applyReport();
+    apply(wanted, report, true);
+    restore(wanted, report);
+    report.rest(wanted);
+    if (variants && !tries?.set(variants)) report.skip("variants", NO_FIELD);
+    recipe = named || null;
+    suggestion = assist?.suggestion_id || "";
+    said.textContent = suggestedLine({ filled: [], skipped: report.skipped });
+    said.hidden = !said.textContent;
+  };
+  const applied = ({ target, values: wanted = {}, recipe: named, suggestion: from, name = "", asked }) => {
     if (!fields[0].isConnected) return bus.off("form:apply", applied);
     if (target !== action) return;
     touched();
+    if (asked) return refill(asked);
     suggestion = typeof from === "string" ? from : "";
     said.hidden = true;
     if (named) {

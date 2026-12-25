@@ -37,7 +37,8 @@ export default {
       if (location.hash === "#/create/recent" && !document.getElementById("sheet")) route();
     };
     bus.on("flow:admitted", ({ items, action }) => noted(items, action));
-    bus.on("flow:waiting", ({ items, action, record, reason }) => noted(items, action, reason ? { reason } : { sending: true, record }));
+    bus.on("flow:waiting", ({ items, action, record, reason, request }) =>
+      noted(items, action, { ...(reason ? { reason } : { sending: true, record }), ...(request && { request }) }));
     bus.on("outbox:sent", (entry, state) => entry.action && state !== "refused" && noteAction(entry, entry.action));
     bus.on("catalog:changed", (name) => {
       if (name === "packs" && ["#/create", "#/create/packs"].includes(location.hash)) route();

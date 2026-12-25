@@ -519,6 +519,7 @@ requests per phone (`too_many_pending`) protects the outbox and next sync from a
 | `POST /api/actions` | Body `{library_id, sha256, action, params, idempotency_key}`. Answers `{record_id, state}`, or 404 `unknown_item` or 422 `not_an_image`. |
 | `GET /api/actions/{record_id}` | The phone's own request and the PC's answer (`state`, `reason_code`, `receipt`). |
 | `GET /api/actions?library_id=&sha256=` | The phone's last 20 requests for one item. |
+| `GET /api/actions?idempotency_key=` | `{found}`: the phone's own request sent with that key, or null when none arrived. A phone closed before the answer came asks this; a gateway without it answers 422. |
 
 **Phone (slice 2).** The action row adds Another model, Aspect ratio, Add words and Make video (words required for Add
 words, optional for the video; the two pickers first show the PC's list); on the review screen they sit on the Rework and

@@ -30,6 +30,7 @@ const TOPICS = Object.freeze([
   "decision:held", // (keys, by) new decisions are held for Undo; ``by`` is whoever made them
   "decision:undone", // (keys) Undo took those decisions back
   "item:tools", // ({item, place}) open a workflow's sheet for the item (a lane's Rework ▸)
+  "clip:reopen", // ({item, action, asked}) a refused clip request's form, filled with what was asked (features/clips)
   "item:suggest", // ({item, action, open?}) the action an item's lane suggests; open: ask it now (Fix ▸)
   // PHONE-BATCH.
   "fixes:run", // ({name, heading, entries, settings, finished, ...}) fix many pictures: ask, one summary, confirm

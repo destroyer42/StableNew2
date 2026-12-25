@@ -5,7 +5,7 @@
 
 import { api, idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
-import { pcAway, summaryView, waitFor } from "./ask.js";
+import { pcAway, sendRequest, summaryView, waitFor } from "./ask.js";
 import { refusalText } from "./catalog.js";
 import { describeSettings, remembered } from "./controls.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
@@ -85,9 +85,11 @@ export function queueForLater(request, params) {
 // answering true, when the PC cannot be reached. ``admitted`` ({items, action}) is announced on the bus once, when the
 // PC has admitted the request (Create > Recent lists it). Such a request's "Queue" is followed to its answer even when
 // the sheet is closed (nothing is drawn then), and "flow:waiting" says it is out, or why nothing was queued.
+// ``request`` ({control, target} or {action, library_id, sha256}) may stand for ``send``: the flow then makes the key,
+// and "flow:waiting" carries what was sent until the gateway has answered, so it can be looked up or sent again.
 export async function checkWithPc({
   title, send, params, admitted, done, refused, later, back = closeSheet, outcome = outcomeName, view = summaryView,
-  probe = false, slow = "", warn = () => [], lost = () => false,
+  probe = false, slow = "", warn = () => [], lost = () => false, request = null,
 }) {
   const say = (heading, at, text, buttons = [], notes = []) =>
     sheet(
@@ -115,10 +117,12 @@ export async function checkWithPc({
     const node = say(title, at, waiting);
     const alive = () => document.getElementById("sheet") === node;
     const followed = body.step === "confirm" && admitted;
-    const tell = (more) => followed && bus.emit("flow:waiting", { ...admitted, ...more });
+    let out = request && { ...request, params: body, idempotency_key: idempotencyKey() };
+    const tell = (more) => followed && bus.emit("flow:waiting", { ...admitted, ...(out && { request: out }), ...more });
     tell({});
     try {
-      const { record_id: recordId } = await send(body);
+      const { record_id: recordId } = await (out ? sendRequest(out) : send(body));
+      out = null;
       tell({ record: recordId });
       if (body.step === "prepare" && later && !slow) {
         setTimeout(() => {
@@ -130,6 +134,7 @@ export async function checkWithPc({
     } catch (error) {
       // A confirm whose answer was lost may have arrived: it is not offered again as a second request.
       const unsure = !error.status && body.step === "confirm";
+      if (error.status) out = null; // the gateway answered: there is nothing to look up
       tell({ reason: unsure ? t("flow.maybe_sent") : notSent(error) });
       if (!alive()) return;
       if (unsure) return say(title, at, t("flow.maybe_sent"));

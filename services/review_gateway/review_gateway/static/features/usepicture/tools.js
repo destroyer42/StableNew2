@@ -155,7 +155,7 @@ function check(item, state, params) {
     params,
     slow: state.tool === PART ? "" : t("usepicture.making"), // a map takes the PC some seconds
     admitted: { items: [item], action: ACTION },
-    send: (step) => sendRequest({ ...request, params: step, idempotency_key: idempotencyKey() }),
+    request,
     later: () => queueForLater(request, params),
     back,
     refused: (answer) => say(item, state.tool, whyNot(answer), back),
