@@ -45,13 +45,35 @@ STYLES_MARK = "{{STYLES}}"
 ENVIRONMENT_MARK = "{{ENVIRONMENT}}"
 #: The ``order`` a feature's entry gives itself (``features/<id>/feature.js``).
 _ORDER = re.compile(rb"^\s*order:\s*(\d+),", re.MULTILINE)
-#: Core modules that ask a slot for whoever imports them.
-CORE_ASKS = {"controls.js": "form.tools", "select.js": "select.actions"}
+#: Core code that asks a slot for whoever imports it.
+CORE_ASKS = {
+    "form.tools": re.compile(
+        r'import \{[^}]*\bsettingFields\b[^}]*\} from "[./]+/core/controls\.js"'
+    ),
+    "select.actions": re.compile(r'core/select\.js"'),
+}
 _PATTERN = re.compile(r'pattern:\s*"([^"]+)"')
 _TAB = re.compile(r'\btab:\s*"([a-z]+)"')
 _FILLS = re.compile(r'\.contribute\(\s*"([a-z.]+)"')
 _LISTENS = re.compile(r'\bbus\.on\(\s*"([a-z:]+)"')
 _ASKS = re.compile(r'\.(?:render|ask|claim)\(\s*"([a-z.]+)"')
+#: PHONE-LOADER-NARROW: "slot@place" lists of an entry (core/slots.js says what they mean), plain text on one line.
+_SERVES = re.compile(r"^  serves: \[(.*)\],", re.MULTILINE)
+_SHOWS = re.compile(r"^  shows: \[(.*)\],", re.MULTILINE)
+_VIA = re.compile(r"^  via: \{(.*)\},", re.MULTILINE)
+_VIA_SLOT = re.compile(r'"([a-z.]+)": \[([^\]]*)\]')
+_QUOTED = re.compile(r'"([a-z.@]+)"')
+
+
+def _by_slot(pattern: re.Pattern[str], entry: str) -> dict[str, list[str]]:
+    """The places of each slot in the entry's ``serves`` or ``shows``."""
+
+    found: dict[str, list[str]] = {}
+    line = pattern.search(entry)
+    for name in _QUOTED.findall(line[1]) if line else ():
+        slot, _, place = name.partition("@")
+        found.setdefault(slot, []).append(place)
+    return found
 
 
 @dataclass(frozen=True)
@@ -96,8 +118,9 @@ def feature_ids(files: Mapping[str, StaticFile]) -> list[str]:
 
 def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[dict[str, object]]:
     """PHONE-UX-25: per feature, read from its own files, so there is no second list to keep true: its ``routes``
-    (``[pattern, tab]``), the slots it ``fills`` and the slots it ``asks`` (its code renders them). The core loads a
-    feature's code on the first use of one of these."""
+    (``[pattern, tab]``), the slots it ``fills`` and the slots it ``asks`` (its code renders them; "slot@place" where
+    its entry says for what). ``serves`` and ``via`` are its entry's own. The core loads a feature's code on the first
+    use of one of these."""
 
     described = []
     for feature in ids:
@@ -117,16 +140,27 @@ def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[d
         ]
         asks = {name for source in own for name in _ASKS.findall(source)}
         # The core asks these for a feature that uses its form or selection code.
-        for module, slot in CORE_ASKS.items():
-            if any(re.search(rf'core/{module}"', source) for source in own):
-                asks.add(slot)
+        asks.update(
+            slot for slot, used in CORE_ASKS.items() if any(used.search(source) for source in own)
+        )
+        shows = _by_slot(_SHOWS, entry)
+        via = _VIA.search(entry)
         described.append(
             {
                 "id": feature,
                 "order": int(order[1]) if order else 0,
                 "routes": routes,
                 "fills": sorted(set(_FILLS.findall(entry))),
-                "asks": sorted(asks),
+                "serves": _by_slot(_SERVES, entry),
+                "asks": sorted(
+                    f"{slot}@{place}" if place else slot
+                    for slot in asks
+                    for place in shows.get(slot, [""])
+                ),
+                "via": {
+                    slot: _QUOTED.findall(names)
+                    for slot, names in (_VIA_SLOT.findall(via[1]) if via else ())
+                },
                 "on": sorted(set(_LISTENS.findall(entry))),
             }
         )

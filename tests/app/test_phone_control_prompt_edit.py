@@ -25,9 +25,13 @@ from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_preview_host import PhonePreviewHost
 from src.controller.app_controller import AppController
+from src.controller.review_batch_service import prepare_review_batch
 from src.image_backends import comfy_qwen_edit
+from src.image_backends.forge_klein_profile import latest_klein_profile
+from src.pipeline import klein_edit_reprocess
 from src.pipeline.job_models_v2 import LoRATag, SourceKind, StagePromptInfo
 from src.pipeline.phone_settings_provenance import phone_settings_block, phone_settings_text
+from src.review.workflow_adapter import ReviewWorkflowAdapter
 from tests.app.test_review_gateway_rework_settings import (
     MODELS,
     PACK,
@@ -200,7 +204,7 @@ def test_regenerate_is_the_default_and_keeps_the_seed_and_everything_else(
         "positive": POSITIVE,
         "negative": NEGATIVE,
         "mode": "regenerate",
-        "modes": ["regenerate", "rework", "edit", "qwen_edit"],
+        "modes": ["regenerate", "rework", "klein_edit", "edit", "qwen_edit"],
         "note": "",
         "negative_editable": True,
         "positive_cut": False,
@@ -325,7 +329,7 @@ def test_a_source_without_a_seed_can_only_be_reworked(tmp_path, image, monkeypat
 
     compiled = _compile(tmp_path, image)
 
-    assert _editor(compiled)["modes"] == ["rework", "edit", "qwen_edit"]
+    assert _editor(compiled)["modes"] == ["rework", "klein_edit", "edit", "qwen_edit"]
     assert "seed" in _editor(compiled)["note"]
 
 
@@ -401,6 +405,7 @@ def test_a_picture_that_cannot_be_regenerated_is_reworked_by_default(tmp_path, i
 
     assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == [
         "rework",
+        "klein_edit",
         "edit",
         "qwen_edit",
     ]
@@ -416,7 +421,12 @@ def test_a_multi_stage_recipe_is_reworked(tmp_path, image, monkeypatch):
     )
     _source(monkeypatch, _record(stage_chain=stages))
 
-    assert _editor(_compile(tmp_path, image))["modes"] == ["rework", "edit", "qwen_edit"]
+    assert _editor(_compile(tmp_path, image))["modes"] == [
+        "rework",
+        "klein_edit",
+        "edit",
+        "qwen_edit",
+    ]
 
 
 # -- refusals -------------------------------------------------------------------------------------------------------
@@ -537,6 +547,7 @@ def test_the_settings_section_offers_every_form(tmp_path):
     ]
     assert "make the bicycle red" in sets["prompt_edit_edit"]["hint"]
     assert "make the bicycle red" in sets["prompt_edit_qwen_edit"]["hint"]
+    assert "sides in multiples of 16, from 64 to 4096" in sets["prompt_edit_klein_edit"]["hint"]
     assert [s["key"] for s in sets["prompt_edit"]["settings"]] == [
         "mode",
         "positive",
@@ -734,6 +745,134 @@ def test_a_qwen_edit_takes_only_an_instruction(
     _source(monkeypatch)
 
     assert _refused(tmp_path, photo, mode="qwen_edit", **{"positive": "red", **settings}) == detail
+
+
+# -- edit with Klein --------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def klein_photo(tmp_path, monkeypatch):
+    """A picture of a size Klein edits, on a PC whose engine in Settings is Forge."""
+
+    monkeypatch.setattr(klein_edit_reprocess, "configured_image_backend_id", lambda: "forge_webui")
+    path = tmp_path / "klein.png"
+    Image.new("RGB", (768, 1024), "#223344").save(path)
+    return path
+
+
+def test_a_klein_edit_is_one_job_on_this_exact_picture(tmp_path, monkeypatch, klein_photo):
+    _source(monkeypatch)
+
+    compiled = _compile(tmp_path, klein_photo, mode="klein_edit", positive="make the bicycle red")
+
+    [job] = compiled.records
+    assert job.positive_prompt == "make the bicycle red" and job.negative_prompt == ""
+    assert list(job.stage_chain_labels) == ["img2img"]
+    assert list(job.input_image_paths) == [str(klein_photo)]
+    assert job.backend_options["image"]["backend_id"] == "forge_webui"
+    assert (compiled.title, compiled.kind, compiled.reprocess) == (
+        "Edit with Klein",
+        "rework",
+        True,
+    )
+    assert any("4 steps, CFG 1.0" in line for line in compiled.lines)
+    assert phone_settings_block(job.extra_metadata)["phone_settings"]["mode"] == "klein_edit"
+    assert _editor(compiled)["mode"] == "klein_edit"
+    assert _editor(compiled)["negative_editable"] is False
+    compiled.require_current()
+
+
+def _comparable(job) -> dict:
+    """Everything a job runs with; its provenance (ids, the phone's note of its request) only by the edit it names."""
+
+    found = job.to_dict()
+    found["workload"].pop("metadata", None)
+    [source] = job.extra_metadata["reprocess"]["source_items"]
+    return {
+        "kind": found["workload_kind"],
+        "workload": found["workload"],
+        "stages": found["stages"],
+        "output": found["output_plan"],
+        "picture": job.source.parent_artifact_id,
+        "edit": dict(source["metadata"]["klein_single_reference_edit"]),
+    }
+
+
+def test_a_klein_edit_from_the_phone_is_the_job_the_pc_makes(tmp_path, monkeypatch, klein_photo):
+    _source(monkeypatch)
+    # The request the Review tab sends when its Klein box is checked (``ReviewTabFrame._reprocess``).
+    app = _app()
+    on_pc = prepare_review_batch(
+        app,
+        image_paths=[str(klein_photo)],
+        stages=["img2img"],
+        fallback_config=app.build_reprocess_config(["img2img"]),
+        prompt_delta="make the bicycle red",
+        negative_prompt_delta="",
+        prompt_mode="replace",
+        negative_prompt_mode="replace",
+        batch_size=1,
+        source_metadata_by_image=ReviewWorkflowAdapter.with_klein_edit_request({}, [klein_photo]),
+        group_by_model=False,
+    )
+    assert not on_pc.blocked
+
+    compiled = _compile(tmp_path, klein_photo, mode="klein_edit", positive="make the bicycle red")
+
+    assert _comparable(compiled.records[0]) == _comparable(on_pc.jobs[0])
+
+
+def test_a_klein_edit_takes_a_size_beyond_the_tested_ones(tmp_path, photo, monkeypatch):
+    _source(monkeypatch)
+
+    compiled = _compile(tmp_path, photo, mode="klein_edit", positive="make it red")  # 832x1216
+
+    assert _editor(compiled)["mode"] == "klein_edit" and len(compiled.records) == 1
+
+
+def test_a_picture_klein_cannot_take_is_refused_with_the_pcs_reason(
+    tmp_path, monkeypatch, klein_photo
+):
+    _source(monkeypatch)
+    Image.new("RGB", (830, 1216)).save(klein_photo)
+    with pytest.raises(ActionRefused) as refused:
+        _compile(tmp_path, klein_photo, mode="klein_edit", positive="make it red")
+
+    assert refused.value.detail == "setting_invalid"
+    hint = refused.value.settings["hint"]
+    assert "size 830x1216 is not supported; the nearest is 832x1216" in hint
+    assert hint.startswith(latest_klein_profile().display_name) and len(hint) <= 200
+
+
+@pytest.mark.parametrize("size", [(768, 1024), (830, 1216)])
+def test_a_klein_edit_never_changes_the_engine_by_itself(tmp_path, monkeypatch, klein_photo, size):
+    _source(monkeypatch)
+    Image.new("RGB", size).save(klein_photo)
+    monkeypatch.setattr(klein_edit_reprocess, "configured_image_backend_id", lambda: "comfyui")
+    with pytest.raises(ActionRefused) as refused:
+        _compile(tmp_path, klein_photo, mode="klein_edit", positive="make it red")
+
+    assert refused.value.detail == "setting_invalid"
+    hint = refused.value.settings["hint"]
+    assert "select the Forge WebUI runtime in settings first" in hint and len(hint) <= 200
+
+
+@pytest.mark.parametrize(
+    "settings, detail",
+    [
+        ({"negative": "blurry"}, "setting_invalid"),
+        ({"steps": 30}, "setting_unknown"),
+        ({"positive": "<lora:fox:1> red"}, "setting_invalid"),
+        ({"positive": ""}, "prompt_required"),
+    ],
+)
+def test_a_klein_edit_takes_only_an_instruction(
+    tmp_path, monkeypatch, klein_photo, settings, detail
+):
+    _source(monkeypatch)
+    asked = {"positive": "red", **settings}
+
+    assert _refused(tmp_path, klein_photo, mode="klein_edit", **asked) == detail
 
 
 @pytest.fixture

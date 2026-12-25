@@ -30,6 +30,8 @@ async function sync() {
 export default {
   id: "usepicture",
   order: 49, // after Run again (46): the same sheet
+  serves: ["item.tools@rework"],
+  shows: ["form.tools@item"],
   start({ bus, slots }) {
     slots.contribute("item.tools", ({ item, place }) => button(item, place));
     slots.contribute("action.open", takeAction);

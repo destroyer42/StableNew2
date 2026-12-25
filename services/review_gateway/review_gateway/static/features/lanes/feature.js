@@ -18,6 +18,7 @@ const changed = () => (redraw(), countTab());
 export default {
   id: "lanes",
   order: 47,
+  shows: ["item.tools@harvest"],
   routes: [
     { pattern: "#/lanes", tab: "lanes", list: true, render: (params, view) => showLanes(view), refresh: (params, view) => showLanes(view, true) },
     {

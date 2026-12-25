@@ -17,6 +17,7 @@ async function sync() {
 export default {
   id: "motionscene",
   order: 85, // after Models (79) and the rows up to 84; its Create card has its own place
+  serves: ["item.tools@continue", "item.tools@storyboard"],
   routes: [
     { pattern: "#/create/scenes", tab: "create", render: (params, view) => showScenes(view), back: () => "#/create" },
     {

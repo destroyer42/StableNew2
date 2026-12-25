@@ -142,15 +142,15 @@ def test_a_poll_that_keeps_timing_out_fails_at_the_overall_timeout_with_a_clear_
 
     with caplog.at_level(logging.WARNING, logger="src.video.comfy_workflow_backend"):
         with pytest.raises(TimeoutError) as caught:
-            _wait(comfy, timeout=600.0)
+            _wait(comfy, timeout=500.0)  # from 600 s on, ``comfy_stall`` ends it sooner
 
     message = str(caught.value)
-    assert "Timed out after 600 s" in message and PROMPT_ID in message
+    assert "Timed out after 500 s" in message and PROMPT_ID in message
     assert "status poll(s) got no answer" in message and "read timeout" in message
-    assert 600.0 <= clock.elapsed < 600.0 + 10.0 + max(_HISTORY_POLL_BACKOFF_S)
+    assert 500.0 <= clock.elapsed < 500.0 + 10.0 + max(_HISTORY_POLL_BACKOFF_S)
     assert comfy.history_calls > 10
     retries = [r for r in caplog.records if "got no answer" in r.getMessage()]
-    assert 1 <= len(retries) <= 11  # at most once a minute over ten minutes
+    assert 1 <= len(retries) <= 11  # at most once a minute over eight minutes
 
 
 def test_a_comfy_execution_error_still_fails_at_once(clock: _Clock) -> None:

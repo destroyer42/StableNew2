@@ -1,13 +1,18 @@
-"""PR-IMG-COMFY-381: admission and planning for SDXL txt2img and img2img on the ComfyUI still-image backend (pure; no I/O).
+"""PR-IMG-COMFY-381: admission and planning for SDXL on the ComfyUI still-image backend (pure; no I/O).
+
+It makes new pictures (txt2img), pictures from a picture (img2img) and the face and hand pass (``comfy_face_pass``).
 
 Qwen-Image runs under an immutable frozen profile. SDXL does not: it is an ordinary, operator-chosen checkpoint, so this
 module is the SDXL counterpart of ``comfy_qwen_image_profile`` with a different contract:
 
 * **admission**: the checkpoint must be a registry-classified SDXL checkpoint (``AssetRegistry`` family evidence, the
-  single local family authority), the stage chain is txt2img, img2img or both (``comfy_sdxl_img2img``), and every
-  feature the Comfy leg cannot run (hires fix, refiner, ADetailer, upscale, ControlNet, batches) is refused with
-  guidance to switch the Image backend to Forge. Nothing falls back to Forge silently;
-* **plan**: the typed values the frozen ``sdxl_t2i`` graph receives, after the Forge->Comfy vocabulary maps in
+  single local family authority), the stage chain is one of ``SDXL_COMFY_CHAINS`` (txt2img, img2img or both, each with
+  or without the face and hand pass, or that pass alone), and every feature the Comfy leg cannot run (hires fix,
+  refiner, upscale, ControlNet, batches) is refused with guidance to switch the Image backend to Forge. Nothing falls
+  back to Forge silently;
+* **variation seeds** run for txt2img and img2img; the face and hand pass refuses one, because the variation node
+  ignores the mask;
+* **plan**: the typed values the frozen SDXL graphs receive, after the Forge->Comfy vocabulary maps in
   ``comfy_sdxl_mapping`` (sampler, scheduler, ``<lora:>`` tags, embeddings).
 
 Nothing here resolves files or touches a runtime: ``comfy_sdxl_assets`` resolves the checkpoint, LoRA and VAE files.
@@ -382,7 +387,7 @@ def validate_sdxl_comfy_njr(
 
 @dataclass(frozen=True, slots=True)
 class SdxlComfyPlan:
-    """The resolved, executable values of one job (what the frozen ``sdxl_t2i`` graph receives)."""
+    """The resolved, executable values of one job (what the frozen SDXL graphs receive)."""
 
     checkpoint: str
     width: int

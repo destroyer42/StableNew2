@@ -53,6 +53,7 @@ from src.image_backends.model_readiness import (
     ReadinessStatus,
     assess_model_readiness,
 )
+from src.image_backends.size_range import nearest_size, size_refusal
 from tests.assets.flux_fixtures_130 import (
     FTYPE_Q6_K,
     GGML_Q6_K,
@@ -107,6 +108,15 @@ def test_a_transformer_only_flux1_dev_layout_resolves_to_the_family_profile_poli
     )
     geometry = policy.control("geometry")
     assert geometry.offered == LATEST.geometries and geometry.size_rule is LATEST.size_range
+    # FLUX1-SIZE-LIST: the note under the size list names the whole range, not only the tested sizes.
+    assert LATEST.size_range.describe() in policy.note and "from 256 to 2048" in policy.note
+    assert size_refusal(geometry.offered, geometry.size_rule, 1000, 1000).startswith(
+        "size 1000x1000 is not supported"
+    )
+    assert nearest_size(geometry.offered, geometry.size_rule, 2064, 2064) == (2048, 2048)
+    assert (
+        nearest_size(geometry.offered, geometry.size_rule, 256, 2048) is None
+    )  # fits: nothing to offer
     frozen = policy_for_model_profile_reference({"image": {"model_profile": P.reference()}})
     assert frozen is not None and frozen.policy_id == FLUX1_PROFILE_ID
 
