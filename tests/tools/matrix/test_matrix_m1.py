@@ -38,16 +38,6 @@ from tools.matrix.writer import (
 pytestmark = pytest.mark.tool_nightly
 
 SHA = "b" * 40
-#: Cells whose exact profile (locked recipe, guidance 1) makes the product drop the negative prompt on its own.
-DROPS_NEGATIVE = {
-    "z_image.img2img",
-    "z_image.lora",
-    "z_image.adetailer",
-    "z_image.upscale",
-    "z_image.inpaint",
-    "z_image.outpaint",
-    "ideogram4.lora",
-}
 LORA_FAMILIES = ("sdxl", "flux", "z_image", "ideogram4", "flux2_klein", "qwen_image")
 
 
@@ -95,24 +85,24 @@ def test_every_runnable_image_cell_is_compiled_without_refusal(built):
 
 
 def test_every_cell_carries_the_intent_asked_for(built):
-    _, _, _, intents = built
+    spec, _, _, intents = built
+    takes_negative = {
+        f["id"]: product.image_defaults(f["source"]).get("takes_negative", True)
+        for f in spec.families["families"]
+        if f["kind"] == "image"
+    }
+    assert set(takes_negative.values()) == {True, False}
     for cell, item in by_cell(intents).items():
         want, job = item["intent"], item["job"]
         stages = {s["stage"]: s for s in job["stages"]}
         assert (job["config"].get("seed") if want["mode"] == "img2img" else job["seed"]) == SEED, (
             cell
         )
-        # what the product changed on its own is listed, never hidden (Z-Image img2img drops the negative prompt)
-        assert (job["negative_prompt"] != want["negative_prompt"]) == (
-            "negative_prompt" in item["product_changed"]
-        ), cell
-        assert item["product_changed"] == (["negative_prompt"] if cell in DROPS_NEGATIVE else []), (
-            cell
-        )
-        if "negative_prompt" in item["product_changed"]:
-            continue
+        # a profile that takes no negative prompt is not sent one, so the product has nothing to change
+        assert item["product_changed"] == [], cell
         assert job["negative_prompt"] == want["negative_prompt"], cell
-        assert (job["negative_prompt"] == "") == cell.endswith(".txt2img"), cell
+        takes = takes_negative[cell.split(".")[0]]
+        assert (job["negative_prompt"] == "") == (cell.endswith(".txt2img") or not takes), cell
         if want["mode"] == "txt2img":
             assert job["positive_prompt"].startswith(PROMPT), cell
             assert job["config"]["width"] == want["width"], cell
@@ -184,7 +174,7 @@ def test_an_exact_family_cell_names_its_profile_and_version(built, family):
 def test_a_profile_without_a_negative_prompt_gets_no_filler_one(built):
     cells = by_cell(built[3])
     assert cells["z_image.img2img"]["intent"]["negative_prompt"] == ""
-    assert cells["qwen_image.img2img"]["intent"]["negative_prompt"] == NEGATIVE_PROMPT
+    assert cells["qwen_image.lora"]["intent"]["negative_prompt"] == NEGATIVE_PROMPT
 
 
 def test_plain_checkpoint_intents_are_the_same_as_before(spec):
