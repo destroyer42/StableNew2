@@ -8,7 +8,7 @@
     "runbook": 15360
   },
   "line_bytes": 400,
-  "total_budget": 7017185,
+  "total_budget": 7214746,
   "records": {
     "STATUS.md": 8798,
     "docs/CODEX_MAP.md": 4937,
@@ -425,6 +425,12 @@
       "value": 7929889,
       "pr": "#795",
       "words": "Yes, add the identity picture screen, the Continue that keeps the original picture, (allow expanded docs budget for it), and turn on the idle-batch inbox."
+    },
+    {
+      "item": "total_budget",
+      "value": 7214746,
+      "pr": "#1445",
+      "words": "Asked \"Should this package also go into the StableNew repository as a docs-only pull request?\": \"Yes.\" Then asked how, with room for 33 KB in the total and a package of 195 KB: \"Whole package, raise the total (Recommended)\"."
     }
   ]
 }

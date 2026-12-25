@@ -279,3 +279,13 @@ The following patterns are defects regardless of which directory they appear in:
 |---|---|
 | [ARCHITECTURE_v2.6.md](../../ARCHITECTURE_v2.6.md) | Canonical GUI/application ownership rules; this doc is the file-placement companion |
 | `AGENTS.md` | Repository operating contract and GUI ownership boundary |
+
+UX modernization assessment, 2026-12-24 (proposals; what the owner approved is in part 7, section 1):
+[index](../../assessments/2026-12-24_ux_modernization/README.md),
+[1 decision brief](../../assessments/2026-12-24_ux_modernization/01_executive_decision_brief.md),
+[2 evidence and findings](../../assessments/2026-12-24_ux_modernization/02_current_state_evidence_and_findings.md),
+[3 target design](../../assessments/2026-12-24_ux_modernization/03_target_ux_and_product_architecture.md),
+[4 roadmap and cards](../../assessments/2026-12-24_ux_modernization/04_roadmap_and_work_packages.md),
+[5 documentation plan](../../assessments/2026-12-24_ux_modernization/05_documentation_reconciliation_plan.md),
+[6 research and test brief](../../assessments/2026-12-24_ux_modernization/06_research_and_test_brief.md),
+[7 decisions and risks](../../assessments/2026-12-24_ux_modernization/07_decision_and_risk_register.md).
