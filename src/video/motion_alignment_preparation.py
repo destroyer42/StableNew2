@@ -1099,14 +1099,13 @@ def validate_aligned_record(
     recorded, alignment = _mapping(data.get("contract")), _mapping(data.get("alignment"))
     if not (original and derived and recorded and alignment):
         raise AlignedPreparationError("The aligned motion source record is incomplete.")
-    for key, wanted in contract.to_record().items():
-        if key in {"runtime_revision", "consumption_rule"}:
-            continue
-        if recorded.get(key) != wanted:
-            raise AlignedPreparationError(
-                f"The motion source was aligned for {key.replace('_', ' ')} {recorded.get(key)!r}, but "
-                f"the form now has {wanted!r}. Align and prepare it again."
-            )
+    difference = contract.first_difference(recorded)
+    if difference:
+        key, wanted = difference
+        raise AlignedPreparationError(
+            f"The motion source was aligned for {key.replace('_', ' ')} {recorded.get(key)!r}, but "
+            f"the form now has {wanted!r}. Align and prepare it again."
+        )
     plan = _mapping(data.get("plan"))
     indices = plan.get("source_indices")
     if (

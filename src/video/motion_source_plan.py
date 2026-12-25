@@ -29,13 +29,14 @@ queue, controller or NJR layers and never reads a file.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
 from src.video.driving_frame_consumption import driving_frame_consumption
 from src.video.driving_video_inspection import DrivingVideoFacts
+from src.video.workflow_catalog_animate2_frames import video_variant
 from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 
 SCHEMA = "stablenew.motion-source-preparation.v1"
@@ -101,6 +102,23 @@ class MotionSourceContract:
             "runtime_revision": self.runtime_revision,
             "consumption_rule": self.consumption_rule,
         }
+
+    def first_difference(self, recorded: Mapping[str, Any]) -> tuple[str, Any] | None:
+        """The first ``(key, value here)`` a record's contract was not made for, or ``None``.
+
+        A version and its copy that saves frames count as one: a finishing choice moves a job between them and the
+        frames they read from the movement are the same. The runtime and rule wording are not compared."""
+
+        for key, expected in self.to_record().items():
+            found = recorded.get(key)
+            if key in {"runtime_revision", "consumption_rule"} or found == expected:
+                continue
+            if key == "workflow_version" and video_variant(
+                (self.workflow_id, found)
+            ) == video_variant((self.workflow_id, expected)):
+                continue
+            return key, expected
+        return None
 
 
 def parse_driver_length(mode: Any, lead_in_s: Any) -> tuple[str, float | None]:
