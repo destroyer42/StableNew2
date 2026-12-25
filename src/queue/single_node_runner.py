@@ -171,6 +171,7 @@ class SingleNodeJobRunner:
         self._on_status_change = on_status_change
         self._local, self._mac = WorkerSlot(LOCAL), WorkerSlot(MAC)
         self._mac_thread = MacThread(self, self._mac)
+        self._left_waiting = ""  # the sent Mac job whose Cancel ended the wait for it
         self._completion_lock = threading.RLock()
         self._launch_lock = threading.Lock()
         self._manual_dispatch_pending = False
@@ -630,6 +631,7 @@ class SingleNodeJobRunner:
 
     def recheck_serial(self) -> bool:
         """Owner's "Check again": one more read pass on the tracked worker. Never submits."""
+        self._left_waiting = ""
         if self.reconcile_serial():
             return True
         if self._shutting_down or not self.is_running():
@@ -677,6 +679,7 @@ class SingleNodeJobRunner:
                 job.status == JobStatus.RUNNING
                 and time.monotonic() < deadline
                 and not closing()
+                and self._left_waiting != job.job_id
                 and awaiting_receipt(self.job_queue, job.job_id)
             ):
                 if self._stop_event.wait(min(poll, max(0.0, deadline - time.monotonic()))):
@@ -1178,6 +1181,10 @@ class SingleNodeJobRunner:
             if slot.signal(named_id, return_to_queue=bool(return_to_queue)):
                 self._other(slot).unname(named_id)
                 return
+
+    def stop_waiting(self, job_id: str) -> None:
+        """Look at the Mac no more for this sent job. It stays open there until "Check again" or the owner's release."""
+        self._left_waiting = job_id
 
     def is_cancel_requested(self) -> bool:
         return self._local.cancel.is_set() or self._mac.cancel.is_set()

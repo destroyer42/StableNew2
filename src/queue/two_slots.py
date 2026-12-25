@@ -27,10 +27,7 @@ LOCAL = "local"
 MAC = "mac"
 
 #: The guard. While this has a text the setting cannot be on, whatever the database says. FARM-2C-3 empties it.
-NOT_READY = (
-    "It cannot be turned on yet. Stopping one of two running jobs, closing the app and noticing a stuck job "
-    "are not finished for two computers."
-)
+NOT_READY = "It cannot be turned on yet. Closing the app and noticing a stuck job are not finished for two computers."
 
 
 class TwoSlotsRefused(RuntimeError):
@@ -83,6 +80,11 @@ class TwoSlots:
             with self._lock:
                 self._two_slots = bool(on)
         self._notify_state_listeners()
+
+    def two_at_work(self) -> bool:
+        """Each computer has its own job, or may have: a cancel must say which one it means (FARM-2C-1)."""
+        with self._lock:
+            return self._two_slots or len(self._busy_workers_locked()) > 1
 
     # -- what a slot may take -----------------------------------------------------------------------------------------
 

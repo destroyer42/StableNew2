@@ -47,6 +47,12 @@ MAC_CANCEL_ANSWER = (
     f"To end it here: {MAC_JOB_WAY_OUT}."
 )
 
+#: FARM-2C-1: the answer while both computers have their own job. It promises no stop: the Mac confirmed none.
+MAC_STOPPED_WAITING = (
+    "The PC no longer waits for this job. It was handed to the Mac, which may still finish it, and it keeps its "
+    f"place there. To end it here: {MAC_JOB_WAY_OUT}."
+)
+
 
 def is_mac_attempt(queue: object, job_id: str | None) -> bool:
     """Projection only (no database read): may this job's render be on the Mac right now?"""

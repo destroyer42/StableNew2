@@ -168,11 +168,12 @@ function row(job, extra, buttons) {
 function runningRows(queue) {
   const jobs = queue.running_jobs ?? [queue.running].filter(Boolean);
   if (!jobs.length) return [el("p", { class: "muted", text: "Nothing is running." })];
-  return jobs.map((job, at) => runningRow(job, at, jobs.length > 1, queue.mac_hold));
+  return jobs.map((job, at) => runningRow(job, at, jobs.length > 1, queue.mac_hold, queue.two_slots?.on));
 }
 
-function runningRow(job, at, named, hold) {
-  const mac = hold?.job === job.job ? hold : undefined; // its Cancel offers what this phone can do about it
+function runningRow(job, at, named, hold, two) {
+  // Its Cancel offers what this phone can do about it. "leave": the PC can stop waiting for it (FARM-2C-1).
+  const mac = hold?.job === job.job ? { ...hold, leave: Boolean(named || two) } : undefined;
   const clock = job.started_at
     ? el("span", {
         class: "queue-clock",

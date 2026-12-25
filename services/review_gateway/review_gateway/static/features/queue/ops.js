@@ -9,7 +9,8 @@
 // FARM-6A: a Mac job's release is always shown first. ``then`` is the op of its second question (the PC cannot read the
 // job's record): the first sheet leads to it and confirms nothing itself.
 // FARM-PHONE-WORKER-CHOICE: ``mac`` ({unreadable}) is a job on the Mac. Its Cancel cannot stop it, so that sheet offers what
-// this phone can do instead: Check again, and the release.
+// this phone can do instead: Check again, and the release. FARM-2C-1: ``mac.leave`` adds the confirm, which makes the PC
+// stop waiting; the Mac may still finish it.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -121,7 +122,7 @@ export async function run({ op, then, mac, job, batch, alive, asking, settled })
     }
   };
 
-  const confirm = (recordId, summary, stops) =>
+  const confirm = (recordId, summary, stops, leaves) =>
     guarded(async () => {
       const found = await ask({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision, op });
       if (!found) return settled();
@@ -132,22 +133,23 @@ export async function run({ op, then, mac, job, batch, alive, asking, settled })
       if (answer.reason_code === "summary_changed" && changed) return review(found.recordId, changed, op === "cancel" && !batch);
       if (answer.state === "refused") return fail(refusal(answer, table));
       if (cancelling) toast(`Cancelled ${plural(answer.receipt.result?.queue_op?.batch?.removed || 0, "waiting job")}`);
-      else toast(stops ? "Stopping…" : DONE[op]);
+      else toast(leaves ? "The PC does not wait for it any more" : stops ? "Stopping…" : DONE[op]);
       return settled();
     });
 
   // Shown and waiting. "stops" is the running job's cancel.
   const review = (recordId, summary, stops) => {
+    const onMac = mac && op === "cancel" && stops;
     const go = el("button", {
       type: "button",
       class: "primary",
-      text: cancelling ? "Cancel waiting jobs" : then ? "Continue" : GO[op],
-      hook: releasing ? "queue.mac-go" : deciding ? "queue.batch-go" : op === "stop_stray" ? "queue.stray-go" : undefined,
+      text: cancelling ? "Cancel waiting jobs" : then ? "Continue" : onMac ? "Stop waiting" : GO[op],
+      hook: onMac ? "queue.mac-cancel-leave" : releasing ? "queue.mac-go" : deciding ? "queue.batch-go" : op === "stop_stray" ? "queue.stray-go" : undefined,
       onclick: () => {
         closeSheet();
         asking();
         if (then) return run({ op: then, job, alive, asking, settled });
-        return confirm(recordId, summary, stops);
+        return confirm(recordId, summary, stops, onMac);
       },
     });
     const instead = (text, next, hook, second) =>
@@ -161,7 +163,6 @@ export async function run({ op, then, mac, job, batch, alive, asking, settled })
           return run({ op: next, then: second, job, alive, asking, settled });
         },
       });
-    const onMac = mac && op === "cancel" && stops;
     sheet(
       ...summaryView(summary),
       el("div", { class: "sheet-actions" }, [
@@ -169,6 +170,7 @@ export async function run({ op, then, mac, job, batch, alive, asking, settled })
         ...(onMac
           ? [
               instead("Check again", "mac_check", "queue.mac-cancel-check"),
+              ...(mac.leave ? [go] : []),
               instead("I checked the Mac: release this job", "mac_release", "queue.mac-cancel-release", mac.unreadable ? "mac_release_unreadable" : undefined),
             ]
           : [go]),

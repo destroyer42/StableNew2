@@ -113,3 +113,20 @@ def test_the_release_from_cancel_still_asks(phone, gateway) -> None:
     hook(phone, "queue.mac-go").click()
     second = next_request(phone, gateway)  # the only one: the first sheet confirmed nothing
     assert params(second) == ({"job": JOB}, {"step": "prepare", "op": "mac_release_unreadable"})
+
+
+def test_with_a_job_of_the_pcs_own_the_pc_can_stop_waiting(phone, gateway) -> None:
+    pc = {**job(1), "stopping": False}
+    mac = {**job(0), "job": JOB, "stopping": False}
+    rows = [{**pc, "worker": "local"}, {**mac, "worker": "mac"}]
+    open_queue(phone, gateway, snapshot(running=pc, running_jobs=rows, mac_hold=hold()))
+    hook(phone, "queue.running-cancel").nth(1).click()
+    prepare = next_request(phone, gateway)
+    answer(gateway, prepare, "Stop waiting for this job?", ask=True)
+    expect(hook(phone, "queue.mac-cancel-check")).to_be_visible()
+    expect(hook(phone, "queue.mac-cancel-release")).to_be_visible()
+    assert controls(gateway) == []  # nothing is confirmed before the press
+    hook(phone, "queue.mac-cancel-leave").click()
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[0] == {"job": JOB} and params(confirm)[1]["step"] == "confirm"
+    assert params(confirm)[1]["prepared_record"] == prepare["record_id"]

@@ -28,6 +28,7 @@ from src.gui.panels_v2.operator_readiness_panel_v2 import (
 )
 from src.gui.presentation_actions import TkPresentationActions
 from src.gui.status_bar_v2 import StatusBarV2
+from src.gui.stop_button import follow_running_jobs
 from src.gui.theme_v2 import (
     BACKGROUND_ELEVATED,
     SUBMISSION_ERROR_LABEL_STYLE,
@@ -1478,14 +1479,12 @@ class MainWindowV2:
             pass
 
         if getattr(self, "app_state", None) and hasattr(self.app_state, "subscribe"):
-            try:
-                self.app_state.subscribe("preview_jobs", self._update_run_button_state)
-            except Exception:
-                pass
-            try:
-                self.app_state.subscribe("current_pack", self._update_run_button_state)
-            except Exception:
-                pass
+            follow_running_jobs(header.stop_button, self.app_state)
+            for key in ("preview_jobs", "current_pack"):
+                try:
+                    self.app_state.subscribe(key, self._update_run_button_state)
+                except Exception:
+                    pass
             try:
                 self.app_state.subscribe(
                     "content_visibility_mode",

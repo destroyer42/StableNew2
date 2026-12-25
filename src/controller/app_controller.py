@@ -67,6 +67,7 @@ from src.controller.app_controller_services.application_runtime_coordinator impo
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
+from src.controller.app_controller_services.cancel_target import cancel_target, say_what_stops
 from src.controller.app_controller_services.diagnostics_coordinator import (
     DiagnosticsCoordinator,
 )
@@ -2377,11 +2378,8 @@ class AppController:
             cancel_token.cancel()
 
     def on_cancel_job_and_return_v2(self, job_id: str | None = None) -> None:
-        """Cancel the running job, or only ``job_id``, and return it to the bottom of the queue.
-
-        PR-GUI-F3: Allows user to cancel a job but keep it for retry later.
-        """
-        self._begin_stopping_row(job_id)
+        """Cancel the running job, or only ``job_id``, and return it to the bottom of the queue for a later retry."""
+        self._begin_stopping_row(job_id := cancel_target(self, job_id))
         self.pipeline_controller.on_cancel_job_and_return_v2(*([job_id] if job_id else []))
         cancel_token = getattr(self, "_cancel_token", None)
         if cancel_token and hasattr(cancel_token, "cancel"):
@@ -2894,6 +2892,7 @@ class AppController:
         if not jobs_in_runner(runner) and not self.has_running_jobs():
             self._append_log("[controller] Stop requested, but no job is running.")
             return
+        say_what_stops(self)
         self.on_cancel_current_job()
 
     # ------------------------------------------------------------------
@@ -3633,7 +3632,7 @@ class AppController:
 
     def on_cancel_current_job(self, job_id: str | None = None) -> None:
         """Cancel the running job, or only ``job_id`` (running-job panel Cancel, top-bar Stop, phone)."""
-        self._begin_stopping_row(job_id)
+        self._begin_stopping_row(job_id := cancel_target(self, job_id))
         self.pipeline_controller.on_cancel_job_v2(*([job_id] if job_id else []))
         self._append_log("[controller] Cancel requested for the current job")
 

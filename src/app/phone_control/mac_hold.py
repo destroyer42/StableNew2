@@ -90,6 +90,16 @@ def cancel_lines(words: str) -> tuple[str, ...]:
     )
 
 
+def stop_waiting_lines(words: str) -> tuple[str, ...]:
+    """The same while the PC has a job of its own: the PC can stop waiting, and that is all it can do."""
+    return (
+        "It is the Mac's job. The PC stops waiting for it, and the Mac may still finish it.",
+        *((words,) if words else ()),
+        "If it was not sent yet, it is cancelled. The PC's own job goes on.",
+        "A sent job keeps its place on the Mac until you press Check again and its result is there, or release it.",
+    )
+
+
 def check_again(app: Any, queue: Any, job_id: str) -> None:
     """One more read of the Mac by the queue worker."""
     desk = _desk(app, queue, job_id)
