@@ -102,6 +102,6 @@ export const core =
     "immich_keeps": "Immich keeps it in the album it was added to",
     "reason_tags": "Reason tags", "at_most_at_once": "At most {max} at once", "apply_to": "Apply to {n}",
     "keep_n": "Keep {n}", "delete_n": "Delete {n}", "to_lane": "→ {lane}",
-    "draft_back": "Your unsent changes are back.", "draft_reset": "Start over"
+    "draft_back": "What you changed here is back.", "draft_reset": "Start over"
   }
   /* labels:end */;
