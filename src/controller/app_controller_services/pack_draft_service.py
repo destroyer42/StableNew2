@@ -17,6 +17,7 @@ from src.controller.app_controller_services.pack_run_settings import (
 )
 from src.controller.app_controller_services.pack_run_size import with_run_size
 from src.pipeline.prompt_pack_parser import PackRow
+from src.pipeline.setting_sources import PACK, PACK_MODEL, PAGE, RECIPE, TYPED, SourceTrail
 from src.pipeline.site_create_settings import Choice, apply_site_settings
 from src.utils.prompt_packs import PromptPackInfo
 
@@ -41,18 +42,36 @@ def build_pack_config(
     *,
     overrides: tuple[tuple[str, Choice], ...] = (),
     run_settings: RunSettings | None = None,
+    trail: SourceTrail | None = None,
 ) -> dict[str, Any]:
-    """``run_settings`` (one pack, one chosen model) go over the pack's own and under everything set for this run."""
+    """``run_settings`` (one pack, one chosen model) go over the pack's own and under everything set for this run.
 
+    ``trail`` (UXM-05) is told each step's result and changes none.
+    """
+
+    base = draft_config.base_config
+    if trail is not None:
+        trail.step(base, PAGE)
+        trail.step({**base, **pack_config}, PACK, stated=pack_config)
     if run_settings is not None:
         pack_config = run_settings.over_pack(pack_config)
         draft_config = run_settings.run_values(draft_config)
-    config_snapshot = draft_config.merge(pack_config)
+        if trail is not None:
+            own = run_settings.pack_values
+            stated = own or {"txt2img": run_settings.recommended or {}}
+            trail.step({**base, **pack_config}, PACK_MODEL if own else RECIPE, stated=stated)
+    config_snapshot = draft_config.merge(pack_config, trail)
     if overrides:
-        config_snapshot = apply_site_settings(config_snapshot, dict(overrides))
+        typed = dict(overrides)
+        config_snapshot = apply_site_settings(config_snapshot, typed)
+        if trail is not None:
+            trail.step(config_snapshot, TYPED, stated={"txt2img": typed, "pipeline": typed})
     pipeline_section = config_snapshot["pipeline"]
     for stage in ("adetailer", "upscale", "txt2img", "img2img"):
         pipeline_section[f"{stage}_enabled"] = stage_flags.get(stage, stage == "txt2img")
+    if trail is not None:
+        flags = {f"{stage}_enabled": on for stage, on in stage_flags.items()}
+        trail.step(config_snapshot, PAGE, stated={"pipeline": flags})
     config_snapshot.setdefault("randomization_enabled", randomizer_metadata["enabled"])
     return config_snapshot
 
@@ -102,9 +121,10 @@ def build_pack_entries(
     slots: tuple[int, ...] | None = None,
     row_overrides: Mapping[int, PackRow] | None = None,
     matrix_overrides: Mapping[int, Mapping[str, Any]] | None = None,
+    trail: SourceTrail | None = None,
 ) -> list[PackJobEntry]:
     """One entry per selected row. ``row_overrides`` (row index to ``PackRow``) and ``matrix_overrides`` (row index to
-    a stored-shape Matrix) are compiled for this run only."""
+    a stored-shape Matrix) are compiled for this run only. ``trail`` is the one ``config_snapshot`` was built with."""
 
     overrides = row_overrides or {}
     matrices = matrix_overrides or {}
@@ -129,6 +149,7 @@ def build_pack_entries(
             pack_row_index=index,
             row_override=override,
             matrix_override=matrices.get(index),
+            setting_sources=dict(trail.sources) if trail is not None else None,
         )
 
     return [
@@ -195,6 +216,7 @@ def prepare_pack_draft(
                     messages.append(f"Failed to read pack config for '{pack_id}': {exc}")
                     pack_config = None
 
+                trail = SourceTrail(run_context.values_at_choice)
                 try:
                     run_settings = decide_run_settings(
                         run_context,
@@ -211,6 +233,7 @@ def prepare_pack_draft(
                         randomizer_metadata,
                         overrides=selection.overrides if selection else (),
                         run_settings=run_settings,
+                        trail=trail,
                     )
                     if selection is None:  # the phone sends its own size
                         config_snapshot, sized = with_run_size(
@@ -243,6 +266,7 @@ def prepare_pack_draft(
                         stage_flags,
                         randomizer_metadata,
                         slots=selection.slots if selection else None,
+                        trail=trail,
                     )
                 )
         except Exception as exc:  # noqa: BLE001 - report worker failure on the GUI thread

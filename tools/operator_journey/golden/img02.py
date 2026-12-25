@@ -71,7 +71,7 @@ def _preview_facts(run: GoldenRun, preview: Any) -> dict[str, Any]:
 
     d = run.driver
     if not preview.effective_toggle.instate(["selected"]):
-        d.invoke(preview.effective_toggle, label="Show effective settings / prompt evidence")
+        d.invoke(preview.effective_toggle, label="Show all")
         d.pump(0.5)
     return {
         "model": str(preview.model_label.cget("text")),

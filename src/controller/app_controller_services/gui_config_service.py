@@ -19,6 +19,7 @@ from src.pipeline.config_merger_v2 import (
     UpscaleOverrides,
 )
 from src.pipeline.global_prompt_policy import apply_global_prompt_policy
+from src.pipeline.setting_sources import APP, PAGE, SourceTrail
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,9 @@ class PackDraftConfig:
     global_prompt_policy: dict[str, Any]
     stage_overrides: StageOverridesBundle | None
 
-    def merge(self, pack_config: dict[str, Any]) -> dict[str, Any]:
+    def merge(
+        self, pack_config: dict[str, Any], trail: SourceTrail | None = None
+    ) -> dict[str, Any]:
         config = {**self.base_config, **pack_config}
         if self.stage_overrides is not None:
             config = ConfigMergerV2.merge_pipeline(
@@ -44,7 +47,25 @@ class PackDraftConfig:
                     adetailer_override_enabled=True,
                 ),
             )
-        return apply_global_prompt_policy(config, **self.global_prompt_policy)
+            if trail is not None:
+                trail.step(config, PAGE, stated=self._cards())
+        config = apply_global_prompt_policy(config, **self.global_prompt_policy)
+        if trail is not None:
+            trail.step(config, APP, stated={})
+        return config
+
+    def _cards(self) -> dict[str, Any]:
+        """What the stage cards state, in a configuration's shape."""
+
+        stages = self.stage_overrides
+        if stages is None or stages.txt2img is None:
+            return {}
+        card = dict(vars(stages.txt2img))
+        if stages.refiner is not None:
+            card["use_refiner"] = stages.refiner.enabled
+        if stages.hires is not None:
+            card["enable_hr"] = stages.hires.enabled
+        return {"txt2img": card}
 
 
 def build_stage_overrides(current_config: dict[str, Any]) -> StageOverridesBundle:

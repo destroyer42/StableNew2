@@ -82,6 +82,7 @@ from src.pipeline.resolution_layer import (
     adapt_pack_intent,
     compose_global_positive,
 )
+from src.pipeline.setting_sources import SourceCollector
 from src.prompting.pack_lora_selection import (
     SELECTION_METADATA_KEY,
     KleinLoraAssessment,
@@ -238,6 +239,7 @@ class PromptPackNormalizedJobBuilder:
         self._recipe_extras: RecipeExtrasLookup | None = None
         self._selection_review = selection_review
         self._extras_fit: ExtrasFit | None = None
+        self._setting_sources: SourceCollector | None = None
         self._pack_rows_cache: dict[tuple[Any, ...], list[PackRow]] = {}
         self._pack_metadata_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._pack_config_cache: dict[tuple[Any, ...], dict[str, Any] | None] = {}
@@ -249,10 +251,12 @@ class PromptPackNormalizedJobBuilder:
         *,
         recipe_extras: RecipeExtrasLookup | None = None,
         extras_fit: ExtrasFit | None = None,
+        setting_sources: SourceCollector | None = None,
     ) -> list[NormalizedJobRecord]:
         """Compile the entries; ``extras_fit`` leaves out what a model cannot use, ``recipe_extras`` adds its recipe's."""
 
         self._recipe_extras, self._extras_fit = recipe_extras, extras_fit
+        self._setting_sources = setting_sources
         # Convert to list to avoid consuming iterator and to enable length check
         entries_list = copy.deepcopy(list(entries))
         review = self._selection_review
@@ -408,19 +412,10 @@ class PromptPackNormalizedJobBuilder:
                 plan.limit_source,
             )
         names = plan.dimension_names()
+        bare = replace(entry, pack_version=None, learning_metadata=None)
         expanded_entries = [
-            PackJobEntry(
-                pack_id=entry.pack_id,
-                pack_name=entry.pack_name,
-                pack_row_index=entry.pack_row_index,
-                prompt_text=entry.prompt_text,
-                negative_prompt_text=entry.negative_prompt_text,
-                config_snapshot=entry.config_snapshot,
-                stage_flags=entry.stage_flags,
-                matrix_slot_values=dict(zip(names, plan.combination_at(index), strict=True)),
-                randomizer_metadata=entry.randomizer_metadata,
-                row_override=entry.row_override,
-                matrix_override=entry.matrix_override,
+            replace(
+                bare, matrix_slot_values=dict(zip(names, plan.combination_at(index), strict=True))
             )
             for index in indexes
         ]
@@ -868,7 +863,13 @@ class PromptPackNormalizedJobBuilder:
                     },
                 )
             )
-        return [compile_njr(draft) for draft in drafts]
+        records = [compile_njr(draft) for draft in drafts]
+        if self._setting_sources is not None:
+            has_file = self._resolve_pack_json_path(entry.pack_id) is not None
+            saved = self._load_pack_config(entry.pack_id) if has_file else None
+            folder = self._config_manager.get_setting("output_dir")
+            self._setting_sources.add(entry.setting_sources, drafts, records, saved, folder, policy)
+        return records
 
     def _resolve_source_intent(
         self,

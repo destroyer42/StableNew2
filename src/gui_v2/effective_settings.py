@@ -4,9 +4,8 @@ Toolkit-neutral and pure. It reads only the frozen, already-compiled ``Normalize
 Preview, so what it shows is exactly what the queue will receive: there is no second merge of defaults, pack settings
 and stage cards here. It never reads the draft, the pack files or the settings folder.
 
-Provenance is stated honestly. A compiled job records the resolved values and the adjustments the compiler reported
-(``prompt_adaptation`` operations), not which layer supplied each value, so this view says how the layers combine and
-what the working state was loaded from, and does not claim per-field ownership.
+UXM-05: where each value came from is told by the preview's own compile (``EffectiveContext.sources``, by job id), never
+worked out here. A job without that map, for example one the queue compiled itself, says "Source not recorded".
 
 Hidden-content mode: LoRA names are asset identities and are replaced by a count; prompt text is never shown.
 """
@@ -14,19 +13,16 @@ Hidden-content mode: LoRA names are asset identities and are replaced by a count
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from src.gui.view_contracts import config_source_contract as contract
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
+from src.pipeline.setting_source_lines import SourceLines, source_lines
 
 NO_PREVIEW_TEXT = (
     "No compiled preview yet. Add a PromptPack to the job (or change a setting) and the settings the queued jobs "
     "will use appear here."
-)
-PER_FIELD_NOTE = (
-    "A compiled job records the resolved values, not which layer supplied each one, so this is a summary of the "
-    "job itself and not proof of where a value came from."
 )
 NO_ADJUSTMENTS_TEXT = "The compiler reported no adjustments for the selected model."
 _VARIES_SHOWN = 3
@@ -43,6 +39,8 @@ class EffectiveContext:
     profile_lines: tuple[str, ...] = ()
     #: Why this Preview may no longer match the working settings (the draft was built before a stage/override/profile change).
     draft_notices: tuple[str, ...] = ()
+    #: ``job_id`` -> ``setting_sources`` map, from the compile that made this Preview.
+    sources: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -61,6 +59,17 @@ class EffectiveSettingsView:
     empty_text: str = ""
     profile: tuple[str, ...] = ()
     notices: tuple[str, ...] = ()
+    picture_count: int = 0
+    why: SourceLines = SourceLines()
+
+    def short_text(self) -> str:
+        """The list Preview always shows; "" without compiled jobs."""
+
+        if not self.why.short:
+            return ""
+        noun = "picture" if self.picture_count == 1 else "pictures"
+        head = f"What will run, and why ({self.picture_count} {noun})"
+        return "\n".join([head, *(f"  {line}" for line in self.why.short)])
 
     def value_of(self, label: str) -> str | None:
         return next((row.value for row in self.rows if row.label == label), None)
@@ -83,7 +92,10 @@ class EffectiveSettingsView:
             lines.append("Working model and profile (not part of the compiled jobs)")
             lines.extend(f"  {item}" for item in self.profile)
         lines.append("")
-        lines.append("Where the values come from")
+        lines.append("Where each setting comes from")
+        lines.extend(f"  {item}" for item in self.why.full)
+        lines.append("")
+        lines.append("Good to know")
         lines.extend(f"  {item}" for item in self.provenance)
         return "\n".join(lines)
 
@@ -181,6 +193,12 @@ def _adetailer_summary(job: Any) -> str:
     return f"{label} ({', '.join(passes)}); {scope}"
 
 
+def _pictures(job: Any) -> int:
+    """The pictures of one job; a repeat ("batch run") is a job of its own."""
+
+    return int(getattr(getattr(job, "workload", None), "images_per_prompt", 1) or 1)
+
+
 def _job_rows(job: Any, context: EffectiveContext) -> dict[str, str]:
     config = _mapping(getattr(job, "config", {}))
     pipeline = _mapping(config.get("pipeline"))
@@ -268,24 +286,14 @@ def _adjustments(jobs: Sequence[Any], context: EffectiveContext) -> tuple[tuple[
     return tuple(lines), summary
 
 
-def _provenance(jobs: Sequence[Any], context: EffectiveContext) -> tuple[str, ...]:
-    from_pack = any(
-        str(getattr(getattr(getattr(job, "source", None), "kind", None), "value", ""))
-        == "prompt_pack"
-        for job in jobs
-    )
-    lines = [
-        "Resolved in this order: code defaults, then the PromptPack's saved settings, then the job's stage-card snapshot."
-        if from_pack
-        else "Resolved in this order: code defaults, then the job's stage-card snapshot."
-    ]
+def _provenance(context: EffectiveContext) -> tuple[str, ...]:
+    lines: list[str] = []
     if context.override_pack_config is not None:
         lines.append(contract.override_description(context.override_pack_config))
     lines.append(context.settings_source.describe() + ". Edits after loading are not tracked.")
     lines.append(
         "Model adjustments change the compiled job only; the saved PromptPack files are not rewritten."
     )
-    lines.append(PER_FIELD_NOTE)
     return tuple(lines)
 
 
@@ -306,9 +314,14 @@ def project_effective_settings(
         rows=_merge_rows([_job_rows(job, context) for job in records]),
         adjustments=adjustments,
         adjustment_summary=summary,
-        provenance=_provenance(records, context),
+        provenance=_provenance(context),
         profile=tuple(context.profile_lines),
         notices=tuple(context.draft_notices),
+        picture_count=sum(_pictures(job) for job in records),
+        why=source_lines(
+            [context.sources.get(getattr(job, "job_id", "")) for job in records],
+            visible=context.visible,
+        ),
     )
 
 
@@ -317,6 +330,5 @@ __all__ = [
     "EffectiveRow",
     "EffectiveSettingsView",
     "NO_PREVIEW_TEXT",
-    "PER_FIELD_NOTE",
     "project_effective_settings",
 ]

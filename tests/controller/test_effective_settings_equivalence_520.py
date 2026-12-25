@@ -168,7 +168,7 @@ def test_effective_view_is_derived_from_the_compiled_jobs_and_states_its_limits(
     assert "Output format" not in [row.label for row in view.rows]  # no backend reads image_format
     assert view.value_of("LoRAs") == "armor @ 0.7"
     text = view.as_text()
-    assert "not proof of where a value came from" in text
+    assert "Source not recorded." in text  # these jobs were compiled without the source map
     assert "PromptPacks added to the job keep their own saved settings" in text
     assert "The compiler reported no adjustments" in text
 

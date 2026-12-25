@@ -21,6 +21,7 @@ from typing import Any
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
 from src.controller.ports.runtime_ports import NJRSummaryPort, NJRUISummaryPort
 from src.gui.design_system_v2 import DANGER_BUTTON
+from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import (
     BACKGROUND_ELEVATED,
     PADDING_MD,
@@ -258,13 +259,15 @@ class PreviewPanelV2(ttk.Frame):
         )
         self.adaptation_label.pack(anchor=tk.W, pady=(0, 4))
 
-        # PR-GUI-UX-520: read-only effective settings of the compiled preview jobs (never of the draft).
+        # UXM-05: which settings the compiled preview jobs (never the draft) will use and why; "Show all" adds the rest.
+        self.why_label = ttk.Label(left_frame, wraplength=440, style=STATUS_LABEL_STYLE)
+        self.why_label.pack(anchor=tk.W, pady=(0, 4))
         self._effective_visible_var = tk.BooleanVar(value=False)
         self.effective_toggle = ttk.Checkbutton(
             left_frame,
-            text="Show effective settings / prompt evidence",
+            text="Show all",
             variable=self._effective_visible_var,
-            command=self._on_effective_toggle,
+            command=self._refresh_effective_settings,
             style="Dark.TCheckbutton",
         )
         self.effective_toggle.pack(anchor=tk.W, pady=(0, 4))
@@ -273,10 +276,8 @@ class PreviewPanelV2(ttk.Frame):
         )
         if callable(add_listener):
             add_listener(self._on_profile_state_changed)
-        attach_tooltip(
-            self.effective_toggle,
-            "Shows the settings of the compiled jobs that Add to Queue will submit. It is read-only.",
-        )
+        attach_help(self.why_label, "prompts.what_will_run")
+        attach_help(self.effective_toggle, "prompts.what_will_run.all")
         self.effective_frame = ttk.Frame(left_frame, style=SURFACE_FRAME_STYLE)
         self.effective_frame.columnconfigure(0, weight=1)
         self.effective_text = tk.Text(
@@ -1127,9 +1128,6 @@ class PreviewPanelV2(ttk.Frame):
 
     # -- PR-GUI-UX-520: effective settings -------------------------------------------------------------------------
 
-    def _on_effective_toggle(self) -> None:
-        self._refresh_effective_settings()
-
     def _effective_context(self) -> EffectiveContext:
         controller = self.controller
         override = getattr(controller, "override_pack_config_enabled", None)
@@ -1138,6 +1136,7 @@ class PreviewPanelV2(ttk.Frame):
         kwargs: dict[str, Any] = {
             "override_pack_config": override if isinstance(override, bool) else None,
             "visible": self._content_visibility_mode == "nsfw",
+            "sources": getattr(self.app_state, "preview_sources", None) or {},
         }
         if source is not None:
             kwargs["settings_source"] = source
@@ -1160,17 +1159,17 @@ class PreviewPanelV2(ttk.Frame):
         self._refresh_effective_settings()
 
     def _refresh_effective_settings(self) -> None:
-        """Show or hide the effective-settings text and fill it from the current compiled preview jobs only."""
+        """Fill the short list, and with "Show all" the full text, from the current compiled preview jobs only."""
+        records = getattr(self.app_state, "preview_jobs", None) if self.app_state else None
+        jobs = [job for job in (records or []) if isinstance(job, NormalizedJobRecord)]
+        view = project_effective_settings(jobs, self._effective_context())
+        self._set_label_text(self.why_label, view.short_text())
         if not self._effective_visible_var.get():
             if self.effective_frame.winfo_manager():
                 self.effective_frame.pack_forget()
             return
-        records = getattr(self.app_state, "preview_jobs", None) if self.app_state else None
-        jobs = [job for job in (records or []) if isinstance(job, NormalizedJobRecord)]
-        text = project_effective_settings(jobs, self._effective_context()).as_text()
-        text += "\n" + "\n".join(
-            compiled_prompt_lines(jobs, visible=self._content_visibility_mode == "nsfw")
-        )
+        prompts = compiled_prompt_lines(jobs, visible=self._content_visibility_mode == "nsfw")
+        text = "\n".join([view.as_text(), *prompts])
         if not self.effective_frame.winfo_manager():
             self.effective_frame.pack(fill=tk.X, pady=(0, 4), after=self.effective_toggle)
         if text != self._effective_text_value:
