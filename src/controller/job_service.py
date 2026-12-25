@@ -6,7 +6,6 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable, Mapping
-from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import datetime
 from threading import Lock
@@ -17,6 +16,7 @@ from src.controller import job_service_auto_run, job_service_outage, job_service
 from src.controller import job_service_queue_batch as queue_batch
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
+from src.controller.job_service_completion import notify_completion
 from src.controller.job_service_dispatch import dispatch_next_now
 from src.controller.running_rows import running_id_facts
 from src.controller.submission_policy_v26 import SubmissionPolicy
@@ -1101,20 +1101,7 @@ class JobService:
         PR-LEARN-003: Called after job completes (success or failure) to
         notify subsystems like learning experiments of job outcomes.
         """
-        with self._callback_lock:
-            handlers = list(self._completion_handlers)
-        turn = getattr(self.runner, "completion_turn", None)
-        with turn() if callable(turn) else nullcontext():
-            for handler in handlers:
-                try:
-                    handler(job, result)
-                except Exception:
-                    log_with_ctx(
-                        logger,
-                        logging.ERROR,
-                        "Completion handler raised exception",
-                        ctx=LogContext(job_id=job.job_id, subsystem="job_service"),
-                    )
+        notify_completion(self, job, result)
 
     def _emit_status_callbacks(self, job: Job, status: JobStatus) -> None:
         """PR-D: Emit status callbacks registered via set_status_callback."""

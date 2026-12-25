@@ -63,6 +63,7 @@ request. Buttons do not need any.
 - [Movie clip mode](motion/movie-clips.md): How the list becomes one clip.
 - [Own words for a model](prompts/pack-row.md): Gives a pack row its own prompt and negative prompt for one model, in place of the basic words.
 - [Favorite recipe](prompts/recipe-extras.md): Makes this recipe its model's favorite. Only the favorite's added text and LoRAs are used when that model runs.
+- [Use both computers at the same time](queue/two-slots.md): Lets the PC and the Mac each run one queue job at the same time. Off means one job in total, on either computer.
 - [Pictures and Clips](recipes/tabs.md): Shows one kind of recipe at a time: Pictures or Clips.
 - [Clip upscale](video/clip_upscale.md): Doubles the width and height of a finished clip.
 - [Start from](video/continue.md): Which frame of the clip the new part starts from.

@@ -19,6 +19,7 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -878,10 +879,12 @@ def build_mac_pilot_desk(app: Any) -> Any:
 
         config = ConfigManager()
     output_root = Path(configured_output_root(config)).absolute()
+    # The Mac's own pipeline runner, never the PC job's: with two slots both can be at work.
+    own_runner = partial(app.pipeline_controller._create_runtime_pipeline_runner, own=True)
     desk = MacPilotDesk(
         app.job_service,
         config,
-        LazyPipeline(app.pipeline_controller.create_mac_pipeline_runner),
+        LazyPipeline(own_runner),
         VideoWorkflowNjrBuilder(
             workflow_registry=DefaultWorkflowRegistryPort(),
             output_dir_provider=lambda: str(output_root),
@@ -893,7 +896,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
     desk.picture = MacImageDesk(
         app.job_service,
         config,
-        LazyRunner(app.pipeline_controller.create_mac_pipeline_runner),
+        LazyRunner(own_runner),
         # What the owner sees in the Preview panel, untouched. Reading it compiles nothing.
         shown=lambda: list(getattr(getattr(app, "app_state", None), "preview_jobs", None) or []),
     )

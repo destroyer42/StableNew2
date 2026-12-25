@@ -94,6 +94,7 @@ QUEUE_INBOX_DECIDE: Final = "queue_inbox_decide"
 QUEUE_STRAY_STOP: Final = "queue_stray_stop"
 QUEUE_MAC_HOLD: Final = "queue_mac_hold"
 QUEUE_RUNNING_JOBS: Final = "queue_running_jobs"
+QUEUE_TWO_SLOTS: Final = "queue_two_slots"
 RATING_OUTLOOK: Final = "rating_outlook"
 RATING_PARTIAL: Final = "rating_partial"
 RATING_THUMBS: Final = "rating_thumbs"
@@ -192,6 +193,7 @@ ALL_FLAGS: Final = frozenset(
         QUEUE_STRAY_STOP,
         QUEUE_MAC_HOLD,
         QUEUE_RUNNING_JOBS,
+        QUEUE_TWO_SLOTS,
         RATING_OUTLOOK,
         RATING_PARTIAL,
         RATING_THUMBS,

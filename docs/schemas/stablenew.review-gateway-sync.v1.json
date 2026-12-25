@@ -4005,7 +4005,9 @@
             "inbox_cancel",
             "mac_check",
             "mac_release",
-            "mac_release_unreadable"
+            "mac_release_unreadable",
+            "two_slots_on",
+            "two_slots_off"
           ]
         }
       },
@@ -8886,6 +8888,28 @@
                   "unreadable"
                 ]
               }
+            }
+          }
+        },
+        "two_slots": {
+          "description": "FARM-2B-3: the setting that lets this PC and the Mac each run one job at the same time. available is whether it may be turned on, reason why not (empty when it may). Sent only to a gateway that lists queue_two_slots.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on",
+            "available",
+            "reason"
+          ],
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 300
             }
           }
         }

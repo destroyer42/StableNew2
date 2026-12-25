@@ -10,12 +10,13 @@ both end and nothing new starts before that.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from threading import Event, Lock
 from typing import TYPE_CHECKING, Any
 
+from src.queue.idle_batch_eligibility import is_low
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt import UNREADABLE, worker_of_job
+from src.queue.serial_attempt import UNREADABLE, pc_first, worker_of_job
 from src.utils.contention_lock import ContentionLock
 
 if TYPE_CHECKING:
@@ -48,6 +49,7 @@ class TwoSlots:
     _wake: Event
     _mac_wake: Event
     _two_slots: bool = False
+    _requeued_on_close: dict[str, Job]
 
     def _notify_state_listeners(self) -> None:
         raise NotImplementedError
@@ -55,8 +57,13 @@ class TwoSlots:
     def _is_held_locked(self, job: Job) -> bool:
         raise NotImplementedError
 
+    def _low_deferral_locked(self, queued: Iterable[Job]) -> str | None:
+        raise NotImplementedError
+
     def _restore_two_slots(self) -> None:
         self._mac_wake = Event()
+        # The jobs the application close re-queued, as they were while running.
+        self._requeued_on_close = {}
         self._two_slots = not NOT_READY and self._repository.get_setting(SETTING, False) is True
 
     @property
@@ -68,7 +75,7 @@ class TwoSlots:
         return {"on": self._two_slots, "available": not NOT_READY, "reason": NOT_READY}
 
     def set_two_slots(self, on: bool) -> None:
-        """Save the setting. Use ``services.two_slots_switch``, which also gives the Mac its thread."""
+        """Save the setting. Use ``job_service_two_slots.switch_two_slots``, which also gives the Mac its thread."""
         if on and NOT_READY:
             raise TwoSlotsRefused(NOT_READY)
         with self._transition_lock:
@@ -135,6 +142,38 @@ class TwoSlots:
                 ):
                     return worker_of_job(job) == MAC
             return False
+
+    def _deferred_low_locked(self, queued: list[Job]) -> tuple[str | None, int]:
+        """Why ``LOW`` jobs wait and how many do; each slot is judged by its own jobs (``_pop_next_eligible_locked``)."""
+
+        lines = [queued]
+        if self._two_slots:
+            lines = [
+                [job for job in queued if not self._for_other_slot_locked(job, worker)]
+                for worker in (LOCAL, MAC)
+            ]
+        why: str | None = None
+        count = 0
+        for line in lines:
+            reason = self._low_deferral_locked(line)
+            waiting = [job for job in line if is_low(job) and not self._is_held_locked(job)]
+            if reason is not None and waiting:
+                why, count = why or reason, count + len(waiting)
+        return why, count
+
+    # -- the application's close --------------------------------------------------------------------------------------
+
+    @property
+    def requeued_on_close(self) -> Job | None:
+        """A forced exit needs this when that job's worker never stopped: it was then no normal close.
+
+        With one job from each computer it is the PC's; ``requeued_by_close`` names any of them.
+        """
+
+        return next(iter(pc_first(self._requeued_on_close.values())), None)
+
+    def requeued_by_close(self, job_id: str) -> Job | None:
+        return self._requeued_on_close.get(job_id)
 
     # -- one wake per slot, so one slot never swallows the other's --------------------------------------------------------
 

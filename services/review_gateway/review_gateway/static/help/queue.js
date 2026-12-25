@@ -1,0 +1,5 @@
+// Generated from help/ by `python tools/help_wiki.py build`. Do not edit.
+
+export const PAGES = {
+  "queue.two_slots": {"id":"queue.two_slots","name":"Use both computers at the same time","lines":["Lets the PC and the Mac each run one queue job at the same time. Off means one job in total, on either computer.","Turn this on when jobs for the Mac and jobs for the PC wait for each other. It does nothing when no job is meant for the Mac. A job never moves to the other computer by itself.","It cannot be turned on yet. Stopping one of two jobs, closing the app and noticing a stuck job still need work."],"settings":[],"blocks":[["paragraph",[["text","With this on, a problem on the Mac holds only the jobs for the Mac, and the PC goes on. The main Stop button stops the PC's job and leaves the one on the Mac alone."]]],["paragraph",[["text","Turned off while both work, both jobs finish. After that one job runs at a time again."]]]],"measured":[],"where":"PC: Engine Settings, Mac pilot. Phone: Queue, The PC.","related":[],"links":[],"checked":"2026-12-24"},
+};

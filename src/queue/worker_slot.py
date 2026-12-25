@@ -11,6 +11,7 @@ jobs too, in its own slot, and nothing here starts a thread.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +27,18 @@ logger = logging.getLogger(__name__)
 
 #: Longest an idle slot waits before it looks again on its own (queue changes wake it at once).
 IDLE_HEARTBEAT_SECONDS = 1.0
+
+#: After one of these the Mac's slot looks again. Anything else ends its thread; the PC's never notices, and the next start
+#: of the queue gives the slot a new one.
+SLOT_ERRORS = (
+    sqlite3.Error,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 class WorkerSlot:
@@ -117,14 +130,8 @@ class MacThread:
             return job is None
         self._retiring = False
         self._loop = loop
-        thread = threading.Thread(
-            target=self._main, args=(job,), daemon=False, name="QueueWorkerMac"
-        )
-        if not self._runner._track_worker(thread, settles_claim=job is not None):
-            self._retiring = True
-            return False
-        self.thread = thread
-        return True
+        self.thread = self._runner._start_mac_worker(self._main, job)
+        return self.thread is not None
 
     def _retires(self) -> bool:
         runner = self._runner
@@ -147,10 +154,11 @@ class MacThread:
 
     def _main(self, job: Job | None) -> None:
         runner = self._runner
-        if job is not None:
-            self._run(job)
         while True:
             try:
+                claimed, job = job, None
+                if claimed is not None:
+                    self._run(claimed)
                 if runner._serial_recheck.is_set():
                     runner._serial_recheck.clear()
                     runner._read_serial_attempts(self._slot)
@@ -158,8 +166,10 @@ class MacThread:
                     return
                 if not runner._serial_recheck.is_set() and not self._claim_and_run():
                     runner.job_queue.wait_for_change(IDLE_HEARTBEAT_SECONDS, MAC)
-            except Exception:  # noqa: BLE001 - a problem of the Mac's slot must never reach the PC's
-                logger.exception("The Mac's queue slot had an unexpected error; it looks again")
+            except SLOT_ERRORS:
+                logger.exception(
+                    "The Mac's queue slot had an unexpected error. A job it ran keeps its row until it is checked"
+                )
                 runner._stop_event.wait(IDLE_HEARTBEAT_SECONDS)
 
     def _claim_and_run(self) -> bool:
@@ -195,8 +205,6 @@ class MacThread:
                 runner._settle_cancel(job, slot=slot)
             else:
                 runner._serial_work(job, slot=slot)
-        except Exception:  # noqa: BLE001
-            logger.exception("Unexpected Mac failure. Reconcile %s before continuing", job.job_id)
         finally:
             slot.drop(job)
 

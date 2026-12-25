@@ -48,7 +48,7 @@ from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict, pc_first, worker_of_job
 from src.queue.serial_attempt_runtime import SerialRoutes, claim_refused, refresh_serial_projection
-from src.queue.two_slots import LOCAL, MAC
+from src.queue.two_slots import LOCAL
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -159,8 +159,6 @@ class JobQueue(DispatchSlot):
         self._state_listeners: list[Callable[[], None]] = []
         self._state_notifications_suppressed = 0
         self._state_notifications_pending = False
-        # The jobs the application close re-queued, as they were while running (see ``requeued_on_close``).
-        self._requeued_on_close: dict[str, Job] = {}
         self.serial_routes = SerialRoutes()
         self._serial_attempt_ids: frozenset[str] = frozenset()
         self._restore_two_slots()
@@ -170,18 +168,6 @@ class JobQueue(DispatchSlot):
     @property
     def repository(self) -> JobRepository:
         return self._repository
-
-    @property
-    def requeued_on_close(self) -> Job | None:
-        """A forced exit needs this when that job's worker never stopped: it was then no normal close.
-
-        With one job from each computer it is the PC's; ``requeued_by_close`` names any of them.
-        """
-
-        return next(iter(pc_first(self._requeued_on_close.values())), None)
-
-    def requeued_by_close(self, job_id: str) -> Job | None:
-        return self._requeued_on_close.get(job_id)
 
     def _restore_repository_projection(self) -> None:
         for job in self._repository.load_runnable_jobs(recover_interrupted=True):
@@ -522,24 +508,6 @@ class JobQueue(DispatchSlot):
         ):
             return DEFER_HELD_HIGHER
         return None
-
-    def _deferred_low_locked(self, queued: list[Job]) -> tuple[str | None, int]:
-        """Why ``LOW`` jobs wait and how many do; each slot is judged by its own jobs (``_pop_next_eligible_locked``)."""
-
-        lines = [queued]
-        if self._two_slots:
-            lines = [
-                [job for job in queued if not self._for_other_slot_locked(job, worker)]
-                for worker in (LOCAL, MAC)
-            ]
-        why: str | None = None
-        count = 0
-        for line in lines:
-            reason = self._low_deferral_locked(line)
-            waiting = [job for job in line if is_low(job) and not self._is_held_locked(job)]
-            if reason is not None and waiting:
-                why, count = why or reason, count + len(waiting)
-        return why, count
 
     def _assessment_locked(self, job: Job) -> DependencyAssessment:
         assessment = self._dependency_cache.get(job.job_id)

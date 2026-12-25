@@ -32,9 +32,11 @@ const DONE = {
   mac_check: "The PC is looking at the Mac",
   mac_release: "Released",
   mac_release_unreadable: "Released",
+  two_slots_on: "Both computers may work at the same time",
+  two_slots_off: "One job at a time",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", stop_stray: "Stop it", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch", mac_check: "Check again", mac_release: "Release", mac_release_unreadable: "Release anyway" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again", stop_stray: "Stop it", inbox_approve: "Approve batch", inbox_cancel: "Cancel batch", mac_check: "Check again", mac_release: "Release", mac_release_unreadable: "Release anyway", two_slots_on: "Turn on", two_slots_off: "Turn off" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -44,6 +46,9 @@ const REFUSED = {
   app_busy: "The PC was busy. Try again.",
   app_shutting_down: "The PC is shutting down.",
 };
+
+// What it means for the setting for both computers.
+const REFUSED_TWO = { operation_unsupported: "The PC cannot turn this on yet." };
 
 // What the PC's codes mean for a batch.
 const REFUSED_BATCH = {
@@ -86,7 +91,7 @@ export async function run({ op, then, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
   const deciding = Object.hasOwn(REFUSED_DECIDE, op);
   const releasing = op.startsWith("mac_release");
-  const table = op.startsWith("mac_") ? REFUSED_MAC : cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : op === "stop_stray" ? REFUSED_STRAY : null;
+  const table = op.startsWith("mac_") ? REFUSED_MAC : cancelling ? REFUSED_BATCH : deciding ? REFUSED_DECIDE[op] : batch ? REFUSED_INBOX : op === "stop_stray" ? REFUSED_STRAY : op.startsWith("two_slots_") ? REFUSED_TWO : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},

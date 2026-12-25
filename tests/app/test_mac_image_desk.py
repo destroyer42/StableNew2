@@ -252,7 +252,7 @@ def test_startup_with_an_empty_or_a_broken_setting_leaves_the_slot_empty(app) ->
     shell = SimpleNamespace(
         job_service=app.service,
         config_manager=app.config,
-        pipeline_controller=SimpleNamespace(create_mac_pipeline_runner=lambda: made.append(1)),
+        pipeline_controller=SimpleNamespace(_create_runtime_pipeline_runner=lambda **_own: made.append(1)),
     )
     app.config.data["output_dir"] = str(app.output)
     before = dict(app.config.data)

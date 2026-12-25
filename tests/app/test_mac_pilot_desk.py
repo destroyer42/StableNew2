@@ -179,7 +179,7 @@ def test_startup_builds_the_desk_off_and_survives_a_broken_setup(desk):
     app = SimpleNamespace(
         job_service=desk.service,
         config_manager=config,
-        pipeline_controller=SimpleNamespace(create_mac_pipeline_runner=lambda: made.append(1)),
+        pipeline_controller=SimpleNamespace(_create_runtime_pipeline_runner=lambda **_own: made.append(1)),
     )
     started = start_mac_pilot(app)
     assert started is app.mac_pilot_desk and desk.queue.serial_routes.get("mac_pilot") is None

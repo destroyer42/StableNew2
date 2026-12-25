@@ -510,29 +510,36 @@ class SingleNodeJobRunner:
             self._worker_mode = mode
             self._worker_retiring = False
             self._continue_after_once = False
-            # PR-THREAD-001: non-daemon thread with proper tracking
-            self._worker = threading.Thread(
-                target=self._worker_main,
-                args=(mode, job),
-                daemon=False,
-                name="QueueWorker" if mode == "continuous" else "QueueWorkerOnce",
+            self._worker = self._new_worker(
+                "QueueWorker" if mode == "continuous" else "QueueWorkerOnce",
+                self._worker_main,
+                mode,
+                job,
             )
-            self._workers = [worker for worker in self._workers if worker.is_alive()]
-            self._workers.append(self._worker)
             self._worker.start()
             return True
 
-    def _track_worker(self, thread: threading.Thread, *, settles_claim: bool) -> bool:
-        """Start the Mac slot's thread as one of this runner's, so stop and close wait for it too."""
+    def _new_worker(
+        self, name: str, target: Callable[..., None], *args: object
+    ) -> threading.Thread:
+        """PR-THREAD-001: a non-daemon thread that stop and close wait for; the caller holds ``_launch_lock``."""
+        worker = threading.Thread(target=target, args=args, daemon=False, name=name)
+        self._workers = [known for known in self._workers if known.is_alive()]
+        self._workers.append(worker)
+        return worker
+
+    def _start_mac_worker(
+        self, target: Callable[[Job | None], None], job: Job | None
+    ) -> threading.Thread | None:
+        """The Mac slot's thread. ``None`` while the app closes, unless ``job`` is claimed and must be settled."""
         with self._launch_lock:
-            if self._shutting_down and not settles_claim:
-                return False
+            if self._shutting_down and job is None:
+                return None
             if not self._shutting_down and not self._main_alive():
                 self._stop_event.clear()  # a stop that has already ended every other worker
-            self._workers = [worker for worker in self._workers if worker.is_alive()]
-            self._workers.append(thread)
-            thread.start()
-            return True
+            worker = self._new_worker("QueueWorkerMac", target, job)
+            worker.start()
+            return worker
 
     def _two_slots(self) -> bool:
         return getattr(self.job_queue, "two_slots_on", False) is True
