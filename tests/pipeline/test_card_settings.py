@@ -437,8 +437,15 @@ def test_the_hires_model_reaches_the_request_and_nothing_else_changes(tmp_path, 
     other = _txt2img_payload(tmp_path, _reloaded(build(tmp_path, txt2img=OTHER)))
     assert "hr_checkpoint_name" not in plain
     assert other.pop("hr_checkpoint_name") == "other.safetensors"
-    assert other.pop("hr_additional_modules") == ["Use same choices"]
+    # Forge answers a hires request without this field with an error, so every hires job sends it.
+    assert plain["hr_additional_modules"] == ["Use same choices"]
     assert other == plain
+
+
+def test_a_job_without_a_hires_pass_names_no_hires_modules(tmp_path):
+    payload = _txt2img_payload(tmp_path, _pack_job(tmp_path, txt2img={"enable_hr": False}))
+    assert payload["enable_hr"] is False
+    assert "hr_additional_modules" not in payload
 
 
 @pytest.mark.parametrize(
