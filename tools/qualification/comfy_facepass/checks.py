@@ -1,4 +1,4 @@
-"""The five machine checks of section 9; all but the report of time and memory must hold before the sitting."""
+"""The machine checks of section 9 and one for black redraws; all but the report of time and memory must hold before the sitting."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from src.image_backends.comfy_face_pass import turned_black
 from tools.qualification.comfy_facepass import plan as plan_mod
 from tools.qualification.comfy_facepass.run import blocks
 
@@ -134,6 +135,25 @@ def check_outside(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[s
     ]
 
 
+def check_black(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
+    """No mask may turn black: a failed (NaN) redraw is saved as black pixels."""
+
+    before, problems = {c["id"]: c["path"] for c in plan["cases"]}, []
+    for row in results["rows"]:
+        if (
+            row["kind"] != "pass"
+        ):  # a whole job makes its own picture, so there is no "before" to compare
+            continue
+        with Image.open(before[row["case"]]) as first, Image.open(row["output"]) as second:
+            old, new = first.convert("RGB"), second.convert("RGB")
+        for label, paths in row["masks"].items():
+            for number, path in enumerate(paths, start=1):
+                with Image.open(path) as mask:
+                    if turned_black(old, new, mask):
+                        problems.append(f"{row['job_id']}: {label} mask {number} turned black")
+    return problems
+
+
 def _expected_start(steps: int, denoise: float) -> int:
     """Forge's rule, written out here so it is not the product checking itself."""
 
@@ -236,6 +256,7 @@ def collect(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, An
         "2_masks": check_masks(plan, results),
         "3_outside_unchanged": check_outside(plan, results),
         "4_recorded_values": check_recorded(plan, results),
+        "6_not_black": check_black(plan, results),
     }
     return {
         "passed": not any(checks.values()),
@@ -246,6 +267,7 @@ def collect(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, An
 
 
 __all__ = [
+    "check_black",
     "check_complete",
     "check_masks",
     "check_outside",
