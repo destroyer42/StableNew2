@@ -1,0 +1,317 @@
+"""COMFY-ZIMAGE-LEG: the Z-Image Turbo text-to-image leg of the Comfy image backend (a mixin of ``ComfyImageBackend``).
+
+The same fixed, fail-closed sequence, lease, runtime, dispatch and release as the Klein leg: validate, check the files and
+the LoRA pins by hash, lease the runtime, probe the nodes, one ComfyUI request for the picture. Never a fallback to Forge.
+"""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from src.image_backends import comfy_warm_reuse
+from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
+from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
+from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_warm_reuse import JobTimings
+from src.image_backends.comfy_zimage_graphs import (
+    ZImageComfyGraph,
+    build_zimage_graph,
+    canonical_sha256,
+    check_zimage_comfy_installation,
+    graph_for_zimage_comfy_profile,
+    probe_zimage_comfy_graph,
+)
+from src.image_backends.comfy_zimage_profile import (
+    ZImageComfyPlan,
+    ZImageComfyProfile,
+    ZImageComfyProfileError,
+    frozen_zimage_comfy_profile,
+    resolve_zimage_comfy_plan,
+    validate_zimage_comfy_config,
+    zimage_comfy_loras,
+    zimage_comfy_profile_for_model,
+)
+from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
+from src.utils.reused_model import MODEL_CHOICE_KEY, model_choice_of
+from src.video.comfy_healthcheck import read_system_stats
+
+
+class ZImageComfyLegMixin:
+    """Methods of the Z-Image leg; they use the backend's runtime, history and publish helpers."""
+
+    @staticmethod
+    def _require_zimage_comfy_profile(backend_options: Any, model_name: Any) -> ZImageComfyProfile:
+        frozen = frozen_zimage_comfy_profile(backend_options)
+        selected = zimage_comfy_profile_for_model(str(model_name or ""))
+        if selected is None or (frozen is not None and frozen.profile_id != selected.profile_id):
+            raise ZImageComfyProfileError(
+                "Z-Image Turbo (Comfy) requires its exact model selection; StableNew never switches or falls back "
+                "between models"
+            )
+        return frozen or selected
+
+    def _validate_zimage_comfy_request(
+        self, request: ImageExecutionRequest
+    ) -> tuple[ZImageComfyProfile, ZImageComfyPlan]:
+        profile = self._require_zimage_comfy_profile(
+            request.backend_options, request.selected_model
+        )
+        if request.stage_name != "txt2img":
+            raise ZImageComfyProfileError(f"{profile.display_name} supports only txt2img")
+        if request.input_image_path is not None:
+            raise ZImageComfyProfileError(f"{profile.display_name} takes no input image")
+        validate_zimage_comfy_config(
+            profile,
+            request.stage_config,
+            negative=request.negative_prompt,
+            model_name=request.selected_model,
+        )
+        plan = resolve_zimage_comfy_plan(
+            profile,
+            width=request.width,
+            height=request.height,
+            seed=request.seed,
+            images=request.image_count,
+            rng=getattr(self, "_rng", None),
+        )
+        return profile, plan
+
+    def _zimage_comfy_lora_files(
+        self, profile: ZImageComfyProfile, prompt: str
+    ) -> list[dict[str, Any]]:
+        """The prompt's LoRA files where ComfyUI finds them, each checked against the profile's pinned hash."""
+
+        pins = {pin.logical_name: pin for pin in profile.loras}
+        problems: list[str] = []
+        files: list[dict[str, Any]] = []
+        for tag in zimage_comfy_loras(profile, prompt):
+            try:
+                assets = self._sdxl_assets or SdxlAssetResolver()  # type: ignore[attr-defined]
+                found = assets.resolve("lora", tag.name).evidence()
+            except SdxlAssetError as exc:
+                problems.append(str(exc).replace(", or switch the Image backend to Forge", ""))
+                continue
+            if found.get("sha256") != pins[tag.name].sha256:
+                problems.append(f"LoRA '{tag.name}' is not the pinned file (its hash differs)")
+            files.append({**found, "weight": tag.weight})
+        if problems:
+            raise ZImageComfyProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
+        return files
+
+    def _execute_zimage_comfy(
+        self, pipeline: Any, request: ImageExecutionRequest
+    ) -> ImageExecutionResult | None:
+        from src.image_backends.comfy_image_backend import (
+            ComfyImageUnavailable,
+            _cancelled,
+            _name_memory_warning,
+            _raise_cancelled,
+        )
+
+        profile, plan = self._validate_zimage_comfy_request(request)
+        loras = self._zimage_comfy_lora_files(profile, str(request.prompt or ""))
+        graph = graph_for_zimage_comfy_profile(profile, len(loras))
+        if _cancelled(request.cancel_token):
+            _raise_cancelled(f"Cancelled before {profile.display_name} started")
+        timings = JobTimings()
+        with timings.part("installation"):
+            installation = (
+                self._installation(profile)  # type: ignore[attr-defined]
+                if self._installation is not None  # type: ignore[attr-defined]
+                else check_zimage_comfy_installation(profile, verify_sha256=True)
+            )
+        if not installation.ready:
+            raise ComfyImageUnavailable(
+                f"{profile.display_name} is not installed: {installation.summary}"
+            )
+        warm_key = (self.backend_id, profile.profile_id)  # type: ignore[attr-defined]
+        with timings.part("lease"):
+            claim, transition = self._claim_and_prepare(warm_key)  # type: ignore[attr-defined]
+        evidence: dict[str, Any] = {
+            "installation": {
+                "paths": dict(installation.paths),
+                "sha256_verified": installation.sha256_verified,
+            },
+            "lease": transition.to_dict(),
+            **({"loras": loras} if loras else {}),
+        }
+        try:
+            result = self._execute_zimage_comfy_on_runtime(
+                pipeline, request, profile, graph, plan, evidence, timings, warm_runtime=claim.warm
+            )
+        except BaseException as exc:
+            _name_memory_warning(exc, evidence, request)
+            self._release_owned_runtime()  # type: ignore[attr-defined]
+            raise
+        return self._hold_after_success(result, claim, warm_key)  # type: ignore[attr-defined,no-any-return]
+
+    def _execute_zimage_comfy_on_runtime(
+        self,
+        pipeline: Any,
+        request: ImageExecutionRequest,
+        profile: ZImageComfyProfile,
+        graph: ZImageComfyGraph,
+        plan: ZImageComfyPlan,
+        evidence: dict[str, Any],
+        timings: JobTimings,
+        *,
+        warm_runtime: bool = False,
+    ) -> ImageExecutionResult:
+        from src.image_backends.comfy_image_backend import ComfyImageUnavailable, _safe_component
+        from src.video.comfy_workflow_backend import _actual_runtime_identity
+
+        with timings.part("runtime_ready"):
+            base_url = self._ensure_owned_runtime(profile.display_name, warm=warm_runtime)  # type: ignore[attr-defined]
+        client = self._client(base_url)  # type: ignore[attr-defined]
+        with timings.part("object_info"):
+            info, reused = comfy_warm_reuse.object_info(
+                client,
+                warm=warm_runtime,
+                pid=self._owned_running_pid(),  # type: ignore[attr-defined]
+                paths=evidence["installation"]["paths"].values(),
+            )
+        evidence["object_info_reused"] = reused
+        problems = list(probe_zimage_comfy_graph(profile, graph, info))
+        loras: list[tuple[str, float]] = []
+        for item in evidence.get("loras", ()):
+            spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
+            if spelling is None:
+                problems.append(f"ComfyUI does not list the LoRA '{item['comfy_name']}'")
+            else:
+                loras.append((spelling, float(item["weight"])))
+        if problems:
+            raise ComfyImageUnavailable(
+                f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
+            )
+        with timings.part("system_stats"):
+            system_stats = read_system_stats(client, self._process_manager, request.cancel_token)  # type: ignore[attr-defined]
+        evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
+        self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
+        evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
+        job_part = _safe_component(request.job_id, "job")
+        name_part = _safe_component(request.image_name, "txt2img")
+        prompt_graph = build_zimage_graph(
+            profile,
+            prompt=strip_lora_tags(request.prompt).strip(),
+            width=plan.width,
+            height=plan.height,
+            seed=plan.seed,
+            filename_prefix=f"stablenew/{job_part}/{name_part}",
+            loras=tuple(loras),
+        )
+        with timings.part("generate"):
+            returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
+                pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
+            )
+        job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))  # type: ignore[attr-defined]
+        try:
+            with timings.part("download"):
+                source = self._fetch_output(client, entry, job_dir)  # type: ignore[attr-defined]
+            with timings.part("publish"):
+                result = self._publish_zimage_comfy(
+                    request,
+                    profile,
+                    graph,
+                    plan,
+                    source,
+                    {
+                        **evidence,
+                        "prompt_id": returned_id,
+                        "requested_prompt_id": prompt_id,
+                        "submitted_graph_sha256": canonical_sha256(prompt_graph),
+                        "timings_ms": dict(timings.ms),  # all but the publish that writes this
+                    },
+                )
+            result.backend_metadata["timings_ms"] = dict(timings.ms)
+            result.diagnostic_payload["timings_ms"] = dict(timings.ms)
+            return result
+        finally:
+            shutil.rmtree(job_dir, ignore_errors=True)
+
+    def _publish_zimage_comfy(
+        self,
+        request: ImageExecutionRequest,
+        profile: ZImageComfyProfile,
+        graph: ZImageComfyGraph,
+        plan: ZImageComfyPlan,
+        source: Path,
+        evidence: dict[str, Any],
+    ) -> ImageExecutionResult:
+        target, manifest_path, run_dir, base_name = self._prepare_target(  # type: ignore[attr-defined]
+            request, source, (plan.width, plan.height)
+        )
+        recipe = {
+            "steps": profile.steps,
+            "cfg_scale": profile.cfg_scale,
+            "width": plan.width,
+            "height": plan.height,
+        }
+        metadata: dict[str, Any] = {
+            "name": target.stem,
+            "stage": request.stage_name,
+            "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
+            "job_id": request.job_id,
+            "image_backend_id": self.backend_id,  # type: ignore[attr-defined]
+            "model": profile.model_name,
+            "model_profile": profile.reference(),
+            "model_identity": {"files": {a.filename: a.sha256 for a in profile.assets}},
+            "original_prompt": request.prompt,
+            "final_prompt": strip_lora_tags(request.prompt)
+            if evidence.get("loras")
+            else request.prompt,
+            "original_negative_prompt": "",
+            "final_negative_prompt": "",
+            "path": str(target),
+            "output_path": str(target),
+            "seed": plan.seed,
+            "actual_seed": plan.seed,
+            "requested_seed": plan.requested_seed if plan.requested_seed is not None else -1,
+            "all_seeds": [plan.seed],
+            "comfy_zimage": {
+                "graph": graph.reference(),
+                "qualification_status": profile.qualification_status,
+                "shift": profile.shift,
+                **recipe,
+                **evidence,
+            },
+            "config": {
+                "model": profile.model_name,
+                **recipe,
+                "distilled_cfg_scale": profile.shift,
+                "sampler_name": profile.sampler,
+                "scheduler": profile.scheduler,
+                "seed": plan.seed,
+            },
+            "expected_images": 1,
+            "returned_images": 1,
+            "saved_images": 1,
+            "partial_success": False,
+        }
+        names = model_choice_of(request.context_metadata.get("provenance"))
+        if names is not None:
+            metadata[MODEL_CHOICE_KEY] = names
+        return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
+            request,
+            source,
+            target,
+            manifest_path,
+            run_dir,
+            base_name,
+            metadata,
+            {
+                "backend_id": self.backend_id,  # type: ignore[attr-defined]
+                "executor": "comfy_image_backend",
+                "model_profile": profile.reference(),
+                "graph": graph.reference(),
+                "prompt_id": evidence.get("prompt_id"),
+            },
+        )
+
+
+__all__ = ["ZImageComfyLegMixin"]
