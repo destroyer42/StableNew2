@@ -1,4 +1,7 @@
-"""The rules a new rating set must meet before the phone is asked to judge it (used by ``review_gateway_rating``).
+"""The rules a new rating set must meet before the phone is asked to judge it.
+
+``register_checked`` is how a set maker registers: ``review_gateway_rating``, every study builder under ``tools/``
+and the finished-batch sitting. It runs the checks and then ``register_rating_task``.
 
 A set file may say two things that are read here and taken out before the set is validated and sent:
 
@@ -12,10 +15,12 @@ Two pictures of one item must differ visibly (see ``difference``), or the maker 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from src.video.video_eval_rating_task import RatingSpecError
+from src.video.rating_prepared import prepared_sets
+from src.video.video_eval_rating_task import RatingSpecError, register_rating_task, validate_spec
 
 SET_TYPES = ("repair", "edit")
 FIXED = "fixed"
@@ -64,7 +69,7 @@ def _pixels(path: Path) -> Any:
 
 
 def _same(one: Any, other: Any) -> bool:
-    return one.size == other.size and one.tobytes() == other.tobytes()
+    return bool(one.size == other.size and one.tobytes() == other.tobytes())
 
 
 def side_by_side(paths: list[Path]) -> Any:
@@ -150,6 +155,87 @@ def _require_repair(data: dict[str, Any], set_type: str) -> None:
         )
 
 
+def _add_line(data: dict[str, Any], line: str) -> None:
+    data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
+
+
+def _say_on_purpose(data: dict[str, Any], what: str) -> None:
+    """``--on-purpose``: one more line of the set's instructions, which the phone shows above it."""
+
+    if not what.strip():
+        return
+    if what.strip().casefold() == "none":
+        _add_line(data, "Nothing was put in every picture on purpose.")
+    else:
+        _add_line(data, f"On purpose in every picture: {what.strip()}")
+
+
+def require_context(data: dict[str, Any], no_prompt: str) -> None:
+    """RATING-SET-PROMPTS: a set with pictures or clips shows its prompts and says what is on purpose, or is refused.
+
+    ``no_prompt`` says why a set has no prompt (a voice, an uploaded clip) and becomes a line of its instructions. A
+    question without pictures needs neither.
+    """
+
+    shown = [item for item in data["items"] if item.get("clips")]
+    if not shown:
+        return
+    missing = []
+    bare = [str(item["item_id"]) for item in shown if not str(item.get("context") or "").strip()]
+    if no_prompt.strip():
+        _add_line(data, f"There is no prompt to show: {no_prompt.strip()}")
+    elif bare:
+        names = ", ".join(bare[:5]) + (f" and {len(bare) - 5} more" if len(bare) > 5 else "")
+        missing.append(
+            f"{len(bare)} item(s) show no prompt ({names}): add a prompt as each item's context, "
+            'or say why there is none with --no-prompt "WHY"'
+        )
+    if "on purpose" not in str(data.get("instructions") or "").casefold():
+        missing.append(
+            "the set does not say what every picture has on purpose: add --on-purpose TEXT "
+            "(such as a LoRA's look or trigger word) or --on-purpose none"
+        )
+    if missing:
+        raise RatingSpecError("; ".join(missing))
+
+
+def register_checked(
+    data: dict[str, Any],
+    folder: str | Path,
+    *,
+    prepared: bool = False,
+    order: int | None = None,
+    set_type: str = "",
+    on_purpose: str = "",
+    no_prompt: str = "",
+    near_identical: str = "",
+) -> Path:
+    """Check ``data`` against every rule here, then register it. ``data`` gets the lines and loses the declarations."""
+
+    set_type, inputs = take_declarations(data, set_type)
+    _say_on_purpose(data, on_purpose)
+    # A set already prepared was checked when it was prepared and must still open.
+    if data.get("task_id") not in {one.task_id for one in prepared_sets(folder)}:
+        require_context(data, no_prompt)
+        validate_spec(dict(data))
+        require_rules(data, set_type, inputs, near_identical)
+    return register_rating_task(data, folder, prepared=prepared, order=order)
+
+
+def alike_items(data: Mapping[str, Any]) -> dict[str, float]:
+    """``{item_id: difference}`` of the items whose two pictures show no visible difference."""
+
+    root = Path(data["root"])
+    alike = {}
+    for item in data["items"]:
+        clips = item.get("clips", ())
+        if len(clips) == 2:
+            found = difference(*(root / clip["path"] for clip in clips))
+            if found is not None and found < VISIBLE_DIFFERENCE:
+                alike[str(item["item_id"])] = found
+    return alike
+
+
 def require_rules(
     data: dict[str, Any], set_type: str, inputs: dict[str, Any], near_identical: str = ""
 ) -> None:
@@ -158,15 +244,10 @@ def require_rules(
     root = Path(data["root"])
     if set_type:
         _require_repair(data, set_type)
-    alike = []
     for item in data["items"]:
         if item["item_id"] in inputs:
             _require_inputs(item, inputs[item["item_id"]], root)
-        clips = item.get("clips", ())
-        if len(clips) == 2:
-            found = difference(*(root / clip["path"] for clip in clips))
-            if found is not None and found < VISIBLE_DIFFERENCE:
-                alike.append(f"{item['item_id']} ({found:.1f}/255)")
+    alike = [f"{name} ({found:.1f}/255)" for name, found in alike_items(data).items()]
     if not alike:
         return
     if not near_identical.strip():
@@ -182,7 +263,10 @@ def require_rules(
 __all__ = [
     "SET_TYPES",
     "VISIBLE_DIFFERENCE",
+    "alike_items",
     "difference",
+    "register_checked",
+    "require_context",
     "require_rules",
     "side_by_side",
     "take_declarations",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,8 @@ ROW = "IMG-Q1.sdxl-family"
 def _result(tmp_path: Path, cell: str, **over: Any) -> dict[str, Any]:
     picture = tmp_path / "out" / f"{cell}-steps30.png"
     picture.parent.mkdir(exist_ok=True)
-    picture.write_bytes(pattern_png(64))
+    # Its own size per cell: a pair of look-alike pictures is refused.
+    picture.write_bytes(pattern_png(64 + zlib.crc32(cell.encode()) % 64))
     family, feature = cell.split(".")
     return {
         "cell": cell,
@@ -174,7 +176,9 @@ def test_a_dry_run_writes_nothing_and_a_second_run_registers_nothing_new(tmp_pat
 def test_a_crash_before_the_registration_is_finished_by_the_next_run(tmp_path, monkeypatch):
     run, rating = _folder(tmp_path), tmp_path / "rating"
     with monkeypatch.context() as patch:
-        patch.setattr(sittings, "register_rating_task", lambda *a: (_ for _ in ()).throw(OSError()))
+        patch.setattr(
+            sittings, "register_checked", lambda *a, **k: (_ for _ in ()).throw(OSError())
+        )
         with pytest.raises(OSError):
             sittings.make_sittings(run, rating)
     assert len(sittings.make_sittings(run, rating)["sittings"]) == 2

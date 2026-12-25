@@ -6,15 +6,14 @@ folder. The order is a pure function of the entry id, so building the sitting tw
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; its pairs are two engines on one prompt, judged as pictures.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA
 from tools.qualification.klein_comfy.collect import paired_entries
 from tools.qualification.klein_comfy.study import COMFY, FORGE, STUDY_ID, read_json, sha256_text
 
@@ -73,7 +72,7 @@ def build_sitting(root: Path, rating_folder: Path | None, *, register: bool) -> 
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
     (root / "answers").mkdir(parents=True, exist_ok=True)
-    register_rating_task(
+    register_checked(
         {
             "schema": SCHEMA,
             "task_id": TASK_ID,
@@ -87,6 +86,8 @@ def build_sitting(root: Path, rating_folder: Path | None, *, register: bool) -> 
             "result": {"adapter": "answer_file", "path": f"answers/{TASK_ID}.json"},
         },
         rating_folder,
+        on_purpose="none",
+        no_prompt="both engines were given the same prompt; judge the pictures as they are",
     )
     atomic_write_json(root / "sittings" / f"{TASK_ID}.key.json", {"items": key}, indent=1)
     facts["registered"] = True

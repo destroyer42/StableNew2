@@ -4,7 +4,7 @@
 medium are compared as A and B, a cell without a partner is judged alone.  Which cells meet, the side each gets and the
 order of the items come from the plan digest and a seed.  The set that is registered holds only neutral ids, neutral file
 names, the request text and the source picture a cell started from; which cell is which is in ``sitting_keys/<id>.json`` of the run folder, which no registered file
-names.  Registration is the product's own ``register_rating_task``.
+names.  Registration is the product's own, after its set checks (``register_checked``).
 
 ``read_verdicts`` appends one line per judged cell to ``verdicts.jsonl``, only for a completely answered sitting.
 ``owner_states`` applies the ledger's own usable-bar functions to them; nothing here writes the ledger.
@@ -30,7 +30,7 @@ from tools.matrix.rating_adapter import (
     VERDICTS,
     OutcomeRefused,
     one_line,
-    register_rating_task,
+    register_checked,
     sitting_outcome,
     validate_spec,
 )
@@ -266,6 +266,7 @@ def make_sittings(
     seed: int = 0,
     size: int = DEFAULT_SIZE,
     dry_run: bool = False,
+    near_identical: str = "",
 ) -> dict[str, Any]:
     """Register what is not registered yet.  Returns the sittings (as registered) and the cells left out."""
 
@@ -297,7 +298,15 @@ def make_sittings(
             jsonl.write_json(root / "rating_set.json", spec)
             jsonl.write_json(_key_path(run_dir, key), key)
         for spec, key in [*todo, *new]:
-            register_rating_task(spec, rating_folder)
+            # A pair whose two cells asked for different things has no one request to show.
+            bare = any(not item.get("context") for item in spec["items"])
+            register_checked(
+                spec,
+                rating_folder,
+                on_purpose="none",
+                no_prompt="some items have no single request behind them" if bare else "",
+                near_identical=near_identical,
+            )
             write_sidecar(
                 rating_folder,
                 spec["task_id"],

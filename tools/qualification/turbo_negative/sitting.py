@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA
 from tools.qualification.klein_comfy.nag import NO_EFFECT_BELOW, mean_difference
 from tools.qualification.turbo_negative.study import (
     ARMS,
@@ -191,7 +192,7 @@ def build_sitting(
         }
     items.sort(key=lambda row: str(row["item_id"]))
     (folder / "answers").mkdir(parents=True, exist_ok=True)
-    register_rating_task(
+    register_checked(
         {
             "schema": SCHEMA,
             "task_id": task_id(model),
@@ -205,6 +206,7 @@ def build_sitting(
             "result": {"adapter": "answer_file", "path": f"answers/{task_id(model)}.json"},
         },
         rating_folder,
+        on_purpose="none",
         prepared=True,
     )
     atomic_write_json(_key_path(folder, model), {"items": key}, indent=1)

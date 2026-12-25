@@ -20,7 +20,8 @@ from typing import Any
 from PIL import Image
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task, validate_spec
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA, validate_spec
 from tools.qualification.char_lib_cls1 import plan as plan_mod
 from tools.qualification.char_lib_cls1 import retry as retry_mod
 
@@ -259,7 +260,11 @@ def relabel(plan: Mapping[str, Any], spec_path: Path, key_path: Path) -> int:
 def register(spec_path: Path, rating_folder: Path) -> Path:
     """Register a built sitting for the phone's "To rate" tab (a file in the rating folder; the app syncs it)."""
 
-    return register_rating_task(json.loads(spec_path.read_text(encoding="utf-8")), rating_folder)
+    return register_checked(
+        json.loads(spec_path.read_text(encoding="utf-8")),
+        rating_folder,
+        on_purpose="none",
+    )
 
 
 def answered(out_dir: Path) -> tuple[list[tuple[dict[str, Any], dict[str, str]]], list[str]]:

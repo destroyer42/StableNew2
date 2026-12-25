@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
+from src.video import rating_set_rules as rules
 from src.video.video_eval_rating_task import SCHEMA, validate_spec
-from tools import rating_set_rules as rules
 from tools.review_gateway_rating import main
 
 

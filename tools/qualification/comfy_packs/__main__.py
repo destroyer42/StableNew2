@@ -145,7 +145,10 @@ def _sitting(args: argparse.Namespace) -> None:
     checked = checks.collect(plan, results)
     if args.dry:
         members = plan_mod.part_of(plan, args.part)["pairs"]
-        good = sum(pair["ok"] and pair["pair"] in members for pair in checked["pairs"])
+        good = sum(
+            pair["ok"] and not pair.get("no_embedding") and pair["pair"] in members
+            for pair in checked["pairs"]
+        )
         if args.pairs is not None:
             good = max(0, min(good, args.pairs))
         print(f"dry: would build sets of {sitting.set_sizes(good)} pairs")

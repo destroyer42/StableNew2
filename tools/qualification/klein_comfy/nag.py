@@ -17,7 +17,8 @@ from typing import Any
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_PROFILE_V2 as PROFILE
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA
 from tools.qualification.klein_comfy.collect import sha256_file
 from tools.qualification.klein_comfy.study import COMFY as COMFY_ARM
 from tools.qualification.klein_comfy.study import (
@@ -360,7 +361,7 @@ def build_sitting(root: Path, rating_folder: Path | None, *, register: bool) -> 
         key[ident] = {"entry_id": entry_id, "A": order[0], "B": order[1]}
     items.sort(key=lambda row: row["item_id"])
     (root / "answers").mkdir(parents=True, exist_ok=True)
-    register_rating_task(
+    register_checked(
         {
             "schema": SCHEMA,
             "task_id": TASK_ID,
@@ -374,6 +375,7 @@ def build_sitting(root: Path, rating_folder: Path | None, *, register: bool) -> 
             "result": {"adapter": "answer_file", "path": f"answers/{TASK_ID}.json"},
         },
         rating_folder,
+        on_purpose="none",
     )
     atomic_write_json(_key_path(root), {"items": key}, indent=1)
     facts["registered"] = True

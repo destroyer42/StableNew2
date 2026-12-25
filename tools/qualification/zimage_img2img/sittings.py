@@ -7,8 +7,6 @@ their pixels so no embedded generation metadata reaches the phone.
 
 from __future__ import annotations
 
-# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions compare each result with its source.
-# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +15,8 @@ from typing import Any
 from PIL import Image
 
 from src.utils.atomic_io import atomic_write_json
-from src.video.video_eval_rating_task import SCHEMA, register_rating_task
+from src.video.rating_set_rules import register_checked
+from src.video.video_eval_rating_task import SCHEMA
 from tools.qualification.zimage_img2img.plan import (
     MAX_PER_SITTING,
     STUDY_ID,
@@ -144,7 +143,12 @@ def register(study: Study, results: Sequence[dict[str, Any]], rating_folder: Pat
             "items": spec_items,
             "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
         }
-        register_rating_task(spec, rating_folder)
+        register_checked(
+            spec,
+            rating_folder,
+            on_purpose="none",
+            no_prompt="each result is judged against its source picture",
+        )
         atomic_write_json(
             study.root / "sittings" / f"{task_id}.key.json", {"items": key_items}, indent=1
         )

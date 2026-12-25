@@ -21,7 +21,7 @@ and arm ids are never printed.
 A set with pictures or clips is refused unless every item shows its prompt (or ``--no-prompt "WHY"`` says why there is
 none) and ``--on-purpose TEXT`` (or ``--on-purpose none``) says what every picture has on purpose.
 
-Rules for set makers (``tools/rating_set_rules.py``):
+Rules for set makers (``src/video/rating_set_rules.py``):
   * Show every input picture (pose, second person, mask, source): record them as an item's "inputs"; put several in
     one reference with ``compose``.
   * A repair or edit set ("set_type", or ``--type``) shows the original as "reference" and asks "fixed" (did it fix
@@ -51,13 +51,13 @@ from typing import Any
 
 from src.app.review_gateway_ratings import default_rating_folder
 from src.video.rating_prepared import SKIPPED, prepared_sets, unmark
+from src.video.rating_set_rules import SET_TYPES, register_checked, side_by_side
 from src.video.video_eval_rating_task import (
     SCHEMA,
     OutcomeRefused,
     RatingSpecError,
     _arm_map,
     load_rating_specs,
-    register_rating_task,
     validate_spec,
 )
 from src.video.video_eval_rubric import (
@@ -69,7 +69,6 @@ from src.video.video_eval_rubric import (
     SCORE_DIMENSIONS,
 )
 from tools.rating_inbox import OUTCOME_LIMIT, write_outcome, write_sidecar
-from tools.rating_set_rules import SET_TYPES, require_rules, side_by_side, take_declarations
 
 _PAIR_LABELS = {
     "fidelity_better": "Looks like the source",
@@ -505,48 +504,6 @@ def sitting_status(folder: Path, task_id: str) -> str:
     return str(state.get("status", "not sent yet"))
 
 
-def _say_on_purpose(data: dict[str, Any], what: str) -> None:
-    """``--on-purpose``: one more line of the set's instructions, which the phone shows above it."""
-
-    if not what.strip():
-        return
-    if what.strip().casefold() == "none":
-        line = "Nothing was put in every picture on purpose."
-    else:
-        line = f"On purpose in every picture: {what.strip()}"
-    data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
-
-
-def require_context(data: dict[str, Any], no_prompt: str) -> None:
-    """RATING-SET-PROMPTS: a set with pictures or clips shows its prompts and says what is on purpose, or is refused.
-
-    ``no_prompt`` says why a set has no prompt (a voice, an uploaded clip) and becomes a line of its instructions. A
-    question without pictures needs neither.
-    """
-
-    shown = [item for item in data["items"] if item.get("clips")]
-    if not shown:
-        return
-    missing = []
-    bare = [str(item["item_id"]) for item in shown if not str(item.get("context") or "").strip()]
-    if no_prompt.strip():
-        line = f"There is no prompt to show: {no_prompt.strip()}"
-        data["instructions"] = "\n".join(filter(None, [data.get("instructions", ""), line]))
-    elif bare:
-        names = ", ".join(bare[:5]) + (f" and {len(bare) - 5} more" if len(bare) > 5 else "")
-        missing.append(
-            f"{len(bare)} item(s) show no prompt ({names}): add a prompt as each item's context, "
-            'or say why there is none with --no-prompt "WHY"'
-        )
-    if "on purpose" not in str(data.get("instructions") or "").casefold():
-        missing.append(
-            "the set does not say what every picture has on purpose: add --on-purpose TEXT "
-            "(such as a LoRA's look or trigger word) or --on-purpose none"
-        )
-    if missing:
-        raise RatingSpecError("; ".join(missing))
-
-
 def _sidecar(args: argparse.Namespace, data: dict[str, Any]) -> None:
     """RATING-LOOP-1: what ``tools/rating_inbox.py read`` needs. A set whose own files name the arms gets them."""
 
@@ -621,14 +578,16 @@ def main(argv: list[str] | None = None) -> int:
             data = choice_set(args)
         if args.order is not None and not args.prepared:
             raise RatingSpecError("--order goes with --prepared")
-        set_type, inputs = take_declarations(data, args.type)
-        _say_on_purpose(data, args.on_purpose)
-        # A set already prepared was checked when it was prepared and must still open.
-        if data.get("task_id") not in {one.task_id for one in prepared_sets(args.folder)}:
-            require_context(data, args.no_prompt)
-            validate_spec(dict(data))
-            require_rules(data, set_type, inputs, args.near_identical)
-        path = register_rating_task(data, args.folder, prepared=args.prepared, order=args.order)
+        path = register_checked(
+            data,
+            args.folder,
+            prepared=args.prepared,
+            order=args.order,
+            set_type=args.type,
+            on_purpose=args.on_purpose,
+            no_prompt=args.no_prompt,
+            near_identical=args.near_identical,
+        )
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
         print(f"review_gateway_rating: {error}", file=sys.stderr)

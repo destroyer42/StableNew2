@@ -536,6 +536,22 @@ def test_the_not_installed_names_are_read_from_the_jobs_notices() -> None:
     assert found["missing_embeddings"] == ["Gone"]
 
 
+def test_a_pair_with_no_installed_embedding_is_left_out_of_the_verdict(tmp_path: Path) -> None:
+    pair = _embedding_pair(
+        tmp_path,
+        {"prompt": f"a lamp, Gone {LORA}", "negative": "blurry", "embeddings": None},
+        {"negative": "blurry", "embeddings": [], "missing_embeddings": ["Gone"]},
+    )
+    assert pair["no_embedding"] is True
+
+    used = ["txt2img", "embedding"]
+    planned = [{"id": "p1", "models": {FORGE: "m"}, "features": [used]}]
+    row = verdict_mod.judge(plan_mod.RULES, (SDXL, *used), planned, {"p1": pair}, {}, frozenset())
+
+    assert (row["planned_pairs"], row["pairs_left_out"], row["pairs_that_count"]) == (1, 1, 0)
+    assert "fell out" not in row["reason"]
+
+
 # -- plain words ------------------------------------------------------------------------------------------------------
 
 

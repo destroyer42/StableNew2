@@ -438,11 +438,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"sitting: {spec}")
             if args.register:
                 from src.app.review_gateway_ratings import default_rating_folder
-                from src.video.video_eval_rating_task import register_rating_task
+                from src.video.rating_set_rules import register_checked
                 from tools.rating_inbox import write_sidecar
 
                 data = json.loads(spec.read_text(encoding="utf-8"))
-                print(f"registered: {register_rating_task(data, default_rating_folder())}")
+                print(
+                    f"registered: {register_checked(data, default_rating_folder(), on_purpose='none')}"
+                )
                 write_sidecar(
                     default_rating_folder(),
                     TASK_ID,

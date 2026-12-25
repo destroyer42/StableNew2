@@ -135,13 +135,24 @@ def _negative_only(rows: Mapping[str, Any]) -> set[str]:
     return _named(rows, "negative") - _named(rows, "prompt")
 
 
+def no_embedding(pair: Mapping[str, Any], rows: Mapping[str, Any]) -> bool:
+    """Whether every embedding of the job is not installed, so the pair compares no embedding and unlike words."""
+
+    if ["txt2img", "embedding"] not in pair["features"] or not _missing(rows):
+        return False
+    missing = _missing(rows)
+    named = _named(rows, "prompt") | _named(rows, "negative")
+    used = {_stem(n) for e in ENGINES for n in rows[e]["facts"]["embeddings"] or []}
+    return not (named or used - missing)
+
+
 def _embeddings(pair: Mapping[str, Any], rows: Mapping[str, Any]) -> Problems:
     if ["txt2img", "embedding"] not in pair["features"]:
         return []
     missing = _missing(rows)
     names = {e: {_stem(n) for n in rows[e]["facts"]["embeddings"] or []} - missing for e in ENGINES}
     positive, negative = _named(rows, "prompt"), _named(rows, "negative")
-    if missing and not (positive or negative or names[FORGE] or names[COMFY]):
+    if no_embedding(pair, rows):
         return []
     unreadable = _negative_only(rows)
     found: Problems = [
@@ -258,6 +269,9 @@ def check_pair(
         entry["redrawn"] = redrawn(pair, rows) if uses_face_pass(pair) else {}
         entry["approximations"] = rows[COMFY]["facts"]["approximations"]
         entry["notes"] = notes(rows)
+        if no_embedding(pair, rows):
+            entry["no_embedding"] = True
+            entry["notes"].append("no embedding is installed: left out of the sets and the verdict")
     for engine, row in rows.items():
         entry[engine] = {
             "seconds": row["seconds"],

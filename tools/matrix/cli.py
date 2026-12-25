@@ -182,6 +182,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seed", type=int, default=0, help="sitting: mixes the order")
     parser.add_argument(
+        "--near-identical",
+        default="",
+        help="sitting: why the two pictures of a pair may look the same",
+    )
+    parser.add_argument(
         "--sitting-size",
         type=int,
         default=DEFAULT_SIZE,
@@ -255,7 +260,12 @@ def _cmd_sitting(args) -> int:
     if folder is None:
         folder = default_rating_folder()
     made = make_sittings(
-        args.run_dir, folder, seed=args.seed, size=args.sitting_size, dry_run=args.dry_run
+        args.run_dir,
+        folder,
+        seed=args.seed,
+        size=args.sitting_size,
+        dry_run=args.dry_run,
+        near_identical=args.near_identical,
     )
     for spec in made["sittings"]:  # only what the phone shows; the key is not printed
         print(
