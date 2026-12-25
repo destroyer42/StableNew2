@@ -29,6 +29,7 @@ def bind_wraplength(
     """
 
     job: list[str | None] = [None]
+    wrapped_for = [0]  # the width last wrapped for
 
     def owned_elsewhere() -> bool:
         """A surface that manages its own label wraps (the Pipeline's compact contract) opts out of this one."""
@@ -45,8 +46,13 @@ def bind_wraplength(
         try:
             if not label.winfo_exists() or owned_elsewhere():
                 return
-            width = wrap_width(label.winfo_width(), margin=0, minimum=minimum, maximum=maximum)
-            if label.winfo_width() > 1 and int(str(label.cget("wraplength") or 0)) != width:
+            allotted = label.winfo_width()
+            # Only a new width wraps again: at large text sizes a hidden label otherwise re-wraps without end.
+            if allotted <= 1 or allotted == wrapped_for[0]:
+                return
+            wrapped_for[0] = allotted
+            width = wrap_width(allotted, margin=0, minimum=minimum, maximum=maximum)
+            if int(str(label.cget("wraplength") or 0)) != width:
                 label.configure(wraplength=width)
         except tk.TclError:
             return
