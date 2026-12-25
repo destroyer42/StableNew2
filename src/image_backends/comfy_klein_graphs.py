@@ -280,7 +280,7 @@ KLEIN_COMFY_T2I_LORA = KleinComfyGraph(
 )
 
 
-#: The graph of a version 7 job with a LoRA and a negative text; the hash is of the template with ``x`` for both.
+#: The graph of a version 7 or 8 job with a LoRA and a negative text; the hash is of the template with ``x`` for both.
 KLEIN_COMFY_T2I_NAG_LORA = KleinComfyGraph(
     KLEIN_COMFY_PROFILE_V7.graph_id,
     KLEIN_COMFY_PROFILE_V7.graph_version,
