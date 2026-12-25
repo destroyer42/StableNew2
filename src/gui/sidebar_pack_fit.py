@@ -2,8 +2,9 @@
 
 The answer is the phone's: ``pack_fits`` over ``read_pack``, so both lists read ``pack_model_fit`` and neither has rules
 of its own. Packs sort by mark, then name; a row names its mark and what is left out, a "Cannot run" row is greyed and
-says why, and it can still be selected. A model StableNew cannot identify (or none) leaves the plain list, as on the
-phone, and so does a pack the phone does not offer. Nothing here writes a pack.
+says why, and it can still be selected. When only its size stops it, a button offers the nearest size for the run. A
+model StableNew cannot identify (or none) leaves the plain list, as on the phone, and so does a pack the phone does not
+offer. Nothing here writes a pack.
 """
 
 from __future__ import annotations
@@ -11,11 +12,13 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Sequence
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
 from src.app.phone_control.pack_fit import pack_fits
 from src.app.phone_control.sections_packs import Pack, read_pack
+from src.controller.app_controller_services.pack_run_size import PackRunSize
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, TEXT_MUTED
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.image_backends.image_backend_types import new_job_image_backend_id
@@ -27,6 +30,8 @@ from src.utils.prompt_packs import PromptPackInfo
 
 logger = logging.getLogger(__name__)
 
+#: With many packs selected, buttons for the first few; the others are offered when they are selected.
+_MAX_SIZE_BUTTONS = 4
 NOT_IDENTIFIED_TEXT = "StableNew cannot identify this model: every pack is shown as it is."
 #: What reading a pack or asking about it can raise; such a pack is listed by name only.
 _UNREADABLE = (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, RuntimeError)
@@ -43,6 +48,17 @@ def row_text(name: str, fit: PackFit | None) -> str:
     elif fit.left_out:
         parts.append(f"leaves out {left_out_text(fit.left_out)}")
     return " · ".join(parts)
+
+
+def size_text(name: str, choice: PackRunSize, chosen: bool) -> str:
+    asked, use = (f"{width}x{height}" for width, height in (choice.asked, choice.use))
+    if chosen:
+        return f"{name} runs at {use}. Back to {asked}"
+    return f"Run {name} at {use}, the nearest size"
+
+
+def _offer(shown: Any) -> Any:
+    return (tuple(shown["asked"]), tuple(shown["use"])) if shown else None
 
 
 def _lora_resolver() -> Any:
@@ -68,6 +84,8 @@ class SidebarPackFit:
         self._packs: dict[str, tuple[tuple[int, int], Pack | None]] = {}
         self._resolver: Any = None
         self.detail_label: ttk.Label | None = None
+        self.size_frame: ttk.Frame | None = None
+        self.size_buttons: dict[str, ttk.Button] = {}
 
     def follow(self, base_panel: Any) -> None:
         """Update the marks whenever the Base Generation model changes."""
@@ -136,6 +154,52 @@ class SidebarPackFit:
             self.detail_label.grid()
         else:
             self.detail_label.grid_remove()
+        self._show_sizes(
+            status.master,
+            [names[index] for index in listbox.curselection() if index < len(names)],
+        )
+
+    def _run_sizes(self) -> dict[str, Any]:
+        found = getattr(getattr(self._panel, "app_state", None), "pack_run_sizes", None)
+        return found if isinstance(found, dict) else {}
+
+    def _show_sizes(self, parent: Any, selected: Sequence[str]) -> None:
+        """One button for each selected pack whose size is all that stops it."""
+
+        if self.size_frame is None:
+            self.size_frame = ttk.Frame(parent)
+            self.size_frame.grid(row=5, column=0, sticky="ew")
+        for button in self.size_buttons.values():
+            button.destroy()
+        self.size_buttons = {}
+        for name in selected[:_MAX_SIZE_BUTTONS]:
+            fit = self.fits.get(name)
+            if fit is None or fit.size_offer is None:
+                continue
+            asked, use = fit.size_offer
+            choice = PackRunSize(self._model_name, asked, use)
+            chosen = self._run_sizes().get(name) == choice
+            button = ttk.Button(
+                self.size_frame,
+                text=size_text(name, choice, chosen),
+                command=partial(self._choose_size, name, choice),
+            )
+            button.pack(anchor="w", fill="x", pady=(4, 0))
+            self.size_buttons[name] = button
+        if self.size_buttons:
+            self.size_frame.grid()
+        else:
+            self.size_frame.grid_remove()
+
+    def _choose_size(self, name: str, choice: PackRunSize) -> None:
+        """The owner's press: use the offered size for this pack's runs, or take that back."""
+
+        sizes = self._run_sizes()
+        if sizes.get(name) == choice:
+            del sizes[name]
+        else:
+            sizes[name] = choice
+        self.show_selected()
 
     def _fits(self, summaries: Sequence[Any]) -> dict[str, PackFit]:
         policy = self._policy
@@ -163,6 +227,7 @@ class SidebarPackFit:
                 shown["mark"],
                 tuple((item["what"], item["count"]) for item in shown.get("left_out", ())),
                 tuple(shown.get("reasons", ())),
+                _offer(shown.get("size_offer")),
             )
         return found
 
@@ -189,4 +254,4 @@ class SidebarPackFit:
         return known[1]
 
 
-__all__ = ["NOT_IDENTIFIED_TEXT", "SidebarPackFit", "row_text"]
+__all__ = ["NOT_IDENTIFIED_TEXT", "SidebarPackFit", "row_text", "size_text"]

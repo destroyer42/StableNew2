@@ -314,6 +314,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "model_pages",
             "motion_scene",
             "pack_fit",
+            "pack_size_offer",
             "pack_settings",
             "pack_words",
             "paint_part",

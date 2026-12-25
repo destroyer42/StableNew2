@@ -1,6 +1,6 @@
 """COMFY-KLEIN-EDIT part 2: the reference pictures of a Klein 4B edit on ComfyUI (pure contracts plus file hashing).
 
-An edit job is one ``img2img`` stage on profile version 4. Its stage configuration carries ``klein_references``: one or two
+An edit job is one ``img2img`` stage on profile version 4 or 6 (6 takes any size FLUX.2 does). Its stage configuration carries ``klein_references``: one or two
 files in a fixed order, each with the SHA-256 and size it had when the item was made. The first is the picture being edited,
 it is also the job's only input picture and it sets the output size. The second is kept out of the job's input pictures,
 because the runner makes one output for each of those.
@@ -29,6 +29,7 @@ from src.image_backends.comfy_klein_profile import (
 )
 from src.image_backends.forge_klein_profile import MODE_SINGLE_REFERENCE_EDIT
 from src.image_backends.image_backend_types import resolve_image_backend_id
+from src.image_backends.size_range import size_allowed, size_refusal
 
 KLEIN_REFERENCES_KEY = "klein_references"
 MODE_TWO_REFERENCE_EDIT = "two_reference_edit"
@@ -95,11 +96,9 @@ def freeze_reference(profile: KleinComfyProfile, path: str | Path, label: str) -
 
 
 def _check_size(profile: KleinComfyProfile, width: Any, height: Any, label: str) -> None:
-    if (width, height) not in profile.geometries:
-        sizes = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        raise KleinComfyProfileError(
-            f"The {label} is {width}x{height}; {profile.display_name} edits only these sizes: {sizes}"
-        )
+    if not size_allowed(profile.geometries, profile.size_range, width, height):
+        reason = size_refusal(profile.geometries, profile.size_range, width, height)
+        raise KleinComfyProfileError(f"The {label} does not fit {profile.display_name}: {reason}")
 
 
 def _parse(profile: KleinComfyProfile, value: Any) -> tuple[KleinReference, ...]:

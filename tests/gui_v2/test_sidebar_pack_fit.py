@@ -11,10 +11,12 @@ import pytest
 
 from src.app.phone_control import pack_fit
 from src.app.phone_control.sections_packs import read_pack
+from src.controller.app_controller_services.pack_run_size import PackRunSize
 from src.gui import sidebar_pack_fit
 from src.gui.prompt_pack_adapter_v2 import PromptPackAdapterV2
 from src.gui.sidebar_panel_v2 import SidebarPanelV2
 from src.gui.theme_v2 import TEXT_MUTED
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.utils.prompt_packs import PromptPackInfo
 from tests.app.test_phone_control_packs import write_pack
@@ -145,3 +147,32 @@ def test_packs_are_read_once_until_their_file_changes(root, tmp_path, monkeypatc
     path.write_text(json.dumps(document, indent=4), encoding="utf-8")
     panel._populate_packs_for_selected_list()
     assert reads[60:] == ["pack_000"]
+
+
+def test_the_nearest_size_is_offered_and_only_a_press_uses_it(root, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sidebar_pack_fit, "_lora_resolver", lambda: None)
+    klein = KLEIN_PROFILE_V1.transformer.filename
+    size = {"txt2img": {"model": klein, "width": 570, "height": 1000}}
+    path = write_pack(tmp_path, name="odd size", rows=PLAIN)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**document, "preset_data": size}), encoding="utf-8")
+    panel = build(root, tmp_path, {"plain": PLAIN})
+    chosen: dict[str, PackRunSize] = {}
+    panel.app_state = SimpleNamespace(pack_run_sizes=chosen)
+    fit = panel.pack_fit
+    fit.on_model_projection(projection(klein))
+
+    panel.pack_listbox.selection_set(panel._current_pack_names.index("plain"))
+    fit.show_selected()
+    assert not fit.size_buttons
+    panel.pack_listbox.selection_clear(0, "end")
+    panel.pack_listbox.selection_set(panel._current_pack_names.index("odd size"))
+    fit.show_selected()
+    assert not chosen  # showing the offer changes nothing
+    before = fit.size_buttons["odd size"].cget("text")
+    assert "576x1008" in before
+    fit.size_buttons["odd size"].invoke()
+    assert chosen == {"odd size": PackRunSize(klein, (570, 1000), (576, 1008))}
+    assert fit.size_buttons["odd size"].cget("text") != before
+    fit.size_buttons["odd size"].invoke()
+    assert not chosen

@@ -161,10 +161,10 @@ def _failed_before_any_generation(entry, transport, *needles: str) -> None:
 # --- profile versions ----------------------------------------------------------------------------
 
 
-def test_v2_is_published_alongside_an_unchanged_v1_and_is_what_new_work_uses() -> None:
+def test_v2_is_published_alongside_an_unchanged_v1_and_new_work_keeps_its_lora() -> None:
     assert resolve_model_profile({"image": {"model_profile": V1}}) is KLEIN_PROFILE_V1
     assert resolve_model_profile({"image": {"model_profile": V2}}) is KLEIN_PROFILE_V2
-    assert latest_klein_profile() is KLEIN_PROFILE_V2
+    assert latest_klein_profile().max_loras == KLEIN_PROFILE_V2.max_loras
     assert (KLEIN_PROFILE_V1.version, KLEIN_PROFILE_V1.max_loras) == (1, 0)
     assert (KLEIN_PROFILE_V2.version, KLEIN_PROFILE_V2.max_loras) == (2, 1)
     # v2's only intended envelope expansion is the bounded single-LoRA capability
