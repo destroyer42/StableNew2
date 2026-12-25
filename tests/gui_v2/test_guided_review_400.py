@@ -10,6 +10,8 @@ import pytest
 from src.controller.review_batch_service import prepare_review_batch
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
+from src.pipeline import image_engine_choice
+from src.review import correction_advice
 from src.review.assist.contracts import CAPABILITY_CAPTION, CaptionProposal, ModelIdentity
 from src.review.correction_advice import resolve_target as real_resolve_target
 from src.review.findings import Action, Category, Confirmation
@@ -218,3 +220,34 @@ def test_successive_imports_keep_only_latest_provider_reply(review):
         )
     registry.run_all()
     assert [item.observation for item, _ in dialog._findings] == ["caption 3"]
+
+
+@pytest.mark.parametrize("engine", ["comfyui", "forge_webui"])
+def test_a_repair_with_forge_off_opens_only_for_a_comfyui_picture(review, monkeypatch, engine):
+    tab, dialog, registry, controller, _ = review
+    names = ("face_yolov8n.pt", "hand_yolov8n.pt")
+    monkeypatch.setattr(correction_advice, "installed_detectors", lambda: names)
+    monkeypatch.setattr(image_engine_choice, "_comfy_refusal", lambda record: None)
+    monkeypatch.setattr(image_engine_choice, "_detector_refusal", lambda record: None)
+    options = {"image": {"backend_id": engine}}
+    controller.extract_reprocess_baseline = lambda _: {
+        "model": MODEL,
+        "config": {"backend_options": options},
+    }
+    tab.app_state.adetailer_detectors = []
+    controller.webui_connection_controller.get_state.return_value = "error"
+    dialog._refresh_targets()
+    registry.run_all()
+    _record(dialog, Category.HANDS, (15, 28, 25, 40))
+    dialog._action.set(Action.HANDS)
+    dialog._open_draft()
+    registry.run_all()
+    controller.resource_service.client.get_scripts.assert_not_called()
+    if engine == "forge_webui":
+        assert dialog._child is None and "Forge" in dialog._status.get()
+        return
+    draft = dialog._child
+    assert draft.detector.get() == "hand_yolov8n.pt"
+    draft._prepare()
+    (job,) = draft._preview.preview.jobs
+    assert job.backend_options["image"]["backend_id"] == "comfyui"

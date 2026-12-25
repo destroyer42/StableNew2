@@ -117,7 +117,7 @@ PREPARE_TTL = timedelta(minutes=30)
 #: A backend list found missing is not asked for again before this, however many requests wait for it.
 READY_RECHECK = timedelta(seconds=3)
 #: A deferred request meeting one of these is left unanswered and tried again: it passes by itself.
-_PASSING = frozenset({"app_busy", "app_shutting_down"})
+_PASSING = frozenset({"app_busy", "app_shutting_down", "adetailer_unavailable"})
 _SEED_LIMIT = 2**31
 #: Design 5.5: above this many jobs the summary says how many. A warning, never a refusal.
 _WARN_ABOVE_JOBS = 200

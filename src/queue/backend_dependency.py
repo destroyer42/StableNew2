@@ -34,6 +34,8 @@ _INDEPENDENT_IMAGE_BACKENDS: Mapping[str, tuple[frozenset[str], str]] = {
     COMFY_IMAGE_BACKEND_ID: (frozenset({"txt2img"}), "comfy_image"),
     DIFFUSERS_IMAGE_BACKEND_ID: (frozenset({"txt2img"}), "diffusers_image"),
 }
+#: The face and hand pass alone, on an existing picture: ComfyUI redraws and the detectors run in StableNew on the CPU.
+_COMFY_REPAIR = frozenset({"adetailer"})
 _IMAGE_STAGES = frozenset({"txt2img", "img2img", "adetailer", "upscale"})
 _VIDEO_EXECUTION_KEY = "video_execution"
 SVD_NATIVE_BACKEND_ID = "svd_native"
@@ -135,7 +137,8 @@ def _classify_dependency(
         if independent is None:
             return DependencyAssessment(unresolved, "unknown_image_backend")
         supported_stages, reason = independent
-        if not stages <= supported_stages:
+        repair = backend_id == COMFY_IMAGE_BACKEND_ID and stages == _COMFY_REPAIR
+        if not (repair or stages <= supported_stages):
             return DependencyAssessment(unresolved, "unsupported_image_backend_stages")
         return DependencyAssessment(BackendDependency.INDEPENDENT_IMAGE, reason)
     if kind == "video":
