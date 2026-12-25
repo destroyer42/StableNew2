@@ -391,7 +391,7 @@ def test_a_favorite_keeps_its_star_until_it_is_taken_off(phone, gateway) -> None
     hook(phone, "triage.previous").click()
     ready(phone)
     lane_chip(phone, "Later").click()
-    expect(phone.locator("#state")).to_contain_text("Later")
+    expect(lane_chip(phone, "Later")).to_have_attribute("aria-pressed", "true")
     release_held(phone)
     moved = wait_for(lambda: newest_in(gateway, first, "inbox"), what="the lane")
     assert said(moved) == (first, "keep", True, "inbox")
