@@ -6,7 +6,7 @@ import { el, sheet, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
-import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
+import { finalOf, isStageGroup } from "../../core/groups.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
 import { PREFETCH, clipPreload, clipUrl, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
@@ -238,7 +238,7 @@ export function renderCompare({ item, screen, advance, rerender, showStatus, dou
   showCompare({ item, screen, showStatus, stage, toggles, extra, choices, last: [chips()], info, kind: "pair-compare" });
 }
 
-// ``result`` held in a lane (LANE-FREE) stays in it when kept.
+// Each kept side stays in the lane it is in (LANE-FREE), with the reasons and note it was kept with.
 function pick(advance, result, kept, dropped, confirmed = false) {
   const triage = currentTriage();
   if (!triage || Date.now() < triage.lockedUntil) return;
@@ -249,7 +249,6 @@ function pick(advance, result, kept, dropped, confirmed = false) {
   const warning = dropped.length && !confirmed && slots.claim("delete.warn", { items: dropped });
   if (warning) return warning.confirm(() => pick(advance, result, kept, dropped, true));
   const hold = holdLists();
-  const stays = hold && memberHeld(result) ? keepMembers(hold, result) : {};
   decideUndoably(
     [...kept.map((side) => [side, "keep"]), ...dropped.map((side) => [side, "delete"])].map(([side, verdict]) => {
       const before = side.decision;
@@ -259,7 +258,7 @@ function pick(advance, result, kept, dropped, confirmed = false) {
         verdict,
         verdict === "keep" && Boolean(before && before.favorite),
         verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"),
-        side === result && verdict === "keep" ? stays : {},
+        hold && verdict === "keep" ? keepMembers(hold, side) : {},
       ];
     }),
   );

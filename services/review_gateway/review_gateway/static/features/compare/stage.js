@@ -4,7 +4,7 @@
 // buttons, Neither | This, Both | Final; ★ Final is a chip in the tray, and a swipe only flips between the two.
 
 import { el, toast } from "../../core/dom.js";
-import { groupChoices, memberHeld, membersOf, stageLabels } from "../../core/groups.js";
+import { groupChoices, membersOf, stageLabels } from "../../core/groups.js";
 import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { t } from "../../core/labels.js";
@@ -71,10 +71,9 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
   if (!triage.ready) return toast("Still loading");
   const favorite = how === "favorite";
   const kind = favorite ? "final" : how;
-  // LANE-FREE: a final held in a lane stays in it when the final is kept.
+  // LANE-FREE: each kept member stays in the lane it is in, with the reasons and note it was kept with.
   const hold = holdLists();
-  const final = membersOf(item).at(-1);
-  const keep = hold && kind === "final" && memberHeld(final) ? keepMembers(hold, final) : {};
+  const keep = hold ? (member) => keepMembers(hold, member) : {};
   const choices = groupChoices(item, kind, { left, favorite, keep });
   const dropped = choices.filter((choice) => choice[1] === "delete").map(([member]) => member);
   // Setting an earlier version aside is not a Delete the owner has to be warned about; Neither is.
@@ -90,7 +89,9 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
       favorite: chosen,
       pair: extra.pair,
     }));
-    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, keep.lane);
+    const final = membersOf(item).at(-1);
+    const stays = choices.find(([member, verdict]) => member === final && verdict === "keep")?.[4].lane;
+    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, stays);
   }
   buzz();
   toast(favorite ? "★ Kept the final" : TOASTS[kind]);

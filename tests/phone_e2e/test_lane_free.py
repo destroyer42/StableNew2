@@ -324,3 +324,58 @@ def test_a_stage_group_takes_a_lane_for_its_final_without_deciding(phone, gatewa
     release_held(phone)
     kept = [said(r) for r in sent(gateway, 3)[1:]]
     assert (final, "keep", False, "inbox") in kept
+
+
+def last_for(gateway, library_id: str, **wanted: Any) -> dict[str, Any]:
+    """The newest decision sent for the item, once it says what is ``wanted``."""
+
+    def found() -> dict[str, Any] | None:
+        mine = [r for r in decisions(gateway.outbox()) if r["target"]["library_id"] == library_id]
+        fits = mine and all(mine[-1]["decision"].get(key) == value for key, value in wanted.items())
+        return mine[-1] if fits else None
+
+    return wait_for(found, what=f"a decision for {library_id} with {wanted}")
+
+
+def test_a_favorite_on_a_kept_item_keeps_why_it_was_kept(phone, gateway) -> None:
+    review(phone, gateway, 2)
+    first = on_screen(phone)
+    hook(phone, "triage.keep").click()
+    ready(phone)
+    hook(phone, "chips.why").click()
+    reason = hook(phone, "chips.why-kept").locator("[data-chip]").first
+    why = reason.get_attribute("data-chip")
+    reason.click()
+    release_held(phone)
+    assert last_for(gateway, first, verdict="keep")["decision"]["reasons"] == [why]
+
+    hook(phone, "triage.previous").click()
+    ready(phone)
+    assert on_screen(phone) == first
+    hook(phone, "triage.favorite").click()
+    release_held(phone)
+
+    again = last_for(gateway, first, favorite=True)["decision"]
+    assert again["reasons"] == [why], "the Keep before it said why; this one must not drop that"
+
+
+def test_the_original_kept_in_a_compare_stays_in_its_lane(phone, gateway) -> None:
+    original = gateway.publish("orig")
+    start(phone, gateway)
+    phone.goto(f"/#/triage/{RUN}/{original['library_id']}")
+    ready(phone)
+    lane_chip(phone, "Later").click()
+    release_held(phone)
+    assert said(last_for(gateway, original["library_id"], verdict="hold"))[3] == "inbox"
+
+    result = gateway.publish(
+        "result", run_id="20261125_120000_reprocess", parent=original, colour=2
+    )
+    phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
+    keep_original = hook(phone, "compare.original")
+    expect(keep_original).to_be_enabled()
+    keep_original.click()
+    release_held(phone)
+
+    kept = last_for(gateway, original["library_id"], verdict="keep")
+    assert said(kept) == (original["library_id"], "keep", False, "inbox")
