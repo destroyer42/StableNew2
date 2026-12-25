@@ -29,6 +29,7 @@ from typing import Any, Final
 from PIL import Image
 
 from src.controller.runtime_state import CancellationError, CancelToken
+from src.video.cut_sound import SoundSpan, add_cut_sound
 from src.video.movie_assembly_compiler import (
     RESOLUTION_MATCH_FIRST,
     AssemblyIntentClip,
@@ -39,6 +40,7 @@ from src.video.movie_assembly_compiler import (
 from src.video.movie_assembly_engine import MovieAssemblyOutcome, run_movie_assembly
 from src.video.movie_assembly_models import MODE_SEQUENCE, MovieAssemblySpec
 from src.video.rife_runtime import find_rife_executable
+from src.video.sequence_ledger import sha256_of
 from src.video.sequence_plan import (
     FPS_CONVERSION_FACTOR,
     FPS_CONVERSION_RIFE_X4_NEAREST,
@@ -306,6 +308,23 @@ def freeze_sequence_assembly(frames: Sequence[Path], plan: SequencePlan) -> Movi
     return spec
 
 
+def _sound_finish(
+    sound: Sequence[SoundSpan], fps: int, cancel_token: CancelToken | None
+) -> dict[str, Any]:
+    """The engine's ``finish`` step that adds ``sound``; nothing for a silent sequence."""
+
+    if not sound:
+        return {}
+
+    def finish(movie: Path) -> dict[str, Any]:
+        record = add_cut_sound(
+            movie, sound, fps=fps, hash_file=sha256_of, cancel_token=cancel_token
+        )
+        return {"sound": record}
+
+    return {"finish": finish}
+
+
 def assemble_sequence_frames(
     frames: Sequence[Path],
     plan: SequencePlan,
@@ -315,10 +334,11 @@ def assemble_sequence_frames(
     cancel_token: CancelToken | None = None,
     file_stem: str = "",
     manifest_extra: Mapping[str, Any] | None = None,
+    sound: Sequence[SoundSpan] = (),
 ) -> MovieAssemblyOutcome:
     """Encode ``frames`` as one movie under ``run_dir`` (raises ``CancellationError`` on cancel). ``file_stem``
     (NAME-INFO) names the movie when the plan keeps the default name; ``manifest_extra`` adds records to its
-    manifest (the sequence's licence attestation)."""
+    manifest (the sequence's licence attestation). ``sound`` is where the clips' own sound goes (SOUND-REST)."""
 
     spec = freeze_sequence_assembly(frames, plan)
     if file_stem and plan.assembly.clip_name == SequenceAssembly().clip_name:
@@ -330,6 +350,7 @@ def assemble_sequence_frames(
         job_id=job_id,
         manifest_extra=manifest_extra,
         verify_inputs=False,  # VIDEO-GAPS: frozen (hashed) just above, in this call
+        **_sound_finish(sound, plan.fps, cancel_token),
     )
     if outcome.timeline.total_frames != len(frames) or outcome.timeline.fps != plan.fps:
         Path(outcome.output_path).unlink(missing_ok=True)

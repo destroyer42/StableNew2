@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ from src.pipeline.video import (
     run_ffmpeg,
 )
 from src.utils.atomic_io import atomic_write_json
+from src.video.clip_audio import MIX_FORMAT, sound_chain
 from src.video.movie_assembly_models import (
     CLIP_KIND_IMAGE,
     DEFAULT_MUSIC_VOLUME_PERCENT,
@@ -62,14 +63,6 @@ AUDIO_ENCODE_ARGS = ("-c:a", "aac", "-b:a", "192k")
 TIMEOUT_SECONDS_PER_OUTPUT_SECOND = 30.0
 MAX_ENCODE_TIMEOUT_SECONDS = 4 * 3600.0
 _STDERR_TAIL_CHARS = 600
-#: The one format clip sound and music are brought to before they are joined or mixed.
-_MIX_RATE = 48000
-#: ``pan`` puts a mono source on both channels at its own level (the automatic upmix takes 3 dB off it);
-#: a stereo source is unchanged and a surround one keeps its front and centre.
-_MIX_FORMAT = (
-    "pan=stereo|FL=FL+FC|FR=FR+FC,"
-    f"aformat=sample_fmts=fltp:sample_rates={_MIX_RATE}:channel_layouts=stereo"
-)
 #: Holds a sum of two sources (or music turned up) just under full scale; ``latency`` keeps it in time.
 _LIMITER = "alimiter=limit=0.95:level=disabled:latency=1"
 
@@ -132,13 +125,8 @@ def _clip_sound_chains(spec: MovieAssemblySpec, timeline: AssemblyTimeline) -> l
     fps = timeline.fps
     chains: list[str] = []
     for index, (clip, frames) in enumerate(zip(spec.clips, timeline.clip_frames, strict=True)):
-        length = _seconds(frames, fps)
-        if clip.has_sound:
-            # first_pts=0 keeps a track that starts after its picture where it was.
-            source = f"[{index}:a]aresample={_MIX_RATE}:async=1:first_pts=0,{_MIX_FORMAT},apad"
-        else:
-            source = f"anullsrc=r={_MIX_RATE}:cl=stereo,{_MIX_FORMAT}"
-        chains.append(f"{source},atrim=end={length},asetpts=PTS-STARTPTS[a{index}]")
+        source = index if clip.has_sound else None
+        chains.append(sound_chain(source, f"a{index}", frames / fps))
     count = len(spec.clips)
     previous = "a0"
     if count > 1 and timeline.transition_frames == 0:
@@ -171,7 +159,7 @@ def _audio_chains(
     if audio is None:
         chains.append("[clips]anull[aout]")
     else:
-        chains.append(_music_chain(audio, timeline, music_index, "music", f",{_MIX_FORMAT}"))
+        chains.append(_music_chain(audio, timeline, music_index, "music", f",{MIX_FORMAT}"))
         chains.append(f"[clips][music]amix=inputs=2:duration=first:normalize=0,{_LIMITER}[aout]")
     return chains
 
@@ -424,11 +412,15 @@ def run_movie_assembly(
     job_id: str = "",
     manifest_extra: Mapping[str, Any] | None = None,
     verify_inputs: bool = True,
+    finish: Callable[[Path], Mapping[str, Any] | None] | None = None,
 ) -> MovieAssemblyOutcome:
     """Produce the movie a frozen spec describes under ``run_dir``.
 
     ``verify_inputs=False`` skips the re-hash of every clip: only for a caller that froze the spec in the same call
     (VIDEO-GAPS), where that pass would read each frame a second time seconds after the freeze hashed it.
+
+    ``finish`` may change the encoded file before it is published and hashed; what it returns is added to the
+    manifest (SOUND-REST: a sequence's clip sound).
 
     Raises ``MovieAssemblyInputError`` for a changed input, ``CancellationError`` on cancel and ``MovieAssemblyError``
     for anything else; no partial output is left behind in any of these cases.
@@ -490,6 +482,8 @@ def run_movie_assembly(
             raise MovieAssemblyError(
                 f"FFmpeg could not assemble the movie: {_stderr_tail(result.stderr)}"
             )
+        if finish is not None:
+            manifest_extra = {**dict(manifest_extra or {}), **dict(finish(partial_path) or {})}
         os.replace(partial_path, output_path)
         output_sha256 = sha256_of(output_path)
         atomic_write_json(

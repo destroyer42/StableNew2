@@ -257,7 +257,8 @@ files. Hold owned Comfy across segments, release once finally; release errors ne
 lineage/NJR: verify parent/plan/ledger/job/in-run paths/PNGs/hashes at admission+dispatch, copy/re-hash prefix, run suffix
 or assembly only. Bad prefix refuses, no full fallback/automatic device-loss resume. Replay recomputes, records divergence.
 Assembly inside same job verifies order/overlap/count/size/hash; movie primary, segments retained. Colour match off,
-derived copies only/not identity repair. Cut RIFE chunks 200/keeps native on failure. Continue reuses verified same-rate/
+derived copies only/not identity repair. The movie (and its smoothed one) keeps each clip's own sound, silence
+elsewhere (`cut_sound.py`); cut manifests record the spans only when there are any. Cut RIFE chunks 200/keeps native on failure. Continue reuses verified same-rate/
 factor parent smooth prefix + new smoothing, otherwise whole-cut; records scope/reason/counts, lossy decode noted;
 old plans unchanged. Guide/evidence below owns overlap, text inheritance, authoring and smoothing contracts.
 Draft edits never queue, revision/atomic/future-schema protection/changed-byte acceptance. Take v2 preserves v1 digests,
