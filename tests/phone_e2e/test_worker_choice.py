@@ -31,7 +31,7 @@ def start(phone, gateway, *, offered: bool | None = True, here: bool = True) -> 
             what="the choice on the phone",
             page=phone,
         )
-    phone.get_by_label("Row 1", exact=True).check()
+    hook(phone, "create.row_tick").first.check()
     hook(phone, "create.go").click()
 
 
