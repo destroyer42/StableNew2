@@ -19,7 +19,7 @@ from typing import Any
 
 from tools.matrix import product as default_product
 from tools.matrix.canonical import sha256_of
-from tools.matrix.inventory import Inventory
+from tools.matrix.inventory import Inventory, default_source_dir
 from tools.matrix.probe import RUNNABLE, CellResult
 from tools.matrix.spec_loader import Spec
 from tools.matrix.video_intent import compile_video_cell
@@ -39,8 +39,6 @@ HIRES = {
 UPSCALE_FACTOR = 2.0
 IMG2IMG_DENOISE = 0.45
 SOURCE_SIZE = 256
-#: The harness's own folder for its generated pictures, inside the output folder: the batch inbox takes sources only there.
-SOURCE_FOLDER_NAME = "_matrix_sources"
 #: Masked inpaint, outpaint and ControlNet (MATRIX-M6): generated pictures only.  Sides are multiples of 16, so no exact
 #: profile grows the canvas, and an outpaint of ``OUTPAINT_SIDE`` on every side gives a 1024 x 1024 picture.
 EDIT_FEATURES = ("inpaint", "outpaint", "controlnet")
@@ -137,14 +135,6 @@ def _png(size: int, colour_type: int, rows: bytes) -> bytes:
         + chunk(b"IDAT", zlib.compress(rows, 9))
         + chunk(b"IEND", b"")
     )
-
-
-def default_source_dir() -> Path:
-    """``<output folder>/_matrix_sources``, by the same saved setting the app reads (nothing is created)."""
-
-    from src.review.archive import configured_output_root
-
-    return configured_output_root() / SOURCE_FOLDER_NAME
 
 
 def write_source_picture(directory: Path) -> tuple[Path, str]:

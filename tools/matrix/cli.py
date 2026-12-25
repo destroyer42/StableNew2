@@ -17,8 +17,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tools.matrix import state as st
-from tools.matrix.intent import build_intents, default_source_dir
-from tools.matrix.inventory import controlnet_folder, face_model_folders, load_inventory
+from tools.matrix.intent import build_intents
+from tools.matrix.inventory import (
+    controlnet_folder,
+    default_source_dir,
+    face_model_folders,
+    load_inventory,
+)
 from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe

@@ -23,7 +23,7 @@ from tools.matrix.intent import (
     compile_cell,
     pattern_png,
 )
-from tools.matrix.inventory import InstalledAsset, Inventory
+from tools.matrix.inventory import InstalledAsset, Inventory, default_source_dir
 from tools.matrix.plan import build_plan
 from tools.matrix.probe import MISSING, NEEDS_OWNER, run_probe
 from tools.matrix.spec_loader import load_spec
@@ -319,6 +319,6 @@ def test_the_default_picture_folder_is_one_the_batch_inbox_accepts(tmp_path, mon
         json.dumps({"output_dir": str(tmp_path / "output")}), encoding="utf-8"
     )
     monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(settings))
-    path, _ = intent_mod.write_source_picture(intent_mod.default_source_dir())
-    assert path.parent == intent_mod.default_source_dir()
+    path, _ = intent_mod.write_source_picture(default_source_dir())
+    assert path.parent == default_source_dir()
     assert resolve_source_path(str(path), [tmp_path / "output"]) == path.resolve()
