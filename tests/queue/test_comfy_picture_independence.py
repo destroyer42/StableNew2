@@ -251,3 +251,15 @@ def test_a_draft_changed_during_the_compile_is_reported_and_not_submitted() -> N
     assert isinstance(errors[0], PreviewSupersededError)
     controller.submit_preview_jobs_to_queue.assert_not_called()
     controller._webui_connection.ensure_connected.assert_not_called()
+
+
+def test_a_repair_on_comfyui_needs_no_webui() -> None:
+    """The face and hand pass alone; the same pass stamped for Forge still needs Forge."""
+
+    repair = [make_stage_config("adetailer")]
+    job = picture("r", stage_chain=repair)
+    for each in (job, Job(job_id="r", snapshot=job.snapshot)):
+        assert classify_job(each).dependency is BackendDependency.INDEPENDENT_IMAGE
+        assert runs_on_comfy(each)
+    forge = picture("f", "forge_webui", stage_chain=repair)
+    assert classify_job(forge).dependency is BackendDependency.REQUIRES_WEBUI

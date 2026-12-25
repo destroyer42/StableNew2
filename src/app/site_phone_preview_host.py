@@ -44,6 +44,7 @@ from src.controller.review_batch_service import (
 from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
+from src.pipeline.face_pass_detector import installed_detectors
 from src.pipeline.global_prompt_policy import apply_global_prompt_policy
 from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
@@ -376,13 +377,12 @@ class PhonePreviewHost:
         if not verdict.allowed:  # N1b: only a positively identified other family is a real block
             raise SiteOutputError("model_family_refused")
         usable = [name for name in detectors if isinstance(name, str) and name.strip()]
-        if not usable:
-            raise SiteOutputError("adetailer_unavailable")
         resources = ReviewResources(frozenset(), tuple(usable), target.backend, True)
         faces = detectors_for(Action.FACE, resources) if face else ()
         hand_models = detectors_for(Action.HANDS, resources) if hands else ()
         if (face and not faces) or (hands and not hand_models):
-            raise SiteOutputError("detector_unavailable")
+            # Only a pass that ComfyUI has no detector for needs Forge's list.
+            raise SiteOutputError("detector_unavailable" if usable else "adetailer_unavailable")
         preview = prepare_review_batch(
             app,
             image_paths=[str(path)],
@@ -479,12 +479,13 @@ class PhonePreviewHost:
         return self._capture(lambda: dict(app.get_current_global_prompt_policy()))
 
     def gateway_detectors(self) -> tuple[str, ...]:
-        """The ADetailer detectors the connected image backend lists (read on the Tk thread)."""
+        """The detectors a repair can use now: what the connected WebUI lists (read on the Tk thread), else ComfyUI's."""
 
         app = self._app
-        return self._capture(
+        listed = self._capture(
             lambda: tuple(getattr(app.app_state, "adetailer_detectors", None) or ())
         )
+        return listed or installed_detectors()
 
     def image_baseline(self, path: Path) -> dict[str, Any]:
         """The recipe recorded in the image itself (model, prompt, settings), as Review reads it."""

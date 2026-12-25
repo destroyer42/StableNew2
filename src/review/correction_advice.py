@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -28,7 +28,7 @@ from src.image_backends.sdxl_target import (
     assess_sdxl_target,
 )
 from src.pipeline.adetailer_contract import split_detectors
-from src.pipeline.face_pass_detector import load_specs
+from src.pipeline.face_pass_detector import installed_detectors
 from src.pipeline.image_edit_inputs import KEY as FROZEN_EDIT_KEY
 from src.pipeline.image_engine_choice import (
     is_sdxl_comfy_pass,
@@ -162,22 +162,49 @@ def resources_for(target: CorrectionTarget, resources: ReviewResources) -> Revie
 
 
 def detectors_for(action: Action, resources: ReviewResources) -> tuple[str, ...]:
-    """The usable face or hand detectors of the connected WebUI's list; for ComfyUI, the ones it has come first.
+    """The usable face or hand detectors: ComfyUI's own files for a pass there, else the connected WebUI's list.
 
-    A pass that asks ComfyUI for another detector is compiled for Forge, so the rest of the list stays usable.
+    When ComfyUI has none for this pass, the compile sends the pass to Forge, so Forge's list is the one that counts.
     """
 
+    if own := _comfy_detectors(action, resources.backend):
+        return own
     usable = [
         name
         for name in resources.detectors
         if resources.backend not in {FORGE_IMAGE_BACKEND_ID, COMFY_IMAGE_BACKEND_ID}
         or not name.casefold().startswith("mediapipe")
     ]
-    if resources.backend == COMFY_IMAGE_BACKEND_ID:
-        known = load_specs()
-        usable.sort(key=lambda name: name not in known)
-    faces, hands = split_detectors(usable)
+    return _of_kind(action, usable)
+
+
+def _of_kind(action: Action, names: Iterable[str]) -> tuple[str, ...]:
+    faces, hands = split_detectors(names)
     return tuple(faces if action is Action.FACE else hands if action is Action.HANDS else ())
+
+
+def _comfy_detectors(action: Action, backend: str) -> tuple[str, ...]:
+    """The detectors ComfyUI itself has for this pass, read from disk; none for a pass on another engine."""
+
+    return _of_kind(action, installed_detectors()) if backend == COMFY_IMAGE_BACKEND_ID else ()
+
+
+def _pass_refusal(action: Action, resources: ReviewResources) -> str:
+    """Why no detector can serve this face or hand pass now ("" when one can); it names the engine that is missing."""
+
+    if _comfy_detectors(action, resources.backend):
+        return ""
+    if resources.backend == COMFY_IMAGE_BACKEND_ID:
+        where = "ComfyUI has no detector file for this pass, so it needs Forge."
+    elif resources.backend == FORGE_IMAGE_BACKEND_ID:
+        where = "This pass runs on Forge."
+    else:
+        where = "This pass runs on the connected backend."
+    if not resources.adetailer_available:
+        return f"{where} Check ADetailer availability with it connected before choosing a pass."
+    if not detectors_for(action, resources):
+        return f"{where} Its list contains no detector for this pass."
+    return ""
 
 
 _VERDICT_OPERATIONS = {
@@ -261,10 +288,8 @@ def target_refusal(
     ):  # N1b: only a positively identified other family refuses; unclassified warns
         return verdict.block
     if action in (Action.FACE, Action.HANDS):
-        if not resources.adetailer_available:
-            return "Check ADetailer availability on the connected backend before choosing a pass."
-        if not detectors_for(action, resources):
-            return "The current backend inventory contains no detector for this pass."
+        if problem := _pass_refusal(action, resources):
+            return problem
     if action is Action.REPROCESS and target.inherited_mask:
         return "The source settings include a mask. Use Edit Mask to approve a new mask."
     return ""
