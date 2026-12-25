@@ -8,6 +8,7 @@ from src.services.operator_readiness_service import (
     OperatorReadinessService,
     OperatorReadinessState,
     ProductSupportState,
+    product_support_surfaces,
 )
 from src.video.svd_capabilities import SVDPreflight
 from src.video.svd_config import SVDConfig
@@ -334,3 +335,9 @@ def test_recovery_projection_failure_is_unknown_without_hydration_fallback(tmp_p
     assert "metadata query failed" in record.summary
     assert repository.projection_actions == ["restart_interrupted_action_required"]
     assert repository.submission_calls == repository.recovery_calls == 0
+
+
+def test_labels_say_forge_and_keep_their_ids() -> None:
+    surfaces = {surface.id: surface for surface in product_support_surfaces()}
+    name = surfaces["a1111_still_image"].display_name
+    assert "Forge" in name and "A1111" not in name

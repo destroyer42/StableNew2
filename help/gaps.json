@@ -910,10 +910,7 @@
   ],
   "src/gui/views/photo_optimize_editors.py": [
    "Checkbutton Captured live Pipeline fields below. Groups select fields; u",
-   "Checkbutton Saved negative_prompt transformation",
-   "Checkbutton Saved prompt transformation",
    "Checkbutton adetailer",
-   "Checkbutton geometry (explicit Custom override)",
    "Checkbutton img2img",
    "Checkbutton mask: default false",
    "Checkbutton model",
@@ -1613,6 +1610,11 @@
   },
   "src/gui/views/lora_composition_design_frame.py": {
    "Entry query_var": "A search box; its list shows at once what it does"
+  },
+  "src/gui/views/photo_optimize_editors.py": {
+   "Checkbutton geometry": "A tick box whose caption names the saved setting it applies",
+   "Checkbutton negative_prompt": "A tick box whose caption names the saved setting it applies",
+   "Checkbutton prompt": "A tick box whose caption names the saved setting it applies"
   },
   "src/gui/views/recipes_tab_v2.py": {
    "Entry find_var": "A search box; its list shows at once what it does"
