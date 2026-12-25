@@ -7,7 +7,7 @@ import { refreshSection } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { closeSheet, el, show, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
-import { mediaElement, shownTime, startsItself } from "../../core/media.js";
+import { mediaElement, shownTime, soundButtonFor, startsItself } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { askFollow } from "./ask.js";
 import { ALIGN, MAX_VARIANTS, NAME, draft, engine, find, keep, lengths, motionUrl, movements, plain, request, secondsText, variantProblem } from "./model.js";
@@ -121,7 +121,7 @@ function screen(view) {
   const clip = item.kind === "video";
   const start = mediaElement(item);
   if (clip) start.removeAttribute("autoplay");
-  const stage = el("div", { class: "stage" }, [start]);
+  const stage = el("div", { class: "stage" }, [start, soundButtonFor(item, start)]);
   const movementRow = el("div", { class: "follow-movements", role: "group", "aria-label": "Movement" });
   const controls = el("div", { class: "follow-controls", role: "group", "aria-label": "Options" });
   const error = el("p", { class: "error follow-error", role: "alert" });

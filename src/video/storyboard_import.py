@@ -36,6 +36,7 @@ from typing import Any, Final, Literal
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.queue.job_model import JobStatus
 from src.utils.atomic_io import atomic_write_json
+from src.video.cut_sound import span_for
 from src.video.driving_video_inspection import (
     STATUS_FAILED,
     DrivingVideoFacts,
@@ -765,7 +766,10 @@ def _prepare_external(
         "frames_sha256": [frame.sha256 for frame in cut_frames],
     }
     atomic_write_json(staging / IMPORT_RECORD_NAME, record, indent=2)
+    # SOUND-REST: the frames kept cover the file's own length, so its sound lines up from the start.
+    span = span_for(source, facts.sha256, start=0, count=len(cut_frames))
     return CutManifest(
+        sound=() if span is None else (span,),
         fps=compat.fps,
         width=width,
         height=height,

@@ -35,6 +35,7 @@ from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.after_clip import STEP_FAILURES, STEP_WARNINGS_KEY, clip_is_usable, retry_file_in_use
 from src.video.container_metadata import write_video_container_metadata
+from src.video.cut_sound import SoundSpan, add_cut_sound, clip_spans, span_for
 from src.video.join_camera_step import CAMERA_JOIN_FOLDER, carry_camera
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.rife_runtime import default_rife_multiplier
@@ -628,6 +629,7 @@ class VideoSequenceExecutor:
             return
         width, height = self._take_size()
         manifest = take_manifest(
+            clips=[segment.clip for segment in committed],
             lead_in=self._lead_in_cut,
             segments=[
                 (
@@ -759,9 +761,12 @@ class VideoSequenceExecutor:
 
         frames: list[Path] = []
         used: list[dict[str, Any]] = []
+        sound: list[SoundSpan] = []
         lead_in = self._lead_in()
         if lead_in is not None:
             frames.extend(lead_in_frames(lead_in, hash_file=self._hash_file))
+            if self._lead_in_cut is not None:
+                sound.extend(clip_spans(self._lead_in_cut.sound, len(frames)))
             used.append({"segment": "lead_in", "frames_used": lead_in.frame_count})
         reference = Path(self._ledger.segments[0].frames[0].path)
         reference_sha = self._hash_file(reference)
@@ -810,6 +815,15 @@ class VideoSequenceExecutor:
                     / "blended"
                     / f"seg_{ledger_segment.index:02d}",
                 )
+            if ledger_segment.clip is not None:
+                span = span_for(
+                    ledger_segment.clip.path,
+                    ledger_segment.clip.sha256,
+                    start=len(frames),
+                    count=len(kept),
+                    offset=spec.overlap_frames,
+                )
+                sound.extend([] if span is None else [span])
             frames.extend(kept)
             entry: dict[str, Any] = {
                 "segment": ledger_segment.index,
@@ -833,6 +847,8 @@ class VideoSequenceExecutor:
         named: dict[str, Any] = {"file_stem": self._assembly_stem} if self._assembly_stem else {}
         if self._ledger.licence_attestation is not None:
             named["manifest_extra"] = {ATTESTATION_KEY: dict(self._ledger.licence_attestation)}
+        if sound:
+            named["sound"] = tuple(sound)
         outcome = self._assemble(
             frames,
             self._plan,
@@ -850,12 +866,14 @@ class VideoSequenceExecutor:
             "segments": used,
             "color_match_reference": str(reference) if matching else None,
         }
+        if sound:
+            self._ledger.assembly["sound"] = [span.to_dict() for span in sound]
         if self._smoothing and self._smoothing.get("enabled"):
             # CONT-SMOOTH: a take smooths only what it made when the job froze ``scope`` (older jobs smooth the cut).
             new_only = (
                 lead_in is not None and self._smoothing.get("scope") == SMOOTH_SCOPE_NEW_SEGMENTS
             )
-            self._smooth_movie(frames, lead_in=lead_in if new_only else None)
+            self._smooth_movie(frames, lead_in=lead_in if new_only else None, sound=sound)
         return str(self._ledger.assembly["output_path"]), str(outcome.manifest_path)
 
     def _join_frame_rate(
@@ -938,7 +956,11 @@ class VideoSequenceExecutor:
             return f"the parent take's smoothed frames could not be read ({type(exc).__name__})"
 
     def _smooth_movie(
-        self, frames: Sequence[Path], *, lead_in: StoryboardLeadIn | None = None
+        self,
+        frames: Sequence[Path],
+        *,
+        lead_in: StoryboardLeadIn | None = None,
+        sound: Sequence[SoundSpan] = (),
     ) -> None:
         """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained.
 
@@ -1005,6 +1027,13 @@ class VideoSequenceExecutor:
         finally:
             shutil.rmtree(self._run_dir / "sequence" / "lead_in_smoothed", ignore_errors=True)
         smoothed = Path(result.video_path)
+        add_cut_sound(  # before the tags: writing the sound drops StableNew's own
+            smoothed,
+            sound,
+            fps=self._plan.fps,
+            hash_file=self._hash_file,
+            cancel_token=self._cancel_token,
+        )
         for path, role in ((native, OUTPUT_ROLE_RETAINED_SOURCE), (smoothed, OUTPUT_ROLE_PRIMARY)):
             write_video_container_metadata(
                 path, {"job_id": self._job_id, "stage": self._plan.stage, "output_role": role}
