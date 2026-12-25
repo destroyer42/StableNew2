@@ -6,8 +6,9 @@
 import { recipesEditable, section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
+import { field } from "../../core/parts.js";
 import { SHARPEST, SKIPPED, MOTION_MAX, WORDS_MAX, growing } from "./continue.js";
-import { chipRow, cleanLine, field, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
+import { chipRow, cleanLine, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 

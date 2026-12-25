@@ -7,8 +7,9 @@ import { el } from "../../core/dom.js";
 import { askSettings } from "../../core/itemsettings.js";
 import { reviewLists } from "../../core/lists.js";
 import { t } from "../../core/labels.js";
-import { finishingControls } from "./finishing.js";
-import { engines, field, NEGATIVE_NO_EFFECT, selectBox, tickBox } from "./form.js";
+import { finishingControls } from "../../core/finishing.js";
+import { field, selectBox, tickBox } from "../../core/parts.js";
+import { engines, NEGATIVE_NO_EFFECT } from "./form.js";
 
 export const againEngineClaimed = () => reviewLists()?.body?.again_engine === true;
 

@@ -3,9 +3,9 @@
 // these lists equal to ``src/video/finishing_controls.py``. Only a changed choice is sent, so a clip that does not touch
 // them is asked for exactly as before.
 
-import { el } from "../../core/dom.js";
-import { withInfo } from "../../core/helpinfo.js";
-import { field, selectBox, tickBox } from "./form.js";
+import { el } from "./dom.js";
+import { field, selectBox, tickBox } from "./parts.js";
+import { withInfo } from "./helpinfo.js";
 
 export const SMOOTH_METHODS = [["rife", "RIFE"], ["film", "FILM (experimental)"]];
 export const SMOOTH_FACTORS = [["auto", "Automatic"], ["2", "×2"], ["4", "×4"]];
