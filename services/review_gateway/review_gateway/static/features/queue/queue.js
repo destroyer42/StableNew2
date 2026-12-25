@@ -14,7 +14,7 @@ import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { ago, since } from "../../core/text.js";
 import { showWanted } from "../../core/unsent.js";
-import { heldJobs, holdCancel, isHeld } from "./hold.js";
+import { heldJobs, holdCancel, isHeld, leftCancels } from "./hold.js";
 import { moveButton } from "./moves.js";
 import { run } from "./ops.js";
 import { twoSlots } from "./twoslots.js";
@@ -112,7 +112,7 @@ function tick() {
 
 // staying: the answer is waited for only while the tab is open. A cancel that was held goes through anyway: its time may
 // be over after the owner has gone to another tab.
-function ask(op, job, batch, staying = true, then = undefined, mac = undefined) {
+function ask(op, job, batch, staying = true, then = undefined, mac = undefined, answered = undefined) {
   const view = open;
   const mark = (value) => {
     if (open !== view) return;
@@ -129,7 +129,10 @@ function ask(op, job, batch, staying = true, then = undefined, mac = undefined) 
     batch,
     alive: () => !staying || (open === view && view.alive()),
     asking: () => mark(true),
-    settled: () => mark(false),
+    settled: () => {
+      answered?.(); // the held cancel: the PC has had its say, whatever it was
+      mark(false);
+    },
   });
 }
 
@@ -210,6 +213,10 @@ function macHold(hold) {
   ]);
 }
 
+// One tap, with an Undo (hold.js); ``done`` runs once the cancel has ended, whichever way.
+const cancelHeld = (job) =>
+  holdCancel(job, { send: (done) => ask("cancel", job.job, undefined, false, undefined, undefined, done), redraw: draw });
+
 // "Run next" is offered where it would move something: not for the first of its priority, which the list shows.
 function waitingRows(jobs, queue) {
   const seen = new Set();
@@ -223,7 +230,7 @@ function waitingRows(jobs, queue) {
       button("Cancel job", "cancel", job.job, {
         class: "queue-cancel",
         hook: "queue.cancel",
-        onclick: () => holdCancel(job, { send: () => ask("cancel", job.job, undefined, false), redraw: draw }),
+        onclick: () => cancelHeld(job),
       }),
     ].filter(Boolean));
   });
@@ -338,6 +345,7 @@ function queueNodes(kept, line, rows) {
     pause,
     twoSlots(queue.two_slots, button),
     ...rows,
+    ...leftCancels(queue, { cancel: cancelHeld, redraw: draw, off: busy || away() }),
     ...waiting(queue),
     ...inboxBatches(queue),
     ...finished(queue.finished),

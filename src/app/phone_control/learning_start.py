@@ -57,11 +57,20 @@ class Start:
     """One proven start picture, as the phone names it."""
 
     library_id: str
+    #: The digest the phone knows the item by: of the bytes that were sent (metadata scrubbed), not of the PC's file.
     sha256: str
     job_id: str
     when: str
     #: Where the PC holds the file (never sent to the phone); the PC's own Test it starts from it.
     path: Path | None = field(default=None, compare=False)
+    #: The SHA-256 of the PC's own file (never sent to the phone). Empty: the file was sent as it is.
+    file_sha256: str = field(default="", compare=False)
+
+    @property
+    def file_digest(self) -> str:
+        """The SHA-256 of the PC's file, which is what ``test_source`` and a test's identity are checked against."""
+
+        return self.file_sha256 or self.sha256
 
     def wire(self) -> dict[str, str]:
         return {"library_id": self.library_id, "sha256": self.sha256, "when": self.when}
@@ -207,14 +216,19 @@ def find_starts(
             elif not relative or (row := ledger.published_by_path(relative)) is None:
                 reason = NOT_IN_LIBRARY
             else:
-                digest = str(row["sha256"])
+                # The library row names the bytes that were SENT (metadata scrubbed). The file on disk is compared
+                # with its own digest, as ``item_files.resolve_item`` does for every other control.
+                public = str(row["sha256"])
+                digest = str(ledger.file_digest(str(row["library_id"]), public))
                 reason = (
                     CHANGED
                     if proofs.sha256(path) != digest
                     else _prove(context, path, digest, model, job_id=entry.job_id, written=written)
                 )
             if reason is None:
-                found.append(Start(str(row["library_id"]), digest, entry.job_id, entry.when, path))
+                found.append(
+                    Start(str(row["library_id"]), public, entry.job_id, entry.when, path, digest)
+                )
                 break  # one picture a job: the newest jobs differ more than one job's siblings
             if reason != OTHER_MODEL and logged < MAX_LOGGED:
                 logged += 1
