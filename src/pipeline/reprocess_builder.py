@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -136,6 +137,8 @@ class ReprocessEffectiveSettingsPreview:
     #: The checkpoint the job would actually carry: the artifact's own recorded model, else the merged baseline's (the
     #: same precedence submission uses). It is never a replacement inferred by this preview.
     effective_model: str | None = None
+    #: The merged baseline's own engine options (``backend_options``), which submission carries too.
+    backend_options: Mapping[str, Any] | None = None
 
 
 class ReprocessJobBuilder:
@@ -679,6 +682,7 @@ class ReprocessJobBuilder:
             negative_behavior = f"not sent ({base.note})"
         return ReprocessEffectiveSettingsPreview(
             effective_model=effective_model or None,
+            backend_options=merged_config.get("backend_options"),
             source_stage=str(source_stage or "unknown"),
             source_model=str(source_model).strip() if source_model else None,
             source_vae=str(source_vae).strip() if source_vae else None,
