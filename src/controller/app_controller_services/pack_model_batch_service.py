@@ -42,6 +42,7 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
     SOURCE_RECIPE,
     ModelSettings,
     decide_settings,
+    override_sentence,
     with_model_settings,
     with_pack_settings,
 )
@@ -58,6 +59,7 @@ from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
 from src.pipeline.recipe_extras import record_extras_lines
+from src.pipeline.setting_sources import PACK_MODEL, RECIPE, TYPED, SourceTrail
 from src.promptpacks.model_sections import merge_settings
 from src.utils.checkpoint_identity import checkpoint_key
 
@@ -221,7 +223,9 @@ class BatchPlan:
 
     def summary_lines(self) -> list[str]:
         request = self.request
+        reach = override_sentence(cell.settings for cell in self.cells if cell.settings is not None)
         lines = [
+            *([reach] if reach else []),
             f'Batch "{request.name}": {len(request.pack_ids)} pack(s) x {len(request.models)} model(s) = '
             f"{len(self.cells)} combination(s)",
             f"Jobs: {self.jobs}    Images: {self.images}    Estimated time: {self._time_words()}",
@@ -387,11 +391,14 @@ def compile_cells(
         model: model_facts(base.recipe_context, model, recipes.get(model) or ModelRecipe(model))
         for model in request.models
     }
+    families = {model: known_family(known, recipes.get(model)) for model, known in facts.items()}
     choices = {
-        model: decide_settings(known, use_recipes=request.use_recipes, override=override)
+        model: replace(
+            decide_settings(known, use_recipes=request.use_recipes, override=override),
+            family=families[model],
+        )
         for model, known in facts.items()
     }
-    families = {model: known_family(known, recipes.get(model)) for model, known in facts.items()}
     embeddings = EmbeddingFamilies() if needs_extras_fit(families.values()) else None
     cells: list[BatchCell] = []
     for source in sources:
@@ -418,17 +425,19 @@ def compile_cells(
                 if own:
                     pack_config = merge_settings(pack_config, own)
                     cell = replace(cell, pack_settings=own)
+                trail = SourceTrail()
                 config = build_pack_config(
-                    deepcopy(draft),
-                    pack_config,
-                    flags,
-                    randomizer,
+                    deepcopy(draft), pack_config, flags, randomizer, trail=trail
                 )
-                config = with_model_settings(with_model(config, model), choice.values)
+                config = with_model(config, model)
+                trail.step(config, TYPED, stated={"txt2img": {"model": model}})
+                config = with_model_settings(config, choice.values)
                 if choice.drop_variation:
                     reset_seed_variation(config)
+                trail.step(config, RECIPE, stated={"txt2img": choice.values})
                 if own and choice.source != SOURCE_PIPELINE:
                     config = with_pack_settings(config, own)
+                    trail.step(config, PACK_MODEL, stated=own)
                 entries = build_pack_entries(
                     source.pack_id,
                     source.pack,
@@ -436,6 +445,7 @@ def compile_cells(
                     config,
                     dict(flags),
                     dict(randomizer),
+                    trail=trail,
                 )
                 if not entries:
                     cells.append(replace(cell, problem="The pack has no prompts."))

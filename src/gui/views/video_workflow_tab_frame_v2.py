@@ -169,6 +169,7 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
 )
 from src.utils.picker_order import in_picker_order
+from src.video.clip_setting_sources import clip_source_lines
 from src.video.conditioning_inspection import build_inspection_context
 from src.video.driver_intent import (
     DEFAULT_BETWEEN_PROMPT,
@@ -2659,10 +2660,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._suggestion_basis[FIELD_ENGINE] = automatic.reason
             else:
                 reasons.append("Engine: Your choice.")
-            reasons.extend(
-                f"{_settings_title(field)}: "
-                + ("Your choice." if field in self._pins.pinned else suggestion.reason)
-                for field, suggestion in suggestions.items()
+            reasons += clip_source_lines(
+                suggestions, overlay, self._pins.pinned, values, kept_length, _settings_title
             )
         self.suggestion_reasons_var.set("\n".join(reasons))
         self._refresh_suggested_line()

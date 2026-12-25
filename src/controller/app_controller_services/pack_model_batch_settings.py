@@ -15,13 +15,13 @@ so is used here, in the batch planner only: it can withhold SDXL settings, never
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
 from src.learning.compatibility_probe import RECIPES
-from src.promptpacks.model_sections import merge_settings
+from src.promptpacks.model_sections import FAMILY_NAMES, merge_settings
 
 SOURCE_RECIPE = "recipe"
 SOURCE_FAMILY = "family"
@@ -72,6 +72,7 @@ class ModelSettings:
     problem: str = ""
     #: A variation seed is a setting too: only ordinary SDXL keeps the pack's or the Pipeline tab's.
     drop_variation: bool = False
+    family: str = ""
 
 
 def distilled_kind(model: str) -> str:
@@ -158,3 +159,30 @@ def with_pack_settings(config: Mapping[str, Any], own: Mapping[str, Any]) -> dic
     """``config`` with the pack's ``model_settings`` for the family over it, mirrors of txt2img values included."""
 
     return with_model_settings(merge_settings(config, own), own.get("txt2img") or {})
+
+
+def override_sentence(choices: Iterable[ModelSettings]) -> str:
+    """What "Override pack configs" does to this batch, or "" when it reaches none of its models (UXM-05)."""
+
+    models = {choice.model: choice for choice in choices if not choice.problem}
+    count = sum(choice.use_override for choice in models.values())
+    if not count:
+        return ""
+    which = (
+        "the 1 ordinary SDXL model, not its"
+        if count == 1
+        else f"all {count} ordinary SDXL models, not each model's"
+    )
+    text = f'The Pipeline page\'s settings will run on {which} recipe ("Override pack configs" is ticked).'
+    others = dict.fromkeys(
+        "Distilled SDXL"
+        if choice.family == "sdxl"
+        else FAMILY_NAMES.get(choice.family, choice.model)
+        for choice in models.values()
+        if not choice.use_override
+    )
+    if not others:
+        return text
+    *head, last = others
+    names = f"{', '.join(head)} and {last}" if head else last
+    return f"{text} {names} {'keep their' if head else 'keeps its'} own."

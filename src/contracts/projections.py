@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final, Protocol
@@ -34,6 +35,8 @@ class PreviewProjection:
     preview_jobs: tuple[NormalizedJobRecord, ...] = ()
     preview_revision: int | None = None
     error: str | None = None
+    #: UXM-05: ``job_id`` -> where each setting came from. For display only; no job carries it.
+    setting_sources: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -70,7 +73,8 @@ class PreviewRequest:
     #: The frozen ``HistoryVariationDraft`` captured with this request; when set it is the only compile input.
     history_variation: Any | None = None
     #: PHONE-HELPER-GLOBALS: ``(key, value)`` global-prompt policy kwargs (``positive_text``, ``positive_enabled``,
-    #: ``negative_text``, ``negative_enabled``) laid over the desktop's current policy for this compile only.
+    #: ``negative_text``, ``negative_enabled``) laid over the desktop's current policy for this compile only, and the
+    #: options ``build_with_recipes`` takes out of it.
     global_policy: tuple[tuple[str, Any], ...] = ()
 
 

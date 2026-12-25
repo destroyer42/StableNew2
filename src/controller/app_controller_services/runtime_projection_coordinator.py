@@ -23,6 +23,7 @@ from src.controller.app_controller_services.background_task_coordinator import (
 )
 from src.controller.running_rows import RunningRows
 from src.pipeline.job_models_v2 import NormalizedJobRecord, RuntimeJobStatus, UnifiedJobSummary
+from src.pipeline.setting_sources import SourceCollector
 from src.queue.job_history_store import JobHistoryEntry
 
 
@@ -128,9 +129,13 @@ class RuntimeProjectionCoordinator:
         revision = self._next_revision("preview")
 
         def build() -> PreviewProjection:
-            jobs = build_preview_jobs(request)
+            sources = SourceCollector()
+            collecting = (*request.global_policy, ("setting_sources", sources))
+            jobs = build_preview_jobs(replace(request, global_policy=collecting))
             error = get_build_error() if get_build_error is not None and not jobs else None
-            return PreviewProjection(revision, tuple(jobs or []), request.preview_revision, error)
+            return PreviewProjection(
+                revision, tuple(jobs or []), request.preview_revision, error, sources.jobs
+            )
 
         def failed(exc: Exception) -> None:
             self._logger.error("Preview projection refresh failed", exc_info=(type(exc), exc, exc.__traceback__))

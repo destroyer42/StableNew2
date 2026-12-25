@@ -512,7 +512,6 @@
    "Listbox job_listbox"
   ],
   "src/gui/preview_panel_v2.py": [
-   "Checkbutton _effective_visible_var: default false",
    "Checkbutton _show_preview_var: default false",
    "Text effective_text",
    "Text negative_prompt_text",
