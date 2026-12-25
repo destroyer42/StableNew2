@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from src.image_backends.comfy_klein_edit import (
     klein_edit_references,
     verify_reference_files,
 )
+from src.image_backends.comfy_klein_face_pass import validate_klein_face_pass_njr
 from src.image_backends.comfy_klein_graphs import (
     KleinComfyGraph,
     build_edit_graph,
@@ -51,6 +53,7 @@ from src.image_backends.comfy_klein_profile import (
 )
 from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_img2img import ADETAILER
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 from src.utils.reused_model import MODEL_CHOICE_KEY, model_choice_of
@@ -92,6 +95,7 @@ class KleinComfyLegMixin:
             raise KleinComfyProfileError(
                 f"{profile.display_name} cannot run this work: " + "; ".join(problems)
             )
+        validate_klein_face_pass_njr(profile, njr, self._lora_resolver)  # type: ignore[attr-defined]
 
     @staticmethod
     def _klein_comfy_prompt_check(profile: KleinComfyProfile, prompt: str) -> None:
@@ -111,8 +115,20 @@ class KleinComfyLegMixin:
             resolver=self._lora_resolver,  # type: ignore[attr-defined]
             selection=selection_from_config(request.execution_config),
         )
+        if problems:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
+        return self._klein_comfy_lora_files(profile, tags, decisions)
+
+    def _klein_comfy_lora_files(
+        self, profile: KleinComfyProfile, tags: Sequence[Any], decisions: Sequence[Any]
+    ) -> list[dict[str, Any]]:
+        """Where ComfyUI finds each LoRA that passed the fit check; refuses a missing file or wrong layers."""
+
+        problems: list[str] = []
         files: list[dict[str, Any]] = []
-        for tag, decision in zip(tags, decisions, strict=True) if not problems else ():
+        for tag, decision in zip(tags, decisions, strict=True):
             try:
                 assets = self._sdxl_assets or SdxlAssetResolver()  # type: ignore[attr-defined]
                 file = assets.resolve("lora", tag.name)
@@ -231,6 +247,19 @@ class KleinComfyLegMixin:
     def _execute_klein_comfy(
         self, pipeline: Any, request: ImageExecutionRequest
     ) -> ImageExecutionResult | None:
+        face_pass = request.stage_name == ADETAILER
+        leg = self._execute_face_pass if face_pass else self._execute_klein_picture  # type: ignore[attr-defined]
+        try:
+            return leg(pipeline, request)
+        except BaseException:
+            # As for SDXL: a failed stage never leaves the ComfyUI of the stage before it running.
+            self._job_hold = getattr(self, "_job_hold", False) or face_pass
+            self.end_job()  # type: ignore[attr-defined]
+            raise
+
+    def _execute_klein_picture(
+        self, pipeline: Any, request: ImageExecutionRequest
+    ) -> ImageExecutionResult | None:
         from src.image_backends.comfy_image_backend import (
             ComfyImageUnavailable,
             _cancelled,
@@ -290,7 +319,7 @@ class KleinComfyLegMixin:
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()  # type: ignore[attr-defined]
             raise
-        return self._hold_after_success(result, claim, warm_key)  # type: ignore[attr-defined,no-any-return]
+        return self._hold_after_success(result, claim, warm_key, request)  # type: ignore[attr-defined,no-any-return]
 
     def _execute_klein_comfy_on_runtime(
         self,

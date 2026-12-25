@@ -48,3 +48,9 @@ again judges the answers. Pass: Comfy is not worse (better or same) on 6 of 8.
 
 LoRA on the Comfy profile; the face-detail pass; editing through `ReferenceLatent`; negative prompts are
 `KLEIN-COMFY-2_nag_negative_prompt.md` (graph 1.1.0); a later graph with `Flux2Scheduler` if the Beta schedule loses the sitting.
+
+## Face pass (KLEIN-FACE-PASS, not yet proven)
+
+Profile version 7 adds the face and hand pass (`comfy_klein_face_pass.py`; graphs and the reason for the method in
+`comfy_klein_face_graphs.py`). It is frozen only when a job has the face pass and `adetailer_klein_face_pass` on; the default
+stays version 5. The GPU trial is `tools/qualification/comfy_facepass` with `--klein-cases`.

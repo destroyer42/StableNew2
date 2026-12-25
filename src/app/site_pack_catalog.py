@@ -37,6 +37,8 @@ class PreparePack:
     stages: tuple[tuple[str, bool], ...] = ()
     #: LORA-ID-08, for this run only: the face pass keeps the character LoRA (``None`` keeps the desktop's).
     keep_face_lora: bool | None = None
+    #: KLEIN-FACE-PASS, for this run only: FLUX.2 Klein on ComfyUI may run the face pass (``None`` keeps the desktop's).
+    klein_face_pass: bool | None = None
     #: PHONE-CARD-SETTINGS, for this run only: stage-card choices (``card_settings.apply_card_choices``).
     card_choices: tuple[tuple[str, Any], ...] = ()
     #: PHONE-HELPER-GLOBALS, for this run only: global-prompt policy kwargs laid over the desktop's current policy.
