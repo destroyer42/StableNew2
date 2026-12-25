@@ -153,10 +153,11 @@ def test_a_read_that_waits_stops_waiting_when_the_app_starts_to_close(tmp_path):
     host = _closing_host(tmp_path, app)
 
     started = time.monotonic()
-    with pytest.raises(SiteOutputError, match="app_shutting_down"):
+    with pytest.raises(SiteOutputError, match="app_shutting_down") as refused:
         host.packs()
 
     assert time.monotonic() - started < 2.0
+    assert refused.value.__cause__ is None  # paint part reads a cause as a compiler's reason
 
 
 def test_a_read_nobody_answers_still_gives_up_as_busy(tmp_path, monkeypatch):

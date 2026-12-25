@@ -118,7 +118,8 @@ def test_no_further_source_is_built_once_the_worker_is_told_to_stop():
 
     def first():
         built.append("first")
-        stop.set()  # the app begins to close while this one is being built
+        if len(built) == 1:
+            stop.set()  # the app begins to close while this one is being built
         return (Section("settings", {"sets": []}),)
 
     def second():
@@ -130,9 +131,11 @@ def test_no_further_source_is_built_once_the_worker_is_told_to_stop():
     publisher.step(client, 0.0, stop)
 
     assert built == ["first"]
+    assert client.sent == []  # built while closing, so its lists may be empty: not sent
     stop.clear()
-    publisher.step(client, 1.0, stop)  # the one left out is due at once at the next start
-    assert built == ["first", "second"]
+    publisher.step(client, 1.0, stop)  # both are due at once at the next start
+    assert built == ["first", "first", "second"]
+    assert [name for name, _payload in client.sent] == ["settings", "packs"]
 
 
 def test_a_section_is_sent_when_it_changes_and_again_after_a_while():

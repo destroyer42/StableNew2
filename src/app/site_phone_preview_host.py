@@ -170,7 +170,8 @@ class PhonePreviewHost:
             except TimeoutError as exc:
                 if self._app._is_shutting_down and not future.done():
                     future.cancel()
-                    raise SiteOutputError("app_shutting_down") from exc
+                    # No cause: a caller reads an error with a cause as a compiler's reason, not as "closing".
+                    raise SiteOutputError("app_shutting_down") from None
                 if time.monotonic() >= deadline:
                     future.cancel()
                     raise SiteOutputError("preview_unavailable") from exc

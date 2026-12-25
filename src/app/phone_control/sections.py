@@ -242,8 +242,8 @@ class SectionPublisher:
         self._sent: dict[str, tuple[str, bool, float]] = {}
 
     def step(self, client: Any, now: float, cancel: Any = None) -> None:
-        """``cancel`` (an ``Event``) is the sync worker's stop: no further source is built once it is set, and a
-        source left out is simply due again at the next start."""
+        """``cancel`` (an ``Event``) is the sync worker's stop: once it is set no further source is built and the
+        one just built is not sent; both are due again at the next start."""
 
         for index, source in enumerate(self._sources):
             if cancel is not None and cancel.is_set():
@@ -267,6 +267,11 @@ class SectionPublisher:
                         "A phone catalog section could not be built (%s)", type(error).__name__
                     )
             self._note_slow(source, sections, self._timer() - started, parts)
+            if cancel is not None and cancel.is_set():
+                # Built while the app was closing: its reads were refused, so its lists may be empty. Not sent,
+                # and due again at once at the next start.
+                self._built.pop(index, None)
+                return
             for section in sections:
                 self._send(client, section, now)
 
