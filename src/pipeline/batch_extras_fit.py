@@ -23,6 +23,7 @@ from src.assets.adapter_evidence import classify_embedding
 from src.assets.checkpoint_structure import read_tensor_table
 from src.assets.compatibility import ModelFamily, embedded_metadata_evidence
 from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
+from src.assets.presence import prefer_present
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
     ZIMAGE_TURBO_RULE,
@@ -87,12 +88,14 @@ class EmbeddingFamilies:
             if self._registry.webui_root is None:
                 return ""
             wanted = name.strip().casefold()
-            paths = {
+            snapshot = self._registry.cached_snapshot()
+            named = [
                 Path(location.path)
-                for record in self._registry.cached_snapshot().records_for(AssetKind.EMBEDDING)
+                for record in snapshot.records_for(AssetKind.EMBEDDING)
                 for location in record.locations
                 if str(location.display_name).strip().casefold() == wanted
-            }
+            ]
+            paths = set(prefer_present(named, lambda path: (path,)))
             if len(paths) != 1 or (path := paths.pop()).suffix.lower() != ".safetensors":
                 return ""
             shapes, dtypes, _metadata = read_tensor_table(path)

@@ -1092,6 +1092,9 @@
             }
           }
         },
+        "settings_sources": {
+          "$ref": "#/$defs/setting_sources"
+        },
         "job_count": {
           "description": "A transport bound, not a quota.",
           "type": "integer",
@@ -3430,6 +3433,14 @@
         "recipe_extras": {
           "description": "MODEL-RECIPE-EXTRAS-PHONE: whether this run gets its model's recipe text and LoRAs; without it the run follows the PC's switch. Sent only to a gateway with recipe_extras.",
           "type": "boolean"
+        },
+        "worker": {
+          "description": "FARM-PHONE-WORKER-CHOICE: the computer that makes this run: this PC, or the Mac for exactly one picture it can take. Without it the run is this PC's. Sent only to a gateway with worker_choice.",
+          "type": "string",
+          "enum": [
+            "pc",
+            "mac"
+          ]
         }
       },
       "allOf": [
@@ -5031,7 +5042,33 @@
         "why": {
           "type": "string",
           "maxLength": 1000,
-          "description": "MODEL-RECIPE-EXTRAS-PHONE: a refusal in the PC's words, only for a request with recipe_extras."
+          "description": "A refusal in the PC's words, only for a request with recipe_extras or worker."
+        },
+        "worker": {
+          "description": "FARM-PHONE-WORKER-CHOICE: the computer chosen, whether the Mac can take this run, and if not why, in the PC's words. Only for a request with worker, and only while the PC's Mac picture route is switched on in its settings.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chosen",
+            "mac",
+            "why"
+          ],
+          "properties": {
+            "chosen": {
+              "type": "string",
+              "enum": [
+                "pc",
+                "mac"
+              ]
+            },
+            "mac": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
         }
       }
     },
@@ -9303,7 +9340,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|face_match|face_models|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|face_match|face_models|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture|worker_choice)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -14218,6 +14255,35 @@
         }
       }
     },
+    "setting_sources": {
+      "description": "UXM-05: one line per setting with its value and what decided it, in the PC's own words; short is always shown, full on a press. Only on a check, never on an admitted receipt, and not part of revision. A list that did not fit ends with a line that says how many settings are missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "short",
+        "full"
+      ],
+      "properties": {
+        "short": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "full": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
     "section_body_step_choices": {
       "description": "QWEN20-STEPS-CHOICE: the step counts offered in place of the Steps number for the listed checkpoint choice ids of the run_pack set; current says whether the PC's own checkpoint (a run that names none) is one of them. A phone page without this section shows the number, as before.",
       "type": "object",
@@ -14337,6 +14403,19 @@
               }
             }
           }
+        }
+      }
+    },
+    "section_body_worker_choice": {
+      "description": "FARM-PHONE-WORKER-CHOICE: offered says whether the PC's Mac picture route is switched on in its settings. While it is not, the phone shows no choice and sends no worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offered"
+      ],
+      "properties": {
+        "offered": {
+          "type": "boolean"
         }
       }
     }

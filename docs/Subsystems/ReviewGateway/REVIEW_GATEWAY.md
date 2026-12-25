@@ -890,9 +890,8 @@ Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 
 **The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
 (`closing`, `gpu`, `backend`, `update` or empty), `running` (`stopping`, `started_at`, `stage`), the first 50 waiting
 jobs in claim order with `queued_total`, and the last 20 finished or failed. A job has id, label, detail (stages and
-checkpoint file name), phone-queued flag and, while waiting, priority. No path, no prompt text. Read every cycle while a
-phone has asked the gateway for something in the last ten minutes, else once a minute; sent on change. A cancelled job
-the runner still holds is `stopping`.
+checkpoint file name), phone-queued flag and, while waiting, priority. No path, no prompt text. Read every cycle
+while a phone was active in the last ten minutes, else once a minute. A cancelled job still held is `stopping`.
 
 **`queue_op`** (`queue_ops.py`; prepare and confirm only):
 
@@ -904,19 +903,20 @@ the runner still holds is `stopping`.
 | `retry` (failed only) | `{job}` | a Replay, admitted through `admit_phone_records` into `JobService.submit_njrs` |
 | `pause`, `resume` | `{}` | `AppController.on_pause_queue_v2`, `on_resume_queue_v2` |
 
-Controller calls run on the GUI thread; one not taken within 8 s is withdrawn (`app_busy`). The summary's identity
-holds the state the operation depends on, so a waiting job that started before the confirm gets a new summary
-(`summary_changed`) instead of being stopped unasked. Refusals: `choice_unavailable` (job not there), `no_change`,
-`operation_unsupported`, `provenance_unverified`, `app_busy`, `app_shutting_down`. `run_next` is not a priority change
-(the queue has none): the job stays behind higher-priority work.
+Controller calls run on the GUI thread, withdrawn after 8 s (`app_busy`). A waiting job that
+started before the confirm gets a new summary (`summary_changed`). Refusals: `choice_unavailable` (job not there), `no_change`, `operation_unsupported`,
+`provenance_unverified`, `app_busy`, `app_shutting_down`. `run_next` keeps the job behind higher-priority work.
 
 **The phone** (`static/features/queue/`, `#/queue`) reads every five seconds while open and shows waiting jobs
-(`queue.rows`) 20 at a time. Cancelling the running job, and any operation with a warning, shows the PC's summary first;
-the others confirm themselves. Buttons are off while one operation is asked and while the PC is away. Queue operations
-are not saved in the outbox.
+(`queue.rows`) 20 at a time. Cancelling the running job, or a warning, shows the PC's summary first. Nothing is
+saved in the outbox.
 
-**Rollout.** Gateway first (page and schema), then restart the PC app; an older gateway refuses a newer PC's `queue`
-section and it retries.
+**The Mac** (`mac_hold.py`, `worker_choice.py`). `mac_hold` is the job open on the Mac, with `mac_check` and
+`mac_release` (asked first); Cancel offers both. A waiting one says why. While the PC's Mac route is on
+(`worker_choice`), a pack run's check step offers **This PC** (default) or **The Mac** (`worker`), checked by the route
+at each step; a refusal never queues for the PC.
+
+**Rollout.** Gateway first, then restart the PC app; an older gateway refuses a newer PC's `queue` section.
 
 ## 16. Prompt editing from the phone (PHONE-CONTROL P2)
 

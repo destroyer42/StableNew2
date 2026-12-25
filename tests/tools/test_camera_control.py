@@ -284,6 +284,13 @@ def test_the_sitting_is_blind_and_scores_each_tool_against_words(
     found = sitting_mod.score(sitting_dir, keys_dir)
     assert found["cells"]["fun:dolly_in"]["answered"] == 2
     assert found["tools"]["fun"]["passes"] and found["tools"]["uni3c"]["passes"]
+    # The three wordings of one move are read each on its own, and together as before.
+    assert found["cells"]["words:low_angle"]["answered"] == 3
+    split = {name: cell for name, cell in found["wordings"].items() if ":low_angle:" in name}
+    assert sorted(split) == [f"words:low_angle:{n}" for n in (1, 2, 3)]
+    assert [split[name]["answered"] for name in sorted(split)] == [1, 1, 1]
+    assert split["words:low_angle:2"]["text"] == plan_mod.WORDINGS["low_angle"][1]
+    assert len(found["wordings"]) == 9
     with pytest.raises(sitting_mod.SittingRefused):
         sitting_mod.build_sitting(plan, layout, {"rows": []}, sitting_dir, keys_dir)
 

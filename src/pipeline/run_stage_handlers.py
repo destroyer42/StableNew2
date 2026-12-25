@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.image_backends.exact_model_profile import resolve_model_profile
+from src.image_backends.image_backend_types import A1111_IMAGE_BACKEND_ID, FORGE_IMAGE_BACKEND_ID
 from src.learning.experiment_naming import build_learning_filename_prefix
 from src.pipeline.card_settings import BATCH_REQUEST_KEY, BATCH_RESULTS_KEY, BATCH_UPCOMING_KEY
 from src.pipeline.image_performance import ImagePerformanceTrace, observe_cleanup
@@ -38,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 _MAX_NAME_LENGTH = 100  # conservative limit for Windows paths
 _ORIGINAL_STEM_CHARS = 30
+#: The engines whose text-to-image request code applies an adaptive prompt patch, for a model without an exact profile.
+_PROMPT_PATCH_ENGINES = (FORGE_IMAGE_BACKEND_ID, A1111_IMAGE_BACKEND_ID)
 
 
 @dataclass
@@ -130,6 +134,15 @@ class Txt2ImgHandler(StageHandler):
                 pack_name=_pack_name(njr),
                 max_length=_MAX_NAME_LENGTH,
             )
+
+        refinement = ctx.metadata.get("adaptive_refinement") or {}
+        patch = (refinement.get("decision_bundle") or {}).get("prompt_patch")
+        if (
+            patch
+            and ctx.image_backend_id in _PROMPT_PATCH_ENGINES
+            and resolve_model_profile(getattr(njr, "backend_options", None)) is None
+        ):
+            config_dict = {**config_dict, "adaptive_refinement": dict(refinement)}
 
         ctx.image_stage_executions += 1
         result = runner._execute_image_backend(

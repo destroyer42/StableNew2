@@ -16,7 +16,7 @@ from typing import Any
 
 from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
-from src.image_backends.forge_zimage_lora import split_zimage_loras, zimage_lora_problems
+from src.image_backends.forge_zimage_lora import judge_zimage_loras, split_zimage_loras
 
 
 class ZImageProfileError(KleinProfileError):
@@ -749,8 +749,8 @@ def validate_zimage_config(
         if (
             p.max_loras
         ):  # v3: the pinned LoRA tag is judged on its own; the rest of the prompt as before
-            tags, text = split_zimage_loras(text)
-            problems.extend(zimage_lora_problems(p, tags))
+            refused, text = judge_zimage_loras(p, text)
+            problems.extend(refused)
         if (
             not text.strip()
             or len(text) > 10_000

@@ -1,17 +1,9 @@
 // BACKEND-STATUS-PHONE: the Queue tab says what the PC's status bar says about Forge and ComfyUI. Read only: nothing
 // here starts or stops an engine. The state is as old as the PC's last publish, which the header's "PC last seen" dates.
 
-import { ageOf, backends, SECTION } from "../../core/backends.js";
-import { refreshSection } from "../../core/catalog.js";
+import { ageOf, backends } from "../../core/backends.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { canQueue, loadScopes } from "../../core/session.js";
-
-// Both screens that show it need the queue grant; a read before pairing would only be refused.
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection(SECTION, 30000);
-}
 
 const line = (engine) => {
   const age = ageOf(engine.seen_at);
@@ -28,11 +20,9 @@ function rows() {
 export default {
   id: "backends",
   order: 89,
+  sections: ["backend_status@30"],
   routes: [],
-  start({ bus, slots }) {
+  start({ slots }) {
     slots.contribute("queue.rows", rows);
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

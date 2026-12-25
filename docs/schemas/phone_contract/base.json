@@ -1388,6 +1388,9 @@
             }
           }
         },
+        "settings_sources": {
+          "$ref": "#/$defs/setting_sources"
+        },
         "job_count": {
           "description": "A transport bound, not a quota.",
           "type": "integer",

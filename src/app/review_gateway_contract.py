@@ -135,6 +135,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "assist",
             "row_units",
             "recipe_extras",
+            "worker",
         }
     ),
     "recipe_save": frozenset(
@@ -539,4 +540,5 @@ SECTION_NAME = re.compile(
     r"|recipe_extras"
     r"|step_choices"
     r"|use_picture"
+    r"|worker_choice"
 )

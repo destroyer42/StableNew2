@@ -14,6 +14,8 @@ dependency injection for runner and history service:
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock
+
 from src.controller.job_history_service import NullHistoryService
 from src.controller.job_service import JobService
 from src.queue.job_model import Job, JobPriority, JobStatus
@@ -100,24 +102,36 @@ class TestNullHistoryServiceDI:
     def test_null_history_service_record_is_noop(self) -> None:
         """NullHistoryService.record() does nothing without errors."""
         history = NullHistoryService()
+        listener = MagicMock()
+        history.register_callback(listener)
         job = Job(
             job_id="test-null-1",
             priority=JobPriority.NORMAL,
         )
 
-        # Should not raise
         history.record(job, result={"status": "ok"})
+
+        listener.assert_not_called()
+        assert history.get_job(job.job_id) is None
+        assert history.list_recent_jobs() == []
+        assert job.status == JobStatus.QUEUED
 
     def test_null_history_service_record_failure_is_noop(self) -> None:
         """NullHistoryService.record_failure() does nothing without errors."""
         history = NullHistoryService()
+        listener = MagicMock()
+        history.register_callback(listener)
         job = Job(
             job_id="test-null-2",
             priority=JobPriority.NORMAL,
         )
 
-        # Should not raise
         history.record_failure(job, error="test error")
+
+        listener.assert_not_called()
+        assert history.get_job(job.job_id) is None
+        assert history.list_recent_jobs() == []
+        assert job.status == JobStatus.QUEUED and job.error_message is None
 
     def test_null_history_service_lists_return_empty(self) -> None:
         """NullHistoryService list methods return empty collections."""

@@ -112,7 +112,7 @@ function tick() {
 
 // staying: the answer is waited for only while the tab is open. A cancel that was held goes through anyway: its time may
 // be over after the owner has gone to another tab.
-function ask(op, job, batch, staying = true, then = undefined) {
+function ask(op, job, batch, staying = true, then = undefined, mac = undefined) {
   const view = open;
   const mark = (value) => {
     if (open !== view) return;
@@ -124,6 +124,7 @@ function ask(op, job, batch, staying = true, then = undefined) {
   run({
     op,
     then,
+    mac,
     job,
     batch,
     alive: () => !staying || (open === view && view.alive()),
@@ -167,10 +168,11 @@ function row(job, extra, buttons) {
 function runningRows(queue) {
   const jobs = queue.running_jobs ?? [queue.running].filter(Boolean);
   if (!jobs.length) return [el("p", { class: "muted", text: "Nothing is running." })];
-  return jobs.map((job, at) => runningRow(job, at, jobs.length > 1));
+  return jobs.map((job, at) => runningRow(job, at, jobs.length > 1, queue.mac_hold));
 }
 
-function runningRow(job, at, named) {
+function runningRow(job, at, named, hold) {
+  const mac = hold?.job === job.job ? hold : undefined; // its Cancel offers what this phone can do about it
   const clock = job.started_at
     ? el("span", {
         class: "queue-clock",
@@ -184,7 +186,7 @@ function runningRow(job, at, named) {
     el("h2", { text: `${job.stopping ? "Stopping..." : "▶ Running"} ${job.label}` }),
     named ? el("p", { hook: "queue.running-on", text: t(`queue.running_on.${job.worker}`) }) : null,
     el("p", { class: "muted" }, [clock, el("span", { text: `${clock && rest ? " · " : ""}${rest}` })]),
-    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job, { hook: "queue.running-cancel" })]),
+    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job, { hook: "queue.running-cancel", onclick: () => ask("cancel", job.job, undefined, true, undefined, mac) })]),
   ]);
 }
 

@@ -6,6 +6,8 @@ import { api } from "./api.js";
 import { warningBlock } from "./catalog.js";
 import { changeLine } from "./controls.js";
 import { el } from "./dom.js";
+import { withInfo } from "./helpinfo.js";
+import { t } from "./labels.js";
 import { STATUS_STALE_MS } from "./status.js";
 
 const POLL_MS = 1000;
@@ -58,6 +60,21 @@ export async function pcAway() {
   }
 }
 
+// UXM-05: what will run and what decided each setting, in the PC's own words. A PC that sends no such list, and a
+// request that has none, show nothing.
+function sourcesView({ short = [], full = [] } = {}) {
+  if (!short.length && !full.length) return null;
+  const lines = (found) => found.map((line) => el("p", { text: line }));
+  return el("section", { class: "sources", hook: "flow.sources" }, [
+    withInfo(el("h3", { text: t("flow.sources") }), "prompts.what_will_run"),
+    el("div", { hook: "flow.sources_short" }, lines(short)),
+    full.length ? el("details", { class: "adjust", hook: "flow.sources_all" }, [
+      el("summary", { text: t("flow.sources_all") }),
+      el("div", { hook: "flow.sources_full" }, lines(full)),
+    ]) : null,
+  ]);
+}
+
 // The PC's action_summary as it is read before "Queue"; its null parts are left for the sheet to drop.
 export function summaryView(summary) {
   const where = summary.queue_position === "next" ? "runs next" : "joins the end of the queue";
@@ -71,5 +88,6 @@ export function summaryView(summary) {
     // "none": something that queues no job, such as saving a recipe (PHONE-CONTROL 5.5).
     summary.queue_position === "none" ? null : el("p", { class: "muted", text: jobs }),
     ...summary.warnings.map(warningBlock),
+    sourcesView(summary.settings_sources),
   ];
 }

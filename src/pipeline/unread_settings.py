@@ -36,36 +36,14 @@ def _aesthetic(config: Mapping[str, Any]) -> bool:
     return isinstance(section, Mapping) and bool(section.get("enabled"))
 
 
-def _global_negative_off(config: Mapping[str, Any]) -> bool:
-    """The request adds the words whatever the switch says, so only "off" is not followed."""
-
-    pipeline = config.get("pipeline")
-    return (
-        isinstance(pipeline, Mapping)
-        and pipeline.get("apply_global_negative_img2img") is False
-        and bool(str(config.get("global_negative_prompt") or "").strip())
-    )
-
-
-def _variation(config: Mapping[str, Any]) -> bool:
-    return bool(config.get("subseed_strength"))
-
-
 UNREAD: tuple[UnreadSetting, ...] = (
     UnreadSetting("aesthetic", "Aesthetic settings", _WEBUI, "txt2img", _aesthetic),
     UnreadSetting(
-        "global_negative_img2img",
-        "Global negative words off for picture to picture",
+        "aesthetic_img2img",
+        "Aesthetic settings for picture to picture",
         _WEBUI,
         "img2img",
-        _global_negative_off,
-    ),
-    UnreadSetting(
-        "variation_img2img",
-        "Variation seed for picture to picture",
-        _WEBUI,
-        "img2img",
-        _variation,
+        _aesthetic,
     ),
 )
 LABELS: Mapping[str, str] = {item.name: item.label for item in UNREAD}

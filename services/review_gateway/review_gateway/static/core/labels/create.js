@@ -5,6 +5,12 @@ export const create =
   {
     "none": "Nothing to run from here yet.",
     "row_ask": "Ask the AI for variations",
+    "worker": {
+      "title": "Run this job on",
+      "pc": "This PC",
+      "mac": "The Mac",
+      "later": "The PC checks this when it is back. If the Mac cannot take the job, nothing is queued and you see why."
+    },
     "face": {
       "model": "Face model",
       "missing": "{model}: missing {files}",

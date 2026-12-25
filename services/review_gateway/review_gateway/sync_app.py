@@ -123,6 +123,8 @@ PAGE_LIMIT = 500
 #: ``queue_running_jobs`` (FARM-2A-4): the ``queue`` section's ``running_jobs``, every running job with its ``worker``.
 #: ``queue_two_slots`` (FARM-2B-3): that section's ``two_slots`` (the setting for one job on each computer) and
 #: ``queue_op`` ``two_slots_on`` and ``two_slots_off`` (no target).
+#: ``worker_choice`` (FARM-PHONE-WORKER-CHOICE): the ``worker_choice`` section, ``run_pack``'s ``worker`` (this PC or the
+#: Mac) and its ``result.run_pack.worker``.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
@@ -159,6 +161,7 @@ PAGE_LIMIT = 500
 #: ``rating_outlook`` (TO-RATE-FLOW): ``/sync/v1/rating-outlook``, why the phone has nothing to rate.
 #: ``rating_history`` (TO-RATE-HISTORY): ``/sync/v1/rating-history``, the PC's list of every set it ever sent.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
+#: ``setting_sources`` (UXM-05): an ``action_summary``'s ``settings_sources`` (what decided each setting of the run).
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

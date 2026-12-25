@@ -80,7 +80,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT, is_mac_attempt, mac_picture_words
+from src.queue.serial_attempt_runtime import is_mac_attempt, mac_picture_words
 from src.utils.stray_engine_process import GONE, STOPPED
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
@@ -283,12 +283,7 @@ def _mac_cancel(job: Job, words: str) -> CompiledAction:
     def refuse() -> None:
         raise ActionRefused("operation_unsupported")
 
-    lines = (
-        _label(job),
-        "It was handed to the Mac, and the PC cannot stop it there.",
-        *((words,) if words else ()),
-        f"To end it, on the PC: {MAC_JOB_WAY_OUT}.",
-    )
+    lines = (_label(job), *mac_hold.cancel_lines(words))
     return _change(
         "cancel",
         "This job cannot be cancelled here",

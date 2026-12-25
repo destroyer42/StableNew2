@@ -36,6 +36,7 @@ from src.video.motion_intent import (
     length_policy,
     motion_intent_record,
 )
+from src.video.scene_prompt_clean import typed_video_words
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
@@ -113,12 +114,36 @@ class ManyResult:
     refused: tuple[NotContinued, ...]
 
 
-def _words(clip: ClipContinuation, choices: ManyChoices) -> tuple[str, str, str]:
-    """``(scene, motion, negative)`` the clip would run with."""
+def _video_words(typed: str, own: str) -> str:
+    """What was typed, else the clip's own, as a video model gets it. Typed words that are all syntax keep the own."""
 
-    motion = " ".join(choices.motion.split()) or clip.motion_phrase
-    scene = " ".join(choices.prompt.split()) or clip.prompt
-    negative = " ".join(choices.negative.split()) or clip.negative_prompt
+    return typed_video_words(" ".join(typed.split())) or typed_video_words(own)
+
+
+def _sent_notes(
+    clip: ClipContinuation, choices: ManyChoices, words: tuple[str, str, str]
+) -> list[str]:
+    """The words as they are sent, for the plan, where picture-prompt syntax was removed from them."""
+
+    scene, motion, negative = words
+    typed = (choices.prompt, choices.motion, choices.negative)
+    own = (clip.prompt, clip.motion_phrase, clip.negative_prompt)
+    before = [" ".join((new or old or "").split()) for new, old in zip(typed, own, strict=True)]
+    changed = [was != " ".join(now.split()) for was, now in zip(before, words, strict=True)]
+    notes = []
+    if changed[0] or changed[1]:
+        notes.append(f"Sends: {compose_prompt(scene, motion)}")
+    if changed[2]:
+        notes.append(f"Avoid sends: {negative or 'the engine default'}")
+    return notes
+
+
+def _words(clip: ClipContinuation, choices: ManyChoices) -> tuple[str, str, str]:
+    """``(scene, motion, negative)`` the clip would run with, picture-prompt syntax removed."""
+
+    motion = _video_words(choices.motion, clip.motion_phrase)
+    scene = _video_words(choices.prompt, clip.prompt)
+    negative = _video_words(choices.negative, clip.negative_prompt)
     if not compose_prompt(scene, motion).strip():
         raise ContinueRefused(NO_WORDS)
     return scene, motion, negative
@@ -158,10 +183,9 @@ def _planned(
     service: StoryboardSubmissionService, job_id: str, choices: ManyChoices
 ) -> PlannedContinuation:
     clip = inspect_continuation(service, job_id)
-    _words(clip, choices)
+    notes = _sent_notes(clip, choices, _words(clip, choices))
     frame_count = None
     new_clip = None
-    notes: list[str] = []
     if clip.takes_storyboard:
         if choices.seconds is not None:
             if clip.policy is None:

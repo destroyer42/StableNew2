@@ -396,7 +396,7 @@ def test_test_it_prepares_through_learning_and_queues_only_on_confirm(env):
     env.observed()
     card = env.card("test_this")
 
-    prepared, ack = env.test(card=named_card(card))
+    prepared, ack = env.ask_test(card=named_card(card))
 
     assert ack["outcome"] == "applied", ack
     summary = ack["receipt"]["action_summary"]
@@ -453,7 +453,7 @@ def test_test_it_is_refused_with_the_reason_before_anything_is_frozen(env, chang
             ),
         )
 
-    _record, ack = env.test(card=named, **extra)
+    _record, ack = env.ask_test(card=named, **extra)
 
     assert refused(ack) == detail, ack
     assert says in why(ack, "learning_experiment")

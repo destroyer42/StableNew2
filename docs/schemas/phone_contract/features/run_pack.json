@@ -171,6 +171,14 @@
         "recipe_extras": {
           "description": "MODEL-RECIPE-EXTRAS-PHONE: whether this run gets its model's recipe text and LoRAs; without it the run follows the PC's switch. Sent only to a gateway with recipe_extras.",
           "type": "boolean"
+        },
+        "worker": {
+          "description": "FARM-PHONE-WORKER-CHOICE: the computer that makes this run: this PC, or the Mac for exactly one picture it can take. Without it the run is this PC's. Sent only to a gateway with worker_choice.",
+          "type": "string",
+          "enum": [
+            "pc",
+            "mac"
+          ]
         }
       },
       "allOf": [
@@ -233,7 +241,33 @@
         "why": {
           "type": "string",
           "maxLength": 1000,
-          "description": "MODEL-RECIPE-EXTRAS-PHONE: a refusal in the PC's words, only for a request with recipe_extras."
+          "description": "A refusal in the PC's words, only for a request with recipe_extras or worker."
+        },
+        "worker": {
+          "description": "FARM-PHONE-WORKER-CHOICE: the computer chosen, whether the Mac can take this run, and if not why, in the PC's words. Only for a request with worker, and only while the PC's Mac picture route is switched on in its settings.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chosen",
+            "mac",
+            "why"
+          ],
+          "properties": {
+            "chosen": {
+              "type": "string",
+              "enum": [
+                "pc",
+                "mac"
+              ]
+            },
+            "mac": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
         }
       }
     },

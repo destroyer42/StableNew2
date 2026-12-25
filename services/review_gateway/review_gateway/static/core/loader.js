@@ -4,15 +4,15 @@
 
 import { bus } from "./bus.js";
 import { register, setLoading } from "./router.js";
+import { keepSections } from "./sections.js";
 import { slots } from "./slots.js";
 
 // Slots the core asks on any screen: their fillers are in place at start.
 const EVERYWHERE = ["nav.tabs", "items.overlay"];
 // Slots the core asks on one tab's screens only.
 const BY_TAB = { "create.cards": "create", "more.rows": "more", "queue.rows": "queue" };
-// A feature that listens for one of these is there from the start: it reads its own part of what the PC publishes
-// (and keeps it for the screens that show it) when the app starts and on every refresh, and an event would be lost
-// before it is loaded.
+// A feature that listens for one of these is there from the start: it does work of its own then, and an event would be
+// lost before it is loaded. One that only wants its catalog sections kept fresh names them instead (sections.js).
 const EAGER_TOPICS = ["session:lost", "action:asked", "outbox:sent", "app:started", "app:refresh"];
 // An action the person takes, told to whoever listens: a feature that is not loaded yet is brought in and told, once.
 // (The state topics - "route:start", "app:refresh", "items:changed" and the like - never pull code in.)
@@ -146,6 +146,7 @@ export function createLoader() {
     // Those that listen come alone: what they ask is brought in with the screen that draws them.
     async start() {
       wake();
+      keepSections(features);
       const eager = features.filter((feature) => feature.on.some((topic) => EAGER_TOPICS.includes(topic)));
       await Promise.all([...new Set([...EVERYWHERE.flatMap(fillers), ...eager])].map(load));
     },

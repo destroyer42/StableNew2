@@ -11,21 +11,29 @@ import pytest
 
 import src.image_backends.forge_controlnet_units as units
 from src.image_backends.forge_controlnet import OpenPoseDispatchError
-from tests.pipeline.test_openpose_compile_210 import OLD, SDXL, family_lookup
-
-
-class _Lookup:
-    def __call__(self, name: str):
-        return family_lookup(name)
+from tests.pipeline.test_openpose_compile_210 import MYSTERY, OLD, SDXL, family_lookup
 
 
 @pytest.fixture
-def registry_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+def registry_lookup(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The names the dispatch check asked the registry about."""
+
+    asked: list[str] = []
+
+    class _Lookup:
+        def __call__(self, name: str):
+            asked.append(name)
+            return family_lookup(name)
+
     monkeypatch.setattr(units, "RegistryFamilyLookup", _Lookup)
+    return asked
 
 
 def test_a_registry_verified_sdxl_checkpoint_passes_the_dispatch_check(registry_lookup) -> None:
-    units.validate_target(SDXL, "forge_webui", {"image": {"backend_id": "forge_webui"}})
+    options = {"image": {"backend_id": "forge_webui"}}
+
+    assert units.validate_target(SDXL, "forge_webui", options) is None  # a refusal raises
+    assert SDXL in registry_lookup
 
 
 def test_a_registry_sd1_checkpoint_is_still_refused(registry_lookup) -> None:
@@ -35,9 +43,11 @@ def test_a_registry_sd1_checkpoint_is_still_refused(registry_lookup) -> None:
 
 def test_an_unclassified_checkpoint_is_not_refused_at_dispatch(registry_lookup) -> None:
     """N1b: the operator accepted the unclassified-family warning on Queue; dispatch never refuses for policy."""
-    units.validate_target(
-        "mystery.safetensors", "forge_webui", {"image": {"backend_id": "forge_webui"}}
-    )
+    options = {"image": {"backend_id": "forge_webui"}}
+
+    assert family_lookup(MYSTERY) is None  # the registry has no family for it
+    assert units.validate_target(MYSTERY, "forge_webui", options) is None  # a refusal raises
+    assert MYSTERY in registry_lookup
 
 
 def test_a1111_is_still_refused_for_controlnet(registry_lookup) -> None:

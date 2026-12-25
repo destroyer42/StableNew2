@@ -1268,7 +1268,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 return {**config, RUNTIME_KEY: {"model": admitted.unit_model}}
             return config
         projected = dict(config)
-        for key in ("vae", "sd_vae", "vae_name"):
+        for key in ("vae", "sd_vae", "vae_name", "adaptive_refinement"):
             projected.pop(key, None)
         pipeline = dict(projected.get("pipeline") or {})
         for key in (

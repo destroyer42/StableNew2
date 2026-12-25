@@ -67,6 +67,7 @@ request. Buttons do not need any.
 - [Favorite recipe](prompts/recipe-extras.md): Makes this recipe its model's favorite. Only the favorite's added text and LoRAs are used when that model runs.
 - [What will run, and why](prompts/what-will-run.md): The settings the previewed pictures will really use, and what decided each one: the pack, the model's recipe, the Pipeline page or the model's own rules.
 - [Use both computers at the same time](queue/two-slots.md): Lets the PC and the Mac each run one queue job at the same time. Off means one job in total, on either computer.
+- [Run this job on](queue/worker-choice.md): Chooses the computer that makes this one job: this PC, or the Mac. The next job is for this PC again.
 - [Rate a clip](ratings/clip.md): Up to four short answers about a clip: Motion, Action, Prompt and Same person. Each may stay not set.
 - [Rating History](ratings/history.md): Every set ever sent to the phone to rate, newest first, and what came of it in one sentence.
 - [To Rate](ratings/to-rate.md): The sets of clips and pictures the app wants your opinion on, with the questions for each. The PC and the phone show the same sets.
