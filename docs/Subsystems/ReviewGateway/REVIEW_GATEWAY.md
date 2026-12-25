@@ -628,8 +628,6 @@ encodes at most four clips per cycle, one while a job runs. `--prepared` sets op
 | `POST /sync/v1/rating-acknowledgements`, `.../rating-outlook` | `rating_acknowledgement`: applied (with reveal tables) or refused; `rating_outlook`: why the list is empty |
 | `GET /api/rating/tasks`, `GET /api/rating/tasks/{id}` | the phone's list and one task with its saved answers |
 | `POST /api/rating/tasks/{id}/answers`, `.../submit` | save one item; submit all |
-| `POST /sync/v1/rating-history`, `GET /api/rating/history` | the PC's list of every sent set, kept past retention; a page of it |
-| `POST /api/rating/tasks/{id}/archive` | put a finished set away, or back |
 | `GET /rating-media/{id}/{sha256}` | a task's media, enrolled `review` phones only |
 
 Rules:

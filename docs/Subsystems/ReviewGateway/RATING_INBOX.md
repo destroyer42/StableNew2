@@ -16,7 +16,7 @@ on the CPU with few threads at below-normal priority. Sets of pictures go first.
    go (why, since when, files left), on the phone or answered. With the app closed nothing is sent and no answers arrive.
 3. After the owner answers, `python tools/rating_inbox.py read <task_id>` (nothing is shown before that), then
    `python tools/rating_inbox.py mark-read <task_id> --outcome "What came of it"`: the History on the phone and the PC
-   shows that sentence. `status` lists answered sets without one, oldest first.
+   shows that sentence, also after the phone site has cleaned the set up. `status` lists answered sets without one, oldest first.
 4. `python tools/rating_inbox.py wait` ends when a set is answered and unread, or has waited over 20 minutes to reach
    the phone; run it as a background wait. The orchestrator's state hook lists the same sets.
 

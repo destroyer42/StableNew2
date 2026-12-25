@@ -27,7 +27,6 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -35,7 +34,7 @@ from typing import Any
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from src.app.rating_history import HistorySender
-from src.app.rating_waiting import OutlookSender, rating_acknowledgement
+from src.app.rating_waiting import OutlookSender, rating_acknowledgement, task_header
 from src.app.review_gateway_client import (
     GatewayClient,
     GatewayConflict,
@@ -43,7 +42,6 @@ from src.app.review_gateway_client import (
     GatewayRejected,
 )
 from src.app.review_gateway_protocol import (
-    SCHEMA_VERSION,
     utc_now,
     utc_text,
 )
@@ -592,29 +590,9 @@ class RatingTaskSync:
             items.append(entry)
         if waiting:
             raise _Waiting
-        manifest = self._header(spec, "open")
+        manifest = task_header(spec, "open")
         manifest["items"] = items
         return manifest, files
-
-    @staticmethod
-    def _header(spec: RatingSpec, state: str) -> dict[str, Any]:
-        created = datetime.fromisoformat(str(spec.data["created_at"]).replace("Z", "+00:00"))
-        header: dict[str, Any] = {
-            "schema_version": SCHEMA_VERSION,
-            "type": "rating_task",
-            "task_id": spec.task_id,
-            "title": spec.data["title"],
-            "kind": spec.kind,
-            "state": state,
-            "instructions": spec.data.get("instructions", ""),
-            "created_at": utc_text(created if created.tzinfo else created.replace(tzinfo=UTC)),
-            "criteria": spec.criteria,
-        }
-        if spec.data.get("follow_up_of"):
-            header["follow_up_of"] = spec.data["follow_up_of"]
-        if spec.data.get("form"):
-            header["form"] = spec.data["form"]
-        return header
 
     def _publish(
         self, client: GatewayClient, path: Path, spec: RatingSpec, busy: bool, cancel: Event

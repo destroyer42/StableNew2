@@ -171,7 +171,7 @@ class HistorySender:
                 return
             self._sent.update({row["task_id"]: row for row in part})
         self._asked_at = now
-        if held < len(self._sent):
+        if (held or 0) < len(self._sent):
             self._sent.clear()  # sent whole at the next step
 
 
