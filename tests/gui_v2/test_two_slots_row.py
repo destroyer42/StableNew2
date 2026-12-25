@@ -21,7 +21,10 @@ def service(tmp_path):
 
 
 @pytest.mark.gui
-def test_the_box_is_off_and_disabled_with_the_reason_beside_it(tk_root, service) -> None:
+def test_the_box_is_off_and_disabled_with_the_reason_beside_it(
+    tk_root, service, monkeypatch
+) -> None:
+    monkeypatch.setattr(two_slots, "NOT_READY", "It cannot be turned on yet.")
     row = TwoSlotsRow(tk_root, service)
     assert row.value.get() is False and row.check.instate(["disabled"])
     assert row.reason.get() == two_slots.NOT_READY
@@ -32,10 +35,10 @@ def test_the_box_is_off_and_disabled_with_the_reason_beside_it(tk_root, service)
 
 
 @pytest.mark.gui
-def test_the_box_switches_the_queue_once_it_may(tk_root, service, monkeypatch) -> None:
-    monkeypatch.setattr(two_slots, "NOT_READY", "")
+def test_the_box_is_off_and_switches_the_queue(tk_root, service) -> None:
     row = TwoSlotsRow(tk_root, service)
     assert row.check.instate(["!disabled"]) and row.reason.get() == ""
+    assert row.value.get() is False and not service.job_queue.two_slots_on
     row.check.invoke()
     assert service.job_queue.two_slots_on and row.value.get() is True
     row.check.invoke()
