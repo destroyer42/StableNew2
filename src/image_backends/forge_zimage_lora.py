@@ -15,6 +15,8 @@ from src.image_backends.forge_klein_lora import (
     KleinLoraStatus,
     LoraResolver,
     LoraTag,
+    RegistryLoraResolver,
+    forge_spelling,
     lora_fit_problems,
     resolver_for_rule,
     unavailable_decision,
@@ -56,6 +58,48 @@ def odd_zimage_lora_tags(text: str) -> tuple[list[str], str]:
 
     rest = _ODD_LORA_TAG.sub(refuse, text)
     return problems, rest
+
+
+def saved_lora_spelling(name: str) -> str | None:
+    """The file name of a LoRA in the saved LoRA list when ``name`` differs from it only in capitals, spaces or folder."""
+
+    record, _reason = RegistryLoraResolver(cache_only=True, rule=ZIMAGE_TURBO_RULE).record_for(name)
+    return None if record is None else forge_spelling(record, name)
+
+
+def spell_zimage_lora_name(
+    profile: ZImageProfile, name: str, lookup: Callable[[str], str | None] | None = None
+) -> str:
+    """``name`` as the LoRA's file is called, whatever its capitals and outer spaces: the match SDXL uses.
+
+    Forge itself finds a LoRA only by its exact file name. A name that matches nothing is returned without the spaces.
+    """
+
+    plain = str(name).strip()
+    pinned = {asset.logical_name.casefold(): asset.logical_name for asset in profile.loras}
+    if plain.casefold() in pinned:
+        return pinned[plain.casefold()]
+    if not profile.admits_named_loras:
+        return plain
+    return (lookup or saved_lora_spelling)(plain) or plain
+
+
+def spell_zimage_loras(
+    profile: ZImageProfile, text: str, lookup: Callable[[str], str | None] | None = None
+) -> str:
+    """A prompt with its LoRA tags written the one way Forge reads them; everything else, and a tag without a strength,
+    stays as it is. Only for work being compiled: a frozen prompt is judged as written."""
+
+    if not profile.max_loras or "<" not in text:
+        return text
+
+    def written(match: re.Match[str]) -> str:
+        name, weight = match[1], match[2]
+        if weight is None:
+            return match[0]
+        return f"<lora:{spell_zimage_lora_name(profile, name, lookup)}:{weight}>"
+
+    return _ODD_LORA_TAG.sub(written, text)
 
 
 def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:

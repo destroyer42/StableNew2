@@ -1,6 +1,6 @@
 """LIM-IMAGE item 2: a variation seed left on by another model no longer refuses a Qwen-Image, Ideogram 4 or ComfyUI SDXL job.
 
-It is switched off with a ``profile_value_normalized`` record and a Preview notice, as Z-Image does (ZIMAGE-SUBSEED,
+Qwen-Image draws the variation seed itself (VARIATION-SEED-REST) and loses only a seed resize. For the others it is switched off with a ``profile_value_normalized`` record and a Preview notice, as Z-Image does (ZIMAGE-SUBSEED,
 ``test_zimage_seed_variation_dropped.py``). A frozen job and a Model Comparison arm still refuse the value, Forge keeps
 its variation seeds, and the swap changes only what was asked for.
 """
@@ -62,6 +62,8 @@ VARIATION = {
     "seed_resize_from_h": 512,
     "seed_resize_from_w": 768,
 }
+#: Qwen-Image names the seed resize it does not draw; Ideogram 4 refuses the whole variation.
+REFUSED = "variation seeds|seed_resize_from_h is unsupported"
 COMFY = {"image": {"backend_id": "comfyui"}}
 FORGE = {"image": {"backend_id": "forge_webui"}}
 
@@ -132,12 +134,9 @@ def _variation_of(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _off(config: dict[str, Any]) -> bool:
-    return all(
-        value in (None, -1, 0, 0.0) for (_name, _key), value in _variation_of(config).items()
-    )
-
-
+RESIZE = {"seed_resize_from_h", "seed_resize_from_w"}
+#: What each family switches off.
+DROPPED = {"qwen": RESIZE, "ideogram": set(VARIATION), "sd15_comfy": set(VARIATION)}
 FAMILIES = {
     "qwen": lambda: _qwen(),
     "ideogram": lambda: _ideogram(),
@@ -151,14 +150,21 @@ def test_a_draft_with_variation_compiles_and_is_noticed(family: str) -> None:
 
     prepared, evidence = prepare_image_config(copy.deepcopy(config))
 
-    assert _off(prepared)
+    kept = {key for (_name, key), value in _variation_of(prepared).items() if value not in (-1, 0)}
+    assert kept == set(VARIATION) - DROPPED[family]
     assert evidence is not None
     changed = {item["setting"]: item for item in evidence["normalized"]}
-    assert changed["subseed_strength"] == {"setting": "subseed_strength", "from": 0.5, "to": 0.0}
-    assert changed["subseed"] == {"setting": "subseed", "from": 77, "to": -1}
-    assert set(changed) == set(VARIATION)
+    assert changed["seed_resize_from_h"] == {"setting": "seed_resize_from_h", "from": 512, "to": -1}
+    if family != "qwen":
+        assert changed["subseed_strength"] == {
+            "setting": "subseed_strength",
+            "from": 0.5,
+            "to": 0.0,
+        }
+        assert changed["subseed"] == {"setting": "subseed", "from": 77, "to": -1}
+    assert set(changed) == DROPPED[family]
     notice = compact_adaptation_notice(manifest_from_effective_configuration(evidence))
-    assert "subseed_strength" in notice  # the operator is told in Preview
+    assert "seed_resize_from_h" in notice  # the operator is told in Preview
     assert prepared["seed"] == config["seed"]  # the main seed is theirs
 
 
@@ -215,10 +221,11 @@ def test_the_swap_runs_through_the_real_compile_of_a_raw_draft() -> None:
 
     record = compile_njr(draft)
 
-    assert record.config["txt2img"]["subseed_strength"] == 0.0
-    assert record.config["txt2img"]["subseed"] == -1
+    assert record.config["txt2img"]["subseed_strength"] == 0.5
+    assert record.config["txt2img"]["subseed"] == 77
+    assert record.config["txt2img"]["seed_resize_from_h"] == -1
     evidence = record.provenance.metadata["effective_configuration"]
-    assert {item["setting"] for item in evidence["normalized"]} == set(VARIATION)
+    assert {item["setting"] for item in evidence["normalized"]} == RESIZE
     assert record.backend_options["image"]["model_profile"] == {
         "id": QWEN.profile_id,
         "version": 3,  # fresh work freezes the latest version
@@ -263,7 +270,7 @@ def test_sdxl_on_comfy_keeps_its_variation_seeds_without_a_notice() -> None:
 def test_a_frozen_job_still_refuses_the_value(family: str) -> None:
     config = FAMILIES[family]()
     stage = config["txt2img"] if "txt2img" in config else config
-    with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"):
+    with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match=REFUSED):
         if family == "qwen":
             validate_qwen_image_config(QWEN, {"model": QWEN.model_name, "txt2img": stage})
         else:
@@ -273,9 +280,9 @@ def test_a_frozen_job_still_refuses_the_value(family: str) -> None:
 def test_apply_model_compile_policy_itself_still_refuses_it() -> None:
     """The swap belongs to the fresh-run preparation; the compile policy every other caller uses is unchanged."""
 
-    with pytest.raises(QwenImageProfileError, match="variation seeds"):
+    with pytest.raises(QwenImageProfileError, match=REFUSED):
         apply_model_compile_policy(_qwen())
-    with pytest.raises(Ideogram4ProfileError, match="variation seeds"):
+    with pytest.raises(Ideogram4ProfileError, match=REFUSED):
         apply_model_compile_policy(_ideogram())
 
 
@@ -288,7 +295,7 @@ def test_a_model_comparison_arm_keeps_the_study_seed_request(family: str) -> Non
         before
     )  # nothing was changed to force an arm through
     if family != "sd15_comfy":
-        with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"):
+        with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match=REFUSED):
             apply_model_compile_policy(config)
 
 
@@ -347,12 +354,13 @@ def test_a_promptpack_with_variation_compiles_for_qwen_and_records_the_swap(tmp_
 
     (record,) = builder.build_jobs([entry])
 
-    assert record.config["subseed"] == -1 and record.config["subseed_strength"] == 0.0
+    assert record.config["subseed"] == 77 and record.config["subseed_strength"] == 0.5
     manifest = record.provenance.metadata["prompt_adaptation"]
     changed = {
         op["details"]["setting"]: op["details"]
         for op in manifest["operations"]
         if op["code"] == "profile_value_normalized"
     }
-    assert changed["subseed_strength"] == {"setting": "subseed_strength", "from": 0.5, "to": 0.0}
-    assert "subseed_strength" in compact_adaptation_notice(manifest)
+    assert changed["seed_resize_from_h"] == {"setting": "seed_resize_from_h", "from": 512, "to": -1}
+    assert not {"subseed", "subseed_strength"} & set(changed)
+    assert "seed_resize_from_h" in compact_adaptation_notice(manifest)

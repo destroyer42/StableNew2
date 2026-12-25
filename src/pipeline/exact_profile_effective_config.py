@@ -2,13 +2,13 @@
 
 The PromptPack compiler adapts structured intent and composes global positive terms itself. The generic builder has only a
 merged configuration and one prompt string, so this module gives it the same normalization and global-term composition
-for an exact Z-Image selection (the terms use the shared prose rules; the manual prompt itself is validated, not adapted): inherited values the profile owns (sampling, CLIP skip, VAE, prompt optimizer, global terms) and the seed variation it cannot apply and a size it does not admit are
+for an exact Z-Image selection (the terms use the shared prose rules; the manual prompt itself is validated, not adapted): inherited values the profile owns (sampling, CLIP skip, VAE, prompt optimizer, global terms) and the seed resize it cannot apply and a size it does not admit are
 replaced through the one profile projection, and enabled stored global positive terms are composed in front of the prompt
 with the executor's own merge rule so neither the executor nor the backend applies them again. Unresolved inline syntax and
 every genuine envelope conflict are left for the profile validator, which still refuses them.
 
-Qwen-Image, Ideogram 4 and non-SDXL checkpoints on ComfyUI get only the seed-variation swap (their frozen graphs
-take one seed); the notice is the same ``profile_value_normalized`` record. Pure over the config copy it is given.
+Klein, Qwen-Image, Ideogram and non-SDXL checkpoints on ComfyUI get only the seed-variation swap (what their graphs
+cannot draw); the notice is the same ``profile_value_normalized`` record. Pure over the config copy it is given.
 Every other model is returned untouched.
 """
 
@@ -112,7 +112,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
 
     on_comfy = zimage_comfy_selected(config)
     if not (zimage_selected(config) or on_comfy):
-        # Qwen-Image, Ideogram 4 and non-SDXL ComfyUI checkpoints cannot apply a variation seed: it is switched off with a notice
+        # What a ComfyUI graph cannot draw of a variation seed (all of it, or only seed resize) is switched off with a notice
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
         swap_unsupported_values(config, swapped)

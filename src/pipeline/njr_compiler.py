@@ -72,6 +72,7 @@ from src.pipeline.njr_core_v26 import Workload, thaw_json
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.retired_execution import require_no_retired_execution
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, apply_sampling_lock
+from src.pipeline.zimage_lora_names import with_zimage_lora_names
 from src.utils.app_version import app_version
 
 
@@ -560,6 +561,8 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     if draft.policy_state is PolicyState.FROZEN:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
+    else:
+        record = with_zimage_lora_names(record)
     record = _with_sampling_lock(record, draft.requested_config)
     record = _with_few_step_face_pass(record)
     if draft.engine_unnamed:

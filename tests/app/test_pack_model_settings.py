@@ -12,7 +12,9 @@ import pytest
 
 from src.app.phone_control import pack_fit, pack_settings, run_pack
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
+from src.image_backends.comfy_ideogram46_profile import LATEST_IDEOGRAM46_PROFILE
 from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE
+from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V2
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
 from src.image_backends.model_policy import (
@@ -68,6 +70,14 @@ def test_a_stage_the_model_does_not_run_is_hidden() -> None:
     fit = settings_fit(policy, KEYS)
     assert {"adetailer", "upscale", "face_lora"} | UPSCALE_CARD <= set(fit.hidden)
     assert hidden_stages(policy) == ("img2img", "adetailer", "upscale")
+
+
+@pytest.mark.parametrize("profile", [IDEOGRAM4_PROFILE_LATEST, LATEST_IDEOGRAM46_PROFILE])
+def test_a_model_that_takes_one_seed_hides_the_variation_rows(profile) -> None:
+    rows = {"subseed", "subseed_strength"}
+    assert rows <= set(settings_fit(policy_for_profile(profile), KEYS).hidden)
+    for shown in (LATEST_KLEIN_COMFY_PROFILE, KLEIN_PROFILE_V2, ZIMAGE_PROFILE_V1):
+        assert rows.isdisjoint(settings_fit(policy_for_profile(shown), KEYS).hidden)
 
 
 def test_klein_on_comfyui_offers_the_face_pass_and_klein_on_forge_does_not() -> None:

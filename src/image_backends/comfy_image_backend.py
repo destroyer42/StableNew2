@@ -39,7 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from src.image_backends import comfy_warm_reuse
+from src.image_backends import comfy_seed_variation, comfy_warm_reuse
 from src.image_backends.comfy_black_picture import ComfyImageExecutionError, refuse_black_picture
 from src.image_backends.comfy_face_pass_leg import FacePassLegMixin, sdxl_warm_key
 from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
@@ -387,6 +387,7 @@ class ComfyImageBackend(
                 raise
         profile, graph, plan = self._validate_request(request)
         loras = self._qwen_loras(profile, request)
+        variation = comfy_seed_variation.seed_variation_of(request, self._rng)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         installation = (
@@ -418,6 +419,7 @@ class ComfyImageBackend(
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **variation,
         }
         # Runtime policy: once this job may have touched the managed runtime, the process StableNew owns is released
         # on every exit path; an external or unowned ComfyUI is never stopped. The original error always propagates.
@@ -449,6 +451,9 @@ class ComfyImageBackend(
         names = installation.get("loader_names", {})
         info = client.get_object_info()
         problems = list(probe_object_info(graph, info, loader_names=names))
+        problems += comfy_seed_variation.seed_variation_problems(
+            evidence, info, self._process_manager
+        )
         loras: list[tuple[str, float]] = []
         for item in evidence.get("loras", ()):
             spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
@@ -480,6 +485,7 @@ class ComfyImageBackend(
             negative_prompt=str(request.negative_prompt or ""),
             steps=plan.steps,
         )
+        prompt_graph = comfy_seed_variation.with_seed_variation(prompt_graph, evidence)
         prompt_id = str(uuid.uuid4())
         payload = {
             "prompt": prompt_graph,
@@ -1337,6 +1343,7 @@ class ComfyImageBackend(
             "saved_images": 1,
             "partial_success": False,
         }
+        comfy_seed_variation.record_seed_variation(metadata, evidence)
         return self._finish_publish(
             request,
             source,

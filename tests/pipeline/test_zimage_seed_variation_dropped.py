@@ -1,5 +1,7 @@
 """A working subseed strength left on from another model must not stop a Z-Image job (owner-reported).
 
+The strength and its seed now run (VARIATION-SEED-REST); a seed resize, which Z-Image has no use for, is switched off.
+
 Add to Job freezes the stage cards into the draft without judging them; the compile that follows (Preview and Add to
 Queue) is the one place that does. These tests walk that chain: capture, compile, submit, backend admission.
 """
@@ -19,7 +21,12 @@ from src.controller.app_controller_services.pack_draft_service import build_pack
 from src.controller.pipeline_controller import PipelineController
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
-from src.image_backends.forge_zimage_profile import ZImageProfileError, validate_zimage_config
+from src.image_backends.forge_zimage_profile import (
+    ZIMAGE_PROFILE_V8,
+    ZImageProfileError,
+    project_zimage_wire_payload,
+    validate_zimage_config,
+)
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from tests.image_backends.test_forge_zimage_profile import config as profile_config
 from tests.pipeline.test_zimage_compile_policy import _pack
@@ -66,7 +73,7 @@ def test_draft_with_variation_compiles_submits_and_passes_admission(
 
     (record,) = builder.build_jobs([entry])  # the Preview compile
 
-    assert record.config["subseed"] == -1 and record.config["subseed_strength"] == 0.0
+    assert {key: record.config[key] for key in VARIATION} == VARIATION
     assert record.config.get("seed_resize_from_h") in (None, -1, 0)
     assert record.config.get("seed_resize_from_w") in (None, -1, 0)
     assert (
@@ -89,25 +96,40 @@ def test_draft_with_variation_compiles_submits_and_passes_admission(
         for op in manifest["operations"]
         if op["code"] == "profile_value_normalized"
     }
-    assert changed["subseed_strength"] == {"setting": "subseed_strength", "from": 0.5, "to": 0.0}
-    assert changed["subseed"] == {"setting": "subseed", "from": 77, "to": -1}
-    assert "subseed_strength" in compact_adaptation_notice(manifest)  # the operator is told
+    assert not set(VARIATION) & set(changed)
     if not from_stage_cards:
         assert changed["seed_resize_from_h"]["to"] == changed["seed_resize_from_w"]["to"] == -1
+        assert "seed_resize" in compact_adaptation_notice(manifest)  # the operator is told
 
 
-def test_generic_builder_preparation_drops_variation_and_records_it():
+def test_generic_builder_preparation_drops_seed_resize_and_records_it():
     data = profile_config(subseed_strength=0.3, seed_resize_from_w=768)
     effective = prepare_effective_config(data)
 
     assert (
-        effective.config["subseed_strength"] == 0.0 and effective.config["seed_resize_from_w"] == -1
+        effective.config["subseed_strength"] == 0.3 and effective.config["seed_resize_from_w"] == -1
     )
     assert effective.config["seed"] == 42  # the main seed is the operator's
-    assert {change["setting"] for change in effective.normalizations} == {
-        "subseed_strength",
-        "seed_resize_from_w",
+    assert {change["setting"] for change in effective.normalizations} == {"seed_resize_from_w"}
+
+
+def test_the_request_carries_a_variation_and_is_unchanged_without_one():
+    """Forge gets the two fields only at a strength above 0, so every other job sends the request it always sent."""
+
+    options = {
+        "image": {"backend_id": "forge_webui", "model_profile": ZIMAGE_PROFILE_V8.reference()}
     }
+    settings = {"model": ZIMAGE_PROFILE_V8.transformer.filename, "backend_options": options}
+    wire = {
+        "prompt": "a teapot", "negative_prompt": "", "seed": 5, "steps": 9, "sampler_name": "Euler",
+        "scheduler": "Beta", "cfg_scale": 1.0, "width": 1024, "height": 1024, "batch_size": 1, "n_iter": 1,
+    }  # fmt: skip
+
+    def sent(**values):
+        return project_zimage_wire_payload(settings, {**wire, **values}, prompt="a teapot")
+
+    assert sent(subseed=77, subseed_strength=0.0) == sent()
+    assert sent(**VARIATION) == {**sent(), **VARIATION}
 
 
 def test_settings_that_are_already_off_are_not_reported():
@@ -127,7 +149,7 @@ def test_other_models_keep_their_variation():
     assert prepare_effective_config(dict(data)).config == data
 
 
-@pytest.mark.parametrize("change", [{"subseed_strength": 0.5}, {"seed_resize_from_h": 512}])
+@pytest.mark.parametrize("change", [{"subseed_strength": 1.5}, {"seed_resize_from_h": 512}])
 def test_validator_still_refuses_an_unprojected_conflict(change):
     with pytest.raises(ZImageProfileError):
         validate_zimage_config(profile_config(**change))
