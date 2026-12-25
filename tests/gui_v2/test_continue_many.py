@@ -23,6 +23,7 @@ from src.gui.views.video_workflow_continue_many_v2 import (
     open_continue_many,
 )
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
+from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
 from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.sequence_ledger import sha256_of
@@ -46,6 +47,10 @@ def _job(njr: Any) -> Any:
         return [cut(item) for item in value] if isinstance(value, list | tuple) else value
 
     return cut(comparable(njr))
+
+
+def _last_segment(njr: Any) -> dict[str, Any]:
+    return dict(thaw_json(njr.stage_chain[0].extra)["sequence_metadata"]["segments"][-1])
 
 
 class Env:
@@ -156,7 +161,8 @@ def test_picture_prompt_syntax_is_shown_removed_and_not_sent(env) -> None:
     assert all("Avoid sends: blurry" in item.line for item in plan.ready)
     queue_continuations(service, plan)
     assert [njr.positive_prompt for njr in queued] == [sent, sent]
-    assert [njr.negative_prompt for njr in queued] == ["blurry", "blurry"]
+    # The take's own avoid-words are on its segment, and those are the ones the engine gets.
+    assert [_last_segment(njr)["negative_prompt"] for njr in queued] == ["blurry", "blurry"]
 
 
 def test_plain_words_get_no_note_and_words_that_are_all_syntax_keep_the_clips_own(env) -> None:
