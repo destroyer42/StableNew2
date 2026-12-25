@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.image_backends.model_policy import (
-    drop_unsupported_seed_variation,
     normalize_profile_owned_values,
 )
 from src.pipeline.global_prompt_policy import (
@@ -26,6 +25,7 @@ from src.pipeline.global_prompt_policy import (
     GLOBAL_POSITIVE_STAGE_FLAG,
     has_frozen_global_prompt_policy,
 )
+from src.pipeline.hires_steps_limit import swap_unsupported_values
 from src.pipeline.klein_face_pass import with_klein_face_pass
 from src.utils.negative_helpers_v2 import merge_global_positive
 
@@ -111,7 +111,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
         # Qwen-Image, Ideogram 4 and non-SDXL ComfyUI checkpoints cannot apply a variation seed: it is switched off with a notice
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
-        drop_unsupported_seed_variation(config, swapped)
+        swap_unsupported_values(config, swapped)
         with_klein_face_pass(config)
         return EffectiveProfileConfig(config, tuple(swapped), operations=_unused_negative(config))
     status = ""

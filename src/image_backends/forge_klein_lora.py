@@ -386,6 +386,19 @@ def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
     return matches[0], ""
 
 
+def forge_spelling(record: Any, name: str) -> str | None:
+    """The file name Forge needs for ``name`` when only capitals, spaces or a folder differ; ``None`` when it is right.
+
+    Forge looks a LoRA up by its exact file name (or the name inside the file, which is not judged here).
+    """
+
+    stems = {location.path.stem for location in getattr(record, "locations", ()) or ()}
+    if name in stems:
+        return None
+    wanted = str(name).replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
+    return next((stem for stem in sorted(stems) if stem.strip().lower() == wanted), None)
+
+
 class RegistryLoraResolver:
     """Resolve a prompt LoRA name through ``AssetRegistry`` (the single local identity authority)."""
 
@@ -430,6 +443,9 @@ class RegistryLoraResolver:
 
         record, reason = self.record_for(name)
         if record is None:
+            return unavailable_decision(name, reason), None
+        if self._rule == ZIMAGE_TURBO_RULE and (spelled := forge_spelling(record, name)):
+            reason = f"Forge finds a LoRA only by its exact file name, so it must be written exactly as '{spelled}'"
             return unavailable_decision(name, reason), None
         return classify_lora_fit(self._rule, name, record), record
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from src.pipeline.hires_steps_limit import HIRES_STEPS_SETTING
 from src.pipeline.policy_warnings import (
     CODE_IMAGE_AUTOMATIC_CAPTION,
     CODE_IMAGE_SETTING_UNTESTED,
@@ -120,6 +121,10 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
             name = str(details.get("setting") or "")
             if name == "size":
                 sizes.append(f"size {details.get('from')} \u2192 {details.get('to')}")
+            elif name == HIRES_STEPS_SETTING:
+                sizes.append(
+                    f"hires steps {details.get('from')} \u2192 {details.get('to')} (the most allowed)"
+                )
             elif details.get("cleared"):
                 phrase = _CLEARED_PHRASES.get(name)
                 if phrase and phrase not in phrases:
