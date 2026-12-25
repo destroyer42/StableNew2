@@ -4,7 +4,7 @@
 // buttons, Neither | This, Both | Final; ★ Final is a chip in the tray, and a swipe only flips between the two.
 
 import { el, toast } from "../../core/dom.js";
-import { groupChoices, membersOf, stageLabels } from "../../core/groups.js";
+import { groupChoices, memberHeld, membersOf, stageLabels } from "../../core/groups.js";
 import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { t } from "../../core/labels.js";
@@ -90,7 +90,8 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
       pair: extra.pair,
     }));
     const final = membersOf(item).at(-1);
-    const stays = choices.find(([member, verdict]) => member === final && verdict === "keep")?.[4].lane;
+    // The chip row writes one lane on every kept member, so it is given one only where the final alone is kept.
+    const stays = kind === "final" && memberHeld(final) ? choices.find(([member]) => member === final)?.[4].lane : undefined;
     showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, stays);
   }
   buzz();

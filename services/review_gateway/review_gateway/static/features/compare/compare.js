@@ -7,7 +7,7 @@ import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup } from "../../core/groups.js";
-import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
+import { holdLists, keepMembers, laneSheet, waitsText } from "../../core/lanefree.js";
 import { PREFETCH, clipPreload, clipUrl, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
@@ -249,6 +249,11 @@ function pick(advance, result, kept, dropped, confirmed = false) {
   const warning = dropped.length && !confirmed && slots.claim("delete.warn", { items: dropped });
   if (warning) return warning.confirm(() => pick(advance, result, kept, dropped, true));
   const hold = holdLists();
+  // An original that waits in a lane for its result (Rework holds the upload) is done with this pick: it leaves the lane.
+  const stays = (side) => {
+    const members = keepMembers(hold, side);
+    return side !== result && waitsText(hold, members.lane) ? {} : members;
+  };
   decideUndoably(
     [...kept.map((side) => [side, "keep"]), ...dropped.map((side) => [side, "delete"])].map(([side, verdict]) => {
       const before = side.decision;
@@ -258,7 +263,7 @@ function pick(advance, result, kept, dropped, confirmed = false) {
         verdict,
         verdict === "keep" && Boolean(before && before.favorite),
         verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"),
-        hold && verdict === "keep" ? keepMembers(hold, side) : {},
+        hold && verdict === "keep" ? stays(side) : {},
       ];
     }),
   );

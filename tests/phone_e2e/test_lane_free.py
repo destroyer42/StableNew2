@@ -379,3 +379,25 @@ def test_the_original_kept_in_a_compare_stays_in_its_lane(phone, gateway) -> Non
 
     kept = last_for(gateway, original["library_id"], verdict="keep")
     assert said(kept) == (original["library_id"], "keep", False, "inbox")
+
+
+def test_the_original_kept_over_its_rework_leaves_the_rework_lane(phone, gateway) -> None:
+    original = gateway.publish("orig")
+    start(phone, gateway)
+    phone.goto(f"/#/triage/{RUN}/{original['library_id']}")
+    ready(phone)
+    lane_chip(phone, "Rework").click()
+    release_held(phone)
+    assert said(last_for(gateway, original["library_id"], verdict="hold"))[3] == "rework"
+
+    result = gateway.publish(
+        "result", run_id="20261125_120000_reprocess", parent=original, colour=2
+    )
+    phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
+    keep_original = hook(phone, "compare.original")
+    expect(keep_original).to_be_enabled()
+    keep_original.click()
+    release_held(phone)
+
+    kept = last_for(gateway, original["library_id"], verdict="keep")
+    assert said(kept) == (original["library_id"], "keep", False, "")
