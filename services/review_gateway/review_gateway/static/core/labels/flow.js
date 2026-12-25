@@ -26,6 +26,7 @@ export const flow =
     "not_sent": "Not sent: {code}.",
     "not_queued": "Not queued: {reason}",
     "no_connection": "no connection",
+    "maybe_sent": "No answer came back, so this may have been queued. Look in Queue before you ask again.",
     "sources": "What will run, and why",
     "sources_all": "Show all",
     "changed": "The PC's summary changed. Check it again.",
