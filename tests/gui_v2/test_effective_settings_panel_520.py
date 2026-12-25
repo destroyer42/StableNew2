@@ -13,6 +13,7 @@ from src.controller.pipeline_controller import PipelineController
 from src.gui.app_state_v2 import AppStateV2, PackJobEntry
 from src.gui.preview_panel_v2 import PreviewPanelV2
 from src.gui.view_contracts import config_source_contract as contract
+from src.pipeline.setting_sources import CHANGED, PACK, RECIPE, Source
 from src.promptpacks.storage import CURRENT_PROMPTPACK_SCHEMA_VERSION
 from src.utils.config import ConfigManager
 
@@ -79,7 +80,52 @@ def test_effective_settings_are_hidden_until_requested_and_reachable_by_keyboard
     panel, _app_state, _ = panel_env
     assert not panel.effective_frame.winfo_manager()
     assert str(panel.effective_toggle.cget("takefocus")) in {"", "1", "ttk::takefocus"}
-    assert panel.effective_toggle.cget("text") == "Show effective settings / prompt evidence"
+
+
+def test_the_short_list_shows_without_any_click_and_follows_the_preview(
+    panel_env, tmp_path: Path
+) -> None:
+    panel, app_state, _ = panel_env
+    assert panel.why_label.cget("text") == ""
+    jobs, _ = _compiled_jobs(tmp_path)
+    app_state.preview_sources = {
+        jobs[0].job_id: {
+            "steps": Source(31, CHANGED, 30, PACK),
+            "recipe_loras": Source(("private-lora",), RECIPE),
+            "sampler": Source("Euler", PACK),
+        }
+    }
+    app_state.set_preview_jobs(jobs)
+    panel.update_idletasks()
+
+    lines = panel.why_label.cget("text").splitlines()
+    assert lines[:2] == [
+        "What will run, and why (1 picture)",
+        "  Steps 31: changed here (the pack says 30)",
+    ]
+    assert "private-lora" in lines[2]
+    assert panel.why_label.winfo_manager() and not panel.effective_frame.winfo_manager()
+
+    panel.on_content_visibility_mode_changed("sfw")
+    assert "private-lora" not in panel.why_label.cget("text")
+
+    panel._effective_visible_var.set(True)
+    panel._refresh_effective_settings()
+    assert "Sampler Euler: the pack" in _shown(panel)
+
+    app_state.invalidate_preview()
+    panel.update_idletasks()
+    assert panel.why_label.cget("text") == ""
+
+
+def test_jobs_without_a_map_say_that_their_sources_were_not_recorded(
+    panel_env, tmp_path: Path
+) -> None:
+    panel, app_state, _ = panel_env
+    jobs, _ = _compiled_jobs(tmp_path)
+    app_state.set_preview_jobs(jobs)
+    panel.update_idletasks()
+    assert panel.why_label.cget("text").splitlines()[1:] == ["  Source not recorded."]
 
 
 def test_toggle_shows_the_compiled_jobs_settings_and_invalidation_removes_them(
@@ -91,7 +137,7 @@ def test_toggle_shows_the_compiled_jobs_settings_and_invalidation_removes_them(
 
     app_state.set_preview_jobs(jobs)
     panel._effective_visible_var.set(True)
-    panel._on_effective_toggle()
+    panel._refresh_effective_settings()
     text = _shown(panel)
 
     assert panel.effective_frame.winfo_manager()
@@ -109,7 +155,7 @@ def test_toggle_shows_the_compiled_jobs_settings_and_invalidation_removes_them(
     assert "pack_model.safetensors" not in _shown(panel)
 
     panel._effective_visible_var.set(False)
-    panel._on_effective_toggle()
+    panel._refresh_effective_settings()
     assert not panel.effective_frame.winfo_manager()
 
 
@@ -137,7 +183,7 @@ def test_hidden_content_mode_redacts_lora_names(panel_env, tmp_path: Path) -> No
     jobs, _ = _compiled_jobs(tmp_path)
     app_state.set_preview_jobs(jobs)
     panel._effective_visible_var.set(True)
-    panel._on_effective_toggle()
+    panel._refresh_effective_settings()
     assert "armor @ 0.7" in _shown(panel)
 
     panel.on_content_visibility_mode_changed("sfw")
@@ -151,7 +197,7 @@ def test_text_is_read_only_and_scrolls_for_narrow_windows(panel_env, tmp_path: P
     jobs, _ = _compiled_jobs(tmp_path)
     app_state.set_preview_jobs(jobs)
     panel._effective_visible_var.set(True)
-    panel._on_effective_toggle()
+    panel._refresh_effective_settings()
 
     assert str(panel.effective_text.cget("state")) == "disabled"
     scrollbars = [
@@ -183,7 +229,7 @@ def test_profile_lines_and_stale_draft_notices_reach_the_effective_view(
         jobs, _ = _compiled_jobs(tmp_path)
         app_state.set_preview_jobs(jobs)
         panel._effective_visible_var.set(True)
-        panel._on_effective_toggle()
+        panel._refresh_effective_settings()
         text = _shown(panel)
         assert "Working model and profile (not part of the compiled jobs)" in text
         assert "Model: m.safetensors (sdxl)" in text

@@ -2,12 +2,16 @@
 
 import { api } from "./api.js";
 import { bus } from "./bus.js";
+import { startOver } from "./prime.js";
 
 let scopes = null; // the session's grants, read once
+let session = null; // the gateway's whole answer, from the start-up call or this page's own read
+let heldAt = 0;
 
 // A new pairing has its own grants.
 export const forgetScopes = () => {
   scopes = null;
+  session = null;
   reading = null;
 };
 
@@ -29,15 +33,32 @@ export const setScopes = (list) => {
 };
 export const heldScopes = () => scopes;
 
-export async function loadScopes() {
-  if (scopes !== null) return scopes;
+// PHONE-UX-21C: the session as the gateway gave it: one read an open, shared by everybody who asks. ``maxAgeMs`` is for
+// what the PC may have changed since. live.js asks the gateway itself, to hear that this phone is no longer paired.
+export const holdSession = (found) => {
+  session = found;
+  heldAt = Date.now();
+  hold(found.scopes || []);
+  return found;
+};
+
+export async function readSession(maxAgeMs = Infinity) {
+  await startOver();
+  if (session && Date.now() - heldAt <= maxAgeMs) return session;
   reading ??= api("/api/session")
-    .then((session) => hold(session.scopes || []))
-    .catch(() => [])
+    .then(holdSession)
     .finally(() => {
       reading = null;
     });
   return reading;
+}
+
+export async function loadScopes() {
+  if (scopes !== null) return scopes;
+  return readSession().then(
+    (found) => found.scopes || [],
+    () => [],
+  );
 }
 
 export const canQueue = () => Array.isArray(scopes) && scopes.includes("queue");

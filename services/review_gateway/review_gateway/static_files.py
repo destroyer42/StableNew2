@@ -62,6 +62,9 @@ _SERVES = re.compile(r"^  serves: \[(.*)\],", re.MULTILINE)
 _SHOWS = re.compile(r"^  shows: \[(.*)\],", re.MULTILINE)
 _VIA = re.compile(r"^  via: \{(.*)\},", re.MULTILINE)
 _VIA_SLOT = re.compile(r'"([a-z.]+)": \[([^\]]*)\]')
+#: PHONE-START-SPLIT: the catalog sections the core keeps fresh for a feature (core/sections.js), plain text on one line.
+_SECTIONS = re.compile(r"^  sections: \[(.*)\],", re.MULTILINE)
+_SECTION = re.compile(r'"([a-z0-9_]+(?:/\*)?(?:@[0-9]+)?)"')
 _QUOTED = re.compile(r'"([a-z.@]+)"')
 
 
@@ -120,7 +123,7 @@ def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[d
     """PHONE-UX-25: per feature, read from its own files, so there is no second list to keep true: its ``routes``
     (``[pattern, tab]``), the slots it ``fills`` and the slots it ``asks`` (its code renders them; "slot@place" where
     its entry says for what). ``serves`` and ``via`` are its entry's own. The core loads a feature's code on the first
-    use of one of these."""
+    use of one of these, and reads the catalog ``sections`` its entry names without loading it."""
 
     described = []
     for feature in ids:
@@ -145,6 +148,7 @@ def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[d
         )
         shows = _by_slot(_SHOWS, entry)
         via = _VIA.search(entry)
+        sections = _SECTIONS.search(entry)
         described.append(
             {
                 "id": feature,
@@ -162,6 +166,7 @@ def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[d
                     for slot, names in (_VIA_SLOT.findall(via[1]) if via else ())
                 },
                 "on": sorted(set(_LISTENS.findall(entry))),
+                "sections": _SECTION.findall(sections[1]) if sections else [],
             }
         )
     return described

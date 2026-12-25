@@ -12,6 +12,13 @@ The commands are in the docstring of `__main__.py`.
 - A Forge launch profile (`command`, `working_dir`, `env_overrides`, `endpoint`) of a Forge with the app's companion.
 - The app closed and both engines stopped. The run refuses otherwise and leaves both stopped.
 
+## The Klein trial (KLEIN-FACE-PASS)
+
+`plan --klein-cases` takes a list of pictures to make (`id`, `prompt`, `seed`, `width`, `height`, perhaps
+`negative_prompt`; a LoRA is a tag in the prompt). Each is made without the pass and once per arm (`klein.ARMS`) on ComfyUI;
+all other commands are the same. It needs the two detector files and Klein's three files. `--forge-profile` is still asked for:
+only its `endpoint` is read, to see that Forge is stopped.
+
 ## Choices made where the design is silent
 
 - A face of 5% of the picture or more is large, a smaller one small. Two or more faces win over hands; hands "in clear

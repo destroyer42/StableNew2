@@ -310,6 +310,27 @@ def test_bind_wraplength_follows_the_allotted_width_and_cleans_up(laptop_root: t
         _settle(laptop_root, 120)
 
 
+def test_bind_wraplength_wraps_again_only_for_a_new_width(laptop_root: tk.Tk) -> None:
+    """A hidden label at a large text size got an event after every wrap, so it re-wrapped without end."""
+
+    from tkinter import ttk
+
+    label = ttk.Label(laptop_root, text="word " * 200)
+    widths = [600]
+    label.winfo_width = lambda: widths[0]  # type: ignore[method-assign]
+    refresh = bind_wraplength(label, maximum=900)
+    try:
+        refresh()
+        label.configure(wraplength=1)
+        refresh()
+        assert int(str(label.cget("wraplength"))) == 1
+        widths[0] = 700
+        refresh()
+        assert int(str(label.cget("wraplength"))) == 700
+    finally:
+        label.destroy()
+
+
 def test_bind_wraplength_leaves_labels_inside_a_wrap_managing_surface_alone(laptop_root: tk.Tk) -> None:
     """The Pipeline owns its label wraps (compact round trip); a width-following wrap would break exact restore."""
 

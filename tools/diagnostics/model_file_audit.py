@@ -149,6 +149,7 @@ def forge_needs() -> list[Need]:
 def qwen_needs() -> list[Need]:
     from src.image_backends.comfy_qwen_image_profile import (
         QWEN_IMAGE_20B_FP8_PROFILE_V1,
+        QWEN_IMAGE_LIGHTNING_8_STEP,
         QWEN_IMAGE_PROFILES,
     )
 
@@ -165,6 +166,10 @@ def qwen_needs() -> list[Need]:
                 # ``qwen_structural_findings`` resolves both the way the picker does.
                 continue
             needs.append(_asset("image", name, role, asset, ("comfy", asset.folder)))
+    step_lora = QWEN_IMAGE_LIGHTNING_8_STEP.lora
+    needs.append(
+        _asset("image", name, "8-step LoRA", step_lora, ("comfy", step_lora.folder))
+    )  # the 20B profile, last in the loop
     return needs
 
 

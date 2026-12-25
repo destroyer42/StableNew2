@@ -108,7 +108,7 @@ def make_backend(
         transition=FakeTransition(),
         process_manager=manager,
         client_factory=lambda base_url: client,
-        installation=lambda profile: status,
+        installation=lambda profile, **_: status,
         clock=lambda: float(next(ticks)),
         sleep=lambda seconds: None,
         rng=random.Random(5),

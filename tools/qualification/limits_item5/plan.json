@@ -56,7 +56,7 @@
     {
       "id": "Q8-qwen20",
       "kind": "floors",
-      "record": "image_profile:qwen_image_20b_fp8@5/Q8",
+      "record": "image_profile:qwen_image_20b_fp8@6/Q8",
       "register_text": ["11 GiB", "28 GiB"],
       "recorded": {"free_vram_mib": 11264, "free_ram_gib": 28},
       "arms": ["Q8-QWEN20"]

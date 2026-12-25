@@ -54,7 +54,9 @@ def test_an_unknown_svd_setting_is_named(svd, named) -> None:
 def test_every_svd_setting_the_config_has_is_known() -> None:
     config = SVDConfig().to_dict()
     config["inference"].pop("seed", None)  # the suite's seed owns it
-    suite_module._load_arm({"arm_id": "a", "backend": "svd_native", "svd": config})
+    arm = suite_module._load_arm({"arm_id": "a", "backend": "svd_native", "svd": config})
+
+    assert arm.overrides == json.loads(json.dumps(config))
 
 
 def test_every_setting_the_builder_reads_is_known() -> None:
@@ -66,8 +68,14 @@ def test_every_setting_the_builder_reads_is_known() -> None:
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.name)
 def test_the_arms_of_every_suite_in_the_repository_load(path) -> None:
-    for arm in json.loads(path.read_text(encoding="utf-8"))["arms"]:
-        suite_module._load_arm(arm)
+    written = json.loads(path.read_text(encoding="utf-8"))["arms"]
+
+    loaded = [suite_module._load_arm(arm) for arm in written]
+
+    assert loaded
+    for raw, arm in zip(written, loaded, strict=True):
+        assert arm.arm_id == raw["arm_id"]
+        assert arm.overrides == (raw.get("svd" if arm.backend == "svd_native" else "form") or {})
 
 
 @pytest.mark.parametrize(
@@ -92,8 +100,10 @@ def test_the_name_a_person_wrote_is_answered_with_the_one_that_is_read() -> None
 
 
 def test_every_declared_name_of_a_nested_block_is_accepted() -> None:
+    assert suite_module._FORM_BLOCK_SETTINGS
     for block, names in suite_module._FORM_BLOCK_SETTINGS.items():
-        suite_module._load_arm(_workflow_arm(**{block: dict.fromkeys(names, "")}))
+        arm = suite_module._load_arm(_workflow_arm(**{block: dict.fromkeys(names, "")}))
+        assert names and set(arm.overrides[block]) == set(names)
 
 
 def test_a_reader_cannot_read_a_name_it_did_not_declare() -> None:

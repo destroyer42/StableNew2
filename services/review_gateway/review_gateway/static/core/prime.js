@@ -8,7 +8,6 @@ let starting = null; // the start-up call while it is on its way
 
 // The reads the start call answers for: only these wait for it.
 const answered = (key) =>
-  key === "/api/session" ||
   key === "/api/status" ||
   key === "/api/catalog" ||
   key.startsWith("/api/catalog/") ||
@@ -21,6 +20,9 @@ export const beginStart = (promise) => {
   });
   return starting;
 };
+
+// Resolves when the start-up call is over, however it ended; at once when none is on its way.
+export const startOver = () => Promise.resolve(starting).catch(() => {});
 
 // The answer held for ``key``, or undefined. Waits for the start-up call when it is on its way and answers for this.
 export async function take(key) {

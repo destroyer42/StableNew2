@@ -7,7 +7,7 @@
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 import { ANGLES } from "./angles.js";
 import { PICTURES, PICTURE_SET } from "./pictures.js";
 import { REFERENCE, newCharacterNodes, referenceOf, takesReference } from "./reference.js";
@@ -173,18 +173,11 @@ const row = () =>
       })
     : null;
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await Promise.all([NAME, PICTURES, PICTURE_SET, REFERENCE, ANGLES].map((name) => refreshSection(name)));
-}
-
 export default {
   id: "characters",
   order: 77, // after the OpenPose poses row (76)
-  start({ bus, slots }) {
+  sections: ["characters", "character_pictures", "character_set", "character_reference", "character_angles"],
+  start({ slots }) {
     slots.contribute("more.rows", () => ({ group: "pc", row: row() }));
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

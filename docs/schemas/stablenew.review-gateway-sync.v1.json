@@ -1092,6 +1092,9 @@
             }
           }
         },
+        "settings_sources": {
+          "$ref": "#/$defs/setting_sources"
+        },
         "job_count": {
           "description": "A transport bound, not a quota.",
           "type": "integer",
@@ -14214,6 +14217,35 @@
                 "$ref": "#/$defs/recipe_extra_loras"
               }
             }
+          }
+        }
+      }
+    },
+    "setting_sources": {
+      "description": "UXM-05: one line per setting with its value and what decided it, in the PC's own words; short is always shown, full on a press. Only on a check, never on an admitted receipt, and not part of revision. A list that did not fit ends with a line that says how many settings are missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "short",
+        "full"
+      ],
+      "properties": {
+        "short": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "full": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         }
       }

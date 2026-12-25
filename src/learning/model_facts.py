@@ -432,7 +432,9 @@ def _add_policy(model: _Model) -> None:
         model.features.setdefault(name, []).append(Fact(text, **shared, claims={name: claim}))
     for name, control in policy.controls.items():
         setting = "sampler_name" if name == "sampler" else name
-        if control.mode is ControlMode.FIXED:
+        if control.mode is ControlMode.FIXED and control.at_steps is not None:
+            model.add("limits", Fact(f"{setting} is fixed: {control.value_text}", **shared))
+        elif control.mode is ControlMode.FIXED:
             claims = {setting: _comparable(control.value)}
             text = f"{setting} is fixed at {control.value}"
             model.add("limits", Fact(text, **shared, claims=claims))
@@ -443,8 +445,8 @@ def _add_policy(model: _Model) -> None:
             choices = ", ".join(_choice(option) for option in control.allowed)
             model.add("limits", Fact(f"{setting} must be one of {choices}", **shared))
     if policy.refusal:
-        model.add("works", Fact(policy.refusal, **shared, claims={"runs": "no"}))
-        model.add("limits", Fact(policy.refusal, **shared))
+        # N1: the old refusal sentence is no longer true, since Queue runs such a model with a warning.
+        model.add("works", Fact("Not tested here; it can be tried (Queue warns first)", **shared))
     elif policy.note:
         model.add("notes", Fact(policy.note, **shared))
 

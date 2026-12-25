@@ -74,7 +74,7 @@ def settings_body(
 
 
 def step_choices(resources: Mapping[str, Any], context: Any) -> dict[str, Any]:
-    """The ``step_choices`` section's body: the checkpoints that offer two plain step choices (Qwen-Image 20B), and
+    """The ``step_choices`` section's body: the checkpoints that offer plain step choices (Qwen-Image 20B), and
     whether the PC's current one does."""
 
     from src.app.phone_control.run_pack import _named

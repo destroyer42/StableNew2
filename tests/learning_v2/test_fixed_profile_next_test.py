@@ -95,7 +95,7 @@ def _finished(proposal_id: str) -> ExperimentView:
 
 
 @pytest.mark.parametrize(
-    ("kind", "values"), [(IDEOGRAM, [20, 12, 48]), (FLUX, [20, 40]), (QWEN20, [20, 40])]
+    ("kind", "values"), [(IDEOGRAM, [20, 12, 48]), (FLUX, [20, 40]), (QWEN20, [8, 20])]
 )
 def test_a_profile_with_step_choices_gets_a_steps_test_inside_them(kind, values):
     context = _case(kind)
@@ -144,10 +144,10 @@ def test_a_fully_fixed_profile_gets_the_true_reason(profile, words):
     assert action.reasons[0] in action.blockers
 
 
-def test_a_refused_model_says_the_app_does_not_run_it():
+def test_an_untested_model_says_it_can_be_tried():
     context = _context(flux_refused_policy("flux2_klein_9b"), "nine.safetensors", FILE_SHA)
     [action] = _actions(context)
-    assert "does not run this kind of model" in action.reasons[0]
+    assert "has not been tested here. It can be tried" in action.reasons[0]
 
 
 def test_an_unknown_file_still_gets_the_identity_step():

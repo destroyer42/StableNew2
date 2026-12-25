@@ -28,7 +28,7 @@ from src.gui.view_contracts.motion_library_contract import (
 )
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
-from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY
+from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY, settings_title
 from src.gui.view_contracts.video_driver_card_contract import TwoShotView, WholeDriverView
 from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession, WorkOutcome
 from src.gui.view_contracts.video_motion_alignment_contract import (
@@ -155,7 +155,6 @@ from src.gui.views.video_workflow_tab_text_v2 import (
     _control_text,
     _frame_count_label,
     _help_id,
-    _settings_title,
 )
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
@@ -169,6 +168,7 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
 )
 from src.utils.picker_order import in_picker_order
+from src.video.clip_setting_sources import clip_source_lines
 from src.video.conditioning_inspection import build_inspection_context
 from src.video.driver_intent import (
     DEFAULT_BETWEEN_PROMPT,
@@ -2659,10 +2659,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._suggestion_basis[FIELD_ENGINE] = automatic.reason
             else:
                 reasons.append("Engine: Your choice.")
-            reasons.extend(
-                f"{_settings_title(field)}: "
-                + ("Your choice." if field in self._pins.pinned else suggestion.reason)
-                for field, suggestion in suggestions.items()
+            reasons += clip_source_lines(
+                suggestions, overlay, self._pins.pinned, values, kept_length, settings_title
             )
         self.suggestion_reasons_var.set("\n".join(reasons))
         self._refresh_suggested_line()

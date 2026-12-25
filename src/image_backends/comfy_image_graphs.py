@@ -25,6 +25,7 @@ from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_20B_FP8_PROFILE_V4,
     QWEN_IMAGE_20B_FP8_PROFILE_V5,
+    QWEN_IMAGE_20B_FP8_PROFILE_V6,
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_PROFILE_V2,
     QWEN_IMAGE_21_PROFILE_V3,
@@ -175,6 +176,26 @@ def _qwen_image_t2i_fp8_v13(slots: GraphSlots) -> dict[str, dict[str, Any]]:
     """Graph 1.3.0 (profile v4): the 1.1.0 nodes; v4 admits sizes beyond the listed ones."""
 
     return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V4, slots)
+
+
+def _qwen_image_t2i_fp8_v15(slots: GraphSlots) -> dict[str, dict[str, Any]]:
+    """Graph 1.5.0 (profile v6): v13's nodes; at the few-step count the step LoRA (node ``19``), its shift and CFG."""
+
+    p = QWEN_IMAGE_20B_FP8_PROFILE_V6
+    nodes = _fp8_nodes(p, slots)
+    fast = p.fast_for(slots.steps)
+    if fast is not None:
+        nodes["19"] = {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {
+                "model": ["1", 0],
+                "lora_name": fast.lora.filename,
+                "strength_model": fast.lora_strength,
+            },
+        }
+        nodes["2"]["inputs"].update(model=["19", 0], shift=fast.shift)
+        nodes["7"]["inputs"]["cfg"] = fast.cfg_scale
+    return nodes
 
 
 def _with_loras(
@@ -453,7 +474,7 @@ class ComfyImageGraph:
             raise ComfyImageGraphError(
                 f"{self.profile.display_name} steps {steps!r} are not a step count this version runs"
             )
-        if negative_prompt.strip() and not self.profile.supports_negative_prompt:
+        if negative_prompt.strip() and not self.profile.takes_negative(steps):
             raise ComfyImageGraphError(f"{self.profile.display_name} takes no negative prompt")
         if not isinstance(prompt, str) or not prompt.strip():
             raise ComfyImageGraphError(f"{self.profile.display_name} needs a non-empty prompt")
@@ -634,6 +655,13 @@ QWEN_IMAGE_20B_FP8_T2I_V14 = ComfyImageGraph(
     QWEN_IMAGE_20B_FP8_PROFILE_V5,
     _with_loras(_qwen_image_t2i_fp8_v13),
 )
+# QWEN20-LIGHTNING-DEFAULT: the 8-step recipe, and v5's graph node for node at every other step count.
+QWEN_IMAGE_20B_FP8_T2I_V15 = ComfyImageGraph(
+    "qwen_image_20b_fp8_t2i",
+    "1.5.0",
+    QWEN_IMAGE_20B_FP8_PROFILE_V6,
+    _with_loras(_qwen_image_t2i_fp8_v15),
+)
 _GRAPHS = {
     (g.graph_id, g.version): g
     for g in (
@@ -648,6 +676,7 @@ _GRAPHS = {
         QWEN_IMAGE_21_T2I_V12,
         QWEN_IMAGE_21_TURBO_T2I_V12,
         QWEN_IMAGE_20B_FP8_T2I_V14,
+        QWEN_IMAGE_20B_FP8_T2I_V15,
     )
 }
 
@@ -667,6 +696,7 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_T2I_V12",
     "QWEN_IMAGE_20B_FP8_T2I_V13",
     "QWEN_IMAGE_20B_FP8_T2I_V14",
+    "QWEN_IMAGE_20B_FP8_T2I_V15",
     "QWEN_IMAGE_21_T2I",
     "QWEN_IMAGE_21_T2I_V11",
     "QWEN_IMAGE_21_T2I_V12",

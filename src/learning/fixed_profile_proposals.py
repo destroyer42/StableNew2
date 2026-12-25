@@ -77,7 +77,10 @@ def fixed_reason(policy: ModelPolicy) -> str:
 
 def unprofiled_reason(policy: ModelPolicy) -> str:
     if policy.refusal:
-        return "StableNew does not run this kind of model, so there is nothing it can test."
+        return (
+            "This model has not been tested here. It can be tried (Queue runs it, with a warning), but "
+            "there is no tested profile to plan a controlled test from."
+        )
     return (
         "StableNew has no tested profile for this kind of model, so it cannot plan a controlled "
         "test for it."
@@ -96,6 +99,8 @@ def step_values(target: ResolvedModel) -> tuple[int, ...]:
         return ()
     if control.allowed:
         values = tuple(control.allowed)[:4]
+    elif fast := getattr(profile, "fast", None):
+        values = (fast.steps, fast.steps_without)
     else:
         default, limits = getattr(profile, "steps", None), getattr(profile, "steps_range", None)
         if type(default) is not int or not limits:

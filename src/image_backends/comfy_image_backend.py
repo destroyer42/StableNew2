@@ -378,7 +378,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         installation = (
             self._installation(profile)
             if self._installation is not None
-            else check_installation(profile, model_name=request.selected_model, verify_sha256=True)
+            else check_installation(
+                profile, model_name=request.selected_model, verify_sha256=True, steps=plan.steps
+            )
         )
         if not installation.ready:
             raise ComfyImageUnavailable(
@@ -516,7 +518,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         try:
             prompts = resolve_sdxl_prompts(
                 str(request.prompt or ""),
-                img2img_negative(own, request.negative_prompt),
+                img2img_negative(own, request.negative_prompt, names)
+                if is_img2img
+                else str(request.negative_prompt or ""),
                 config=request.execution_config or {},
                 metadata=names,
                 global_terms=getattr(pipeline, "_global_prompt_terms", None),
@@ -1311,7 +1315,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
                 "height": plan.height,
                 "sampler_name": profile.sampler,
                 "scheduler": profile.scheduler,
-                "cfg_scale": profile.cfg_scale,
+                "cfg_scale": profile.cfg_for(plan.steps),
                 "seed": plan.seed,
             },
             "expected_images": 1,

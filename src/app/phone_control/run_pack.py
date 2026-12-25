@@ -23,7 +23,14 @@ from operator import itemgetter
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import pack_settings, pack_stages, picture_loras, recipe_extras, refpack
+from src.app.phone_control import (
+    klein_face,
+    pack_settings,
+    pack_stages,
+    picture_loras,
+    recipe_extras,
+    refpack,
+)
 from src.app.phone_control.descriptors import MAX_CHOICES, choice_entry, entry, setting_set
 from src.app.phone_control.pack_stages import stages_line
 from src.app.phone_control.pack_summary import job_count, run_only, slot_changes, word_changes
@@ -45,11 +52,13 @@ from src.app.phone_control.sections_packs import (
 )
 from src.app.phone_control.validate import SEED_MAX, SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
+from src.app.review_gateway_setting_lines import pack_sources
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
+from src.gui_v2.adaptation_notice import negative_left_out
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.batch_extras_fit import describe_left_out
@@ -91,6 +100,7 @@ _LABELS = {
     "subseed_strength": "Variation strength",
     **STAGES,
     FACE_LORA: "Face pass keeps the character LoRA",
+    klein_face.KEY: klein_face.LABEL,
     **pack_stages.CARD_LABELS,
     "global_positive_prompt": "Global positive prompt",
     "apply_global_positive_txt2img": "Add global positive",
@@ -237,6 +247,7 @@ def descriptor_set(
             "toggle",
             help="The face pass gets the same LoRA tag and weight; face denoise 0.3. Off: as before.",
         ),
+        klein_face.form_entry(),
         entry("upscale", "Upscale", "toggle", help="Upscale each picture."),
         *(_policy_entries(policy) if policy is not None else ()),
         entry("scheduler", "Scheduler", "choice", choices=choices("scheduler"), group="advanced"),
@@ -298,6 +309,7 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
         FACE_LORA: bool(
             (record.provenance.metadata or {}).get(adetailer_character_lora.PROVENANCE_KEY)
         ),
+        klein_face.KEY: klein_face.ran(record),
         "upscale": "upscale" in labels,
         **pack_stages.card_values(record),
         **_policy_values(record),
@@ -352,6 +364,8 @@ def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
 
 
 class RunPackHandler(ControlHandler):
+    explains = True
+
     def ready(
         self, context: ControlContext, request: ControlRequest | ActionRequest | None
     ) -> bool:
@@ -433,10 +447,16 @@ class RunPackHandler(ControlHandler):
             if not (key in POLICY and value == "")
         }
         clamped = set(outcome.clamped)
+        plain_stages = klein_face.plain_stages(values)
         plain_record = None  # the first row's job as the desktop and the pack's settings give it
         if values and "model" not in values:
             plain_run = PreparePack(
-                secrets.token_hex(16), pack.info, pack.digest, (0,), global_policy=extras_policy
+                secrets.token_hex(16),
+                pack.info,
+                pack.digest,
+                (0,),
+                stages=plain_stages,
+                global_policy=extras_policy,
             )
             plain_record = self._compiled(context, plain_run).records[0]
         named = _named(resources, "model")
@@ -446,6 +466,9 @@ class RunPackHandler(ControlHandler):
         not_applied = pack_settings.not_applied(str(model or ""), values) if values else ()
         for key in not_applied:  # PMF-2: never sent, never recorded as used
             values.pop(key, None)
+        # A model that does not use Klein's face switch keeps the face pass the pack gives it, now and "before".
+        if klein_face.KEY in not_applied:
+            plain_stages, plain_record = (), None
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
         keep_face_lora: bool | None = None
@@ -466,7 +489,7 @@ class RunPackHandler(ControlHandler):
                 overrides[key], moved = _step_size(int(value))
                 values[key] = overrides[key]
                 clamped |= {key} if moved else set()
-            elif key not in cards:
+            elif key not in (*cards, klein_face.KEY):
                 overrides[key] = value
         try:
             typed = site_settings(overrides, resources)
@@ -488,13 +511,15 @@ class RunPackHandler(ControlHandler):
             row_edits=tuple(
                 (number - 1, words[0], words[1]) for number, words in sorted(edits.items())
             ),
-            stages=tuple(sorted(stages.items())),
+            stages=tuple(sorted({**stages, **klein_face.own_stage(values)}.items())),
             keep_face_lora=keep_face_lora,
+            klein_face_pass=values.get(klein_face.KEY),
             card_choices=tuple(sorted(cards.items())),
             global_policy=(*sorted(words.items()), *extras_policy),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
             section_family=family,
+            explain=context.explain,
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -513,6 +538,7 @@ class RunPackHandler(ControlHandler):
                     pack.info,
                     pack.digest,
                     slots[:1],
+                    stages=plain_stages,
                     global_policy=extras_policy,
                 )
                 plain_record = self._compiled(context, plain_run).records[0]
@@ -526,6 +552,7 @@ class RunPackHandler(ControlHandler):
                 pack.digest,
                 slots[:1],
                 tuple((key, value) for key, value in typed.items() if key == "model"),
+                stages=plain_stages,
                 global_policy=extras_policy,
             )
             of_model = _values(self._compiled(context, model_run).records[0])
@@ -554,7 +581,8 @@ class RunPackHandler(ControlHandler):
         if "model" in settings:  # an unknown choice is refused with the other settings
             named = _named(context.host.gateway_resources(), "model")
             return named.get(str(settings["model"]), "")
-        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+        stages = klein_face.plain_stages(settings)  # as in ``compile``
+        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,), stages=stages)
         return str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
 
     @staticmethod
@@ -568,7 +596,11 @@ class RunPackHandler(ControlHandler):
             if code == "promptpack_changed":
                 raise ActionRefused("source_changed") from error
             raise
-        except (recipe_extras.RecipeExtrasError, OperationNotSupportedError) as error:
+        except (
+            recipe_extras.RecipeExtrasError,
+            OperationNotSupportedError,
+            klein_face.KleinComfyProfileError,
+        ) as error:
             # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
             if dict(command.global_policy).get("recipe_extras") is not None:
                 raise recipe_extras.refused(error) from error
@@ -677,7 +709,12 @@ class RunPackHandler(ControlHandler):
                 "for this run only."
             )
         lines.append("The pack file is not changed.")
-        added = dict.fromkeys(line for record in records for line in record_extras_lines(record))
+        added = dict.fromkeys(
+            line
+            for record in records
+            for line in (negative_left_out(record), *record_extras_lines(record))
+            if line
+        )
         lines.extend(line[:200] for line in [*added][: 8 - len(lines)])
         settings = dict(values)
         resolved = {
@@ -704,6 +741,7 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
+            sources=pack_sources(context.app, draft.sources) if context.explain else None,
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),

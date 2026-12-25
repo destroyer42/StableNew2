@@ -1,4 +1,8 @@
-"""The prompt text an SDXL txt2img job on ComfyUI runs with: global terms, then the prompt optimizer, as on Forge.
+"""The prompt text an SDXL picture stage on ComfyUI runs with: global terms, then the prompt optimizer, as on Forge.
+
+txt2img takes both global terms, as its two switches say. img2img takes the negative ones only, and always: Forge's
+request never sees the ``apply_global_negative_img2img`` switch. The face pass is not here: it calls Forge's own
+``resolve_prompts``, which adds no global terms and runs the optimizer.
 
 A job compiled before these steps existed carries no ``PROMPT_STEPS_KEY`` in its provenance metadata and keeps running
 with its prompt exactly as written, so a replay repeats the old picture. The compiler stamps every new job.
@@ -66,11 +70,10 @@ def resolve_sdxl_prompts(
         return (str(config.get(key) or "").strip() if frozen else "", "")
 
     use_positive, use_negative = txt2img_global_switches(config)
-    if stage == "img2img":  # the Forge img2img stage adds the global negative terms only
-        pipeline = config.get("pipeline")
-        switches = pipeline if isinstance(pipeline, Mapping) else {}
-        use_positive = False
-        use_negative = bool(switches.get("apply_global_negative_img2img", True))
+    if (
+        stage == "img2img"
+    ):  # as the Forge img2img stage: the negative terms only, whatever its switch says
+        use_positive, use_negative = False, True
     positive_terms, source = terms("global_positive_prompt")
     negative_terms, _ = terms("global_negative_prompt")
     _, positive, positive_applied, positive_added = merge_global_positive(

@@ -474,7 +474,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             self._fixed_label.grid_remove()
 
     def show_step_choices(self, choices: tuple[tuple[int, str], ...]) -> None:
-        """Two plain step choices in the Steps box's place; none restores the box."""
+        """A few plain step choices in the Steps box's place; none restores the box."""
         self._steps_choice.show(choices)
 
     def set_compact_layout(self, compact: bool) -> None:

@@ -11,6 +11,7 @@ features.json, timings.json, qual_facts.json, ratings.json, matrix_*.json); ``th
 * A recorded result (``record.py``) for a model and feature is shown before the state read from the code, which moves
   under ``also_recorded``.
 * A name no rule matches, or a model only one source has, is kept and listed in ``unmatched``.
+* ``data/name_aliases.json`` in the private folder (optional) joins names by hand: ``{area: {name: model id}}``.
 * A missing figure stays null ("Not measured"); nothing is estimated and no RAM class is averaged.
 """
 
@@ -523,6 +524,23 @@ def _outside_rows(
     return out
 
 
+def _add_aliases(
+    aliases: dict[str, Any],
+    models: list[dict[str, Any]],
+    lookup: dict[tuple[str, str, str], str],
+) -> None:
+    """Add the hand-written ``{area: {name as written: model id}}`` aliases to the lookup."""
+
+    known = {(model["area"], model["id"]) for model in models}
+    for area, names in aliases.items():
+        for name, ident in names.items():
+            if (area, ident) not in known:
+                # The name stays out of the message: aliases are private.
+                raise ValueError(f"A name alias points to no {area} model: {ident}")
+            for origin in ("ours", "theirs"):
+                lookup.setdefault((origin, area, "id:" + name), ident)
+
+
 def parse_gap_markdown(text: str) -> list[tuple[str, str]]:
     """Bullets under the ``## Gaps`` heading of analysis.md as ``(kind, text)``."""
 
@@ -552,6 +570,7 @@ def merge_all(
     ids = _Ids()
     doc = mc.empty_catalogue(generated_at)
     models, lookup = merge_models(ours, theirs)
+    _add_aliases(ours.get("name_aliases") or {}, models, lookup)
     doc["sources"] = [{"id": "ours", "label": OURS_LABEL}, {"id": "theirs", "label": THEIRS_LABEL}]
     doc["models"] = models
     doc["timings"] = merge_timings(ours, theirs, lookup, ids)

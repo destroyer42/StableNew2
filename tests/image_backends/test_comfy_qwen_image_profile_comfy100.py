@@ -441,11 +441,18 @@ def test_njr_admission_refuses_out_of_envelope_records(
 
 
 def test_njr_admission_is_a_no_op_for_other_models_and_passes_a_frozen_record() -> None:
-    validate_qwen_image_njr(SimpleNamespace(base_model="sdxl.safetensors", backend_options={}))
-    validate_qwen_image_njr(_njr())
-    validate_qwen_image_njr(_njr(TURBO))
-    validate_qwen_image_njr(_njr(LATEST_BASE, width=1536, height=1536))
-    validate_qwen_image_njr(_njr(LATEST_TURBO, width=640, height=640))
+    # Outside every Qwen-Image limit, which must not matter for another model. A refusal raises.
+    other = _njr(base_model="sdxl.safetensors", backend_options={}, steps=7, negative_prompt="ugly")
+    before = dict(vars(other))
+    assert validate_qwen_image_njr(other) is None
+    assert vars(other) == before
+    for record in (
+        _njr(),
+        _njr(TURBO),
+        _njr(LATEST_BASE, width=1536, height=1536),
+        _njr(LATEST_TURBO, width=640, height=640),
+    ):
+        assert validate_qwen_image_njr(record) is None
 
 
 def test_profile_intent_validation_matches_the_compiler() -> None:

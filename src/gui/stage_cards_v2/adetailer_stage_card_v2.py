@@ -27,7 +27,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.image_backends.backend_capabilities import configured_adetailer_detector_fallbacks
-from src.pipeline import adetailer_character_lora
+from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.adetailer_checkpoint import (
     CHECKPOINT_SELECTION_KEY,
     ADetailerCheckpointSelection,
@@ -135,6 +135,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         # Fresh-configuration defaults. Loading a saved dict never applies them to a flag the dict omits.
         self.enable_face_pass_var = tk.BooleanVar(value=FRESH_PASS_DEFAULTS["enable_face_pass"])
         self.keep_character_lora_var = tk.BooleanVar(value=False)  # LORA-ID-08: off unless chosen
+        self.klein_face_pass_var = tk.BooleanVar(value=False)  # KLEIN-FACE-PASS: off unless chosen
         self._legacy_unsupported: dict[str, Any] = {}
         self._legacy_notes: list[str] = []
         self._detector_options_known = False
@@ -341,6 +342,15 @@ class ADetailerStageCardV2(BaseStageCardV2):
             keep_lora_check,
         )
         self._keep_lora_widgets = (keep_lora_label, keep_lora_check)
+        klein_check = ttk.Checkbutton(
+            overall,
+            text=klein_face_pass.SWITCH_LABEL,
+            variable=self.klein_face_pass_var,
+            style=DARK_CHECKBUTTON_STYLE,
+        )
+        klein_check.grid(row=6, column=0, columnspan=4, sticky="w", pady=2)
+        self._attach_setting_help("klein_face_pass", "faces.adetailer.klein_face_pass", klein_check)
+        self._klein_face_widgets = (klein_check,)
 
         summary = ttk.Label(
             overall, text="", style=BODY_LABEL_STYLE, wraplength=460, justify="left"
@@ -1186,6 +1196,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             bool(cfg.get("enable_hands_pass", cfg.get("ad_hands_enabled", False)))
         )
         self.keep_character_lora_var.set(adetailer_character_lora.keep_character_lora(cfg))
+        self.klein_face_pass_var.set(klein_face_pass.klein_face_pass_on(cfg))
         self.hands_model_var.set(
             str(
                 cfg.get("adetailer_hands_model")
@@ -1232,14 +1243,19 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.hands_mask_blur_var.set(int(cfg.get("ad_hands_mask_blur", 4)))
         self.hands_merge_var.set(str(cfg.get("ad_hands_mask_merge_invert", "None")))
 
-    def show_character_lora_switch(self, shown: bool) -> None:
-        """Show or hide the face-pass LoRA switch (PMF-2); its stored value is never changed."""
+    def show_model_switches(self, *, character_lora: bool, klein_face: bool) -> None:
+        """Show or hide the two model-bound switches (PMF-2); their stored values are never changed."""
 
-        for widget in self._keep_lora_widgets:
-            if shown:
-                widget.grid()  # ``grid_remove`` kept its options
-            else:
-                widget.grid_remove()
+        switches = (
+            (self._keep_lora_widgets, character_lora),
+            (self._klein_face_widgets, klein_face),
+        )
+        for widgets, shown in switches:
+            for widget in widgets:
+                if shown:
+                    widget.grid()  # ``grid_remove`` kept its options
+                else:
+                    widget.grid_remove()
 
     def _on_keep_character_lora(self) -> None:
         """Turning the opt-in on moves an untouched face denoise (the 0.32 default) to 0.3; a chosen value stays."""
@@ -1261,6 +1277,8 @@ class ADetailerStageCardV2(BaseStageCardV2):
             config.update(face_mode=self._mode, **{PROFILES_KEY: profiles})
         if self.keep_character_lora_var.get():  # LORA-ID-08: written only when on (absent is off)
             config[adetailer_character_lora.KEY] = True
+        if self.klein_face_pass_var.get():
+            config[klein_face_pass.KEY] = True
         return config
 
     def _raw_config(self) -> dict[str, Any]:

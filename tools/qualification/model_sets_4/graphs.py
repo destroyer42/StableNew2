@@ -13,7 +13,7 @@ from typing import Any
 
 from src.image_backends.comfy_image_graphs import SAVE_NODE_ID, graph_for_profile
 from src.image_backends.comfy_qwen_image_profile import (
-    LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
+    QWEN_IMAGE_20B_FP8_PROFILE_V5,
     QWEN_IMAGE_21_PROFILE_V3,
 )
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
@@ -65,7 +65,7 @@ def vae_graph(case: Mapping[str, Any], job: plan_mod.Job) -> Graph:
 
 def lightning_graph(case: Mapping[str, Any], job: plan_mod.Job) -> Graph:
     width, height = case["size"]
-    graph = graph_for_profile(LATEST_QWEN_IMAGE_20B_FP8_PROFILE).build(
+    graph = graph_for_profile(QWEN_IMAGE_20B_FP8_PROFILE_V5).build(
         prompt=case["prompt"],
         seed=job.seed,
         width=width,
