@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from src.image_backends.comfy_ideogram46_lora import IDEOGRAM46_RULE
 from src.image_backends.comfy_qwen_image_lora import QWEN_IMAGE_20B_RULE, QWEN_IMAGE_21_RULE
+from src.image_backends.comfy_zimage_profile import zimage_comfy_profile_for_reference
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
     KLEIN_4B_RULE,
@@ -181,7 +182,10 @@ def _assess_zimage_pinned(
 ) -> LoraAssessment:
     """The profile's own pins decide by name; the served bytes are verified at dispatch. No registry evidence."""
 
-    profile = zimage_profile_for_reference(policy.profile_ref)
+    on_comfy = zimage_comfy_profile_for_reference(policy.profile_ref)
+    profile = (
+        on_comfy.forge if on_comfy is not None else zimage_profile_for_reference(policy.profile_ref)
+    )
     assert (
         profile is not None
     )  # only a published Z-Image profile policy carries this compatibility policy

@@ -27,7 +27,9 @@ from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
 from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name, klein_comfy_twin
 from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
+from src.image_backends.comfy_zimage_profile import zimage_comfy_twin
 from src.image_backends.forge_klein_profile import model_profile_for_model as klein_reference
+from src.image_backends.forge_zimage_profile import zimage_profile_for_model
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
@@ -272,8 +274,13 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     from src.image_backends.comfy_image_backend import ComfyImageBackend
     from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
     from src.image_backends.comfy_klein_profile import frozen_klein_comfy_profile
+    from src.image_backends.comfy_zimage_graphs import require_zimage_comfy_files
+    from src.image_backends.comfy_zimage_profile import frozen_zimage_comfy_profile
 
     try:
+        zimage = frozen_zimage_comfy_profile(record.workload.backend_options)
+        if zimage is not None:
+            require_zimage_comfy_files(zimage)
         klein = frozen_klein_comfy_profile(record.workload.backend_options)
         if klein is not None:
             require_klein_comfy_files(klein)
@@ -313,6 +320,10 @@ def choose_image_engine(
     webui = engine if engine in _ENGINE_WORDS else configured_webui_image_backend_id()
     label = _ENGINE_WORDS.get(webui, webui)
     reference = (record.workload.backend_options.get("image") or {}).get("model_profile")
+    if (
+        zimage_comfy_twin(model, reference) is not None
+    ):  # by hand only until the pictures are compared
+        return EngineChoice(webui, f"{label}, because Z-Image is not proven on ComfyUI yet.")
     if reference and klein_comfy_twin(model, reference) is None:
         return EngineChoice(webui, f"This model file runs only on {label}.")
     family = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
@@ -399,8 +410,8 @@ def reuse_for_new_picture(model: str, payload: Mapping[str, Any]) -> tuple[str, 
     )
 
 
-def _is_forge_klein_for_comfy(record: NormalizedJobRecord) -> bool:
-    """A new picture headed for ComfyUI under a Klein name that is not ComfyUI's own (recipe, pack or model list).
+def _is_forge_name_for_comfy(record: NormalizedJobRecord) -> bool:
+    """A new picture headed for ComfyUI under a Klein or Z-Image Turbo name that is Forge's (recipe, pack or list).
 
     Work on an existing picture keeps its name: ``followup_engine`` moves it to Forge.
     """
@@ -413,7 +424,7 @@ def _is_forge_klein_for_comfy(record: NormalizedJobRecord) -> bool:
         and stages[0].stage_type == "txt2img"
         and resolve_image_backend_id(thaw_json(record.workload.backend_options))
         == COMFY_IMAGE_BACKEND_ID
-        and "klein" in model.lower()
+        and ("klein" in model.lower() or zimage_profile_for_model(model) is not None)
         and required_backend_for_model(model) is None
     )
 
@@ -424,30 +435,32 @@ def on_fixed_engine(
     rename: Callable[[NormalizedJobRecord, str, Mapping[str, Any]], NormalizedJobRecord],
     stamp: Callable[[NormalizedJobRecord], NormalizedJobRecord],
 ) -> NormalizedJobRecord:
-    """A job with no engine of its own, with ComfyUI fixed in Settings: Forge's Klein name is translated or refused.
+    """A job with no engine of its own, with ComfyUI fixed in Settings: Forge's model name is translated or refused.
 
     Every other record is returned unchanged. ``rename`` and ``stamp`` are the compiler core's own steps. The only
-    mapping is ``klein_comfy_twin`` (the exact file name and its frozen Forge profile), so nothing is guessed.
+    mapping is ``comfy_twin_profile`` (Klein or Z-Image Turbo: the exact file name and its frozen Forge profile), so
+    nothing is guessed.
     """
 
-    if not _is_forge_klein_for_comfy(record):
+    if not _is_forge_name_for_comfy(record):
         return record
+    from src.image_backends.exact_model_profile import comfy_twin_profile
     from src.pipeline.image_admission import require_image_admission
 
     model = str(record.base_model)
-    image = thaw_json(record.workload.backend_options).get("image") or {}
-    twin = klein_comfy_twin(model, image.get("model_profile"))
+    twin = comfy_twin_profile(model, thaw_json(record.workload.backend_options))
     if twin is None:
-        raise _klein_refusal(model, "StableNew has no ComfyUI version of this Klein model")
+        kind = "Klein" if "klein" in model.lower() else "Z-Image"
+        raise _model_refusal(model, f"StableNew has no ComfyUI version of this {kind} model")
     # A prompt tag would reach ComfyUI's Klein only to be refused at run time.
     if not twin.max_loras and ("txt2img", "lora") in features_used(record):
-        raise _klein_refusal(model, "its Klein takes no LoRA")
+        raise _model_refusal(model, "its Klein takes no LoRA")
     mapped = rename(record, twin.model_name, twin.reference())
     try:  # the queue's own check: settings, size, stages and ComfyUI's model files
         require_image_admission(stamp(mapped))
     except (ValueError, RuntimeError, LookupError, OSError) as exc:
         # the first sentence only: the whole message stays short
-        raise _klein_refusal(model, str(exc).split(". ")[0] or type(exc).__name__) from exc
+        raise _model_refusal(model, str(exc).split(". ")[0] or type(exc).__name__) from exc
     metadata = thaw_json(mapped.provenance.metadata)
     metadata[ENGINE_CHOICE_KEY] = {
         "mode": "fixed",
@@ -458,7 +471,7 @@ def on_fixed_engine(
     return replace(mapped, provenance=replace(mapped.provenance, metadata=metadata))
 
 
-def _klein_refusal(model: str, problem: str) -> OperationNotSupportedError:
+def _model_refusal(model: str, problem: str) -> OperationNotSupportedError:
     message = (
         f"ComfyUI is the chosen picture engine and {problem.rstrip('.')}. "
         "Change that setting or set the picture engine to Forge or Automatic"

@@ -168,7 +168,20 @@ def _require_fixed_recipe(
         validate_klein_comfy_config,
         validate_klein_comfy_njr,
     )
+    from src.image_backends.comfy_zimage_graphs import require_zimage_comfy_files
+    from src.image_backends.comfy_zimage_profile import (
+        ZImageComfyProfile,
+        ZImageComfyProfileError,
+        resolve_zimage_comfy_plan,
+        validate_zimage_comfy_config,
+        validate_zimage_comfy_njr,
+    )
     from src.image_backends.exact_model_profile import resolve_model_profile
+    from src.image_backends.forge_zimage_profile import ZImageProfile
+    from src.image_backends.image_backend_types import (
+        COMFY_IMAGE_BACKEND_ID,
+        resolve_image_backend_id,
+    )
 
     if runs_klein_edit(thaw_json(getattr(record, "backend_options", None) or {}), stage_names):
         validate_klein_comfy_njr(record, list(stage_names))
@@ -189,10 +202,19 @@ def _require_fixed_recipe(
         assert isinstance(edit_profile, Ideogram46Profile)
         verify_edit_source(edit_source_from_njr(edit_profile, record))
         return
+    profile = resolve_model_profile(options)
+    if (
+        isinstance(profile, ZImageProfile)
+        and resolve_image_backend_id(options) == COMFY_IMAGE_BACKEND_ID
+    ):
+        raise ZImageComfyProfileError(
+            f"{profile.display_name} is Forge's entry. For ComfyUI choose the Z-Image-Turbo model marked (Comfy)"
+        )
+    if isinstance(profile, ZImageComfyProfile):  # also names a stage it cannot run
+        validate_zimage_comfy_njr(record, list(stage_names))
     if "txt2img" not in stage_names:
         return
-    profile = resolve_model_profile(thaw_json(getattr(record, "backend_options", None) or {}))
-    if not isinstance(profile, (Ideogram46Profile, KleinComfyProfile)):
+    if not isinstance(profile, (Ideogram46Profile, KleinComfyProfile, ZImageComfyProfile)):
         return
     config = stage_config(record, "txt2img")
     negative = str(getattr(record, "negative_prompt", "") or "")
@@ -206,6 +228,10 @@ def _require_fixed_recipe(
         validate_klein_comfy_config(profile, config, negative=negative)
         resolve_klein_comfy_plan(profile, **request)
         require_klein_comfy_files(profile)
+    elif isinstance(profile, ZImageComfyProfile):
+        validate_zimage_comfy_config(profile, config, negative=negative)
+        resolve_zimage_comfy_plan(profile, **request)
+        require_zimage_comfy_files(profile)
     else:
         validate_ideogram46_config(profile, config, negative=negative)
         resolve_ideogram46_plan(profile, **request)

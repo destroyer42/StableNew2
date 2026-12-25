@@ -31,6 +31,13 @@ def _klein_comfy(model_name: str) -> str | None:
     return profile.backend_id if profile is not None else None
 
 
+def _zimage_comfy(model_name: str) -> str | None:
+    from src.image_backends.comfy_zimage_profile import zimage_comfy_profile_for_model
+
+    profile = zimage_comfy_profile_for_model(model_name)
+    return profile.backend_id if profile is not None else None
+
+
 def _ideogram4(model_name: str) -> str | None:
     from src.image_backends.diffusers_ideogram4_profile import (
         IDEOGRAM4_PROFILE_V1,
@@ -49,6 +56,7 @@ def _qwen_image(model_name: str) -> str | None:
 
 _RESOLVERS: tuple[Callable[[str], str | None], ...] = (
     _klein_comfy,
+    _zimage_comfy,
     _ideogram46,
     _ideogram4,
     _qwen_image,
@@ -106,6 +114,21 @@ def _klein_comfy_offers() -> tuple[tuple[str, str], ...]:
     return ((profile.display_name, profile.model_name),)
 
 
+def _zimage_comfy_offers() -> tuple[tuple[str, str], ...]:
+    """Offer each Z-Image Turbo file on Comfy beside its Forge checkpoint when the Comfy files are in place."""
+
+    from src.image_backends.comfy_image_readiness import comfy_model_folders
+    from src.image_backends.comfy_zimage_graphs import check_zimage_comfy_installation
+    from src.image_backends.comfy_zimage_profile import ZIMAGE_COMFY_PROFILES
+
+    folders = comfy_model_folders()
+    return tuple(
+        (profile.display_name, profile.model_name)
+        for profile in ZIMAGE_COMFY_PROFILES
+        if check_zimage_comfy_installation(profile, folders=folders).ready
+    )
+
+
 def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
     offer = _ideogram4_offer()
     return () if offer is None else (offer,)
@@ -116,6 +139,7 @@ def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
 _OFFERS: tuple[Callable[[], tuple[tuple[str, str], ...]], ...] = (
     _ideogram46_offers,
     _klein_comfy_offers,
+    _zimage_comfy_offers,
     _ideogram4_offers,
     _qwen_image_offers,
 )
