@@ -17,9 +17,9 @@
   },
   {
    "name": "optional dependency",
-   "ceiling": 15,
+   "ceiling": 16,
    "tool_ceiling": 1,
-   "note": "4 -> 15: +11 for tests/video/test_attention_guidance_node.py, whose tensor tests need torch; they run locally, where torch is installed. hosted CI has no torch: the torch tests skip (hosted run 50969850323); cv2 is installed there since PR 945",
+   "note": "15 -> 16: +1 for tests/image_backends/test_comfy_seed_variation.py, whose test of the noise node needs torch; it runs locally, and the mixing rule itself is tested with numpy on hosted CI. 4 -> 15: +11 for tests/video/test_attention_guidance_node.py, whose tensor tests need torch; they run locally, where torch is installed. hosted CI has no torch: the torch tests skip (hosted run 50969850323); cv2 is installed there since PR 945",
    "pattern": "could not import|opencv"
   },
   {
