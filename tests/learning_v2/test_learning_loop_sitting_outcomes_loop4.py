@@ -29,6 +29,7 @@ from src.video.video_eval_rating_task import (
     validate_spec,
 )
 from src.video.video_eval_ratings_store import RATING_COLUMNS, render_csv
+from tools.rating_inbox import outcome_of, write_outcome
 from tools.review_gateway_rating import main
 
 PAIR_COLUMNS = ("fidelity_better", "stability_better", "motion_better")
@@ -785,10 +786,14 @@ def test_the_command_records_refuses_and_stays_idempotent(
     _answer_pairs(spec, {"p01": ALL_A, "p02": ALL_A})
     assert main([*args, "--dry-run"]) == 0
     assert "would record" in capsys.readouterr().out and not records.exists()
+    assert outcome_of(folder, "pairs-1") == ""
     assert main(args) == 0
     assert "recorded:" in capsys.readouterr().out
+    assert outcome_of(folder, "pairs-1")  # the History says what came of it
+    write_outcome(folder, "pairs-1", "Written by hand.")
     assert main(args) == 0
     assert "already recorded" in capsys.readouterr().out
+    assert outcome_of(folder, "pairs-1") == "Written by hand."
     assert len(_lines(records)) == 1
 
 
