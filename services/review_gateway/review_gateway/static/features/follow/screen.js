@@ -9,8 +9,10 @@ import { closeSheet, el, show, sheet } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { mediaElement, shownTime, soundButtonFor, startsItself } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { finishingControls } from "../clips/finishing.js";
+import { tickBox } from "../clips/form.js";
 import { askFollow } from "./ask.js";
-import { ALIGN, MAX_VARIANTS, NAME, draft, engine, find, keep, lengths, motionUrl, movements, plain, request, secondsText, variantProblem } from "./model.js";
+import { ALIGN, MAX_VARIANTS, NAME, draft, engine, find, finishingOffered, keep, lengths, motionUrl, movements, plain, request, secondsText, variantProblem } from "./model.js";
 import { pickStart } from "./pick.js";
 
 const WORDS_MAX = 2000;
@@ -64,6 +66,25 @@ function seedSheet(held, done) {
     el("div", { class: "sheet-actions" }, [
       button("Close", closeSheet),
       button("Done", () => (closeSheet(), done(/^[0-9]{1,10}$/.test(input.value.trim()) ? Number(input.value.trim()) : null)), { class: "primary" }),
+    ]),
+  );
+}
+
+// The passes the PC's Finish fold offers, at its defaults; only what differs from them is sent.
+function finishingSheet(held, done) {
+  const smooth = tickBox("Smooth playback");
+  smooth.input.checked = held.finishing.smooth !== false;
+  const finishing = finishingControls(null, { chosen: held.finishing });
+  sheet(
+    el("h2", { text: "Finishing" }),
+    el("div", { hook: "follow.finishing-boxes" }, [smooth.node, ...finishing.nodes]),
+    el("div", { class: "sheet-actions" }, [
+      button("Close", closeSheet),
+      button("Done", () => {
+        const on = smooth.input.checked;
+        closeSheet();
+        done({ ...finishing.settings(on), ...(on ? {} : { smooth: false }) });
+      }, { class: "primary", hook: "follow.finishing-done" }),
     ]),
   );
 }
@@ -168,6 +189,12 @@ function screen(view) {
         ),
         button(held.words ? "Words ✓" : "Words", () => wordsSheet(held, (words) => change({ words }))),
         button(held.seed === null ? "Seed" : `Seed ${held.seed}`, () => seedSheet(held, (seed) => change({ seed }))),
+        finishingOffered()
+          ? helped(
+              button(Object.keys(held.finishing).length ? "Finishing ✓" : "Finishing", () => finishingSheet(held, (finishing) => change({ finishing })), { hook: "follow.finishing" }),
+              "motion.finishing",
+            )
+          : null,
         button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change)),
       ].filter(Boolean),
     );
@@ -190,7 +217,7 @@ export async function showFollow(view) {
   await loadScopes();
   if (!view.alive()) return;
   if (!canQueue()) return nothing("This phone may not queue work on the PC.");
-  await Promise.all([refreshSection(NAME), refreshSection("motions")]);
+  await Promise.all([refreshSection(NAME), refreshSection("motions"), refreshSection("settings")]);
   if (!view.alive()) return;
   if (!engine()) return nothing("The PC does not offer Follow a movement yet.");
   if (!movements().length) return nothing("There are no movements yet. Harvest one from a clip first.");

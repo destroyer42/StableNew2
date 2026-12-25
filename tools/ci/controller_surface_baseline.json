@@ -42,7 +42,6 @@
     "src/ai_assist/service.py",
     "src/app/phone_control/assist.py",
     "src/app/phone_control/clips.py",
-    "src/app/phone_control/follow.py",
     "src/app/phone_control/learning.py",
     "src/app/review_gateway_actions.py",
     "src/app/review_gateway_publish.py",

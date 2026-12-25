@@ -33,7 +33,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import engine_info, motion_harvest
+from src.app.phone_control import engine_info, follow_finishing, follow_lines, motion_harvest
 from src.app.phone_control.clip_assembly import Clip, assemble, batch_descriptor, distinct, short
 from src.app.phone_control.engine_info import engine_info_section
 from src.app.phone_control.plan import (
@@ -65,11 +65,9 @@ from src.app.review_gateway_protocol import ActionInput, scrub_text
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import published_clip_job
 from src.app.site_phone_video import build_phone_clip, build_phone_sequence
-from src.pipeline.policy_warnings import PolicyWarning
 from src.review.clip_frames import (
     PICK_AT,
     PICK_LAST,
-    SOURCE_RECORDED,
     ClipFrameError,
     ClipStill,
     clip_still,
@@ -88,7 +86,7 @@ from src.video.follow_clip import (
     prepare_follow_whole,
     ready_made_movement,
 )
-from src.video.motion_alignment_support import OUTCOME_ALIGNED, OUTCOME_STALE, fallback_warning
+from src.video.motion_alignment_support import OUTCOME_ALIGNED, OUTCOME_STALE
 from src.video.motion_library.hashing import sha256_file
 from src.video.motion_library.ready_made import is_ready_made, ready_made_assets
 from src.video.motion_presets import (
@@ -119,7 +117,6 @@ _DETAILS: Final = {
     "cancelled": "app_shutting_down",
 }
 _NOT_IN_A_NAME: Final = re.compile(r"[\\/\x00-\x1f\x7f-\x9f]+")
-_ESTIMATE = "Takes about 7 minutes a clip on the GPU (an estimate)."
 _STALE_WHY: Final = "The lined-up frames no longer matched what was prepared."
 
 
@@ -366,6 +363,9 @@ class FollowHandler(ControlHandler):
             ask, arm_seed, clamped = _checked(
                 engine, asked, options.settings_version, clip=clip, seed=seed
             )
+            if why := follow_finishing.refusal(engine.spec, ask.values, whole=ask.whole):
+                hint = {**follow_set(engine), "hint": why}
+                raise ActionRefused("setting_invalid", settings=hint)
             done = self._prepared(context, engine, path, digest, clip, job, ask)
             name = self._name(context, done.prepared.binding["asset_id"], ask.asset_id)
             batch = batch_descriptor(vary, position, len(wanted), batch_id)
@@ -417,6 +417,7 @@ class FollowHandler(ControlHandler):
                 engine.workflow_id,
                 engine.workflow_version,
                 f"whole={ask.whole}:{ask.blend}:cache={ask.cache}",
+                f"frames={follow_finishing.needs_frames(ask.values)}",
             )
         )
         with self._lock:
@@ -471,6 +472,8 @@ class FollowHandler(ControlHandler):
             chosen = cached_engine(video, engine) if ask.cache else engine
             if chosen is None:
                 raise FollowRefused("prepare_failed", "The pose cache is not available.")
+            if follow_finishing.needs_frames(ask.values):
+                chosen = follow_finishing.frames_engine(video, chosen)
             prepared = prepare_follow(
                 video,
                 chosen,
@@ -481,7 +484,7 @@ class FollowHandler(ControlHandler):
                 align=align,
                 cancel=cancel,
             )
-            if ask.cache:
+            if chosen is not engine:  # the pose cache, or saved frames
                 prepared = replace(prepared, engine=chosen)
             return _Done(still, start, start_sha, prepared)
 
@@ -553,6 +556,8 @@ class FollowHandler(ControlHandler):
                 name for key, name in (("seed", "seed"), ("smooth", "smooth")) if key in ask.values
             ),
         )
+        form.pop("interpolation", None)  # the finishing choices say the whole of it
+        form.update(follow_finishing.fields(ask.values))
         assert context.output_root is not None
         try:
             if prepared.whole is not None:
@@ -631,6 +636,9 @@ class FollowHandler(ControlHandler):
             plain = key == "align" and ask.align == ALIGN_FIT and vary != "align"
             if key in ask.sent and not plain:  # the default way of lining up is not a change
                 shown[key], was[key] = text, (before, "clamped" if key in clamped else "")
+        more, more_was = follow_finishing.shown(ask.values, ask.sent)
+        shown.update(more)
+        was.update(more_was)
         opted = engine.record.get("experimental")
         warnings = accepted_workflow_warnings(engine.spec, opted_in=True) if opted else ()
         form_prompt = built.njr.config["video_workflow"].get("prompt", "")
@@ -652,6 +660,7 @@ class FollowHandler(ControlHandler):
             digest if clip else "",
             f"whole={ask.whole}:{ask.blend}:cache={ask.cache}",
             prepared.outcome,
+            *follow_finishing.identity(ask.values),
         )
         return Clip(
             built.njr,
@@ -660,7 +669,12 @@ class FollowHandler(ControlHandler):
             values,
             shown,
             was,
-            (*warnings, *_fit_warnings(prepared), *_long_warnings(prepared, ask)),
+            (
+                *warnings,
+                *follow_finishing.warnings(ask.values),
+                *follow_lines.fit_warnings(prepared),
+                *follow_lines.long_warnings(prepared, ask),
+            ),
             "",
             f"{engine.label} {engine.workflow_version}: a {prepared.used_seconds:.1f} s "
             f"clip following “{name}”"
@@ -680,22 +694,22 @@ class FollowHandler(ControlHandler):
         prepared = done.prepared
         lines: list[str] = []
         if clip:
-            lines.append(_start_line(ask, done))
+            lines.append(follow_lines.start_line(ask, done))
         else:
             lines.append("Starts from this picture.")
         if vary != "motion_asset":
-            lines.append(_movement_line(prepared, name))
+            lines.append(follow_lines.movement_line(prepared, name))
             if vary != "align":
-                lines.append(_fit_line(prepared))
+                lines.append(follow_lines.fit_line(prepared))
         words = " ".join(str(ask.values.get("prompt") or "").split())
         lines.append(
             f"Appearance words: “{short(words)}”"
             if words
             else "Appearance words: the default (the same subject and background as the picture)."
         )
-        lines.append(_estimate(prepared))
+        lines.append(follow_lines.estimate(prepared))
         if prepared.whole is not None:
-            lines.append(_whole_line(prepared, ask))
+            lines.append(follow_lines.whole_line(prepared, ask))
         if ask.cache:
             lines.append("Pose cache on: about 32 GB of free RAM is used.")
         return lines
@@ -748,89 +762,8 @@ def _preset_text(preset_id: str) -> str:
     return NO_PRESET_LABEL if found is None else found.label
 
 
-def _start_line(ask: _Ask, done: _Done) -> str:
-    still = done.still
-    how = (
-        ""
-        if still is None or still.source == SOURCE_RECORDED
-        else ", decoded from the published video"
-    )
-    if ask.pick == FRAME_AT and ask.frame_s is not None:
-        return f"Starts from the frame at {ask.frame_s:.2f} s of the clip{how}."
-    return f"Starts from the clip's last frame{how}."
-
-
-def _estimate(prepared: FollowPrepared) -> str:
-    if prepared.whole is None:
-        return _ESTIMATE
-    parts = len(prepared.whole.segments)
-    return (
-        f"{parts} parts: about {7 * parts} minutes on the GPU if each takes about 7 minutes "
-        "(a guess; a long clip has not been timed)."
-    )
-
-
-def _whole_line(prepared: FollowPrepared, ask: _Ask) -> str:
-    plan = prepared.whole
-    assert plan is not None
-    blend = (
-        f" with a {ask.blend}-frame blend at each join" if ask.blend else ", joined with a hard cut"
-    )
-    return (
-        f"Follows the whole movement: {plan.total_seconds:.1f} s in {len(plan.segments)} parts, "
-        f"each started from the last frame of the one before and re-anchored on your picture{blend}."
-    )
-
-
-def _long_warnings(prepared: FollowPrepared, ask: _Ask) -> tuple[PolicyWarning, ...]:
-    if prepared.whole is None or not prepared.whole.advisory:
-        return ()
-    return (PolicyWarning("follow_whole_long", "whole_driver", prepared.whole.advisory, ""),)
-
-
-def _movement_line(prepared: FollowPrepared, name: str) -> str:
-    used, whole = prepared.used_seconds, prepared.movement_seconds
-    if whole is None:
-        return f"Movement: {short(name)}, {used:.1f} s of it."
-    if used < whole - 0.05:
-        return f"Movement: {short(name)}. Uses the first {used:.1f} s of {whole:.1f} s."
-    return f"Movement: {short(name)}. Uses all {whole:.1f} s."
-
-
-def _fit_line(prepared: FollowPrepared) -> str:
-    if prepared.align == ALIGN_NONE:
-        return "Not lined up, as you chose: the movement keeps its own framing."
-    if prepared.outcome not in ("", OUTCOME_ALIGNED):
-        why = prepared.outcome_reason or "It could not be done."
-        return f"Not lined up, so the movement keeps its own framing. {why}"
-    line = prepared.fit_line or "Lined up."
-    if prepared.mirror_closer:
-        line += " Mirrored would be closer: do that on the PC."
-    return line
-
-
-def _fit_warnings(prepared: FollowPrepared) -> tuple[PolicyWarning, ...]:
-    found: list[PolicyWarning] = []
-    if prepared.align == ALIGN_FIT and prepared.outcome not in ("", OUTCOME_ALIGNED):
-        warning = fallback_warning(prepared.outcome, prepared.outcome_reason)
-        found.append(replace(warning, fix=""))  # the desktop's advice does not apply on the phone
-    if prepared.faces:
-        found.append(
-            PolicyWarning(
-                "follow_fit_less_exact",
-                "alignment",
-                "The lining up used faces, so it is less exact than one from body points.",
-                "",
-            )
-        )
-    for text in prepared.fit_warnings[:3]:
-        words = " ".join(str(text).split())[:300]
-        if words:
-            found.append(PolicyWarning("follow_fit_note", "alignment", words, ""))
-    return tuple(found)
-
-
 #: Harvest and Follow share one background slot, so the CPU work of the two never overlaps.
 HANDLER = FollowHandler(motion_harvest.HANDLER.worker)
+
 
 __all__ = ["ACTION", "HANDLER", "KEEP", "FollowHandler", "refusal"]
