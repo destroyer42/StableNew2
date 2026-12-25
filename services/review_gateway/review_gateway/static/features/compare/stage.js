@@ -71,10 +71,9 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
   if (!triage.ready) return toast("Still loading");
   const favorite = how === "favorite";
   const kind = favorite ? "final" : how;
-  // LANE-FREE: a final held in a lane stays in it when the final is kept.
+  // LANE-FREE: each kept member stays in the lane it is in, with the reasons and note it was kept with.
   const hold = holdLists();
-  const final = membersOf(item).at(-1);
-  const keep = hold && kind === "final" && memberHeld(final) ? keepMembers(hold, final) : {};
+  const keep = hold ? (member) => keepMembers(hold, member) : {};
   const choices = groupChoices(item, kind, { left, favorite, keep });
   const dropped = choices.filter((choice) => choice[1] === "delete").map(([member]) => member);
   // Setting an earlier version aside is not a Delete the owner has to be warned about; Neither is.
@@ -90,7 +89,10 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
       favorite: chosen,
       pair: extra.pair,
     }));
-    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, keep.lane);
+    const final = membersOf(item).at(-1);
+    // The chip row writes one lane on every kept member, so it is given one only where the final alone is kept.
+    const stays = kind === "final" && memberHeld(final) ? choices.find(([member]) => member === final)?.[4].lane : undefined;
+    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, stays);
   }
   buzz();
   toast(favorite ? "★ Kept the final" : TOASTS[kind]);

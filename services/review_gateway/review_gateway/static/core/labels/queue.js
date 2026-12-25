@@ -18,7 +18,10 @@ export const queue =
     "engine_last_ran": "last ran {age} ago",
     "cancel": {
       "held": "Cancelling {job}",
-      "row": "Being cancelled"
+      "row": "Being cancelled",
+      "left": "The cancel of {job} was not finished before the app was left. The job is still waiting.",
+      "again": "Cancel job",
+      "keep": "Keep the job"
     },
     "move": {
       "title": "Move",
