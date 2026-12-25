@@ -15,6 +15,17 @@ LEGACY_EMBEDDING_RE = re.compile(
     r"<(?!\s*(?:embedding|lora):)([A-Za-z0-9_.-]+)>",
     re.IGNORECASE,
 )
+_COMFY_PREFIX_RE = re.compile(r"(?<![<\w])embedding:(?=[^\s,()<>])", re.IGNORECASE)
+
+
+def without_comfy_embedding_prefix(text: str) -> str:
+    """``text`` with ComfyUI's ``embedding:name`` written as the bare name, which both engines read.
+
+    ComfyUI's own prompts are recorded with the prefix; Forge would read it as a word. ComfyUI gets it again for every
+    installed embedding when the job runs. The authoring form ``<embedding:name>`` stays.
+    """
+
+    return _COMFY_PREFIX_RE.sub("", text)
 
 
 def _coerce_weight(value: Any, default: float = 1.0) -> float:

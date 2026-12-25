@@ -339,14 +339,24 @@ def validate_sdxl_comfy_njr(
     if getattr(njr, "images_per_prompt", None) not in (None, 0, 1):
         raise SdxlComfyError("SDXL on the ComfyUI image backend generates one image per job")
     try:
-        texts = resolve_sdxl_prompts(
-            str(getattr(njr, "positive_prompt", "") or ""),
-            str(getattr(njr, "negative_prompt", "") or ""),
-            config=getattr(njr, "config", None) or {},
-            metadata=getattr(njr, "extra_metadata", None) or {},
-        )
-        prompt = translate_prompt(texts.positive)
-        translate_prompt(texts.negative, what="negative prompt")
+        job_negative = str(getattr(njr, "negative_prompt", "") or "")
+        metadata = getattr(njr, "extra_metadata", None) or {}
+        # Each stage's own text is checked, since the stages do not add the same words.
+        texts = {
+            name: resolve_sdxl_prompts(
+                str(getattr(njr, "positive_prompt", "") or ""),
+                img2img_negative(own, job_negative, metadata) if name == IMG2IMG else job_negative,
+                config=config,
+                metadata=metadata,
+                stage=name,
+            )
+            for name in [name for name in stages if name != ADETAILER] or stages
+        }
+        prompts = [translate_prompt(text.positive) for text in texts.values()]
+        for name, text in texts.items():
+            what = "img2img negative prompt" if name == IMG2IMG else "negative prompt"
+            if translate_prompt(text.negative, what=what).loras and name == IMG2IMG:
+                raise ComfySdxlMappingError("the img2img negative prompt carries a LoRA tag")
         for name, stage in (("txt2img", config.get("txt2img")), (IMG2IMG, own)):
             if name in stages:
                 stage = stage if isinstance(stage, Mapping) else {}
@@ -354,22 +364,16 @@ def validate_sdxl_comfy_njr(
                     stage.get("sampler_name") or getattr(njr, "sampler_name", None),
                     stage.get("scheduler") or getattr(njr, "scheduler", None),
                 )
-        if img2img:
-            stage_negative = translate_prompt(
-                img2img_negative(own, getattr(njr, "negative_prompt", "")),
-                what="img2img negative prompt",
-            )
-            if stage_negative.loras:
-                raise ComfySdxlMappingError("the img2img negative prompt carries a LoRA tag")
     except ComfySdxlMappingError as exc:
         raise SdxlComfyError(
             f"SDXL on the ComfyUI image backend cannot run this work: {exc}"
         ) from exc
-    if len(prompt.loras) > MAX_LORAS:
+    if any(len(prompt.loras) > MAX_LORAS for prompt in prompts):
         raise SdxlComfyError(
             f"at most {MAX_LORAS} LoRAs are supported on the ComfyUI image backend"
         )
-    _enforce_fit(texts.positive, lora_resolver, model)
+    for positive in dict.fromkeys(text.positive for text in texts.values()):
+        _enforce_fit(positive, lora_resolver, model)
     if adetailer:
         from src.image_backends.comfy_face_pass import validate_face_pass
 

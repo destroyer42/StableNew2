@@ -25,13 +25,16 @@ from src.image_backends.comfy_face_pass import (
 from src.image_backends.comfy_image_graphs import SDXL_I2I, SDXL_I2I_MASKED, ComfyImageGraphError
 from src.image_backends.comfy_sdxl_img2img import SdxlImg2ImgError, runs_sdxl_img2img
 from src.image_backends.comfy_sdxl_profile import SdxlComfyError, validate_sdxl_comfy_njr
+from src.image_backends.comfy_sdxl_prompts import PROMPT_STEPS_KEY, PROMPT_STEPS_VERSION
 from src.pipeline import image_admission
 from src.pipeline.executor import Pipeline
 from src.pipeline.face_pass_detector import Detection, DetectorUnavailable, load_specs
+from src.pipeline.global_prompt_policy import apply_global_prompt_policy
 from src.pipeline.image_engine_choice import followup_engine
 from src.pipeline.njr_core_v26 import StageConfig
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
+from src.pipeline.stages.adetailer_request import resolve_prompts
 from src.services.runtime_warm_hold import RuntimeWarmHold
 from tests.helpers.comfy_image_fakes import Token
 from tests.image_backends.test_comfy_sdxl_backend_381 import (
@@ -221,6 +224,39 @@ def test_every_mask_is_redrawn_and_nothing_else_changes(tmp_path: Path, boxes: l
         assert changed[y - 5 : y + 5, x - 5 : x + 5].any()
     assert run.picture.read_bytes() == run.before
     assert run.manager.stops == 1 and not list((tmp_path / "jobs").iterdir())
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["own texts", "the job's texts"])
+def test_the_face_gets_the_optimizer_but_no_global_words_marked_or_not(
+    tmp_path: Path, own: bool
+) -> None:
+    text, negative = "soft light, calm face, masterpiece, soft light", "blurry, dust, blurry"
+    settings = _settings(
+        adetailer_prompt=text if own else "", adetailer_negative_prompt=negative if own else ""
+    )
+    config = apply_global_prompt_policy(
+        {},
+        positive_enabled=True,
+        positive_text="sharp focus",
+        negative_enabled=True,
+        negative_text="lowres",
+    )
+    forge = resolve_prompts(Pipeline(Mock(), Mock()), {**settings, **config}, text, negative)
+    assert (forge.positive, forge.negative) != (text, negative)
+    assert "sharp focus" not in forge.positive and "lowres" not in forge.negative
+    for folder, metadata in (("marked", {PROMPT_STEPS_KEY: PROMPT_STEPS_VERSION}), ("older", {})):
+        (tmp_path / folder).mkdir()
+        run = Run(tmp_path / folder, face=ONE)
+        run.execute(
+            dict(settings),
+            prompt="a castle on a hill" if own else text,
+            negative_prompt="lowres" if own else negative,
+            execution_config=config,
+            context_metadata={"provenance": metadata},
+        )
+        graph = run.client.payloads[0]["prompt"]
+        sent = (graph["4"]["inputs"]["text"], graph["5"]["inputs"]["text"])
+        assert sent == (forge.positive, forge.negative)
 
 
 def test_the_record_names_the_boxes_the_detector_and_every_prompt(tmp_path: Path) -> None:

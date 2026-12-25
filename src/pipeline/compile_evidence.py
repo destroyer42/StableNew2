@@ -29,6 +29,7 @@ from src.image_backends.model_policy import (
     resolve_model_policy,
 )
 from src.image_backends.model_policy_lora import LoraEvidenceContext
+from src.pipeline.klein_face_pass import klein_face_pass_profile
 from src.prompting.prompt_compatibility import target_is_unverified
 
 
@@ -94,6 +95,9 @@ class CompileEvidence:
         The profile only fills a gap: a checkpoint whose family is known keeps the policy it always had, and a job without
         a hand-set profile is unchanged. The profile's own rule then judges the pack's LoRAs, as it does for a known family.
         """
+        face_pass = klein_face_pass_profile(source_config)
+        if face_pass is not None:
+            return policy_for_profile(face_pass)
         policy = self.policy_for(model_name)
         if not target_is_unverified(policy):
             return without_unfrozen_negative(policy, source_config)

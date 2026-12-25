@@ -26,6 +26,7 @@ from src.pipeline.global_prompt_policy import (
     GLOBAL_POSITIVE_STAGE_FLAG,
     has_frozen_global_prompt_policy,
 )
+from src.pipeline.klein_face_pass import with_klein_face_pass
 from src.utils.negative_helpers_v2 import merge_global_positive
 
 EFFECTIVE_CONFIGURATION_CONTRACT = "effective_configuration/1"
@@ -115,6 +116,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
         drop_unsupported_seed_variation(config, swapped)
+        with_klein_face_pass(config)
         return EffectiveProfileConfig(config, tuple(swapped), operations=_unused_negative(config))
     status = ""
     if has_frozen_global_prompt_policy(config):

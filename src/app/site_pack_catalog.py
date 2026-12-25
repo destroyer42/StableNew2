@@ -37,6 +37,8 @@ class PreparePack:
     stages: tuple[tuple[str, bool], ...] = ()
     #: LORA-ID-08, for this run only: the face pass keeps the character LoRA (``None`` keeps the desktop's).
     keep_face_lora: bool | None = None
+    #: KLEIN-FACE-PASS, for this run only: FLUX.2 Klein on ComfyUI may run the face pass (``None`` keeps the desktop's).
+    klein_face_pass: bool | None = None
     #: PHONE-CARD-SETTINGS, for this run only: stage-card choices (``card_settings.apply_card_choices``).
     card_choices: tuple[tuple[str, Any], ...] = ()
     #: PHONE-HELPER-GLOBALS, for this run only: global-prompt policy kwargs laid over the desktop's current policy.
@@ -50,6 +52,8 @@ class PreparePack:
     #: PMF-5: the run's model family. A row changed for this run starts from its own words for that family (the compiler
     #: takes a changed row as it is given); empty starts from the basic wording.
     section_family: str = ""
+    #: UXM-05: also say what decided each setting (``PhonePreviewInput.sources``). For a check, never for a queued run.
+    explain: bool = False
 
 
 class SitePackCatalog:

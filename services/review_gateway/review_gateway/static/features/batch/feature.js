@@ -2,21 +2,15 @@
 // fix once the PC's settings section says it takes a batch (an older PC or gateway has none, so the screens are as
 // before), and the lane's Fix all N hands its pictures to the same ask / summary / confirm loop over "fixes:run".
 
-import { refreshSection } from "../../core/catalog.js";
-import { canQueue, loadScopes } from "../../core/session.js";
 import { runFixes } from "./loop.js";
 import { fixEntries } from "./sheet.js";
 import { leave as leaveStep, stepEntries } from "./step.js";
 import { tweakEntries } from "./tweak.js";
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection("settings");
-}
-
 export default {
   id: "batch",
   order: 66, // after Make clips (clips, 65): its entry is first in Do ▾
+  sections: ["settings"],
   shows: ["form.tools@batch"],
   start({ bus, slots }) {
     slots.contribute("select.actions", fixEntries);
@@ -24,8 +18,5 @@ export default {
     slots.contribute("select.actions", stepEntries); // PB-4: last in Do ▾
     bus.on("route:start", leaveStep);
     bus.on("fixes:run", (job) => void runFixes(job));
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

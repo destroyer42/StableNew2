@@ -344,6 +344,7 @@ body:has(.triage) #undo {
 .setting-from { color: var(--accent-text); }
 .form-tools { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
 .more-settings summary { font-weight: 400; }
+.sources p { margin: var(--s1) 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .setting p { font-size: var(--text-xs); }
 .setting-hint { border-left: 3px solid var(--line); padding-left: var(--s2); }
 .sheet-body .change { font-weight: 600; }

@@ -470,6 +470,8 @@ def test_adaptation_rules_live_only_in_the_engine_not_in_the_builder_or_resolver
     root = Path(__file__).resolve().parents[2] / "src" / "pipeline"
     for name in ("prompt_pack_job_builder.py", "resolution_layer.py", "compile_evidence.py"):
         text = (root / name).read_text(encoding="utf-8")
+        for name_only in ("klein_selected", "forge_klein", "klein_face_pass"):  # imports, not rules
+            text = text.replace(name_only, "")
         for forbidden in ("BREAK", "flatten", "WEIGHTED_ATTENTION", "NON_PROSE", "INCOMPATIBLE", "klein"):
-            assert forbidden not in text.replace("klein_selected", "").replace("forge_klein", ""), (name, forbidden)
+            assert forbidden not in text, (name, forbidden)
     assert "adapt_structured_prompt" in (root / "resolution_layer.py").read_text(encoding="utf-8")

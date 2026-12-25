@@ -35,25 +35,43 @@ def build_sitting(
     key_file: Path,
     task_id: str = TASK_ID,
 ) -> dict[str, Any]:
+    rows = passes_of(results)
+    engines = (plan_mod.FORGE, plan_mod.COMFY)
+    pairs = [
+        (c["id"], {engine: rows[c["id"], engine]["output"] for engine in engines})
+        for c in plan["cases"]
+    ]
+    return write_pairs(pairs, plan_mod.plan_digest(plan), folder, key_file, task_id)
+
+
+def write_pairs(
+    pairs: Sequence[tuple[str, Mapping[str, Any]]],
+    digest: str,
+    folder: Path,
+    key_file: Path,
+    task_id: str,
+    *,
+    title: str = "Two repairs of the same picture",
+    instructions: str = "Each pair is one picture repaired twice. Look at the faces and hands.",
+) -> dict[str, Any]:
+    """``pairs``: ``(case, {side name: picture path})`` with two sides each."""
+
     if folder.exists() or key_file.exists():
         raise SittingRefused("a sitting is never rebuilt over its answers or its key")
-    rows = passes_of(results)
-    units = sorted(
-        (c["id"] for c in plan["cases"]),
-        key=lambda case: _neutral(0, task_id, f"{plan_mod.plan_digest(plan)}-{case}"),
-    )
+    pictures = dict(pairs)
+    units = sorted(pictures, key=lambda case: _neutral(0, task_id, f"{digest}-{case}"))
     (folder / "clips").mkdir(parents=True)
     items, key = [], {}
     for number, case in enumerate(units, start=1):
         item_id = f"s{number:02d}"
-        engines = (plan_mod.FORGE, plan_mod.COMFY)
+        engines = tuple(pictures[case])
         if number % 2:
             engines = engines[::-1]  # each engine is A in half of the pairs
         clips = []
         for label, engine in zip("AB", engines, strict=True):
             name = f"clips/{item_id}{label}.png"
             # Re-saved from pixels, so no metadata names the engine.
-            with Image.open(rows[case, engine]["output"]) as image:
+            with Image.open(pictures[case][engine]) as image:
                 Image.fromarray(np.asarray(image.convert("RGB"))).save(folder / name)
             clips.append({"clip_id": label, "label": label, "path": name})
         items.append({"item_id": item_id, "clips": clips})
@@ -61,9 +79,9 @@ def build_sitting(
     spec = {
         "schema": SCHEMA,
         "task_id": task_id,
-        "title": "Two repairs of the same picture",
+        "title": title,
         "kind": "choice",
-        "instructions": "Each pair is one picture repaired twice. Look at the faces and hands.",
+        "instructions": instructions,
         "created_at": _now(),
         "root": str(folder.resolve()),
         "criteria": [
@@ -132,4 +150,4 @@ def score(
     }
 
 
-__all__ = ["CRITERIA", "TASK_ID", "build_sitting", "read_answers", "score"]
+__all__ = ["CRITERIA", "TASK_ID", "build_sitting", "read_answers", "score", "write_pairs"]

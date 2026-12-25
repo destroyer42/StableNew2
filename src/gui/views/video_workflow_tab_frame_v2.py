@@ -28,7 +28,7 @@ from src.gui.view_contracts.motion_library_contract import (
 )
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
-from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY
+from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY, settings_title
 from src.gui.view_contracts.video_driver_card_contract import TwoShotView, WholeDriverView
 from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession, WorkOutcome
 from src.gui.view_contracts.video_motion_alignment_contract import (
@@ -155,7 +155,6 @@ from src.gui.views.video_workflow_tab_text_v2 import (
     _control_text,
     _frame_count_label,
     _help_id,
-    _settings_title,
 )
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
@@ -2661,7 +2660,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             else:
                 reasons.append("Engine: Your choice.")
             reasons += clip_source_lines(
-                suggestions, overlay, self._pins.pinned, values, kept_length, _settings_title
+                suggestions, overlay, self._pins.pinned, values, kept_length, settings_title
             )
         self.suggestion_reasons_var.set("\n".join(reasons))
         self._refresh_suggested_line()

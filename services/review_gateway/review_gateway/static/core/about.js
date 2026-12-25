@@ -1,7 +1,6 @@
 // The Settings screen (PHONE-CORE 2.3): this phone's own settings (prefs-view.js), which version this is, whether the
 // phone keeps it, and Repair.
 
-import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { downloadsSettings } from "./downloads-view.js";
 import { el, show } from "./dom.js";
@@ -13,6 +12,7 @@ import { mediaStats } from "./media-cache.js";
 import { notifyBlock } from "./notify-view.js";
 import { deviceBlock, prefsBlock, storageBlock } from "./prefs-view.js";
 import { screenBlock } from "./screen.js";
+import { readSession } from "./session.js";
 import { describe, repair } from "./sw-client.js";
 
 const pageVersion = () => document.querySelector('meta[name="rg-version"]').content;
@@ -24,7 +24,7 @@ export const settingsLink = () =>
 async function commit() {
   const saved = await describe(navigator.serviceWorker?.controller);
   if (saved?.commit) return saved.commit;
-  const session = await api("/api/session").catch(() => null);
+  const session = await readSession().catch(() => null);
   return session?.commit?.slice(0, 12) || t("core.unknown");
 }
 

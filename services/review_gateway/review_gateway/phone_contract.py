@@ -265,6 +265,7 @@ FEATURES = (
     "rating_thumbs",
     "rating_reference_thumbs",
     "recipe_extras",
+    "setting_sources",
     "step_choices",
     "use_picture",
 )

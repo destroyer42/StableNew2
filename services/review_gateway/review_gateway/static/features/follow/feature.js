@@ -4,19 +4,12 @@
 // Everything here waits for the PC's "follow_engine" section; with none (an older PC or gateway) nothing is offered and
 // the screens are as before.
 
-import { refreshSection } from "../../core/catalog.js";
-import { NAME as STARTS } from "../../core/characterstarts.js";
 import { closeSheet, el } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
-import { NAME, engine } from "./model.js";
+import { canQueue } from "../../core/session.js";
+import { engine } from "./model.js";
 import { openFollow, returnTo, showFollow } from "./screen.js";
 
 const offered = () => canQueue() && engine() !== null;
-
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await Promise.all([refreshSection(NAME), refreshSection("motions"), refreshSection(STARTS)]);
-}
 
 // On the Make clip workflow for a picture and the Continue workflow for a clip.
 const tools = ({ item, place }) =>
@@ -39,16 +32,14 @@ const modes = ({ item }) =>
 export default {
   id: "follow",
   order: 73, // after Movements (71) and Recipes (72): it adds a button to the first
+  sections: ["follow_engine", "motions", "character_starts"],
   serves: ["item.tools@clip", "item.tools@continue"],
   routes: [{ pattern: "#/follow", tab: "create", render: (params, view) => showFollow(view), refresh: () => false, back: returnTo }],
   start({ bus, slots }) {
     slots.contribute("item.tools", tools);
     slots.contribute("movement.tools", follow);
     slots.contribute("clip.modes", modes);
-    slots.contribute("home.prepare", () => void sync());
     // PHONE-ENGINE: Align to my picture, from an engine's sheet; the sheet it was asked from is under the Make a clip sheet.
     bus.on("follow:open", ({ item }) => offered() && item?.kind === "image" && (closeSheet(), openFollow({ item })));
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

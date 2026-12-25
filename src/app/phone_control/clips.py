@@ -95,8 +95,16 @@ from src.controller.continue_clip import (
 )
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.take_again import TAKE_CHANGE_KEYS, TakeAgainRefused, take_change
+from src.gui.view_contracts.video_control_copy import settings_title
 from src.pipeline.policy_warnings import SURFACE_PHONE, PolicyWarning
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.clip_setting_sources import (
+    FORM,
+    SUGGESTED,
+    UNUSED,
+    SourceLine,
+    clip_sources,
+)
 from src.video.driver_intent import DEFAULT_BETWEEN_PROMPT
 from src.video.finishing_controls import (
     DEFAULT_DEFLICKER,
@@ -159,6 +167,7 @@ from src.video.workflow_tasks import (
     FIELD_ENGINE,
     FIELD_LENGTH,
     FIELD_MOTION,
+    FIELD_NEGATIVE,
     FIELD_SEED,
     FIELD_SMOOTH,
     TASK_ANIMATE,
@@ -171,6 +180,11 @@ from src.video.workflow_warnings import accepted_workflow_warnings, end_frame_cr
 
 _IMAGE_SUFFIXES: Final = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 _VIDEO_SUFFIXES: Final = frozenset({".mp4", ".webm"})
+#: UXM-05: what a clip to an end picture has no use for, as the check names it.
+ENDING_TITLES: Final = {
+    "preset": LABELS["preset"],
+    "motion": settings_title(FIELD_MOTION_PHRASE),
+}
 
 
 # -- Make Video --------------------------------------------------------------------------------------------------------
@@ -183,12 +197,14 @@ def _animate_form(
     seed: int,
     prompt: str,
     end: Path | None = None,
-) -> tuple[dict[str, Any], int, str]:
-    """``(the form the tab would submit, its frames, the motion phrase)``.
+    cut_seconds: float | None = None,
+) -> tuple[dict[str, Any], int, list[SourceLine]]:
+    """``(the form the tab would submit, its frames, what decided each setting)``.
 
     The same suggestions, preset overlay, pins and motion-intent record as ``VideoWorkflowTabFrameV2``: a value the
     phone set is the operator's own, anything else is what the engine or the preset suggests. With ``end`` it is the
     form of the PC's "Start & end image", which has no preset and no motion words.
+    ``cut_seconds``: the length the phone asked for, when the engine's limits changed it.
     """
 
     record, policy = engine.record, engine.policy
@@ -290,7 +306,26 @@ def _animate_form(
         ValueError
     ) as error:  # validate_settings keeps these in range; a refusal here is the job's own words
         raise ActionRefused("setting_invalid") from error
-    return form, frames, phrase
+    held = {
+        FIELD_LENGTH: frames,
+        FIELD_MOTION_PHRASE: phrase,
+        FIELD_SMOOTH: smooth,
+        FIELD_SEED: seed,
+        FIELD_NEGATIVE: form["negative_prompt"],
+    }
+    own, ruled, kept = set(pinned), set[str](), None
+    if form["negative_prompt"]:
+        own.add(FIELD_NEGATIVE)
+    if cut_seconds is not None:
+        own.add(FIELD_LENGTH)
+        ruled.add(FIELD_LENGTH)
+        kept = f"{cut_seconds:g} s"
+    chosen_engine = FORM if FIELD_ENGINE in pinned else SUGGESTED
+    sources = [
+        SourceLine("Engine", chosen_engine, f"Engine: {basis[FIELD_ENGINE]}"),
+        *clip_sources(suggestions, overlay, own, ruled, kept, settings_title, held),
+    ]
+    return form, frames, sources
 
 
 def is_image(path: Path) -> bool:
@@ -364,7 +399,15 @@ def make_clip(
     if not prompt and not ending:
         raise ActionRefused("prompt_required")
     used = {k: v for k, v in values.items() if not (ending and k in ("preset", "motion"))}
-    form, frames, phrase = _animate_form(catalog.records, engine, used, clip_seed, prompt, end)
+    cut = None
+    if "duration_seconds" in values and (
+        "duration_seconds" in clamped
+        or frames_for_duration(float(values["duration_seconds"]), policy).clamped
+    ):
+        cut = float(asked["duration_seconds"])
+    form, frames, sources = _animate_form(
+        catalog.records, engine, used, clip_seed, prompt, end, cut
+    )
     helpers = (
         []
         if slots is None
@@ -389,10 +432,14 @@ def make_clip(
     record = built.njr
     shown, was = _make_shown(default, engine, values, frames, clamped)
     _unread_negative(engine.spec, values, was)
+    unread: dict[str, str] = {}
+    if values.get("negative") and was.get("negative", ("", ""))[1] == "not_applied":
+        unread[settings_title(FIELD_NEGATIVE)] = UNUSED
     if ending:
         for key in ("preset", "motion"):  # the PC's start and end form has neither
             if values.get(key) not in (None, "", NO_PRESET_ID):
                 was[key] = (was[key][0], "not_applied")
+                unread[ENDING_TITLES[key]] = "not used with an end picture"
         values["end_picture"] = shown["end_picture"] = clip_end.SHOWN
         was["end_picture"] = ("none", "")
     if helpers:
@@ -440,6 +487,10 @@ def make_clip(
         engine.workflow_id,
         frames,
         policy.seconds(frames),
+        [
+            *(SourceLine(title, UNUSED, f"{title}: {why}") for title, why in unread.items()),
+            *(line for line in sources if line.title not in unread),
+        ],
     )
 
 

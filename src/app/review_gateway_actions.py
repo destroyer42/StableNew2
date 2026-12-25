@@ -85,6 +85,7 @@ from src.app.review_gateway_protocol import (
     utc_now,
     utc_text,
 )
+from src.app.review_gateway_setting_lines import checked_summary
 from src.app.review_gateway_settings import (
     SETTINGS,
     ReworkAdjustment,
@@ -471,7 +472,11 @@ class GatewayActions:
             log.error("A phone action could not be compiled (%s)", type(error).__name__)
             raise ActionRefused("compile_failed") from error
 
-    def _compile(self, ask: _Ask, now: datetime) -> tuple[CompiledAction, ActionSummary]:
+    def _compile(
+        self, ask: _Ask, now: datetime, *, explain: bool = False
+    ) -> tuple[CompiledAction, ActionSummary]:
+        """``explain`` (a check the phone shows, UXM-05): the summary also says what decided each setting."""
+
         compiled: CompiledAction
         if ask.control is None:
             seeds = tuple(self._seeds() for _ in range(ask.count))
@@ -496,10 +501,9 @@ class GatewayActions:
         else:
             request = ask.control
             handler = self._controls[ask.name]
+            context = replace(self._context, explain=True) if explain else self._context
             item = (ask.path, ask.sha256) if ask.path is not None else None
-            compiled = self._guarded(
-                lambda: handler.compile(self._context, request, item, self._seeds)
-            )
+            compiled = self._guarded(lambda: handler.compile(context, request, item, self._seeds))
             if compiled.apply is None and compiled.build is None and not compiled.records:
                 if compiled.result is None:
                     raise ActionRefused("compile_failed")  # nothing to queue, change or answer
@@ -511,6 +515,8 @@ class GatewayActions:
         self._guarded(lambda: json.dumps([compiled.settings, compiled.result, compiled.adjustable]))
         compiled = replace(compiled, provenance=_provenance(ask, compiled))
         summary: ActionSummary = self._guarded(lambda: self._summary(ask, compiled, now))
+        if explain:  # not in the revision: the words change nothing that runs
+            summary = checked_summary(summary, compiled.sources)
         return compiled, summary
 
     def _refusal(self, refusal: ActionRefused, name: str = "") -> ActionOutcome:
@@ -539,7 +545,7 @@ class GatewayActions:
             except ActionRefused as refusal:
                 return self._refusal(refusal)
         try:
-            compiled, summary = self._compile(ask, now)
+            compiled, summary = self._compile(ask, now, explain=True)
         except ActionRefused as refusal:
             return self._refusal(refusal, ask.name)
         self._remember(record, ask, summary, now)
@@ -635,6 +641,13 @@ class GatewayActions:
             return self._refusal(refusal, ask.name)
         if summary.revision != prepared["revision"]:
             # The phone shows this one instead; confirming this record admits it (it acts as a prepare).
+            if control is not None and self._controls[ask.name].explains:
+                try:
+                    compiled, summary = self._compile(ask, now, explain=True)
+                except ActionRefused as refusal:
+                    return self._refusal(refusal, ask.name)
+            else:
+                summary = checked_summary(summary, compiled.sources)
             self._remember(record, ask, summary, now)
             shown = (
                 {"settings": _receipt_settings(compiled.adjustable)} if compiled.adjustable else {}
