@@ -408,3 +408,47 @@ def test_a_face_fixed_picture_hands_on_its_own_prompt_not_the_face_prompt(tmp_pa
     # A later pass records what this stage was authored with, so the next re-work finds it.
     first, last = extract_stage_history(picture)
     assert first == generated and last["original_prompt"] == "a lighthouse"
+
+
+def test_another_family_of_model_leaves_the_old_loras_out_and_says_so(tmp_path, monkeypatch):
+    """PHONE-SINGLE-LORA-FILTER: a re-work that switches checkpoint uses the pack runs' filter."""
+
+    from src.controller.app_controller_services import pack_run_settings
+
+    monkeypatch.setattr(
+        pack_run_settings,
+        "_fit_family",
+        lambda _context, model: ("z_image" if model == _TURBO else "sdxl", ""),
+    )
+    recorded = {**_RECORDED, "prompt": "a lighthouse, <lora:made_up_style:0.8>"}
+    path = _picture(tmp_path, recorded)
+    preview = prepare_review_batch(
+        _app(),
+        image_paths=[str(path)],
+        stages=["img2img"],
+        fallback_config=_desktop(["img2img"]),
+        model_override=_TURBO,
+        prompt_delta="a lighthouse, <lora:made_up_style:0.8>",
+        prompt_mode="replace",
+    )
+
+    assert not preview.blocked, preview.blocked
+    [job] = preview.jobs
+    assert "<lora:" not in job.positive_prompt
+    assert preview.left_out == {("LoRA", "made_up_style"): "not known to fit this model"}
+    assert "made_up_style" in str(job.extra_metadata[reprocess_config.REWORK_NOTICES_KEY])
+
+
+def test_a_checkpoint_of_the_same_family_keeps_the_recorded_loras(tmp_path):
+    preview = prepare_review_batch(
+        _app(),
+        image_paths=[str(_picture(tmp_path))],
+        stages=["img2img"],
+        fallback_config=_desktop(["img2img"]),
+        model_override=_NEW,
+        prompt_delta="a lighthouse, <lora:made_up_style:0.8>",
+        prompt_mode="replace",
+    )
+
+    assert "<lora:made_up_style:0.8>" in preview.jobs[0].positive_prompt
+    assert preview.left_out == {}

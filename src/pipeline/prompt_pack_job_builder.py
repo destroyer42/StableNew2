@@ -40,6 +40,7 @@ from src.pipeline.config_contract_v26 import (
     extract_secondary_motion_intent,
 )
 from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
+from src.pipeline.engine_words import restore_negative, words_policy
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
@@ -522,11 +523,10 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
-        if self._extras_fit is not None:  # before anything a model recipe adds
-            target = evidence.policy_for_job(
-                self._selected_model_name(source_config), source_config
-            )
-            intent = self._extras_fit.apply(intent, target, evidence.lora_evidence)
+        model = self._selected_model_name(source_config)
+        if self._extras_fit and (fit := self._extras_fit.for_model(model)):  # before recipe adds
+            target = evidence.policy_for_job(model, source_config)
+            intent = fit.apply(intent, target, evidence.lora_evidence)
         intent = add_to_entry(
             self._recipe_extras,
             entry.pack_id,
@@ -600,20 +600,19 @@ class PromptPackNormalizedJobBuilder:
         matrix_variant_index, matrix_variant_count = prepared.matrix_index, prepared.matrix_count
         randomizer_metadata = entry.randomizer_metadata or {}
         pack_config = {"version": prepared.revision}
-        policy = evidence.policy_for_job(
-            self._selected_model_name(prepared.source_config), prepared.source_config
-        )
+        model = self._selected_model_name(prepared.source_config)
+        policy, twin = words_policy(evidence, model, prepared.source_config, prepared.intent.loras)
         adapted = adapt_pack_intent(
             prepared.intent,
             policy,
             lora_resolver=evidence.lora_evidence,
             optimizer_enabled=self._optimizer_enabled(prepared.source_config),
-            lora_selection=prepared.selection,
+            lora_selection=None if twin else prepared.selection,  # judged for `model`
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
-        if self._extras_fit is not None:
-            self._extras_fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
+        if self._extras_fit and (fit := self._extras_fit.for_model(model)):
+            fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
         record_metadata = after_adaptation(record_metadata, adapted.intent)
         prompt_resolution, adaptation_plan = (
             self._prompt_resolver.render_intent(adapted.intent),
@@ -728,9 +727,9 @@ class PromptPackNormalizedJobBuilder:
             # The flat payload this record carries: its effective configuration, then the prompt's one policy result
             # projected onto it. ``_build_config_payload`` omits the profile's backend options, the txt2img section
             # and some profile keys; the projection restores them in ``workload.config``. No second policy application.
-            record_config = prepared.policy.project_flat(
-                prepare_effective_config(config_mapping(item.config)).config
-            )
+            effective = prepare_effective_config(config_mapping(item.config)).config
+            kept = effective if twin else {}  # the words the engine that runs takes
+            record_config = restore_negative(prepared.policy.project_flat(effective), kept)
             prompt_info = with_global_negative(stage_prompt_info(record_config), global_words)
             # The expansion numbers variants within one Matrix variant; combine them with the Matrix position.
             inner_variant_total = max(1, int(item.variant_total))
