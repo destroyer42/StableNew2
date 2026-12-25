@@ -53,6 +53,8 @@ def test_the_count_on_the_filter_is_what_the_stream_gives_after_rating(world, ve
 def test_a_picture_the_pc_refused_is_back_in_the_stream_and_the_count(world):
     assert world.decide(world.picture, "keep").is_success
     [record] = world.outbox()["records"]
-    assert world.acknowledge(record["record_id"], "refused", reason_code="digest_mismatch").is_success
+    assert world.acknowledge(
+        record["record_id"], "refused", reason_code="digest_mismatch"
+    ).is_success
     assert counted(world) == stream(world)["totals"]["todo"] == 2
     assert world.picture["library_id"] in ids(stream(world)["items"])
