@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,6 +11,7 @@ import pytest
 from PIL import Image
 
 from src.api import webui_runtime_identity as identity
+from src.app import site_phone_preview_host
 from src.app.site_media_files import SiteOutputError
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import describe_support
@@ -17,12 +19,15 @@ from src.controller.review_batch_service import prepare_review_batch
 from src.image_backends.comfy_klein_edit import runs_klein_edit
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_EDIT_PROFILE, KLEIN_COMFY_MODEL_NAME
 from src.image_backends.operation_compatibility import OperationNotSupportedError
+from src.pipeline import image_engine_choice
 from src.pipeline.image_engine_choice import (
     PROVEN_ON_COMFYUI,
     PictureWorkEngine,
     picture_work_engine,
 )
 from src.pipeline.reprocess_builder import ReprocessEffectiveSettingsPreview, ReprocessJobBuilder
+from src.queue.backend_dependency import classify_record
+from src.review import correction_advice
 from src.review.correction_advice import (
     GuidedReprocess,
     ReviewResources,
@@ -112,7 +117,7 @@ def test_sdxl_keeps_forge(setting: str, stage: str, options: dict[str, Any] | No
 
 @pytest.mark.parametrize(("action", "category"), [(row[0], row[1]) for row in GUIDED[1:]])
 def test_a_guided_repair_of_a_comfyui_picture_stays_on_comfyui(
-    setting: str, picture: Path, action: Action, category: Category
+    setting: str, picture: Path, comfy_detectors: None, action: Action, category: Category
 ) -> None:
     """Judged on the picture's own engine, though the connected WebUI (which lists the detectors) is Forge."""
 
@@ -245,3 +250,112 @@ def test_forges_klein_picture_is_judged_on_forge(setting: str) -> None:
     readiness = ReviewWorkflowAdapter.assess_readiness(preview_of(FORGE_KLEIN, ["img2img"]))
     assert "explicitly requested single-reference edit" in readiness.explain()
     assert "runs only on" not in readiness.explain()
+
+
+FORGE_PICTURE = {"image": {"backend_id": "forge_webui"}}
+
+
+@pytest.fixture
+def comfy_detectors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ComfyUI has both converted detector files and takes the pass."""
+
+    names = ("face_yolov8n.pt", "hand_yolov8n.pt")
+    monkeypatch.setattr(correction_advice, "installed_detectors", lambda: names)
+    monkeypatch.setattr(image_engine_choice, "_comfy_refusal", lambda record: None)
+    monkeypatch.setattr(image_engine_choice, "_detector_refusal", lambda record: None)
+
+
+@pytest.mark.parametrize(("action", "category"), [(row[0], row[1]) for row in GUIDED[1:]])
+def test_a_comfyui_picture_is_repaired_with_forge_off(
+    setting: str, picture: Path, comfy_detectors: None, action: Action, category: Category
+) -> None:
+    baseline = {"model": SDXL, "prompt": "a cat", "config": {"backend_options": COMFY}}
+    source = inspect_source(picture, (1, 1)).source
+    off = ReviewResources(frozenset({SDXL}), (), "forge_webui", False)
+    targets = {name: resolve_target(baseline, {}, name) for name in ("img2img", "adetailer")}
+    advice, *_others = recommend(finding(source, None, category), targets, off)
+    assert advice.action is action and advice.eligible, advice.reason
+
+    resources = resources_for(targets["adetailer"], off)
+    (detector,) = detectors_for(action, resources)
+    draft = GuidedReprocess(source, action, category, None, SDXL, "comfyui", detector, resources)
+    preview = prepare_review_batch(
+        SimpleNamespace(extract_reprocess_baseline=lambda _path: baseline),
+        image_paths=[str(picture)],
+        stages=["adetailer"],
+        fallback_config={},
+        guided=draft,
+    )
+    assert not preview.blocked
+    (job,) = preview.jobs
+    assert job.backend_options["image"]["backend_id"] == "comfyui"
+    # Neither the queue nor the start of the app asks for Forge because of it.
+    assert not classify_record(job).held_by_webui_outage
+
+    # Forge's other detectors are not offered for a pass that ComfyUI runs.
+    listed = replace(off, detectors=("face_other.pt", "hand_other.pt"), adetailer_available=True)
+    assert detectors_for(action, resources_for(targets["adetailer"], listed)) == (detector,)
+
+
+@pytest.mark.parametrize("category", [Category.FACE, Category.HANDS])
+def test_a_forge_picture_still_needs_forge_and_says_so(
+    setting: str, picture: Path, comfy_detectors: None, category: Category
+) -> None:
+    baseline = {"model": SDXL, "config": {"backend_options": FORGE_PICTURE}}
+    source = inspect_source(picture, (1, 1)).source
+    targets = {name: resolve_target(baseline, {}, name) for name in ("img2img", "adetailer")}
+    for verified in (False, True):
+        off = ReviewResources(frozenset({SDXL}), (), "forge_webui", verified)
+        advice, *_others = recommend(finding(source, None, category), targets, off)
+        assert not advice.eligible and "Forge" in advice.reason
+
+
+def test_a_detector_that_comfyui_lacks_is_not_offered(
+    setting: str, picture: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(correction_advice, "installed_detectors", lambda: ("face_yolov8n.pt",))
+    baseline = {"model": SDXL, "config": {"backend_options": COMFY}}
+    source = inspect_source(picture, (1, 1)).source
+    targets = {name: resolve_target(baseline, {}, name) for name in ("img2img", "adetailer")}
+    off = ReviewResources(frozenset({SDXL}), (), "forge_webui", False)
+    face, *_others = recommend(finding(source, None, Category.FACE), targets, off)
+    hands, *_others = recommend(finding(source, None, Category.HANDS), targets, off)
+    assert face.eligible and not hands.eligible
+    assert "ComfyUI has no detector file" in hands.reason and "Forge" in hands.reason
+    # With Forge connected its list counts, because the compile sends such a pass there.
+    on = ReviewResources(frozenset({SDXL}), ("hand_other.pt",), "forge_webui", True)
+    assert recommend(finding(source, None, Category.HANDS), targets, on)[0].eligible
+
+
+@pytest.mark.parametrize(("face", "hands"), [(True, False), (False, True), (True, True)])
+def test_the_phone_repairs_a_comfyui_picture_with_forge_off(
+    setting: str, picture: Path, tmp_path: Path, comfy_detectors: None, face: bool, hands: bool
+) -> None:
+    digest = _digest(picture)
+
+    def host_for(options: dict[str, Any]) -> Any:
+        baseline = {"model": SDXL, "prompt": "a cat", "config": {"backend_options": options}}
+        host = _compiler(tmp_path, baseline)._host
+        host._app.app_state.adetailer_detectors = []
+        return host
+
+    compiled = host_for(COMFY).compile_gateway_fix(picture, digest, face=face, hands=hands)
+    (job,) = compiled.records
+    assert job.backend_options["image"]["backend_id"] == "comfyui"
+    (stage,) = job.stage_chain
+    assert (stage.extra["enable_face_pass"], stage.extra["enable_hands_pass"]) == (face, hands)
+    with pytest.raises(SiteOutputError, match="adetailer_unavailable"):
+        host_for(FORGE_PICTURE).compile_gateway_fix(picture, digest, face=face, hands=hands)
+
+
+def test_a_waiting_phone_repair_is_tried_when_only_comfyui_has_detectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    compiler = _compiler(tmp_path)
+    host = compiler._host
+    host._app.app_state.adetailer_detectors = []
+    found: list[str] = []
+    monkeypatch.setattr(site_phone_preview_host, "installed_detectors", lambda: tuple(found))
+    assert not compiler.ready("fix_face")
+    found.append("face_yolov8n.pt")
+    assert compiler.ready("fix_face")

@@ -612,7 +612,8 @@ class GuidedReviewDialog(tk.Toplevel):
         action = option.action
         stage = "adetailer" if action in (Action.FACE, Action.HANDS) else "img2img"
         target = self._targets[stage]
-        resources = resources_for(target, self._resources())
+        listed = self._resources()
+        resources = resources_for(target, listed)
         detectors = detectors_for(action, resources)
         draft = GuidedReprocess(
             finding.source,
@@ -626,11 +627,8 @@ class GuidedReviewDialog(tk.Toplevel):
         )
 
         def current() -> bool:
-            return bool(
-                self._current()
-                and self.after_view.model.renderable
-                and resources == self._resources()
-            )
+            shown = self._current() and self.after_view.model.renderable
+            return bool(shown and listed == self._resources())
 
         def ready(_unused: None) -> None:
             self._busy = False

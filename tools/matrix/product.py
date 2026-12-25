@@ -208,11 +208,16 @@ SDXL_DEFAULTS: dict[str, Any] = {
 
 
 def image_defaults(source: dict[str, Any]) -> dict[str, Any]:
-    """The exact profile's own sampler, steps, guidance, first geometry and model file (SDXL: fixed constants)."""
+    """The exact profile's own sampler, steps, guidance, first geometry and model file, with its ``profile`` reference
+    (SDXL: fixed constants, no reference)."""
 
     if source["registry"] == "sdxl_registry_policy":
         return dict(SDXL_DEFAULTS)
+    from src.image_backends.model_policy import policy_for_profile
+    from src.image_backends.model_policy_types import Support
+
     profile = _load_ref(source["ref"])
+    negative = policy_for_profile(profile).feature("negative_prompt").support
     model = getattr(profile, "model_name", "") or ""
     if not model:
         for attr in ("transformer", "recommended_transformer", "diffusion_model"):
@@ -230,6 +235,8 @@ def image_defaults(source: dict[str, Any]) -> dict[str, Any]:
         "width": int(width),
         "height": int(height),
         "max_loras": int(getattr(profile, "max_loras", 0) or 0),
+        "profile": dict(profile.reference()),
+        "takes_negative": negative is not Support.UNSUPPORTED,
     }
 
 

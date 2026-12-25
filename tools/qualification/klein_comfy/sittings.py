@@ -6,6 +6,8 @@ folder. The order is a pure function of the entry id, so building the sitting tw
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its pairs are two engines on one prompt, judged as pictures.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path

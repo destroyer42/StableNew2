@@ -683,9 +683,9 @@ reached; after 10 s without an answer to a prepare or confirm; when a prepare is
 loaded. A confirm becomes a waiting request only if the PC never received it.
 
 **On the PC.** Step `queue` of the same outbox record with the same grant, item and digest checks. The record id is the
-admission receipt, so job ids are deterministic and a restart before the answer never admits twice. While the detector
-list (fixes) or model list (another model) is not loaded, or the app is busy or closing, the record is left unanswered and
-asked again (a ready request is not held up by one that waits). Otherwise it is compiled against what is true then,
+admission receipt, so job ids are deterministic and a restart before the answer never admits twice. While a needed
+detector list (fixes; ComfyUI has its own) or model list is not loaded, or the app is busy or closing, the record waits and is
+asked again (it holds up no ready request). Otherwise it is compiled against what is true then,
 admitted at section 7's priorities with warnings frozen as accepted on the phone, or refused with the same codes. The
 outbox is read to its last page every cycle.
 

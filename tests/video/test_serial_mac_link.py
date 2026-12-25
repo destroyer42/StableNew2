@@ -11,10 +11,10 @@ import pytest
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.serial_attempt import AttemptAcknowledgement, AttemptConflict, ReceiptOutcome
-from src.queue.serial_attempt_repository import advance_attempt
+from src.queue.serial_attempt_repository import advance_attempt, read_binding_snapshot
 from src.queue.serial_attempt_runtime import SerialRecoveryAdapters, reconcile_serial_attempts
 from src.services.serial_attempt_service import SerialAttemptService
-from src.video.serial_attempt_binding import fixture_output_prefix
+from src.video.serial_attempt_binding import fixture_output_prefix, fixture_payload
 from src.video.serial_mac_forward import MacApproval, MacLinkHold, MacObservation
 from src.video.serial_mac_link import SerialMacLink
 from src.video.serial_result_contract import (
@@ -462,3 +462,21 @@ def test_disconnect_during_frame_cannot_return_partial_bytes(wire):
     with pytest.raises(MacLinkHold):
         wire.link.read_frame(wire.ack, wire.forward.names[0], max_bytes=MAX_FRAME_BYTES)
     assert len(wire.forward.calls) == wire.forward.closed == 2
+
+
+def test_a_one_byte_reply_is_read_as_an_answer_not_as_a_missing_one(pilot, tmp_path):
+    repo, queue, service = pilot
+    queue.submit(pilot_job(tmp_path, "clip"))
+    queue.claim_next_job()
+    identity, graph = fixture_payload(
+        read_binding_snapshot(repo, "clip"), "clip", "take", "mac_pilot"
+    )
+    service.begin(identity)
+    forward = FakeForward(identity)
+    forward.submit = lambda *_args, **_kwargs: b"1"
+    link = SerialMacLink(
+        service, identity, APPROVAL, forward, enabled=True, clock=lambda: forward.now
+    )
+
+    with pytest.raises(MacLinkHold, match="Unexpected Mac acknowledgement"):
+        link.dispatch(forward, graph, PNG, stopping=lambda: False)

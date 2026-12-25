@@ -16,6 +16,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +133,42 @@ def read_verified_model(spec: DetectorSpec, webui_root: Path | str | None = None
             f"The converted detector {spec.converted_name} does not have its pinned SHA-256; it is refused.",
         )
     return data
+
+
+@lru_cache(maxsize=16)
+def _verified(spec: DetectorSpec, root: Path, size: int, mtime_ns: int) -> bool:
+    """``read_verified_model`` as yes or no, hashed again only when the file's size or time changed."""
+
+    try:
+        read_verified_model(spec, root)
+    except DetectorUnavailable:
+        return False
+    return True
+
+
+def installed_detectors(webui_root: Path | str | None = None) -> tuple[str, ...]:
+    """The ``ad_model`` names ComfyUI's pass can use now: the converted file is on disk with its pinned SHA-256.
+
+    For a list on the screen. It reads files only, so it needs no running engine; the compile and the pass itself still
+    verify the bytes they use.
+    """
+
+    root = resolve_webui_root(webui_root)
+    if root is None:
+        return ()
+    try:
+        specs = load_specs()
+    except DetectorUnavailable:
+        return ()
+    found = []
+    for model, spec in specs.items():
+        try:
+            stat = (root / spec.placement / spec.converted_name).stat()
+        except OSError:
+            continue
+        if _verified(spec, root, stat.st_size, stat.st_mtime_ns):
+            found.append(model)
+    return tuple(found)
 
 
 def fit_picture(rgb: np.ndarray) -> tuple[np.ndarray, Geometry]:

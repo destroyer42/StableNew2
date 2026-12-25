@@ -224,3 +224,24 @@ def test_the_contract_pins_the_same_sources_as_the_forge_runtime() -> None:
     for spec in specs.values():
         assert len(spec.converted_sha256) == 64 and int(spec.converted_sha256, 16) >= 0
         assert spec.placement.startswith("models/StableNewAux/")
+
+
+def test_installed_detectors_are_the_files_with_their_pinned_hash(tmp_path, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from src.pipeline import face_pass_detector as module
+
+    data = b"a converted detector"
+    pinned = {
+        name: replace(spec, converted_sha256=hashlib.sha256(data).hexdigest())
+        for name, spec in module.load_specs().items()
+    }
+    monkeypatch.setattr(module, "load_specs", lambda: pinned)
+    assert module.installed_detectors(tmp_path) == ()
+    for name in ("face_yolov8n.pt", "hand_yolov8n.pt"):
+        path = tmp_path / pinned[name].placement / pinned[name].converted_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    assert module.installed_detectors(tmp_path) == ("face_yolov8n.pt", "hand_yolov8n.pt")
+    path.write_bytes(b"another file, seen although the first was accepted")
+    assert module.installed_detectors(tmp_path) == ("face_yolov8n.pt",)

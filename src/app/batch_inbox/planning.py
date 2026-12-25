@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
+from src.app.batch_inbox.exact_recipe import resolve_exact_recipe
 from src.app.batch_inbox.image_edits import (
     ControlNetFolder,
     default_controlnet_folder,
@@ -40,6 +41,7 @@ from src.app.batch_inbox.schema import (
     VideoWorkflowIntent,
 )
 from src.conditioning.controlnet import SLOT_FIELD
+from src.generation_profiles.contract import IDENTITY_EXACT
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
 from src.pipeline.policy_warnings import (
@@ -511,6 +513,8 @@ _PROFILE_SETTINGS = ("sampler_name", "scheduler", "steps", "cfg_scale", "width",
 class ImageRecipePlanner:
     """The operator's Custom profile as a txt2img job (``build_cli_njr``), or img2img from ``source``.
 
+    A recipe saved for an exact profile runs that profile version or is refused (``exact_recipe``).
+
     ``find_profile(recipe, revision)`` returns the ``GenerationProfile`` or ``None``; ``offered_models()`` the models
     the backend offers (``None`` while unknown). A profile model that is not offered is ``model_missing``.
     """
@@ -534,7 +538,6 @@ class ImageRecipePlanner:
         profile = self._find_profile(intent.recipe, intent.revision)
         if profile is None:
             raise ValueError(f"no recipe {intent.recipe} at revision {intent.revision}")
-        model = self._model_name(profile, index)
         settings = {
             key: profile.settings[key] for key in _PROFILE_SETTINGS if key in profile.settings
         }
@@ -542,12 +545,26 @@ class ImageRecipePlanner:
             settings["width"] = intent.width
         if intent.height is not None:
             settings["height"] = intent.height
+        if getattr(profile.model, "kind", "") != IDENTITY_EXACT:
+            return [self._build(intent, profile, self._model_name(profile, index), settings)]
+        exact = resolve_exact_recipe(profile, intent, index, settings, self._offered_models)
+        record = self._build(intent, profile, exact.model, exact.settings)
+        exact.confirm(record)
+        return [record]
+
+    def _build(
+        self,
+        intent: ImageRecipeIntent,
+        profile: Any,
+        model: str,
+        settings: Mapping[str, Any],
+    ) -> NormalizedJobRecord:
         seed = intent.seed if intent.seed is not None else -1
         if intent.mask is not None or intent.outpaint is not None:
             out = self._output_dir() if self._output_dir is not None else "output"
-            return [plan_edit(intent, model, settings, seed, out)]
+            return plan_edit(intent, model, settings, seed, out)
         if intent.source:
-            return [self._img2img(intent, profile, model, settings, seed)]
+            return self._img2img(intent, profile, model, settings, seed)
         from src.pipeline.cli_njr_builder import build_cli_njr
 
         txt2img = {
@@ -569,7 +586,7 @@ class ImageRecipePlanner:
             },
         }
         record = build_cli_njr(prompt=intent.prompt, config=config, batch_size=1, run_name=None)
-        return [with_conditioning(record, evidence) if evidence is not None else record]
+        return with_conditioning(record, evidence) if evidence is not None else record
 
     def _img2img(
         self,

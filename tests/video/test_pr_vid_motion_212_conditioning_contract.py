@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from src.video.driving_frame_consumption import driving_frame_consumption
+from src.video.driving_frame_consumption import _verified_pose_chain, driving_frame_consumption
 from src.video.motion_source_plan import MotionSourceUnavailable, motion_source_contract
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.workflow_catalog_wan_animate2 import (
@@ -133,3 +133,8 @@ def test_verification_follows_connections_instead_of_requiring_catalog_node_ids(
                 entry["inputs"][field] = (renamed[value[0]], value[1])
     defaults["prompt_template"] = {renamed[node]: entry for node, entry in graph.items()}
     assert driving_frame_consumption(replace(spec, backend_defaults=defaults)).verified
+
+
+def test_a_pose_node_with_no_input_mapping_is_not_a_verified_chain():
+    # The public check refuses such a graph earlier, so only the helper can be asked.
+    assert _verified_pose_chain({"1": {"inputs": None}}, "1") is False

@@ -18,6 +18,12 @@ from tools.qualification.comfy_facepass.checks import passes_of
 from tools.review_gateway_rating import _now
 
 TASK_ID = "comfy-facepass-compare"
+#: Asked first when the original is shown: a repair is judged by whether it repaired, then against the other.
+FIXED = (
+    "fixed",
+    "Did it fix it? Compare with the original.",
+    (("A", "Only A"), ("B", "Only B"), ("both", "Both"), ("neither", "Neither")),
+)
 CRITERIA = (
     ("better", "Which face or hand looks better?", (("A", "A"), ("B", "B"), ("same", "Same"))),
     (
@@ -26,6 +32,13 @@ CRITERIA = (
         (("none", "No"), ("A", "A"), ("B", "B"), ("both", "Both")),
     ),
 )
+
+
+def _resave(source: Any, target: Path) -> None:
+    """Saved again from pixels, so no metadata names the engine."""
+
+    with Image.open(source) as image:
+        Image.fromarray(np.asarray(image.convert("RGB"))).save(target)
 
 
 def build_sitting(
@@ -41,7 +54,16 @@ def build_sitting(
         (c["id"], {engine: rows[c["id"], engine]["output"] for engine in engines})
         for c in plan["cases"]
     ]
-    return write_pairs(pairs, plan_mod.plan_digest(plan), folder, key_file, task_id)
+    originals = {c["id"]: c["path"] for c in plan["cases"]}
+    return write_pairs(
+        pairs,
+        plan_mod.plan_digest(plan),
+        folder,
+        key_file,
+        task_id,
+        instructions="The original is on top, with two repairs of it. Look at the faces and hands.",
+        originals=originals,
+    )
 
 
 def write_pairs(
@@ -53,8 +75,13 @@ def write_pairs(
     *,
     title: str = "Two repairs of the same picture",
     instructions: str = "Each pair is one picture repaired twice. Look at the faces and hands.",
+    originals: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """``pairs``: ``(case, {side name: picture path})`` with two sides each."""
+    """``pairs``: ``(case, {side name: picture path})`` with two sides each.
+
+    With ``originals`` (``{case: picture path}``) this is a repair set: each item shows the original and "did it fix
+    it?" comes first. The file then carries ``set_type``, which ``review_gateway_rating register`` reads and removes.
+    """
 
     if folder.exists() or key_file.exists():
         raise SittingRefused("a sitting is never rebuilt over its answers or its key")
@@ -62,6 +89,8 @@ def write_pairs(
     units = sorted(pictures, key=lambda case: _neutral(0, task_id, f"{digest}-{case}"))
     (folder / "clips").mkdir(parents=True)
     items, key = [], {}
+    if originals is not None:
+        (folder / "sources").mkdir()
     for number, case in enumerate(units, start=1):
         item_id = f"s{number:02d}"
         engines = tuple(pictures[case])
@@ -70,11 +99,13 @@ def write_pairs(
         clips = []
         for label, engine in zip("AB", engines, strict=True):
             name = f"clips/{item_id}{label}.png"
-            # Re-saved from pixels, so no metadata names the engine.
-            with Image.open(pictures[case][engine]) as image:
-                Image.fromarray(np.asarray(image.convert("RGB"))).save(folder / name)
+            _resave(pictures[case][engine], folder / name)
             clips.append({"clip_id": label, "label": label, "path": name})
-        items.append({"item_id": item_id, "clips": clips})
+        item: dict[str, Any] = {"item_id": item_id, "clips": clips}
+        if originals is not None:
+            item["reference"] = f"sources/{item_id}.png"
+            _resave(originals[case], folder / item["reference"])
+        items.append(item)
         key[item_id] = {"case": case, "engines": dict(zip("AB", engines, strict=True))}
     spec = {
         "schema": SCHEMA,
@@ -92,12 +123,14 @@ def write_pairs(
                 "required": True,
                 "options": [{"value": value, "label": text} for value, text in options],
             }
-            for ident, label, options in CRITERIA
+            for ident, label, options in ((FIXED, *CRITERIA) if originals is not None else CRITERIA)
         ],
         "items": items,
         "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
     }
     validate_spec(spec)
+    if originals is not None:
+        spec["set_type"] = "repair"
     key_file.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_json(key_file, {"task_id": task_id, "key": key}, indent=1)
     atomic_write_json(folder / "rating_set.json", spec, indent=1)
@@ -111,7 +144,14 @@ def read_answers(folder: Path, key_file: Path) -> list[dict[str, Any]]:
         json.loads(path.read_text(encoding="utf-8")).get("answers", []) if path.is_file() else []
     )
     return [
-        {**key[a["item_id"]], **{ident: a["values"][ident] for ident, _, _ in CRITERIA}}
+        {
+            **key[a["item_id"]],
+            **{
+                ident: a["values"][ident]
+                for ident, _, _ in (*CRITERIA, FIXED)
+                if ident in a["values"]
+            },
+        }
         for a in answers
         if all((a.get("values") or {}).get(ident) for ident, _, _ in CRITERIA)
     ]

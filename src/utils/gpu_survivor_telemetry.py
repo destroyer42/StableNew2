@@ -31,6 +31,16 @@ SCHEMA = "stablenew.gpu-survivor.v1"
 DEFAULT_OUTPUT_DIR = Path("reports") / "diagnostics" / "gpu_survivor"
 # Job recorders sample fast enough to bracket a device loss that takes well under a second to show.
 JOB_SAMPLE_INTERVAL_S = 0.5
+# A job crosses several boundaries within a fraction of a second, and each ``nvidia-smi`` call holds the job thread for
+# about 50 ms. These boundaries may repeat a good reading that is at most one sample interval old (the record says how
+# old). The first and last record of a job and the one right after the engine always read afresh, as does every sample.
+GPU_REUSE_MAX_AGE_S = JOB_SAMPLE_INTERVAL_S
+_GPU_REUSING_EVENTS = frozenset(
+    {"stage_started", "backend_resolved", "generation_dispatched", "stage_finished"}
+)
+# The process survey here is evidence only (the guard in ``RuntimeAdmission`` always makes its own). A stage that starts
+# this soon after the last survey repeats it, unless that survey found something.
+PRESENCE_REUSE_MAX_AGE_S = 10.0
 # The app-session recorder keeps the lead-up to a loss that happens outside any job (startup, model load, idle).
 SESSION_OUTPUT_SUBDIR = "session"
 SESSION_SAMPLE_INTERVAL_S = 5.0
@@ -80,6 +90,9 @@ class GpuSurvivorTelemetry:
         self._snapshot_provider = snapshot_provider
         self._presence_provider = presence_provider or collect_process_risk_snapshot
         self._lifecycle = str(lifecycle or "job")
+        # The last good observation of each kind, with the monotonic time its query began.
+        self._recent_gpu: tuple[float, Mapping[str, Any]] | None = None
+        self._recent_presence: tuple[float, Mapping[str, Any]] | None = None
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -182,9 +195,16 @@ class GpuSurvivorTelemetry:
         self._attach_gpu(payload)
         self._append(payload)
 
-    def _attach_gpu(self, payload: dict[str, Any]) -> None:
+    def _attach_gpu(self, payload: dict[str, Any], *, reuse: bool = False) -> None:
         """Add the GPU observation, and why it is missing when the default query returned nothing."""
 
+        recent = self._recent_gpu if reuse else None
+        if recent is not None:
+            age_s = time.monotonic() - recent[0]
+            if age_s <= GPU_REUSE_MAX_AGE_S:
+                payload["gpu"] = dict(recent[1])
+                payload["gpu_query"] = {"status": "ok", "age_s": round(age_s, 3)}
+                return
         snapshot, query = self._observe_gpu()
         payload["gpu"] = snapshot
         if query is not None:
@@ -201,9 +221,9 @@ class GpuSurvivorTelemetry:
         payload["event"] = event
         if outcome:
             payload["outcome"] = outcome
-        self._attach_gpu(payload)
+        self._attach_gpu(payload, reuse=event in _GPU_REUSING_EVENTS)
         if include_presence:
-            payload["process_presence"] = self._safe_presence()
+            payload["process_presence"] = self._presence(reuse=event == "stage_started")
         self._append(payload)
 
     def _base_record(self, *, kind: str) -> dict[str, Any]:
@@ -232,13 +252,30 @@ class GpuSurvivorTelemetry:
             if self._snapshot_provider is not None:
                 snapshot = self._snapshot_provider()
                 return (dict(snapshot) if snapshot is not None else None), None
+            began = time.monotonic()
+            # A query that fails must not leave an older good reading to repeat.
+            self._recent_gpu = None
             result = query_gpu_survivor_snapshot()
             query = {"status": result.status}
             if result.detail:
                 query["detail"] = result.detail
+            if result.status == "ok" and result.snapshot is not None:
+                self._recent_gpu = (began, dict(result.snapshot))
             return (dict(result.snapshot) if result.snapshot is not None else None), query
         except Exception:
             return None, None
+
+    def _presence(self, *, reuse: bool) -> Mapping[str, Any] | None:
+        """The process survey; ``age_s`` marks one that is repeated from an earlier record of this job."""
+
+        recent = self._recent_presence if reuse else None
+        began = time.monotonic()
+        if recent is not None and began - recent[0] <= PRESENCE_REUSE_MAX_AGE_S:
+            return {**recent[1], "age_s": round(began - recent[0], 3)}
+        survey = self._safe_presence()
+        clean = survey is not None and survey.get("status") == "normal"
+        self._recent_presence = (began, survey) if survey is not None and clean else None
+        return survey
 
     def _safe_presence(self) -> Mapping[str, Any] | None:
         try:
