@@ -30,6 +30,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     decide_run_settings,
     run_extras_fit,
 )
+from src.controller.app_controller_services.switched_model_extras import switched_model_texts
 from src.controller.klein_edit_job import prepare_klein_edit
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
@@ -484,6 +485,7 @@ class PhonePreviewHost:
         app = self._app
         fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["img2img"])))
         added = prompt_add or (adjust.prompt_extra if adjust else "")
+        context = self._capture(lambda: capture_run_context(app)) if model is not None else None
         preview = prepare_review_batch(
             app,
             image_paths=[str(path)],
@@ -495,6 +497,7 @@ class PhonePreviewHost:
             negative_prompt_mode="replace" if negative else "append",
             clear_negative_prompt=negative == "",
             model_override=model,
+            run_context=context,
             config_overrides=adjust.overrides if adjust else None,
             extra_metadata=adjust.metadata if adjust else None,
             batch=batch,
@@ -507,7 +510,9 @@ class PhonePreviewHost:
         job = preview.jobs[0]
         if job.source.parent_artifact_id != f"sha256:{digest}":
             raise SiteOutputError("source_changed")
-        return PhonePreviewInput(path.name, (job,), preview.require_queueable)
+        return PhonePreviewInput(
+            path.name, (job,), preview.require_queueable, left_out=preview.left_out
+        )
 
     def compile_gateway_ideogram46_edit(
         self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
@@ -630,8 +635,18 @@ class PhonePreviewHost:
         app = self._app
         fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["img2img"])))
         baseline = self.image_baseline(path)
+        left_out: dict[tuple[str, str], str] = {}
         if model is not None:
+            recorded = str(baseline.get("model") or "")
+            (negative, painted), left_out = switched_model_texts(
+                recorded,
+                model,
+                [str(baseline.get("negative_prompt") or ""), settings.prompt],
+                context=self._capture(lambda: capture_run_context(app)),
+            )
+            settings = replace(settings, prompt=painted)
             baseline = {**baseline, "model": model, "config": {}, "generation": {}, "vae": None}
+            baseline["negative_prompt"] = negative
         try:
             upright = upright_source(path, digest)
             source = read_source(upright["path"] if upright else path)
@@ -656,4 +671,4 @@ class PhonePreviewHost:
             preview.require_queueable()
 
         require_current()
-        return PhonePreviewInput(path.name, (preview.job,), require_current)
+        return PhonePreviewInput(path.name, (preview.job,), require_current, left_out=left_out)

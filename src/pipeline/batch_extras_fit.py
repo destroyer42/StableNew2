@@ -165,12 +165,7 @@ class ExtrasFit:
 
         if self.family in _NOT_JUDGED:
             return intent
-
-        def lora_stays(name: str, weight: float = 1.0) -> bool:
-            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
-
-        def embedding_stays(name: str) -> bool:
-            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+        lora_stays, embedding_stays = self._checks(policy, evidence)
 
         def prose(text: str) -> str:
             return _without_tags(text, lora_stays, embedding_stays)
@@ -202,6 +197,24 @@ class ExtrasFit:
             ),
         )
         return intent if changed == intent else changed
+
+    def filter_text(self, text: str, policy: ModelPolicy, evidence: LoraEvidenceContext) -> str:
+        """``apply`` for one finished prompt: a re-work has recorded words, not a PromptPack intent."""
+
+        if self.family in _NOT_JUDGED:
+            return text
+        return _without_tags(text, *self._checks(policy, evidence))
+
+    def _checks(
+        self, policy: ModelPolicy, evidence: LoraEvidenceContext
+    ) -> tuple[Callable[..., bool], Callable[[str], bool]]:
+        def lora_stays(name: str, weight: float = 1.0) -> bool:
+            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
+
+        def embedding_stays(name: str) -> bool:
+            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+
+        return lora_stays, embedding_stays
 
     def note_adapted(
         self, before: PackPromptIntent, after: PackPromptIntent, operations: Iterable[Any]
