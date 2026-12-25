@@ -49,7 +49,7 @@ function engineBox(own, changed) {
   showAll.input.addEventListener("change", redraw);
   picker.addEventListener("change", redraw);
   return {
-    nodes: [helped(field(t("clips.again_engine"), picker), "video.engine"), helped(showAll.node, "video.engine.experimental")],
+    nodes: [helped(field(t("clips.again_engine"), picker), "video.workflow"), helped(showAll.node, "video.engine.experimental")],
     value: () => picker.value,
     fill: (found, first) => {
       rows = found;

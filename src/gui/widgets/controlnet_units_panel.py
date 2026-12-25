@@ -48,6 +48,7 @@ from src.conditioning.pose_advisories import (
     survey_library,
 )
 from src.controller.content_visibility_resolver import REDACTED_TEXT, ContentVisibilityResolver
+from src.gui.help_tooltip import attach_help
 from src.gui.widgets.pose_set_dialog import open_pose_set_dialog
 from src.gui.widgets.reference_map_browser import ReferenceMapBrowser, Runner
 from src.gui.widgets.reference_map_dialog import ReferenceMapDialog
@@ -354,9 +355,16 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         for row, (key, label, low, high) in enumerate(_KEYPOINT_FIELDS, 1):
             ttk.Label(self.instantid_frame, text=label).grid(row=row, column=0, sticky="w")
             self.keypoint_vars[key] = tk.StringVar()
-            self._number_entry(
+            entry = self._number_entry(
                 self.instantid_frame, key, low, high, self.keypoint_vars[key], self._edit_keypoints
-            ).grid(row=row, column=1, sticky="w", padx=(6, 0))
+            )
+            entry.grid(row=row, column=1, sticky="w", padx=(6, 0))
+            attach_help(
+                entry,
+                "faces.instantid.keypoints"
+                if key == "weight"
+                else "faces.instantid.keypoints_window",
+            )
         self.cfg_note_var = tk.StringVar()
         self._label(self.instantid_frame, textvariable=self.cfg_note_var).grid(
             row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0)

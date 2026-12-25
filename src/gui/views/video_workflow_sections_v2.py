@@ -14,9 +14,9 @@ from tkinter import ttk
 from typing import Any, cast
 
 from src.gui.help_text.workflow_guidance_v2 import build_video_workflow_guidance
+from src.gui.help_tooltip import attach_help
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
-from src.gui.tooltip import attach_tooltip
 from src.gui.views.video_workflow_controls_panel_v2 import WorkflowControlsPanel
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
 from src.gui.views.video_workflow_helper_loras_v2 import HelperLorasPanel
@@ -123,11 +123,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.show_experimental_check.grid(
         row=0, column=2, columnspan=2, sticky="w", padx=(8, 0), pady=(0, 6)
     )
-    attach_tooltip(
-        tab.show_experimental_check,
-        "Also list unrated and superseded engines: A14B CK attention (480×832 only), A14B SVI and "
-        "LTX-2.5 with audio. They stay experimental: Queue warns and records your opt-in.",
-    )
+    attach_help(tab.show_experimental_check, "video.engine.experimental")
     tab.workflow_combo = cast(
         ttk.Combobox,
         tab._add_labeled_entry(

@@ -124,7 +124,13 @@ from src.controller.process_auto_scanner_service import (
 )
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.review_batch_service import ReviewBatchPreview, prepare_review_batch
-from src.controller.running_rows import jobs_in_runner, pc_row, pc_stage_labels, shows_running
+from src.controller.running_rows import (
+    jobs_in_runner,
+    pc_row,
+    pc_stage_labels,
+    running_summary,
+    shows_running,
+)
 from src.controller.runtime_state import GUIState
 from src.controller.webui_connection_controller import (
     WebUIConnectionController,
@@ -2154,6 +2160,8 @@ class AppController:
             self._stopping_display.begin(job_id)
 
     def _clear_running_row(self, job: Job) -> None:  # a cancelled job's row waits for the runner to release it
+        if not self._runtime_projection_coordinator.end_shows(job):
+            return  # it waited: the row, progress and status belong to a job that still runs
         owns_progress = self._runtime_projection_coordinator.owns_progress(job)
         if owns_progress:
             self._clear_runtime_status_cache()
@@ -2281,28 +2289,10 @@ class AppController:
     def _build_running_job_summary(self, job: Job | None) -> UnifiedJobSummary | None:
         if job is None:
             return None
-        njr = getattr(job, "_normalized_record", None)
-        if njr:
-            try:
-                summary = UnifiedJobSummary.from_normalized_record(njr)
-                status_value = getattr(job, "status", None)
-                status_text = (
-                    status_value.value if hasattr(status_value, "value") else str(status_value or "")
-                ).strip()
-                if status_text:
-                    summary = replace(summary, status=status_text.upper())
-                if self._stopping_display and self._stopping_display.holds(job):
-                    summary = replace(summary, status=STOPPING_LABEL)  # display only, see stopping_display
-                return summary
-            except Exception as exc:
-                logger.warning(
-                    "Failed to convert running job %s to UnifiedJobSummary: %s",
-                    getattr(job, "job_id", None),
-                    exc,
-                )
-        else:
-            logger.warning("Running job %s missing NJR, cannot display in GUI", job.job_id)
-        return None
+        summary = running_summary(job)
+        if summary and self._stopping_display and self._stopping_display.holds(job):
+            summary = replace(summary, status=STOPPING_LABEL)  # display only, see stopping_display
+        return summary
 
     def _set_running_job(self, job: Job | None) -> None:
         self._clear_runtime_status_cache()

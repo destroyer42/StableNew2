@@ -295,3 +295,31 @@ def test_a_lora_name_is_not_ambiguous_because_of_a_missing_file(library) -> None
     old.unlink()
     record, reason = find_lora_record(library.open().cached_snapshot(), "style")
     assert reason == "" and record.locations[0].path == new.resolve()
+
+
+def test_many_registries_share_one_snapshot_until_the_file_or_an_unsaved_row_changes(
+    library, monkeypatch
+) -> None:
+    """PHONE-SECTIONS-SLOW: the phone sections judge every checkpoint with a registry of its own."""
+
+    library.lora("one.safetensors")
+    library.open().refresh(kinds={AssetKind.LORA})
+    cache_file.forget(library.cache)
+    made = []
+    real = AssetRegistry._make_snapshot
+    monkeypatch.setattr(
+        AssetRegistry, "_make_snapshot", lambda self: made.append(self) or real(self)
+    )
+    snapshots = [library.open().cached_snapshot() for _ in range(10)]
+    assert len(made) == 1
+    assert all(snapshot is snapshots[0] for snapshot in snapshots)
+
+    library.lora("two.safetensors", "b")
+    library.open().refresh(kinds={AssetKind.LORA})  # published to the file
+    assert len(library.open().cached_snapshot().records) == 2
+
+    library.lora("three.safetensors", "c")
+    with monkeypatch.context() as held:
+        held.setattr(AssetRegistry, "_save", lambda _self: False)
+        library.open().refresh(kinds={AssetKind.LORA})  # known to this process only
+    assert len(library.open().cached_snapshot().records) == 3

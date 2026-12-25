@@ -1,11 +1,11 @@
 ---
 id: video.workflow.end_anchor
-name: End Anchor
+name: End picture (End Anchor)
 aliases: [end picture]
-what: "A picture the clip should move toward."
+what: "A picture the clip should move toward and end on."
 when: "Use it only with an engine made to reach an end picture."
 cost: "Time: not measured."
-where: "PC: Video Workflow tab."
+where: "PC: Video Workflow tab. Phone: End on this picture, or End on a picture when continuing."
 settings:
   - id: video.workflow.mid_anchors
     name: Mid Anchors

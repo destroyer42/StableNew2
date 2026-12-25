@@ -129,7 +129,8 @@ def test_refresh_lists_assets_and_filtering_is_local_and_reads_nothing(tmp_path:
     assert [r.name for r in session.view().rows] == ["dog run"]
     assert runner.queue == [] and len(inspector.calls) == calls_before  # no worker, no decode
     session.set_query(SearchQuery(text="nothing matches"))
-    assert session.view().rows == () and session.view().total == 3
+    assert session.view().rows == () and session.view().total == 0
+    assert session.view().library_total == 3
     assert ids  # keep the fixture explicit
 
 
