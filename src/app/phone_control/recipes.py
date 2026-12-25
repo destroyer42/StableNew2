@@ -42,6 +42,7 @@ from src.app.phone_control.plan import (
     ControlHandler,
     SectionSource,
 )
+from src.app.phone_control.recipe_item import model_title, same_model
 from src.app.phone_control.recipe_item import picture_values as _picture
 from src.app.phone_control.sections_recipes import (
     CLIP_TARGETS,
@@ -51,7 +52,6 @@ from src.app.phone_control.sections_recipes import (
     PROFILE_KEYS,
     PROFILE_TARGETS,
     forms_section,
-    model_label,
     profile_values,
     recipe_ids,
     recipe_pages,
@@ -61,6 +61,7 @@ from src.app.phone_control.validate import SettingError, SettingsOutcome, valida
 from src.app.review_gateway_protocol import ControlRequest
 from src.app.site_media_files import SiteOutputError, checked_digest, inside, open_scoped
 from src.app.site_video_playback import VIDEO_LIMIT
+from src.controller.recipe_extras_service import recipe_model_name
 from src.generation_profiles.contract import (
     KIND_CUSTOM,
     KIND_LEARNING,
@@ -146,11 +147,11 @@ def _named(service: Any, name: str, target: str, model: str) -> Any:
     if target in CLIP_TARGETS:
         found: list[Any] = list(service.video_recipes.list_latest())
     else:
-        label = model_label(model)
+        current = service.resolve(model).identity
         found = [
             profile
             for profile in service.store.list_latest(KIND_CUSTOM)
-            if model_label(profile.model.display_name) == label
+            if same_model(profile.model, current)
         ]
     return next(
         (
@@ -567,7 +568,7 @@ class RecipeHandler(ControlHandler):
                     raise ActionRefused("not_an_image")
                 base, model, engine_note = _picture(context, path, target)
         if isinstance(source, GenerationProfile) and not model:
-            model = source.model.display_name
+            model = recipe_model_name(source.model)
         by_name = False
         if existing is None and target != DESKTOP_TARGET:
             existing = _named(service, name, target, model)
@@ -630,13 +631,13 @@ class RecipeHandler(ControlHandler):
         version = int(spec.get("settings_version") or 1)
         if not clip:
             if isinstance(existing, GenerationProfile):
-                model = (
-                    existing.model.display_name
-                )  # a recipe stays with its model, whatever picture is named
+                model = recipe_model_name(existing.model)  # a recipe keeps its model
                 engine_note = ""
             if not model:
                 raise ActionRefused("operation_unsupported")  # an image recipe belongs to one model
-        label = LABELS[target] + ("" if clip else f" · {model_label(model)}")
+        label = LABELS[target] + (
+            "" if clip else f" · {model_title(service, model, existing, source)}"
+        )
         lines = [
             (
                 f"Renames “{existing.name}” to “{name}”."

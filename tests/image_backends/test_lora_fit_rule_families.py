@@ -90,7 +90,14 @@ class _Registry:
         ),
         (
             KLEIN_4B_RULE,
-            ("unverified", "unverified", "compatible", "unverified", "incompatible", "unverified"),
+            (
+                "incompatible",
+                "unverified",
+                "compatible",
+                "unverified",
+                "incompatible",
+                "unverified",
+            ),
         ),
     ],
 )

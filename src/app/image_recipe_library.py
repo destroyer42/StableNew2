@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.app.clip_recipe_library import RecipeChanged, RecipeGone, RecipeInvalid, library_for
-from src.controller.recipe_extras_service import RecipeFit
+from src.controller.recipe_extras_service import RecipeFit, recipe_model_name
 from src.generation_profiles.contract import KIND_CUSTOM, GenerationProfile, ProfileRef
 from src.generation_profiles.extras import RecipeExtras
 from src.generation_profiles.recipe_order import RecipeOrder, load_order, ordered
@@ -177,11 +177,12 @@ class ImageRecipeLibrary:
         """What the text and LoRAs dialog opens with: the recipe as stored now."""
 
         profile = self._load(recipe_id)
-        model = profile.model.display_name
+        model = recipe_model_name(profile.model)
         support = self._fit.support(model)
         used = self._service.recipe_in_use(model)
         return ImageRecipeEdit(
             model=model,
+            title=profile.model.display_name,
             name=profile.name,
             update=True,
             extras=profile.extras,
@@ -213,7 +214,7 @@ class ImageRecipeLibrary:
         # Without ``phone_values`` and ``provenance`` the service keeps the recipe's phone part (its form and values).
         saved = self._service.save_custom(
             clean,
-            profile.model.display_name,
+            recipe_model_name(profile.model),
             dict(profile.settings),
             update_ref=ProfileRef(KIND_CUSTOM, recipe_id),
             select=False,

@@ -24,6 +24,7 @@ from src.image_backends.forge_klein_lora import (
     find_lora_record,
     is_klein_4b_value,
     is_other_flux_value,
+    is_undecided_klein_value,
     observe_lora_consumption,
     unavailable_decision,
 )
@@ -59,25 +60,68 @@ KLEIN = {"ss_base_model_version": "flux2_klein_4b"}
 
 @pytest.mark.parametrize(
     "value",
-    ["flux2_klein_4b", "FLUX2_KLEIN_4B", " flux2_klein_4b ", "black-forest-labs/FLUX.2-klein-4B",
-     "black-forest-labs/FLUX.2-klein-base-4B", "black-forest-labs\\FLUX.2-klein-4B"],
+    [
+        "flux2_klein_4b",
+        "FLUX2_KLEIN_4B",
+        " flux2_klein_4b ",
+        "black-forest-labs/FLUX.2-klein-4B",
+        "black-forest-labs/FLUX.2-klein-base-4B",
+        "black-forest-labs\\FLUX.2-klein-4B",
+        "Flux.2 Klein 4B",
+        "flux2-klein-4b",
+        "FLUX.2-klein-4B",
+        "Flux 2 Klein 4b",
+        "FLUX.2 Klein Base 4B",
+        "flux2-klein-4b/lora",
+    ],
 )
-def test_exact_klein_4b_values_are_recognized(value: str) -> None:
+def test_klein_4b_values_are_recognized_however_they_are_spelled(value: str) -> None:
     assert is_klein_4b_value(value)
+    assert not is_undecided_klein_value(value)
     assert not is_other_flux_value(value)
 
 
 @pytest.mark.parametrize(
     "value",
-    ["", "flux", "flux2", "flux2_klein_4b_extra", "xflux2_klein_4b", "my flux2_klein_4b lora", "flux2_klein_4",
-     "flux2-klein-4b", "klein", "flux2_klein_9b", "sdxl", "FLUX.1-dev", "flux2_klein_4b,flux2_klein_9b"],
+    [
+        "",
+        "flux",
+        "flux2",
+        "flux2_klein_4b_extra",
+        "xflux2_klein_4b",
+        "my flux2_klein_4b lora",
+        "flux2_klein_4",
+        "klein",
+        "FLUX.2 Klein",
+        "flux2_klein_9b",
+        "Flux.2 Klein 9B",
+        "FLUX.2 [dev]",
+        "Flux.2 D",
+        "Flux.1 D",
+        "sdxl",
+        "FLUX.1-dev",
+        "flux2_klein_4b,flux2_klein_9b",
+    ],
 )
 def test_no_loose_substring_or_near_miss_is_klein_4b(value: str) -> None:
     assert not is_klein_4b_value(value)
 
 
 @pytest.mark.parametrize(
-    "value", ["flux2_klein_9b", "flux2_klein_base_9b", "black-forest-labs/FLUX.2-dev", "flux1_dev", "flux.1-dev", "flux_1"]
+    "value",
+    [
+        "flux2_klein_9b",
+        "flux2_klein_base_9b",
+        "black-forest-labs/FLUX.2-dev",
+        "flux1_dev",
+        "flux.1-dev",
+        "flux_1",
+        "Flux.2 Klein 9B",
+        "FLUX.2 Klein Base 9B",
+        "Flux.2 D",
+        "Flux.1 D",
+        "FLUX.1 [schnell]",
+    ],
 )
 def test_explicit_other_flux_variants_are_recognized_but_never_klein_4b(value: str) -> None:
     assert is_other_flux_value(value)
@@ -148,7 +192,75 @@ def test_a_filename_or_generic_flux_alone_never_proves_klein(tmp_path) -> None:
         record, _ = _record(tmp_path, name, None)
         decision = classify_klein_lora(name, record)
         assert decision.status is KleinLoraStatus.UNVERIFIED, name
-        assert "cannot verify" in decision.reason
+        assert "does not say it was made for FLUX.2 Klein 4B" in decision.reason
+        assert '"baseModel": "FLUX.2 Klein 4B"' in decision.reason  # what to do about it
+
+
+def _with_layers(tmp_path: Path, width: int, label: str | None):
+    """The record of a LoRA with one layer of each block kind, ``width`` inputs wide."""
+
+    names = (
+        "diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight",
+        "diffusion_model.single_blocks.0.linear1.lora_A.weight",
+    )
+    size = width * 4
+    header: dict = {
+        name: {"dtype": "F32", "shape": [1, width], "data_offsets": [size * n, size * (n + 1)]}
+        for n, name in enumerate(names)
+    }
+    if label is not None:
+        header["__metadata__"] = {"ss_base_model_version": label}
+    blob = json.dumps(header).encode()
+    path = tmp_path / "models" / "Lora" / "adapter.safetensors"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(struct.pack("<Q", len(blob)) + blob + bytes(size * len(names)))
+    registry = AssetRegistry(tmp_path, cache_path=tmp_path / "cache.json")
+    record, reason = find_lora_record(registry.refresh(kinds={AssetKind.LORA}).snapshot, "adapter")
+    assert record is not None, reason
+    return record
+
+
+@pytest.mark.parametrize(
+    ("label", "width", "expected"),
+    [
+        ("flux2", 3072, KleinLoraStatus.COMPATIBLE),
+        ("FLUX.2 Klein", 3072, KleinLoraStatus.COMPATIBLE),
+        ("flux2", 4096, KleinLoraStatus.UNVERIFIED),  # Klein 9B
+        ("flux2", 6144, KleinLoraStatus.UNVERIFIED),  # FLUX.2 [dev]
+        ("flux", 3072, KleinLoraStatus.UNVERIFIED),  # FLUX.1 is as wide
+        (None, 3072, KleinLoraStatus.UNVERIFIED),
+        ("Flux.2 Klein 9B", 3072, KleinLoraStatus.INCOMPATIBLE),  # a named model is believed
+    ],
+)
+def test_the_layer_width_settles_a_label_without_a_size(tmp_path, label, width, expected) -> None:
+    decision = classify_klein_lora("adapter", _with_layers(tmp_path, width, label))
+
+    assert decision.status is expected
+    if decision.runnable:
+        assert (decision.evidence_source, decision.evidence_raw_value) == (
+            "file_header",
+            "3072 wide",
+        )
+
+
+@pytest.mark.parametrize("label", ["flux2", "klein", "FLUX.2 Klein"])
+def test_a_label_without_a_size_is_not_klein_4b_by_itself(tmp_path, label) -> None:
+    record, _ = _record(tmp_path, "adapter", {"ss_base_model_version": label})
+
+    assert classify_klein_lora("adapter", record).status is KleinLoraStatus.UNVERIFIED
+
+
+@pytest.mark.parametrize("label", ["Flux.2 Klein 9B", "Flux.2 D", "Flux.1 D"])
+def test_a_sidecar_that_names_another_flux_model_is_refused(tmp_path, label) -> None:
+    record, _ = _record(tmp_path, "adapter", None, sidecar={"baseModel": label})
+
+    assert classify_klein_lora("adapter", record).status is KleinLoraStatus.INCOMPATIBLE
+
+
+def test_a_sidecar_with_a_spaced_label_is_compatible(tmp_path) -> None:
+    record, _ = _record(tmp_path, "adapter", None, sidecar={"baseModel": "Flux.2 Klein 4B"})
+
+    assert classify_klein_lora("adapter", record).runnable
 
 
 def test_the_decision_never_rewrites_the_asset_metadata(tmp_path) -> None:
