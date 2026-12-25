@@ -1,10 +1,12 @@
 // The header, the view, the toast and the sheet. Text only: nothing here takes markup.
 
 import { t } from "./labels.js";
+import { watchScreen, watchSheet } from "./toprow.js";
 
 export const view = document.getElementById("view");
 const title = document.getElementById("title");
 export const back = document.getElementById("back");
+watchScreen(view);
 
 export function el(tag, options = {}, children = []) {
   const node = document.createElement(tag);
@@ -59,5 +61,6 @@ export function sheet(...nodes) {
     if (event.target === node) closeSheet(); // a tap outside the sheet closes it
   });
   document.body.append(node);
+  watchSheet(node.firstElementChild);
   return node;
 }

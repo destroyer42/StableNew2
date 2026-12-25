@@ -15,8 +15,13 @@
   font-weight: 700;
   text-transform: uppercase;
 }
-/* PHONE-NAV: the PC's state, one small line under the title in the header (core.css #heading); it never wraps. */
+/* PHONE-NAV: the PC's state, one small line at the right of the title in the header (core.css #heading); it never wraps. */
 #pc-line {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
   margin: 0;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -26,3 +31,6 @@
   text-overflow: ellipsis;
 }
 #pc-line.stale { color: var(--favorite); }
+/* PHONE-TOP-SPACE: the short form is drawn in place of the full line, which stays in the page for a screen reader. */
+#pc-line.short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#pc-line.short::after { content: attr(data-short); }

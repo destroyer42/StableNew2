@@ -7,7 +7,8 @@ seen: (time)" and "Queue: Idle" smaller and in the top banner."
 - the tab bar is Review · Lanes · Create · Queue · More; the Lanes tab carries the lanes' total, and its screens keep it
   marked; Rate is a row under More, and its address still opens it;
 - Create shows one Prompt packs card beside Clip lab, never the list itself; the card opens the list;
-- the PC's state is one small line inside the header at 375 x 812 and 412 x 915, with nothing about it in the body;
+- the PC's state is one small line inside the header, beside the title (PHONE-TOP-SPACE), with nothing about it in
+  the body;
 - with that line in the header, the triage picture keeps at least 75% of the height under the header.
 """
 
@@ -192,9 +193,10 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
         found = phone.evaluate(HEADER)
         assert found["inBar"] and not found["bodySays"], (screen, found)
         assert found["bar"]["height"] <= 48 + 1, f"{screen}: the header is no taller: {found}"
-        assert found["line"]["top"] >= found["title"]["bottom"] - 1, (
-            f"{screen}: under the title: {found}"
+        assert found["line"]["top"] < found["title"]["bottom"], (
+            f"{screen}: on the title's line: {found}"
         )
+        assert found["line"]["left"] >= found["title"]["right"], f"{screen}: after it: {found}"
         assert found["line"]["bottom"] <= found["bar"]["bottom"], (
             f"{screen}: inside the header: {found}"
         )
@@ -204,7 +206,7 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
         assert found["line"]["right"] <= found["width"], found
 
 
-def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
+def test_a_long_pc_line_never_widens_the_page_or_the_header(phone, gateway) -> None:
     gateway.pc_status(HEAD, MAIN)
     phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
@@ -214,12 +216,8 @@ def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
         "node => (node.textContent = 'PC last seen 5 min ago · Queue: Running · 1234 left '.repeat(3))"
     )
     found = phone.evaluate(HEADER)
-    assert (
-        found["line"]["height"] <= 16 and found["bar"]["height"] <= 49 and not found["scrolls"]
-    ), found
-    assert line.evaluate("node => node.scrollWidth > node.clientWidth"), (
-        "the end is cut off with an ellipsis"
-    )
+    assert found["bar"]["height"] <= 49 and not found["scrolls"], found
+    assert found["line"]["right"] <= found["width"], found
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")

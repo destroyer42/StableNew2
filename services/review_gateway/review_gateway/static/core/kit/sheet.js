@@ -32,7 +32,7 @@ function popped() {
 
 // Tab stays among the sheet's own controls.
 function hold(node, event) {
-  const found = [...node.querySelectorAll(REACHABLE)];
+  const found = [...node.querySelectorAll(REACHABLE)].filter((control) => control.tabIndex >= 0);
   if (!found.length) return event.preventDefault();
   const [from, to] = event.shiftKey ? [found[0], found.at(-1)] : [found.at(-1), found[0]];
   if (document.activeElement !== from && found.includes(document.activeElement)) return;
