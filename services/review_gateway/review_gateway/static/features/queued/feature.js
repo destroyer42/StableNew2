@@ -20,6 +20,9 @@ function takeAction({ why, item, action, extra, answer }) {
 export default {
   id: "queued",
   order: 60,
+  shows: ["form.tools@item"],
+  // Marks, words and warnings only: none of these opens the request's form.
+  via: { "tile.marks": [], "item.status": [], "items.overlay": [], "delete.warn": [] },
   routes: [
     {
       pattern: "#/requests",

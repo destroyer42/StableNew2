@@ -14,6 +14,7 @@ function claimClip(context) {
 export default {
   id: "clipreview",
   order: 67, // after the variants compare (clips, 65), which takes a group of variants first
+  shows: ["item.tools@continue", "item.tools@again", "item.tools@storyboard"],
   start({ slots }) {
     slots.contribute("item.view", claimClip);
   },

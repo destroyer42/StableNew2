@@ -38,6 +38,7 @@ const formTool = ({ item }) =>
 export default {
   id: "learn",
   order: 68,
+  serves: ["form.tools@item"],
   routes: [
     { pattern: "#/create/tests", tab: "create", render: (params, view) => showTests(view), back: () => "#/create" },
     {

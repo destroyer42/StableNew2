@@ -20,6 +20,7 @@ const button = (item) =>
 export default {
   id: "harvest",
   order: 48,
+  serves: ["item.tools@harvest"],
   routes: [
     {
       pattern: "#/harvest/:item",
