@@ -84,7 +84,7 @@ def test_the_rating_that_stands_is_said_in_the_phones_words_and_digest(world: Wo
             "rated_at": "2026-03-01T12:01:00.000Z",
         },
     ]
-    validate_def("section_body_clip_rated", payload["body"])
+    validate_def(payload["body"], "section_body_clip_rated")
 
 
 def test_a_new_rating_or_clip_is_sent_at_once_and_nothing_new_is_not(world: World) -> None:

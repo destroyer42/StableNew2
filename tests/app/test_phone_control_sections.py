@@ -187,8 +187,8 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
     assert (
-        len(sources) == 17 and sources[16] is extra
-    )  # plain, batched, tweaked, clipped, AI looks, face matches, characters (two), their training pictures (two),
+        len(sources) == 18 and sources[17] is extra
+    )  # plain, batched, tweaked, clipped, AI looks, clip ratings, face matches, characters (two), their training pictures (two),
     # start pictures, analytics, model pages (two), engine states, LoRAs, the package's
 
 
