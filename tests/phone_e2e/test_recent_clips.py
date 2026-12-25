@@ -161,6 +161,12 @@ def test_a_clip_refused_after_its_sheet_was_closed_says_why(phone, gateway) -> N
 
 def test_an_answer_that_came_while_the_app_was_closed_is_read_in_recent(phone, gateway) -> None:
     confirmed = send_and_close(phone, gateway)
+    # The gateway has the request before the phone has read its number; closed in between, the phone cannot ask for it.
+    wait_for(
+        lambda: phone.evaluate("(localStorage.getItem('rg.start.recent') || '').includes('record')"),
+        what="the request's number kept on the phone",
+        page=phone,
+    )
     phone.goto("about:blank")
     gateway.acknowledge(confirmed, receipt=admitted_answer(gateway))
     phone.goto("/#/create/recent")
