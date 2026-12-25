@@ -10,7 +10,7 @@ How to keep this true:
 
 ## 1. Scope
 
-Validation: what hosted CI runs and requires, how to run it locally, the test tree, hermeticity, ratchets, the flake policy. Product behavior is not defined here; the canonical path (`Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`) is what tests drive. Operating rules live only in `AGENTS.md` sections 5 and 6; validation levels in `docs/StableNew_Coding_and_Testing_v2.6.md` ("Validation levels").
+Hosted and local validation, the test tree, hermeticity, ratchets, flake policy. Product behavior is not defined here. Operating rules live only in `AGENTS.md` sections 5 and 6; validation levels in `docs/StableNew_Coding_and_Testing_v2.6.md` ("Validation levels").
 
 Hosted CI proves deterministic behavior on Linux plus an OS-dependent slice on Windows. It never proves GPU, Forge, A1111, Comfy or SVD behavior; that stays opt-in, local and owner-authorized (`STATUS.md` Holds).
 
@@ -28,7 +28,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 
 Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; skipped counts as passed [A].
 
-Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8) as an unprivileged job without secrets; findings only warn (malformed event: exit 2); it checks that fields are filled, not that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
+Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8) as an unprivileged job without secrets; findings only warn (malformed event: exit 2); it checks that fields are filled, not that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]). `fault_trial_monthly.yml` breaks a copy of the source; *not noticed* (the tests run passed with the fault) is no red check: add a roadmap inbox line naming the missing test.
 
 `continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). PR and main runs use the same commands and ceilings [V]. A PR's `required` summary says how many merges its base is behind; a rerun keeps it.
 
