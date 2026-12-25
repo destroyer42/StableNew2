@@ -12,7 +12,8 @@ import { LABELS, t } from "../../core/labels.js";
 import { chosenModel, fitBody } from "./packfit.js";
 
 const CONTROL = "pack_words_save";
-const DRAFTS = "rg.pack-words";
+const DRAFTS = "rg.section.pack-words"; // wiped with the PC's sections when the pairing ends
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DRAFTS = 20;
 const TRIES = 10;
 const PARTS = { positive: "text", negative: "negative" }; // the phone's name of a part -> the pack's
@@ -79,7 +80,7 @@ export const rowWords = (row) => (isFixed(row, "positive") ? t("create.own.on_pc
 function drafts() {
   try {
     const found = JSON.parse(localStorage.getItem(DRAFTS) || "[]");
-    return Array.isArray(found) ? found : [];
+    return Array.isArray(found) ? found.filter((entry) => Date.now() - entry?.at < KEEP_MS) : [];
   } catch {
     return [];
   }
@@ -89,7 +90,7 @@ function keepDraft(pack, row, draft) {
   const key = keyOf(pack, row);
   const others = drafts().filter((entry) => entry.key !== key);
   try {
-    localStorage.setItem(DRAFTS, JSON.stringify(draft ? [...others, { key, digest: pack.digest, ...draft }].slice(-MAX_DRAFTS) : others));
+    localStorage.setItem(DRAFTS, JSON.stringify(draft ? [...others, { key, at: Date.now(), digest: pack.digest, ...draft }].slice(-MAX_DRAFTS) : others));
     return true;
   } catch {
     return false; // the words are still in the open sheet

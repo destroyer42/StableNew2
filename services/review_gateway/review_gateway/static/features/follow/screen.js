@@ -6,6 +6,7 @@
 import { refreshSection } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { closeSheet, el, show, sheet } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton } from "../../core/flow.js";
 import { mediaElement, shownTime, soundButtonFor, startsItself } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
@@ -48,10 +49,11 @@ function wordsSheet(held, done) {
   sheet(
     el("h2", { text: "Appearance words" }),
     el("p", { class: "muted", text: "How the picture should look while it moves. Empty: the default, shown on the summary." }),
+    keepText(draftId(held.item, "follow-words"), { words: input }).line,
     input,
     el("div", { class: "sheet-actions" }, [
       button("Close", closeSheet),
-      button("Done", () => (closeSheet(), done(input.value.replace(CLEAN, " ").trim().slice(0, WORDS_MAX))), { class: "primary" }),
+      button("Done", () => (dropDraft(draftId(held.item, "follow-words")), closeSheet(), done(input.value.replace(CLEAN, " ").trim().slice(0, WORDS_MAX))), { class: "primary" }),
     ]),
   );
 }
