@@ -1,6 +1,6 @@
 """KLEIN-EDIT-LEFT: a Klein edit on ComfyUI, with a second reference picture, from the PC and from the phone.
 
-Fakes only: no ComfyUI, Forge, GPU or model. The page itself is ``tests/phone_e2e/test_prompt_edit.py``.
+Fakes only: no ComfyUI, Forge, GPU or model. The page itself has its own browser tests.
 """
 
 from __future__ import annotations
