@@ -737,7 +737,8 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
             else ""
         )
         if view.configured:
-            self.status_var.set(f"{view.status}  Showing {len(view.rows)} of {view.total}.{extra}")
+            of = f"{view.total} matching" if view.total < view.library_total else f"{view.total}"
+            self.status_var.set(f"{view.status}  Showing {len(view.rows)} of {of}.{extra}")
         if view.issues:
             self.status_var.set(self.status_var.get() + "\n" + "\n".join(view.issues[:3]))
 
