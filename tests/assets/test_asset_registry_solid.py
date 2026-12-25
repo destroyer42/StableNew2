@@ -15,6 +15,8 @@ from src.assets.compatibility import CompatibilityStatus
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.forge_klein_lora import find_lora_record
 from src.image_backends.model_policy import RegistryFamilyLookup
+from src.learning.embedding_experiment import STATUS_UNVERIFIED
+from src.learning.embedding_inventory import registry_resolver
 from tests.assets.checkpoint_fixtures import tensor_checkpoint
 
 NAME = "example.safetensors"
@@ -323,3 +325,19 @@ def test_many_registries_share_one_snapshot_until_the_file_or_an_unsaved_row_cha
         held.setattr(AssetRegistry, "_save", lambda _self: False)
         library.open().refresh(kinds={AssetKind.LORA})  # known to this process only
     assert len(library.open().cached_snapshot().records) == 3
+
+
+@pytest.mark.parametrize("same_bytes", [True, False])
+def test_an_embedding_name_is_not_ambiguous_because_of_a_missing_file(library, same_bytes) -> None:
+    old = tensor_checkpoint(library.root / "embeddings" / "a" / "word.safetensors")
+    library.open().refresh(kinds={AssetKind.EMBEDDING})
+    new = library.root / "embeddings" / "b" / "word.safetensors"
+    new.parent.mkdir()
+    new.write_bytes(old.read_bytes() + (b"" if same_bytes else b"x"))
+    old.unlink()
+    # Saved through the new file alone, so the row of the old place is still there.
+    found = [item for item in library.open().files_without_evidence() if Path(item.path) == new]
+    library.open().refresh(observed_files=found)
+    registry = library.open()
+    asset = registry_resolver("sdxl", registry)("word")
+    assert (asset.status, asset.sha256) == (STATUS_UNVERIFIED, registry.verified_sha256(new))
