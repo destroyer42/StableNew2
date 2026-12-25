@@ -57,6 +57,8 @@ ROUTE_VARIANTS: Final = "variants"
 
 QUEUE_LABEL: Final = "Queue"
 PREVIEW_LABEL: Final = "Preview plan"
+#: The status of a bar with nothing else to say while Queue is on; only the bar writes or clears it (UXM-01).
+READY_STATUS: Final = "Ready to queue a workflow-driven video job."
 QUEUE_TOOLTIP: Final = (
     "Queue what the line beside this button describes. Nothing runs until you press it, and the queue runs it "
     "after the work already queued."
@@ -223,6 +225,7 @@ class RunSummaryBar(ttk.Frame):
         self.status_label.grid(row=0, column=1, sticky="ew")
         bind_wraplength(self.status_label)
         self._block_var = block_var
+        self._status_var = status_var
         # PR-GUI-110: what the job will read stays in view (VUX-3 replaces it with the Source card's badge).
         self.source_label = ttk.Label(
             self, textvariable=source_var, style="Muted.TLabel", justify="left"
@@ -255,6 +258,12 @@ class RunSummaryBar(ttk.Frame):
 
     def set_queue_enabled(self, enabled: bool) -> None:
         self.queue_button.configure(state="normal" if enabled else "disabled")
+        # Never "ready" beside the reason Queue is off; any other message stays (it answers something just done).
+        status = self._status_var.get()
+        if enabled and not status:
+            self._status_var.set(READY_STATUS)
+        elif not enabled and status == READY_STATUS:
+            self._status_var.set("")
 
     def show_preview(self, shown: bool) -> None:
         if shown and not self.preview_button.winfo_manager():
@@ -274,6 +283,7 @@ class RunSummaryBar(ttk.Frame):
 __all__ = [
     "PREVIEW_LABEL",
     "QUEUE_LABEL",
+    "READY_STATUS",
     "ROUTE_BATCH",
     "ROUTE_CONTINUE",
     "ROUTE_SEQUENCE",

@@ -349,7 +349,9 @@ class StoryboardTreeContract:
 
     @staticmethod
     def queue_label(mode: str, count: int) -> str:
-        return f"Queue chain of {count}" if mode == "sequential" else f"Queue {count} takes"
+        if mode == "sequential":
+            return f"Queue chain of {count}"
+        return f"Queue {count} take" + ("" if count == 1 else "s")
 
     def continue_allowed(self, node_id: str) -> tuple[bool, str]:
         if node_id == ROOT_PARENT:
