@@ -162,12 +162,13 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
 KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
 
 FORGE, COMFY = "forge_webui", "comfyui"
-SDXL_RULES = {"model_family_lookup": sdxl.SDXL_LOOKUP}
+LORAS = {"lora_resolver": evidence({LORA: KleinLoraStatus.COMPATIBLE})}
+SDXL_RULES = {"model_family_lookup": sdxl.SDXL_LOOKUP, **LORAS}
 LEGS = (
     Leg("sdxl-forge", sdxl.CKPT, FORGE, _forge, SDXL_RULES),
     Leg("sdxl-comfyui", sdxl.CKPT, COMFY, _comfy_sdxl, SDXL_RULES),
-    Leg("klein4b-forge", KLEIN_PROFILE_V1.transformer.filename, FORGE, _forge),
-    Leg("klein4b-comfyui", KLEIN_COMFY_MODEL_NAME, COMFY, _comfy_klein),
+    Leg("klein4b-forge", KLEIN_PROFILE_V1.transformer.filename, FORGE, _forge, LORAS),
+    Leg("klein4b-comfyui", KLEIN_COMFY_MODEL_NAME, COMFY, _comfy_klein, LORAS),
 )
 
 
