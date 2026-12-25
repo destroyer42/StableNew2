@@ -80,6 +80,7 @@ def _publication(sources: IntelligenceSources, problems: list[str]) -> Publicati
             sources.rating_log.rows,
             sources.context.target.identity.display_name,
             catalogs=sources.context.resources,
+            facts=sources.rating_log.facts,
         )
     except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
         # Publication is optional context; its failure stays visible and is not fatal.
@@ -104,7 +105,9 @@ def assess(sources: IntelligenceSources) -> IntelligenceReport:
         problems.append(f"Experiment planning is unavailable ({type(exc).__name__}: {exc}).")
         plan_core = {"planning": "unavailable"}
 
-    attributions = attribute_ratings(sources.rating_log.rows, target)
+    attributions = attribute_ratings(
+        sources.rating_log.rows, target, facts=sources.rating_log.facts
+    )
     preference = summarize_preferences(attributions, target)
     applicable = tuple(v for v in sources.experiments.views if is_applicable(v, target))
     controlled_overall: dict[str, dict[str, float]] = {}

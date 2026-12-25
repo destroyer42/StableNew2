@@ -403,7 +403,7 @@ class PackWordsHandler(ControlHandler):
         changed = Changed()
         return (
             SectionSource(
-                changed.watch(lambda: build_sections(visible_packs(context))),
+                changed.watch(lambda: build_sections(visible_packs(context, kept=True))),
                 BUILD_SECONDS,
                 due=changed,
                 feature=FEATURE,

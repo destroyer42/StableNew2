@@ -24,9 +24,11 @@ MAX_CHECKPOINTS = 200
 MAX_REASONS = 2
 REASON_CHARS = 160
 _BODY_BYTES = 60 * 1024 - 1024
-#: Fits already worked out, by pack digest and policy identity: the files are read every minute, rarely changed.
+#: Fits already worked out, by pack digest, checkpoint and policy identity: the files are read every minute, rarely
+#: changed. They hold for one state of the LoRA evidence only (``_evidence_seen``).
 _CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 _CACHE_SIZE = 4000
+_EVIDENCE: list[Any] = [None]
 
 
 def _policy_key(policy: ModelPolicy) -> tuple[Any, ...]:
@@ -76,6 +78,16 @@ def shown_fit(fit: PackFit) -> dict[str, Any]:
     return found
 
 
+def _evidence_seen(resolver: Any) -> None:
+    """Drops every kept fit once a LoRA was added, removed or identified, or another resolver answers."""
+
+    read = getattr(resolver, "evidence", None)
+    evidence = read() if callable(read) else resolver
+    if evidence is not _EVIDENCE[0]:
+        _CACHE.clear()
+        _EVIDENCE[0] = evidence
+
+
 def pack_fits(
     pack: Any,
     models: Sequence[tuple[str, ModelPolicy, str]],
@@ -84,9 +96,16 @@ def pack_fits(
     negatives: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     fits: dict[str, Any] = {}
+    _evidence_seen(resolver)
     for family, policy, checkpoint in models:
         words = dict(negatives or {})
-        key = (pack.digest, _policy_key(policy), backend_id, tuple(sorted(words.items())))
+        key = (
+            pack.digest,
+            checkpoint,
+            _policy_key(policy),
+            backend_id,
+            tuple(sorted(words.items())),
+        )
         found = _CACHE.get(key)
         if found is None:
             fit = pack_model_fit(

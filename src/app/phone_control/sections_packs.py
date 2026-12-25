@@ -199,6 +199,31 @@ def read_pack(info: PromptPackInfo, limit_hint: int = 0) -> Pack | None:
     return Pack(pack_id(info.name), label, info, digest, rows, matrix, limit_hint, family, preset)
 
 
+#: The pack last read from each file, for the sections: they are built every minute, and a pack rarely changes.
+_KEPT: dict[tuple[str, str], Pack] = {}
+
+
+def kept_pack(info: PromptPackInfo, limit_hint: int = 0) -> Pack | None:
+    """``read_pack``, parsed again only when the file's bytes (or the limit) changed. The file is read each time."""
+
+    key = (info.name, str(info.path))
+    held = _KEPT.get(key)
+    if held is not None and (held.info, held.limit_hint) == (info, limit_hint):
+        try:
+            if pack_digest(info.path) == held.digest:
+                return held
+        except (OSError, ValueError):
+            pass  # read_pack says what is wrong with the file
+    pack = read_pack(info, limit_hint)
+    if pack is None:
+        _KEPT.pop(key, None)
+    else:
+        if len(_KEPT) >= 2 * MAX_PACKS:
+            _KEPT.clear()
+        _KEPT[key] = pack
+    return pack
+
+
 def _limit_hint(app: Any) -> int:
     """As the Site's compile takes it from the desktop (``compile_pack``)."""
 
@@ -206,8 +231,9 @@ def _limit_hint(app: Any) -> int:
     return matrix_randomizer_limit_hint(read(), None) if callable(read) else 0
 
 
-def visible_packs(context: ControlContext) -> list[Pack]:
-    """The packs the Operator Site offers, by name; the first ``MAX_PACKS``."""
+def visible_packs(context: ControlContext, kept: bool = False) -> list[Pack]:
+    """The packs the Operator Site offers, by name; the first ``MAX_PACKS``. ``kept``: for a section, see
+    ``kept_pack``; a request reads its pack anew."""
 
     if context.host is None:
         return []
@@ -215,7 +241,7 @@ def visible_packs(context: ControlContext) -> list[Pack]:
     found: dict[str, Pack] = {}
     hint = _limit_hint(context.app)
     for info in listed:
-        pack = read_pack(info, hint)
+        pack = kept_pack(info, hint) if kept else read_pack(info, hint)
         if pack is not None and pack.id not in found:
             found[pack.id] = pack
         if len(found) >= MAX_PACKS:
@@ -421,7 +447,7 @@ def build_sections(context: ControlContext, slots: bool = False) -> list[Section
 
     found: list[Section] = []
     listed: list[tuple[Pack, int]] = []
-    for pack in visible_packs(context):
+    for pack in visible_packs(context, kept=True):
         pages = pack_pages(pack, slots)
         found.extend(page_sections(pack, pages, slots))
         listed.append((pack, len(pages)))
@@ -434,7 +460,7 @@ def fit_section(context: ControlContext, sizes: bool = False) -> Section:
 
     from src.app.phone_control.pack_fit import fit_body, without_size_offers
 
-    body, truncated = fit_body(context, visible_packs(context))
+    body, truncated = fit_body(context, visible_packs(context, kept=True))
     if not sizes:
         body = without_size_offers(body)
     return Section("pack_fit", body, truncated)
