@@ -103,13 +103,14 @@ def test_try_again_reopens_the_clip_form_with_what_was_asked(phone, gateway) -> 
     hook(phone, "inbox.review-all").click()
     open_action(phone, "Make clip")
     chips = phone.locator(".clip-chips button")
-    wait_for(lambda: chips.count() > 1, what="the engine's lengths", page=phone)
-    phone.get_by_role("button", name="2.1 s", exact=True).click()
-    phone.get_by_label("Motion words").fill("she waves")
+    wait_for(lambda: "2.1 s" in chips.all_inner_texts(), what="the engine's lengths", page=phone)
+    chips.nth(chips.all_inner_texts().index("2.1 s")).click()
+    hook(phone, "clips.motion-words").fill("she waves")
     hook(phone, "clips.variants").click()
     hook(phone, "clips.vary").select_option("preset")
-    phone.get_by_role("checkbox", name="None").check()
-    phone.get_by_role("checkbox", name="Gesture").check()
+    presets = phone.locator("#sheet input[type='checkbox']")
+    presets.and_(phone.locator("[value='none']")).check()
+    presets.and_(phone.locator("[value='gesture']")).check()
 
     phone.route(SENDS, lambda route: route.abort("internetdisconnected"))
     hook(phone, "flow.check").click()
@@ -126,8 +127,8 @@ def test_try_again_reopens_the_clip_form_with_what_was_asked(phone, gateway) -> 
     phone.reload()
     hook(phone, "queued.retry").click()
     expect(phone.locator("#sheet h2")).to_have_text("Make a clip")
-    expect(phone.get_by_label("Motion words").first).to_have_value("she waves")
-    expect(phone.get_by_role("checkbox", name="Gesture")).to_be_checked()
+    expect(hook(phone, "clips.motion-words")).to_have_value("she waves")
+    expect(presets.and_(phone.locator("[value='gesture']"))).to_be_checked()
     hook(phone, "flow.check").click()
     again = latest(gateway, "prepare")["action_request"]["params"]
     assert again == {**asked, "step": "prepare"}
@@ -157,7 +158,7 @@ def test_settings_come_back_with_the_mode_they_were_chosen_under(phone, gateway,
             },
         )
 
-    steps = phone.get_by_label("Steps")
+    steps = hook(phone, "core.setting.steps").locator("input")
     answer("regenerate")
     hook(phone, "core.adjust").click()
     steps.fill("33")
