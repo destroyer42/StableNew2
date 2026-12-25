@@ -29,21 +29,6 @@ Split before they start, if "Open first" names more than about six files or two 
 
 ## Work packages
 
-### PHONE-UX-21. Open from saved lists with one start-up call (change 21)
-
-```
-Work package PHONE-UX-21: open from saved lists with one start-up call. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: home draws at once from what the phone already holds, then makes one call, then listens.
-Open first: static/core/main.js, static/core/lists.js, static/core/store.js, static/core/catalog.js, static/core/session.js, static/core/status.js, static/core/api.js, gateway/phone_app.py, tests/review_gateway_service/test_phone_api.py, tests/phone_e2e/test_shell.py, tests/phone_e2e/test_installable.py.
-Design:
-- First count the calls the app makes between opening and a drawn home. The redesign's "about 15 to 20" was inferred. Put the real number before and after in the PR.
-- One endpoint, such as GET /api/start, answers with what home needs: the session, the sections, the first page of runs, the PC's status and the versions of the catalog and controls, so unchanged ones are not fetched again.
-- Home draws from the saved lists before any answer arrives and marks itself as refreshing. Feature set-up calls move behind the first paint or into the start answer.
-- Keep the performance marks for time to the first picture that About shows.
-Tests: home draws with the network held back; one start-up call on a warm open; the count of calls is pinned by a test so it cannot creep up.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-30. As-built page per screen (change 30)
 
 ```
