@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+import src.pipeline.prompt_pack_conditioning as conditioning_module
 import src.pipeline.prompt_pack_job_builder as pack_module
 from src.image_backends import model_policy
 from src.pipeline import njr_compiler
@@ -72,6 +73,12 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
         count(njr_compiler, name, f"core.{name}")
     for name in PACK_STEPS:
         count(pack_module, name, f"pack.{name}")
+    # The planner's conditioning step lives in its own module and resolves the backend there.
+    count(
+        conditioning_module,
+        "normalize_image_backend_options",
+        "pack.normalize_image_backend_options",
+    )
     count(njr_compiler, "NormalizedJobRecord", "construct")
     # The evaluation itself (``compile_model_policy`` calls it through this module) and the flat projection per record.
     count(model_policy, "apply_model_compile_policy", "policy.evaluate")

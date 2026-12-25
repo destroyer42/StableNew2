@@ -115,6 +115,8 @@ def test_save_path_and_production_sources_never_target_repo_packs(tmp_path: Path
         Path("src/controller/app_controller.py"),
         Path("src/controller/pipeline_controller.py"),
         Path("src/pipeline/prompt_pack_job_builder.py"),
+        Path("src/pipeline/prompt_pack_source_cache.py"),
+        Path("src/pipeline/prompt_pack_record_payload.py"),
         Path("src/gui/prompt_pack_adapter_v2.py"),
         Path("src/gui/views/prompt_tab_frame_v2.py"),
     )

@@ -514,11 +514,11 @@ def test_prompt_pack_job_builder_caches_pack_rows_metadata_and_resolved_config(
         return original_resolve(pack_overrides=pack_overrides, runtime_params=runtime_params)
 
     monkeypatch.setattr(
-        "src.pipeline.prompt_pack_job_builder.load_prompt_pack_document",
+        "src.pipeline.prompt_pack_source_cache.load_prompt_pack_document",
         counted_load_document,
     )
     monkeypatch.setattr(
-        "src.pipeline.prompt_pack_job_builder.prompt_pack_rows", counted_prompt_pack_rows
+        "src.pipeline.prompt_pack_source_cache.prompt_pack_rows", counted_prompt_pack_rows
     )
     monkeypatch.setattr(config_manager, "load_pack_config", counted_load_config)
     monkeypatch.setattr(config_manager, "resolve_config", counted_resolve)
