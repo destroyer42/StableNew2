@@ -64,7 +64,7 @@ from src.video.comfy_progress import (
     prompt_progress,
 )
 from src.video.comfy_sequence_release import release_or_hold_for_sequence
-from src.video.comfy_stall import PromptStallWatch, prompt_stalled, prompt_state
+from src.video.comfy_stall import clip_stall_watch, prompt_stalled, prompt_state
 from src.video.comfy_start_control import attach_only, manager_base_url
 from src.video.comfy_warm_family import claim_key
 from src.video.container_metadata import write_video_container_metadata
@@ -1791,7 +1791,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         deadline = started + bound
         phase_shown = False
         last_look: float | None = None
-        stall = PromptStallWatch(bound)
+        stall = clip_stall_watch(bound, report_liveness)
         retry = HistoryPollRetry("Comfy workflow", prompt_id)
 
         def check_cancelled() -> None:

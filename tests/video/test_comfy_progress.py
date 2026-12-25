@@ -147,6 +147,8 @@ def test_phase_of_detail_reads_only_the_backends_own_phases() -> None:
     assert phase_of_detail("sampling 3/20 (45s)") == "sampling 3/20"
     assert phase_of_detail("sampling pass 2, 1/4 (60s)") == "sampling pass 2, 1/4"
     assert phase_of_detail("starting runtime") == "starting runtime"
+    waiting = "waiting for another program's job in ComfyUI"
+    assert phase_of_detail(f"{waiting} (20s)") == waiting
     for other in (None, "", "comfy executing (5s)", "Ideogram 4: image 1/2, step 3/9", "complete"):
         assert phase_of_detail(other) is None
 

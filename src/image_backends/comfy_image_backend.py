@@ -1081,7 +1081,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         progress: Any = None,
     ) -> dict[str, Any]:
         from src.api.http_transport import DispatchOutcomeUnknown
-        from src.video.comfy_stall import PICTURE_MOST_OF_LIMIT, PromptStallWatch, prompt_state
+        from src.video.comfy_stall import picture_stall_watch, prompt_state
         from src.video.comfy_workflow_backend import (
             HistoryPollRetry,
             _history_entry_from_payload,
@@ -1096,7 +1096,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         started = self._clock()
         limit = profile.resources.history_timeout_seconds
         deadline = started + limit
-        stall = PromptStallWatch(limit, most_of_limit=PICTURE_MOST_OF_LIMIT)
+        stall = picture_stall_watch(limit, pipeline, request.job_id)
 
         def fail_if_stuck(reason: str | None) -> None:
             if reason is not None:

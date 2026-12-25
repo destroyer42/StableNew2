@@ -31,10 +31,13 @@ def event(kind: str, **data: Any) -> str:
 class Comfy:
     """``events`` are (seconds, message); the picture is there at ``done_at``."""
 
-    def __init__(self, *, events=(), done_at=NEVER, state="running", silent_from=NEVER) -> None:
+    def __init__(
+        self, *, events=(), done_at=NEVER, state="running", silent_from=NEVER, opens=True
+    ) -> None:
         self.now = 0.0
         self.events, self.done_at = list(events), done_at
         self.state, self.silent_from = state, silent_from
+        self.opens = opens
         self.calls: list[str] = []
 
     def sleep(self, seconds: float) -> None:
@@ -42,7 +45,7 @@ class Comfy:
 
     def open_progress_socket(self, client_id: str) -> Any:
         self.calls.append(f"open {client_id}")
-        return self
+        return self if self.opens else None
 
     def read_messages(self) -> list[str]:
         due = [text for at, text in self.events if at <= self.now]
@@ -64,9 +67,10 @@ class Comfy:
 
     def get_queue(self) -> dict[str, Any]:
         entry = [[0, PROMPT, {}, {}, []]]
+        other = [[0, "someone-elses", {}, {"client_id": "x"}, []]]
         return {
-            "queue_running": entry if self.state == "running" else [],
-            "queue_pending": entry if self.state == "pending" else [],
+            "queue_running": {"running": entry, "behind": other}.get(self.state, []),
+            "queue_pending": entry if self.state in ("pending", "behind") else [],
         }
 
     def interrupt(self, prompt_id: str) -> None:
@@ -76,7 +80,7 @@ class Comfy:
         self.calls.append(f"delete {prompt_ids[0]}")
 
 
-def run(comfy: Comfy, *, limit: float = 900.0) -> tuple[str, dict[str, Any]]:
+def run(comfy: Comfy, *, limit: float = 900.0, pipeline: Any = None) -> tuple[str, dict[str, Any]]:
     backend = ComfyImageBackend(
         transition=FakeTransition(),
         process_manager=FakeManager(),
@@ -90,7 +94,7 @@ def run(comfy: Comfy, *, limit: float = 900.0) -> tuple[str, dict[str, Any]]:
     )
     request = SimpleNamespace(job_id="job-1", cancel_token=None)
     payload = {"prompt": GRAPH, "client_id": "stablenew-job-1"}
-    return backend._run_prompt(Pipeline(), request, comfy, payload, profile)
+    return backend._run_prompt(pipeline or Pipeline(), request, comfy, payload, profile)
 
 
 def failure(comfy: Comfy, **options: Any) -> str:
@@ -161,3 +165,26 @@ def test_a_slow_load_and_a_slow_decode_are_not_ended() -> None:
     comfy = Comfy(events=events, done_at=850)
 
     assert run(comfy)[0] == PROMPT
+
+
+def test_a_picture_without_live_progress_says_so_at_the_full_limit() -> None:
+    comfy = Comfy(opens=False)
+
+    message = failure(comfy)
+
+    assert "took longer than 900 s" in message and "no live progress" in message
+    assert len([call for call in comfy.calls if call.startswith("open")]) > 5
+
+
+def test_a_picture_behind_another_programs_prompt_says_so_and_leaves_the_queue() -> None:
+    shown: list[dict[str, Any]] = []
+    comfy = Comfy(state="behind")
+
+    message = failure(comfy, pipeline=SimpleNamespace(_emit_status_update=shown.append))
+
+    assert "another program's prompt" in message and 450 <= comfy.now <= 465
+    assert f"delete {PROMPT}" in comfy.calls and f"interrupt {PROMPT}" not in comfy.calls
+    words = "waiting for another program's job in ComfyUI ("
+    assert shown and all(status["stage_detail"].startswith(words) for status in shown)
+    assert len(shown) < 60  # every ten seconds, not at every poll
+    assert shown[-1]["job_id"] == "job-1" and shown[-1]["current_stage"] == "txt2img"
