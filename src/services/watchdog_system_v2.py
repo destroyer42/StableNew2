@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from src.queue.serial_attempt import pc_jobs
+from src.services.comfy_restart_watch import ComfyRestartWatch
 from src.services.queue_idle_report import QueueIdleReporter
 from src.utils.contention_lock import held_locks
 from src.utils.logger import LogContext, log_with_ctx
@@ -78,6 +79,11 @@ class SystemWatchdogV2:
     # execution bounds still end a job that never finishes, and this cap ends the exemption (Animate-2's 1200 s bound).
     COMFY_ALIVE_STAGES = frozenset({"video_workflow"})
     COMFY_ALIVE_MAX_S = 1200.0
+    # The same silence for a picture whose job runs on ComfyUI. Once its prompt is queued, model loading included, the
+    # backend reports every 5 s, so the silent part is the start. The process manager gives a start up after 900 s
+    # (OWNED_START_MAX_SECONDS): longer silence is a stall. These stages also run on Forge, so the job's engine counts.
+    COMFY_PICTURE_STAGES = frozenset({"txt2img", "img2img", "adetailer", "upscale"})
+    COMFY_PICTURE_ALIVE_MAX_S = 900.0
     LOOP_PERIOD_S = 0.5
     # A heartbeat gap this long starts attributing the Tk thread's call site (UI_STALL_S only decides when a
     # diagnostics ZIP is worth writing). Ordinary gaps below this are Tk doing its work.
@@ -123,6 +129,7 @@ class SystemWatchdogV2:
         self._in_flight: dict[str, bool] = defaultdict(lambda: False)
         self._runner_stall_episode_active = False
         self._queue_idle = QueueIdleReporter()
+        self._comfy_restarts = ComfyRestartWatch()
         self._observed_runner_job_id: str | None = None
         self._last_runtime_progress_signature: tuple[object, ...] | None = None
         self._last_runtime_progress_ts: float | None = None
@@ -195,6 +202,8 @@ class SystemWatchdogV2:
             getattr(self.app, "job_service", None),
             getattr(getattr(self.app, "pipeline_controller", None), "_job_controller", None),
         )
+        if not getattr(self.app, "_is_shutting_down", False):
+            self._comfy_restarts.observe(self._execution_owner()[0])
         heartbeat_ts = getattr(self.app, "last_ui_heartbeat_ts", None)
         if heartbeat_ts:
             ui_age = now - float(heartbeat_ts)
@@ -462,16 +471,11 @@ class SystemWatchdogV2:
     def _comfy_backend_alive(
         self, stale_s: float, runtime_status: object | None, owner_job: object | None
     ) -> bool:
-        """True while a clip job waits on a ComfyUI process that is still running (start-up, model load, GPU)."""
+        """True while a job waits on a ComfyUI process that is still running (start-up, model load, GPU)."""
 
-        if stale_s > self.COMFY_ALIVE_MAX_S:
-            return False
-        stage = getattr(runtime_status, "current_stage", None) or getattr(
-            owner_job, "current_stage", None
-        )
-        if str(stage or "").strip().lower() not in self.COMFY_ALIVE_STAGES:
-            return False
         try:
+            if stale_s > self._comfy_wait_cap(runtime_status, owner_job):
+                return False
             getter = self._comfy_manager_getter
             if getter is None:
                 from src.video.comfy_process_manager import (
@@ -481,6 +485,27 @@ class SystemWatchdogV2:
             return bool(manager is not None and manager.is_running())
         except (ImportError, AttributeError, TypeError, RuntimeError, OSError):
             return False
+
+    def _comfy_wait_cap(self, runtime_status: object | None, owner_job: object | None) -> float:
+        """How long this job may wait silently on a live ComfyUI; 0 when it does not run there."""
+
+        stage = getattr(runtime_status, "current_stage", None) or getattr(
+            owner_job, "current_stage", None
+        )
+        name = str(stage or "").strip().lower()
+        if name in self.COMFY_ALIVE_STAGES:
+            return self.COMFY_ALIVE_MAX_S
+        # A picture on ComfyUI reports no stage at all before its prompt is queued.
+        if name and name not in self.COMFY_PICTURE_STAGES:
+            return 0.0
+        from src.image_backends.image_backend_types import (
+            COMFY_IMAGE_BACKEND_ID,
+            resolve_image_backend_id,
+        )
+
+        record = getattr(owner_job, "_normalized_record", None)
+        engine = resolve_image_backend_id(getattr(record, "backend_options", None))
+        return self.COMFY_PICTURE_ALIVE_MAX_S if engine == COMFY_IMAGE_BACKEND_ID else 0.0
 
     def _forget_owner(self) -> None:
         self._observed_runner_job_id = None
@@ -532,21 +557,25 @@ class SystemWatchdogV2:
         now: float,
         owner_job_id: str | None,
     ) -> tuple[object | None, float | None]:
-        """Track only meaningful updates for the job the runner actually owns."""
+        """Track only meaningful updates for the job the runner actually owns.
 
-        if owner_job_id is None:
-            self._observed_runner_job_id = None
-            self._last_runtime_progress_signature = None
-            self._last_runtime_progress_ts = None
+        A job's clock starts when it is first seen, so a pause (or another job) before it never counts. ``""`` stands
+        for a running queue row that the runner does not hold: just claimed, or not settled yet.
+        """
+
+        if owner_job_id is None and getattr(self.app, "job_service", None) is None:
+            self._forget_owner()
             return None, None
+        if self._observed_runner_job_id != (owner_job_id or ""):
+            self._observed_runner_job_id = owner_job_id or ""
+            self._last_runtime_progress_signature = None
+            self._last_runtime_progress_ts = now
+        if owner_job_id is None:
+            return None, self._last_runtime_progress_ts
 
         status = self._latest_runtime_status()
         status_job_id = getattr(status, "job_id", None)
         if not self._status_belongs_to_owner(status_job_id, owner_job_id):
-            if self._observed_runner_job_id != owner_job_id:
-                self._observed_runner_job_id = owner_job_id
-                self._last_runtime_progress_signature = None
-                self._last_runtime_progress_ts = None
             return None, self._last_runtime_progress_ts
 
         signature = (
@@ -557,11 +586,7 @@ class SystemWatchdogV2:
             getattr(status, "total_steps", None),
             getattr(status, "progress", None),
         )
-        if self._observed_runner_job_id != owner_job_id:
-            self._observed_runner_job_id = owner_job_id
-            self._last_runtime_progress_signature = signature
-            self._last_runtime_progress_ts = now
-        elif signature != self._last_runtime_progress_signature:
+        if signature != self._last_runtime_progress_signature:
             self._last_runtime_progress_signature = signature
             self._last_runtime_progress_ts = now
         return status, self._last_runtime_progress_ts

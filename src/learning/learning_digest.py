@@ -53,6 +53,7 @@ from src.learning.sitting_outcomes import SittingOutcome, describe, read_outcome
 from src.learning.stage_picks import StagePickReport, read_stage_picks
 from src.utils.checkpoint_identity import checkpoint_key
 from src.utils.experiment_snapshot_ref import SnapshotLookup
+from src.utils.part_times import part
 
 logger = logging.getLogger(__name__)
 
@@ -952,7 +953,8 @@ def load_digest(
                 publication = publication_service.evaluate(rating_log.rows, name, catalogs=catalogs)
                 favorite = favorites.get(publication.model.key)
             if next_actions_for is not None:
-                actions = next_actions_for(name)
+                with part("planner"):
+                    actions = next_actions_for(name)
         except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
             logger.warning("Controlled evidence unavailable for a model", exc_info=True)
             problems.append(
@@ -960,16 +962,20 @@ def load_digest(
             )
         models[key] = ModelEvidence(name, publication, favorite, actions)
 
+    with part("experiments"):
+        experiments = _load_experiments(experiments_root, records, problems)
+    with part("clip_pairs"):
+        clip_pairs = _load_clip_pairs(clip_pair_report, problems)
     return build_digest(
         DigestInputs(
             report=report,
             matched=rates.matched_model_rows(decisions, facts),
             stage_picks=read_stage_picks(records, read_snapshots, read_profiles=read_profiles),
-            experiments=_load_experiments(experiments_root, records, problems),
+            experiments=experiments,
             models=models,
             sitting_outcomes=_load_sitting_outcomes(records, problems),
             clip_reviews=_load_clip_reviews(records, problems),
-            clip_pairs=_load_clip_pairs(clip_pair_report, problems),
+            clip_pairs=clip_pairs,
             problems=tuple(problems),
         )
     )

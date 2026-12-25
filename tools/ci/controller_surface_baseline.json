@@ -35,7 +35,7 @@
     "src/pipeline/pipeline_runner.py": 2118,
     "src/queue/job_queue.py": 1571,
     "src/queue/job_repository.py": 1727,
-    "src/video/comfy_workflow_backend.py": 2092
+    "src/video/comfy_workflow_backend.py": 2087
   },
   "recorded_large_files": [
     "src/ai_assist/contracts.py",

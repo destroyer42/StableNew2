@@ -17,7 +17,6 @@ written appends nothing again.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import uuid
@@ -27,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from src.learning.learning_record import LearningRecord, LearningRecordWriter, evidence_file_lock
+from src.learning.record_store import rows_of_kind
 from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
@@ -205,23 +205,12 @@ def _stored(records_path: Path) -> Iterator[SavedClipRating]:
     """Every valid row, in file order. An unreadable file raises ``OSError``; a missing one is empty."""
 
     try:
-        handle = open(records_path, encoding="utf-8", errors="replace")  # noqa: SIM115 - closed below
-    except FileNotFoundError:
-        return
-    with handle:
-        for line in handle:
-            if RECORD_KIND not in line:
-                continue  # cheap prefilter: most lines are large image records that are never parsed
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            metadata = row.get("metadata") if isinstance(row, dict) else None
-            if not isinstance(metadata, dict) or metadata.get("record_kind") != RECORD_KIND:
-                continue
-            found = _saved(metadata.get(REVIEW_KEY))
+        for row in rows_of_kind(records_path, (RECORD_KIND,)):
+            found = _saved(row["metadata"].get(REVIEW_KEY))
             if found is not None:
                 yield found
+    except FileNotFoundError:
+        return
 
 
 def _of_bytes(records_path: Path, artifact_sha256: str) -> list[SavedClipRating]:

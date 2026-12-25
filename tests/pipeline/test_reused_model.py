@@ -166,7 +166,7 @@ def test_with_forge_or_automatic_the_forge_name_is_kept(engine: dict, setting: s
         (made_on_forge(prompt="a lantern <lora:glow:0.8>"), "takes no LoRA"),
         (made_on_forge(steps=8), "runs exactly 4 steps"),
         (made_on_forge(cfg_scale=3.5), "runs exactly CFG 1"),
-        (made_on_forge(width=832), "runs only these sizes"),
+        (made_on_forge(width=830), "size 830x1024 is not supported"),
         (made_on_forge(stage="img2img"), "cannot edit a picture"),
     ],
     ids=["9b", "lora", "steps", "cfg", "size", "edit"],

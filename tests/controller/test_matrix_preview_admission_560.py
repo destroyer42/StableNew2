@@ -22,6 +22,7 @@ from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from tests.controller.test_job_service_unit import FakeRunner
 from tests.helpers.app_controller_factory import make_test_app_controller
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.job_helpers import make_test_njr
 from tests.pipeline.test_prompt_pack_job_builder import (
     SequentialIdGenerator,
@@ -57,7 +58,7 @@ class Harness:
             job_builder=JobBuilderV2(time_fn=lambda: 1.0, id_fn=SequentialIdGenerator()),
             packs_dir=self.config_manager.packs_dir,
         )
-        self.repository = JobRepository(tmp_path / "jobs.sqlite3")
+        self.repository = closed_after_test(JobRepository(tmp_path / "jobs.sqlite3"))
         self.queue = JobQueue(repository=self.repository)
         self.service = JobService(self.queue, runner=FakeRunner(), require_normalized_records=True)
         self.app_state = AppStateV2()

@@ -11,6 +11,8 @@ import pytest
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends.comfy_image_graphs import (
     SAVE_NODE_ID,
+    SDXL_I2I,
+    SDXL_I2I_MASKED,
     SDXL_T2I,
     ComfyImageGraphError,
     SdxlGraphSlots,
@@ -45,10 +47,23 @@ def test_sampler_and_scheduler_map_to_comfy_ids_and_record_the_approximations() 
     assert any("euler_ancestral" in item for item in mapped.approximations)
 
 
-def test_automatic_scheduler_is_the_explicit_closest_value_and_is_recorded() -> None:
-    mapped = map_sampling("DPM++ 2M", "Automatic")
-    assert (mapped.sampler, mapped.scheduler) == ("dpmpp_2m", "normal")
-    assert any("Automatic" in item for item in mapped.approximations)
+@pytest.mark.parametrize(
+    ("sampler", "scheduler"),
+    [
+        ("DPM++ 2M", "karras"), ("DPM++ SDE", "karras"), ("DPM2", "karras"), ("DPM++ 2M SDE", "exponential"),
+        ("DPM++ 3M SDE", "exponential"), ("Euler a", "normal"), ("Euler", "normal"), ("UniPC", "normal"),
+    ],
+)  # fmt: skip
+def test_automatic_scheduler_is_the_samplers_own_default_in_forge(
+    sampler: str, scheduler: str
+) -> None:
+    mapped = map_sampling(sampler, "Automatic")
+    assert mapped.scheduler == scheduler
+    assert f"scheduler 'Automatic' -> {scheduler!r}" in mapped.approximations
+
+
+def test_an_explicit_scheduler_wins_over_the_samplers_default() -> None:
+    assert map_sampling("DPM++ 2M", "Normal").scheduler == "normal"
 
 
 def test_a1111_combined_sampler_names_carry_their_scheduler_and_conflicts_are_refused() -> None:
@@ -217,6 +232,19 @@ def test_the_graph_template_is_pinned_and_covers_every_node_class() -> None:
     assert (
         SDXL_T2I.template_sha256 == SDXL_T2I.template_sha256 and len(SDXL_T2I.template_sha256) == 64
     )
+
+
+@pytest.mark.parametrize(("skip", "layer"), [(1, -2), (2, -2), (3, -3), (12, -12)])
+def test_no_graph_asks_sdxl_for_the_last_clip_layer(skip: int, layer: int) -> None:
+    """Some checkpoints store that layer as NaN, which paints black; SDXL never uses it."""
+
+    for graph, extra in (
+        (SDXL_T2I, {}),
+        (SDXL_I2I, {"input_image": "in.png"}),
+        (SDXL_I2I_MASKED, {"input_image": "in.png", "mask_image": "mask.png"}),
+    ):
+        built = graph.build(_slots(clip_skip=skip, **extra))
+        assert built["3"]["inputs"]["stop_at_clip_layer"] == layer
 
 
 def test_the_graph_wires_loras_clip_skip_and_the_optional_vae() -> None:

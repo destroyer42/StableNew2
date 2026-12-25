@@ -3,8 +3,10 @@
 // bounds and what is left out are the PC's "picture_loras" section; the PC checks every LoRA again before it queues.
 // Without the section (an older PC or gateway) nothing is drawn, and tags are typed as before.
 
+import { bus } from "./bus.js";
 import { refreshSection, section } from "./catalog.js";
 import { el } from "./dom.js";
+import { loraLabels } from "./loralabels.js";
 
 const SECTION = "picture_loras";
 const TAG = /<\s*(?:lora|lyco)\s*:\s*([^<>:]+?)\s*:\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*>/gi;
@@ -153,8 +155,16 @@ export function loraPicker(box, target) {
   }
 
   box.addEventListener("input", () => !writing && draw());
-  node.append(chosen, said, add);
+  node.append(chosen, said, add, loraLabels());
   draw();
+  // A LoRA that got its label is in the lists of the models it fits from then on.
+  const relisted = (name) => {
+    if (!node.isConnected) return bus.off("catalog:changed", relisted);
+    if (name !== SECTION) return;
+    drawn = null;
+    draw();
+  };
+  bus.on("catalog:changed", relisted);
   refreshSection(SECTION)
     .then(() => {
       drawn = null;

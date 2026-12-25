@@ -81,6 +81,7 @@ PAGE_LIMIT = 500
 #: ``character_set`` (CHAR-TRAIN-3B2): the ``character_set`` section, and the control's acts ``missing`` and ``export``.
 #: ``character_reference`` (CTW-2): the ``character_reference`` section and control.
 #: ``character_angles`` (CTW-3): the ``character_angles`` section and control.
+#: ``lora_labels`` (LORA-LABEL-IN-APP): the ``lora_labels`` section and control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
@@ -147,6 +148,7 @@ PAGE_LIMIT = 500
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
+#: ``pack_size_offer`` (KLEIN-COMFY-SIZES): a mark's ``size_offer`` (the nearest size the model makes).
 #: ``pack_words`` (PMF-5): the ``pack_words_save`` control and the ``pack_sections`` and ``pack_words`` sections (a
 #: pack's own words for a model family, read and saved from the phone).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
@@ -155,6 +157,7 @@ PAGE_LIMIT = 500
 #: ``pc_runs`` (PHONE-NOTIFY): ``pc_status.runs``, when the PC's last run finished.
 #: ``picture_loras`` (PHONE-LORA-PICKER): the ``picture_loras`` section (the LoRAs that fit each checkpoint).
 #: ``rating_outlook`` (TO-RATE-FLOW): ``/sync/v1/rating-outlook``, why the phone has nothing to rate.
+#: ``rating_history`` (TO-RATE-HISTORY): ``/sync/v1/rating-history``, the PC's list of every set it ever sent.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024

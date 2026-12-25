@@ -253,6 +253,7 @@
     "base_negative_prompt": "negative",
     "base_prompt": "baseline",
     "direct_queue_preview": {
+      "backend_options": null,
       "default_source_label": "built-in defaults",
       "effective_model": "sdxl",
       "fallback_source_label": "staged curation queue baseline",

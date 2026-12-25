@@ -1525,6 +1525,9 @@
   "services/review_gateway/review_gateway/static/core/kit/page.js": {
    "phone text demoSheet": "The page that shows the building blocks; nothing is set there"
   },
+  "services/review_gateway/review_gateway/static/core/loralabels.js": {
+   "phone search Find a LoRA to label": "A search box; its list shows at once what it does"
+  },
   "services/review_gateway/review_gateway/static/core/lorapicker.js": {
    "phone search Find a LoRA": "A search box; its list shows at once what it does"
   },
@@ -1536,6 +1539,9 @@
   },
   "services/review_gateway/review_gateway/static/features/models/screen.js": {
    "phone search find": "A search box; its list shows at once what it does"
+  },
+  "services/review_gateway/review_gateway/static/features/rating/history.js": {
+   "phone search rating.history_find": "A search box; its list shows at once what it does"
   },
   "src/gui/batch_model_picker.py": {
    "Entry search_var": "A search box; its list shows at once what it does"
@@ -1564,6 +1570,9 @@
    "Checkbutton geometry": "A tick box whose caption names the saved setting it applies",
    "Checkbutton negative_prompt": "A tick box whose caption names the saved setting it applies",
    "Checkbutton prompt": "A tick box whose caption names the saved setting it applies"
+  },
+  "src/gui/views/rating_history_window.py": {
+   "Entry search_var": "A search box; its list shows at once what it does"
   },
   "src/gui/views/recipes_tab_v2.py": {
    "Entry find_var": "A search box; its list shows at once what it does"

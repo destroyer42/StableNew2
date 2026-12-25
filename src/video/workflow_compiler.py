@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -99,6 +100,27 @@ def _require_text_prompts(spec: WorkflowSpec, request: VideoExecutionRequest) ->
             )
 
 
+def _drop_absent_optional_nodes(
+    prompt: dict[str, Any], optional_nodes: Mapping[str, str], compiled_inputs: Mapping[str, Any]
+) -> dict[str, Any]:
+    """A spec's ``optional_prompt_nodes`` ({input name: node id}) leave the graph, with every link to them, when the
+    job gave no such input (VIDEO-05A: the loader of an optional file)."""
+
+    absent = {node_id for name, node_id in optional_nodes.items() if name not in compiled_inputs}
+    return {
+        node_id: {
+            **node,
+            "inputs": {
+                name: value
+                for name, value in node["inputs"].items()
+                if not (isinstance(value, list) and value and value[0] in absent)
+            },
+        }
+        for node_id, node in prompt.items()
+        if node_id not in absent
+    }
+
+
 class WorkflowCompiler:
     def compile(
         self,
@@ -170,6 +192,11 @@ class WorkflowCompiler:
                 },
             )
 
+        optional_nodes = payload.get("optional_prompt_nodes")
+        if optional_nodes:
+            payload["prompt"] = _drop_absent_optional_nodes(
+                payload.get("prompt") or {}, optional_nodes, compiled_inputs
+            )
         # WAN-LORA: the job's frozen helper slots, chained after the fixed speed LoRAs.  Absent, nothing changes.
         helpers = (request.stage_config or {}).get(HELPER_LORAS_KEY)
         if helpers:

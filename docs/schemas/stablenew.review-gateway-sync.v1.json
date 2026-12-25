@@ -1805,6 +1805,9 @@
                 "character_plan": {
                   "$ref": "#/$defs/control_result_character_plan"
                 },
+                "lora_labels": {
+                  "$ref": "#/$defs/control_result_lora_labels"
+                },
                 "motion_scene_save": {
                   "$ref": "#/$defs/control_result_motion_scene_save"
                 },
@@ -3133,6 +3136,7 @@
         "character_pictures",
         "character_reference",
         "character_plan",
+        "lora_labels",
         "motion_scene_save",
         "pack_words_save",
         "file_upload",
@@ -6540,6 +6544,27 @@
           "if": {
             "properties": {
               "control": {
+                "const": "lora_labels"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_lora_labels"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "motion_scene_save"
               }
             }
@@ -9277,7 +9302,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|face_match|face_models|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|face_match|face_models|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -12331,6 +12356,253 @@
         }
       }
     },
+    "section_body_lora_labels": {
+      "description": "LORA-LABEL-IN-APP: the model each LoRA on the PC is labelled for; the ones without a label come first. label is the label and where it came from, in the PC's words. suggestion is a family the PC read from the file itself, for the owner to confirm (empty: none), and why says what it was read from. running, done and total are the look-up's progress; text is its last sentence. not_listed counts the LoRAs left out for size. A LoRA hidden by the PC's SFW mode is not listed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "families",
+        "loras",
+        "not_listed",
+        "about",
+        "running",
+        "text",
+        "done",
+        "total"
+      ],
+      "properties": {
+        "families": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,31}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "loras": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "family",
+              "label",
+              "missing",
+              "suggestion",
+              "why"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "family": {
+                "type": "string",
+                "pattern": "^([a-z][a-z0-9_]{1,31})?$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "missing": {
+                "type": "boolean"
+              },
+              "suggestion": {
+                "type": "string",
+                "pattern": "^([a-z][a-z0-9_]{1,31})?$"
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "not_listed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "control_params_lora_labels": {
+      "description": "LORA-LABEL-IN-APP: look_up asks the PC to look up the LoRAs without a label, stop ends that, and set names the model of one LoRA. lora and family are ids from the section, sent with set only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "look_up",
+            "stop",
+            "set"
+          ]
+        },
+        "lora": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "act"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "const": "set"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "lora",
+              "family"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "lora"
+                  ]
+                },
+                {
+                  "required": [
+                    "family"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_lora_labels": {
+      "description": "What happened, or, on a refusal, why, in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 400
+        }
+      }
+    },
     "section_body_model_pages": {
       "description": "MODEL-PAGE: what the PC knows about each picture model, read only. 'model_pages' is the head: copy (which reading this is; empty when there is none yet), state (reading, ready or failed), pages (how many model_pages/<n> hold it), count (how many models) and problems (sources that could not be read). A page has the same copy and its models. An answer says not known, known or clash, and each fact its source, its day and what it is about. No path, hash or prompt text is in it.",
       "type": "object",
@@ -12754,7 +13026,7 @@
       }
     },
     "pack_fit_mark": {
-      "description": "PMF-1: one pack's mark for one model family.",
+      "description": "PMF-1: one pack's mark for one model family. size_offer (KLEIN-COMFY-SIZES, only to a gateway with pack_size_offer): the pack's own size and the nearest one the model makes, [width, height] each, when the size is all that stops the pack. An offer: a run keeps the pack's size unless the owner chooses this one.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -12802,6 +13074,36 @@
           "items": {
             "type": "string",
             "maxLength": 160
+          }
+        },
+        "size_offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "asked",
+            "use"
+          ],
+          "properties": {
+            "asked": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            },
+            "use": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            }
           }
         }
       }
@@ -13545,6 +13847,80 @@
         },
         "allowed": {
           "type": "boolean"
+        }
+      }
+    },
+    "rating_history": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/rating-history): rows of the PC's list of sent sets, new or changed ones. The gateway keeps them past its clean-up of finished sets and answers how many it holds; no rows only asks that. No pictures and no paths.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "rows"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_history"
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "task_id",
+              "title",
+              "sent_at",
+              "answered_at",
+              "items",
+              "status",
+              "outcome"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sent_at": {
+                "type": "string",
+                "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+              },
+              "answered_at": {
+                "description": "Empty when it was not answered.",
+                "type": "string",
+                "pattern": "^(20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$"
+              },
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "status": {
+                "description": "outcome: somebody wrote what came of it. unread: answered, nobody has read it. read: read, with nothing written.",
+                "enum": [
+                  "open",
+                  "unread",
+                  "read",
+                  "outcome"
+                ]
+              },
+              "outcome": {
+                "description": "What came of it, in one sentence; empty when nobody wrote it.",
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
         }
       }
     },

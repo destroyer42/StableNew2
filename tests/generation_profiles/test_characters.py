@@ -260,3 +260,10 @@ def test_an_approved_angle_is_copied_by_content_and_a_changed_file_is_not(
     source.unlink()
     assert shelf.keep_view(*given) is None
     assert shelf.view_path(made.character_id, view).is_file()
+
+
+def test_characters_are_listed_in_the_pickers_order(shelf: CharacterShelf) -> None:
+    for name in ("mira 10", "Zed", "Mira 2", "anna"):
+        shelf.create(name=name)
+
+    assert [one.name for one in shelf.list_latest()] == ["anna", "Mira 2", "mira 10", "Zed"]

@@ -36,12 +36,13 @@ from src.utils.image_metadata import (
 )
 from tests.controller.test_background_task_coordinator_v2 import _ThreadRegistryStub
 from tests.helpers.app_controller_factory import make_test_app_controller
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.njr_factory import make_pipeline_njr
 
 
 @pytest.fixture
 def workflow(tk_root, tmp_path, monkeypatch):
-    repository = JobRepository(tmp_path / "jobs.sqlite3")
+    repository = closed_after_test(JobRepository(tmp_path / "jobs.sqlite3"))
     service = JobService(JobQueue(repository=repository))
     assert not service.auto_run_enabled
     monkeypatch.setattr(service.runner, "start", lambda: pytest.fail("Runtime start prohibited"))

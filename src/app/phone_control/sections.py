@@ -11,7 +11,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -39,7 +39,7 @@ from src.app.review_gateway_protocol import (
     utc_text,
 )
 from src.app.review_gateway_settings import SETTINGS, descriptors
-from src.utils import LogContext, log_with_ctx
+from src.utils import LogContext, log_with_ctx, part_times
 from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
@@ -247,16 +247,24 @@ class SectionPublisher:
             self._built[index] = now
             started = self._timer()
             sections: tuple[Section, ...] = ()
-            try:
-                sections = tuple(source.build())
-            except Exception as error:  # noqa: BLE001 - the phone's choices never stop its decisions
-                log.warning("A phone catalog section could not be built (%s)", type(error).__name__)
-            self._note_slow(source, sections, self._timer() - started)
+            with part_times.collect() as parts:
+                try:
+                    sections = tuple(source.build())
+                except Exception as error:  # noqa: BLE001 - the phone's choices never stop its decisions
+                    log.warning(
+                        "A phone catalog section could not be built (%s)", type(error).__name__
+                    )
+            self._note_slow(source, sections, self._timer() - started, parts)
             for section in sections:
                 self._send(client, section, now)
 
     @staticmethod
-    def _note_slow(source: SectionSource, sections: Sequence[Section], seconds: float) -> None:
+    def _note_slow(
+        source: SectionSource,
+        sections: Sequence[Section],
+        seconds: float,
+        parts: Mapping[str, float],
+    ) -> None:
         if seconds < SLOW_BUILD_SECONDS:
             return
         # Named by what it built (``packs``, ``lanes``); a source that failed, by the module that made it.
@@ -270,6 +278,12 @@ class SectionPublisher:
                 "event": "phone_section_slow",
                 "section_source": name,
                 "seconds": round(seconds, 1),
+                # PC-LEARNED-PARSE: the parts the source named, so the log says which one is slow.
+                **(
+                    {"parts": {name: round(took, 1) for name, took in parts.items()}}
+                    if parts
+                    else {}
+                ),
             },
         )
 

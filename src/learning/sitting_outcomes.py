@@ -18,7 +18,6 @@ changes no setting.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -35,6 +34,7 @@ from src.learning.learning_record import (
     LearningRecordWriter,
     evidence_file_lock,
 )
+from src.learning.record_store import rows_of_kind
 from src.video.video_eval_rating_task import RatingSpec, sitting_outcome
 
 log = logging.getLogger(__name__)
@@ -164,18 +164,9 @@ def read_outcomes(records_path: str | os.PathLike[str]) -> tuple[SittingOutcome,
     path = Path(records_path)
     if not path.is_file():
         return ()
-    found = []
-    with evidence_file_lock(path), open(path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if SITTING_OUTCOME_KIND not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(row, Mapping) and (parsed := _parse(row)) is not None:
-                found.append(parsed)
-    return tuple(found)
+    with evidence_file_lock(path):
+        rows = rows_of_kind(path, (SITTING_OUTCOME_KIND,))
+        return tuple(parsed for row in rows if (parsed := _parse(row)) is not None)
 
 
 # -- the act ------------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """KLEIN-COMFY-1: the immutable FLUX.2 Klein 4B FP8 profile on the managed ComfyUI; pure intent contracts.
 
 The same model, files and locked recipe as the Forge profile (``forge_klein_profile``: 4 steps, CFG 1, Euler, Beta, no
-negative prompt, the two qualified sizes), run through StableNew's managed ComfyUI (the ``comfyui`` image backend). Forge
+negative prompt), run through StableNew's managed ComfyUI (the ``comfyui`` image backend). Forge
 stays the default and the fallback: Comfy is opt-in through its own model identity (``KLEIN_COMFY_MODEL_NAME``), which the
 model list offers beside the Forge checkpoint when the Comfy files are in place. The identity is not a file: the loader
 reads the Forge profile's real file (``diffusion_model.filename``) from the Comfy model folders.
@@ -20,6 +20,10 @@ only by an explicit ``version: 3`` reference, until its pictures have been compa
 
 Version 4 (COMFY-KLEIN-EDIT part 2) is version 3 plus the edit of one picture, with an optional second reference picture
 (``comfy_klein_edit``). Again only by an explicit reference: an edit that does not ask for ComfyUI stays on Forge.
+
+Versions 5 and 6 (KLEIN-COMFY-SIZES) are versions 2 and 4 with any size FLUX.2 takes (``KLEIN_SIZE_RANGE``, which cites the
+maker) instead of only the two qualified ones. They send the same graphs, so they keep those graph versions. A model
+selection freezes version 5 and an explicit edit version 6; versions 1 to 4 keep their two sizes.
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -45,12 +49,15 @@ from src.image_backends.forge_klein_profile import (
     EDIT_STAGE_CHAIN,
     KLEIN_PROFILE_V1,
     KLEIN_PROFILE_V2,
+    KLEIN_PROFILE_V3,
+    KLEIN_SIZE_RANGE,
     MODE_SINGLE_REFERENCE_EDIT,
     KleinProfileError,
     _model_key,
     is_klein_transformer_name,
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 KLEIN_COMFY_FAMILY = "flux2_klein_comfy"
 KLEIN_COMFY_PROFILE_ID = "flux2_klein_4b_fp8_comfy"
@@ -130,8 +137,8 @@ class KleinComfyProfile:
         history_timeout_seconds=600.0,
     )
     structural_transformer: bool = False
-    #: Only the two qualified sizes are admitted.
-    size_range: None = None
+    #: Sizes beyond ``geometries``; ``None`` admits only those.
+    size_range: SizeRange | None = None
     #: How a negative prompt is applied; ``None`` refuses one (CFG 1 alone has no negative branch).
     nag: NagSettings | None = None
 
@@ -194,16 +201,21 @@ KLEIN_COMFY_PROFILE_V4 = replace(
     modes=("txt2img", MODE_SINGLE_REFERENCE_EDIT, "two_reference_edit"),
     max_references=2,
 )
-KLEIN_COMFY_EDIT_PROFILE = KLEIN_COMFY_PROFILE_V4
+#: KLEIN-COMFY-SIZES: V2 and V4 with the sizes FLUX.2 takes. The graphs are the same (the size is one of their values).
+KLEIN_COMFY_PROFILE_V5 = replace(KLEIN_COMFY_PROFILE_V2, version=5, size_range=KLEIN_SIZE_RANGE)
+KLEIN_COMFY_PROFILE_V6 = replace(KLEIN_COMFY_PROFILE_V4, version=6, size_range=KLEIN_SIZE_RANGE)
+KLEIN_COMFY_EDIT_PROFILE = KLEIN_COMFY_PROFILE_V6
 KLEIN_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
 KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V1,
     KLEIN_COMFY_PROFILE_V2,
     KLEIN_COMFY_PROFILE_V3,
     KLEIN_COMFY_PROFILE_V4,
+    KLEIN_COMFY_PROFILE_V5,
+    KLEIN_COMFY_PROFILE_V6,
 )
-#: What selecting the model freezes. Not the newest: V3 and V4 need an explicit reference until their checks pass.
-LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V2
+#: What selecting the model freezes. Not the newest: V3, V4 and V6 need an explicit reference until their checks pass.
+LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V5
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
 }
@@ -228,7 +240,7 @@ def klein_comfy_twin(model_name: str | None, reference: Any) -> KleinComfyProfil
 
     if not is_klein_transformer_name(model_name) or not isinstance(reference, Mapping):
         return None
-    forge = (KLEIN_PROFILE_V1.reference(), KLEIN_PROFILE_V2.reference())
+    forge = tuple(p.reference() for p in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2, KLEIN_PROFILE_V3))
     return LATEST_KLEIN_COMFY_PROFILE if dict(reference) in forge else None
 
 
@@ -348,9 +360,14 @@ def validate_klein_comfy_config(
         if vae is not None and str(vae).strip().lower() not in _NO_VAE:
             raise KleinComfyProfileError(f"{name} takes no VAE choice (it loads its own)")
     width, height = config.get("width"), config.get("height")
-    if width is not None and height is not None and (width, height) not in profile.geometries:
-        sizes = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        raise KleinComfyProfileError(f"{name} runs only these sizes: {sizes}")
+    if width is not None and height is not None:
+        _check_size(profile, width, height)
+
+
+def _check_size(profile: KleinComfyProfile, width: Any, height: Any) -> None:
+    if not size_allowed(profile.geometries, profile.size_range, width, height):
+        reason = size_refusal(profile.geometries, profile.size_range, width, height)
+        raise KleinComfyProfileError(f"{profile.display_name}: {reason}")
 
 
 def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> None:
@@ -443,9 +460,7 @@ def resolve_klein_comfy_plan(
         raise KleinComfyProfileError(f"{profile.display_name} makes one image per job")
     if width is None and height is None:
         width, height = profile.geometries[0]
-    if (width, height) not in profile.geometries:
-        sizes = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        raise KleinComfyProfileError(f"{profile.display_name} runs only these sizes: {sizes}")
+    _check_size(profile, width, height)
     requested = seed if type(seed) is int and not isinstance(seed, bool) else None
     if requested is not None and not 0 <= requested <= _MAX_SEED:
         if requested != -1:
@@ -467,6 +482,8 @@ __all__ = [
     "KLEIN_COMFY_PROFILE_V2",
     "KLEIN_COMFY_PROFILE_V3",
     "KLEIN_COMFY_PROFILE_V4",
+    "KLEIN_COMFY_PROFILE_V5",
+    "KLEIN_COMFY_PROFILE_V6",
     "KLEIN_EDIT_STAGES",
     "LATEST_KLEIN_COMFY_PROFILE",
     "NAG_MAX_TEXT_CHARS",

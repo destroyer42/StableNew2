@@ -480,7 +480,7 @@ def test_comfyui_fixed_translates_a_klein_prompt_pack_job(
     [
         ({"model": "flux-2-klein-9b-fp8.safetensors"}, "no ComfyUI version"),
         ({"model": "flux-2-klein-4b-fp8-mine.safetensors"}, "no ComfyUI version"),
-        ({"model": KLEIN, "width": 640, "height": 640}, "sizes"),
+        ({"model": KLEIN, "width": 650, "height": 650}, "size 650x650 is not supported"),
         ({"model": KLEIN, "prompt": "a cat <lora:detail:0.8>"}, "LoRA"),
     ],
 )

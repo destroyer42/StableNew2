@@ -103,15 +103,15 @@ def test_the_start_step_is_the_one_forge_uses(steps: int, denoise: float, start:
     assert img2img_start_step(steps, denoise) == start
 
 
-def test_the_graphs_are_pinned_and_the_txt2img_graphs_did_not_change() -> None:
+def test_the_graphs_are_pinned() -> None:
     assert {
         graph.graph_id: graph.template_sha256
         for graph in (SDXL_T2I, SDXL_T2I_VARIATION, SDXL_I2I, SDXL_I2I_VARIATION)
     } == {
-        "sdxl_t2i": "c73ca7c5b4a393316321fdad910b0ae66998d85b5fdd5ed0c5647731b28939ee",
-        "sdxl_t2i_variation": "e60aa05b90e3f0c2530197ccd51fe41bddd649ad900ac8538b47dbbe65d27217",
-        "sdxl_i2i": "1fa834666adc3dacb692eb9094311bdd12255800ee880dee1355e631ce7e203e",
-        "sdxl_i2i_variation": "2bb73a1243790e57ce849691b23b9cd2f89424b8eb8ebf88ecee1d1d4f8b61f2",
+        "sdxl_t2i": "a6cf317bc4f121fb426fb0e8ace06b041e353b1ba3937e84b01e16074f922e91",
+        "sdxl_t2i_variation": "83eb0da9c8b45e48d0a476752c4682d611cc7754c66c08218da98f790e947d17",
+        "sdxl_i2i": "7bd0034f0c98e4e189e3f521013f6de91df9e99a46749dd1208d65a5158e9e6c",
+        "sdxl_i2i_variation": "7c455e7c9af90f707293ead013a47b4b6495782515bb72d70463cbf8eecab7bc",
     }
 
 
@@ -188,7 +188,8 @@ def test_img2img_runs_and_the_record_keeps_what_was_sampled(tmp_path: Path) -> N
     sha = hashlib.sha256(picture.read_bytes()).hexdigest()
     assert client.uploads == [(f"stablenew_sdxl_{sha[:32]}.png", sha)]
     assert graph["40"]["inputs"]["image"] == client.uploads[0][0]
-    assert graph["3"]["inputs"]["stop_at_clip_layer"] == -1
+    # The job asks for CLIP skip 1; for SDXL that is the last layer but one, as in Forge.
+    assert graph["3"]["inputs"]["stop_at_clip_layer"] == -2
     manifest = json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))
     record = manifest["comfy_sdxl"]
     assert manifest["stage"] == "img2img" and manifest["seed"] == 1234

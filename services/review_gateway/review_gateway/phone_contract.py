@@ -67,6 +67,7 @@ PHONE_CONTROLS = frozenset(
         "character_pictures",
         "character_reference",
         "character_plan",
+        "lora_labels",
         "motion_scene_save",
         "pack_words_save",
         "file_upload",
@@ -116,6 +117,7 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|face_match"
     r"|face_models"
+    r"|lora_labels"
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
     r"|motion_scenes"
@@ -238,9 +240,11 @@ FEATURES = (
     "start_picture",
     "clip_again_engine",
     "lane_item_note",
+    "lora_labels",
     "model_pages",
     "motion_scene",
     "pack_fit",
+    "pack_size_offer",
     "pack_settings",
     "pack_words",
     "paint_part",
@@ -253,6 +257,7 @@ FEATURES = (
     "queue_mac_hold",
     "queue_running_jobs",
     "queue_two_slots",
+    "rating_history",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",

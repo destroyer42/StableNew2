@@ -28,7 +28,7 @@ from src.image_backends.sdxl_target import (
 )
 from src.pipeline.adetailer_contract import split_detectors
 from src.pipeline.image_edit_inputs import KEY as FROZEN_EDIT_KEY
-from src.pipeline.image_engine_choice import followup_engine_id
+from src.pipeline.image_engine_choice import picture_work_engine
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.review.findings import (
     Action,
@@ -50,6 +50,8 @@ class CorrectionTarget:
     width: int | None
     height: int | None
     inherited_mask: bool
+    #: Why no engine can run this stage on an existing picture of this model ("" when one can).
+    engine_refusal: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +97,8 @@ def resolve_target(
         or ""
     )
     options = normalize_image_backend_options(config.get("backend_options"), model_name=model)
-    backend = followup_engine_id(options, model, (stage,))  # where the compile will send it
+    # where the compile will send it, or why it will refuse
+    backend, refusal = picture_work_engine(model, (stage,), options)
     try:
         stages = capabilities_for(backend).stage_types
     except KeyError:
@@ -119,6 +122,7 @@ def resolve_target(
         width if type(width) is int else None,
         height if type(height) is int else None,
         inherited_mask,
+        refusal.explain() if refusal is not None else "",
     )
 
 
@@ -184,11 +188,12 @@ def unavailable_rework(
         return "", ()
     target = resolve_target(baseline, {}, "adetailer", family_lookup=family_lookup)
     refused: tuple[str, ...] = ()
-    if not target_verdict(Action.FACE, target).allowed:
+    if target.engine_refusal or not target_verdict(Action.FACE, target).allowed:
         refused += _ADETAILER_ACTIONS
+    target = resolve_target(baseline, {}, "img2img", family_lookup=family_lookup)
     for masked, action in ((True, _MASKED_IMG2IMG_ACTION), (False, _PLAIN_IMG2IMG_ACTION)):
         request = OperationRequest(("img2img",), target.backend, input_image_count=1, masked=masked)
-        if not assess_operation(target.policy, request).ready:
+        if target.engine_refusal or not assess_operation(target.policy, request).ready:
             refused += (action,)
     return str(target.policy.family or "other"), refused
 
@@ -202,6 +207,8 @@ def target_refusal(
 ) -> str:
     """Use supplied resource and registry evidence without probing or changing a backend."""
 
+    if target.engine_refusal:
+        return target.engine_refusal
     stage = "adetailer" if action in (Action.FACE, Action.HANDS) else "img2img"
     size = (source_size or (None, None)) if action is Action.MASK else (target.width, target.height)
     assessment = assess_operation(

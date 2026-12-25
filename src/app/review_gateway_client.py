@@ -55,6 +55,7 @@ ROUTES = {
     "rating_tasks": "/sync/v1/rating-tasks",
     "rating_media": "/sync/v1/rating-media/{sha256}",
     "rating_submissions": "/sync/v1/rating-submissions",
+    "rating_history": "/sync/v1/rating-history",
     "rating_outlook": "/sync/v1/rating-outlook",
     "rating_acknowledgements": "/sync/v1/rating-acknowledgements",
     "withdrawals": "/sync/v1/withdrawals",
@@ -709,6 +710,19 @@ class GatewayClient:
         )
         if response.status not in (404, 405, 422):
             self._require(response, 200)
+
+    def post_rating_history(self, rows: Sequence[Mapping[str, Any]]) -> int | None:
+        """Rows of the PC's list of sent sets. How many the gateway now holds; ``None`` when it does not take them."""
+
+        response = self._post(
+            "rating_history",
+            {"schema_version": SCHEMA_VERSION, "type": "rating_history", "rows": list(rows)},
+        )
+        if response.status in (404, 405, 422):
+            return None
+        answer = self._json(self._require(response, 200))
+        held = answer.get("held") if isinstance(answer, dict) else None
+        return held if isinstance(held, int) else None
 
     def rating_submissions(self) -> tuple[list[Any], int | None]:
         """Submitted ratings waiting for this PC (each is checked again by the caller), and how many wait in all.
