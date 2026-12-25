@@ -428,7 +428,9 @@ def test_a_recipe_becomes_one_txt2img_job_with_the_profile_settings(inbox) -> No
 
     def find(recipe: str, revision: int) -> Any:
         asked.append((recipe, revision))
-        return profile()
+        saved = profile()
+        saved.phone_values = {}  # a denoise has no place in a new picture
+        return saved
 
     planner = ImageRecipePlanner(find, lambda: ["juggernaut.safetensors"])
     (record,) = planner.plan(batch, 0, batch.intents[0])

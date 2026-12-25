@@ -32,6 +32,7 @@ from src.app.batch_inbox.image_edits import (
     with_conditioning,
 )
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
+from src.app.batch_inbox.recipe_carried import check_carried
 from src.app.batch_inbox.schema import (
     CONTINUE_FIELD,
     OWNER_PLAN,
@@ -41,7 +42,7 @@ from src.app.batch_inbox.schema import (
     VideoWorkflowIntent,
 )
 from src.conditioning.controlnet import SLOT_FIELD
-from src.generation_profiles.contract import IDENTITY_EXACT
+from src.generation_profiles.contract import IDENTITY_EXACT, RECIPE_FLOW_SHIFT
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
 from src.pipeline.policy_warnings import (
@@ -513,7 +514,8 @@ _PROFILE_SETTINGS = ("sampler_name", "scheduler", "steps", "cfg_scale", "width",
 class ImageRecipePlanner:
     """The operator's Custom profile as a txt2img job (``build_cli_njr``), or img2img from ``source``.
 
-    A recipe saved for an exact profile runs that profile version or is refused (``exact_recipe``).
+    A recipe saved for an exact profile runs that profile version or is refused (``exact_recipe``).  Either way the
+    built job holds every setting the recipe and the intent name, or it is refused (``recipe_carried``).
 
     ``find_profile(recipe, revision)`` returns the ``GenerationProfile`` or ``None``; ``offered_models()`` the models
     the backend offers (``None`` while unknown). A profile model that is not offered is ``model_missing``.
@@ -546,10 +548,12 @@ class ImageRecipePlanner:
         if intent.height is not None:
             settings["height"] = intent.height
         if getattr(profile.model, "kind", "") != IDENTITY_EXACT:
-            return [self._build(intent, profile, self._model_name(profile, index), settings)]
-        exact = resolve_exact_recipe(profile, intent, index, settings, self._offered_models)
-        record = self._build(intent, profile, exact.model, exact.settings)
-        exact.confirm(record)
+            record = self._build(intent, profile, self._model_name(profile, index), settings)
+        else:
+            exact = resolve_exact_recipe(profile, intent, index, settings, self._offered_models)
+            record = self._build(intent, profile, exact.model, exact.settings)
+            exact.confirm(record)
+        check_carried(profile, intent, record)
         return [record]
 
     def _build(
@@ -573,6 +577,8 @@ class ImageRecipePlanner:
             "seed": seed,
             "negative_prompt": intent.negative_prompt,
         }
+        if (shift := getattr(profile, "flow_shift", None)) is not None:
+            txt2img[RECIPE_FLOW_SHIFT] = shift
         evidence: dict[str, Any] | None = None
         if intent.controlnet is not None:
             require_controlnet_model(intent.controlnet, self._controlnet_folder())
