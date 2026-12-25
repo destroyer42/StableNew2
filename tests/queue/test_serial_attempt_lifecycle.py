@@ -108,9 +108,15 @@ def test_disabled_and_claimed_job_required(setup):
             ),
         )
     assert repo.get_job_model(identity.job_id).execution_metadata.serial_attempt is None
-    queue.claim_next_job()
+    assert (
+        queue.claim_next_job() is None
+    )  # until its attempt begins, the offline fixture counts as this PC's
+    with repo.transaction() as connection:
+        connection.execute(
+            "UPDATE jobs SET status = 'running', njr_snapshot = '{}' WHERE job_id = 'second'"
+        )
     with pytest.raises(AttemptConflict, match="Another job"):
-        begin_attempt(repo, identity)
+        begin_attempt(repo, identity)  # a running row whose worker cannot be read counts for both
 
 
 def test_dispatch_acknowledgement_and_stale_revision_fences(setup):
@@ -399,7 +405,10 @@ def test_attempt_reservation_races_local_claim_in_same_transaction_boundary(setu
 
         futures = [pool.submit(reserve), pool.submit(claim)]
         outcomes = [future.result(timeout=10) for future in futures]
-    assert sum(item is not None for item in outcomes) == 1
+        # This PC's claim gets in only once the first job is the Mac's, and never costs it the reservation.
+        assert outcomes[0] is not None and read_attempt(second, identity.job_id) == outcomes[0]
+        claimed = second.get_job_model("second").status == JobStatus.RUNNING
+        assert claimed is (outcomes[1] is not None)
 
 
 def test_reconnect_projection_works_with_read_only_repository(setup, tmp_path):

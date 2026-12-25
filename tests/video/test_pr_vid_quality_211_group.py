@@ -213,10 +213,11 @@ def test_distinct_states_for_pending_running_failed_cancelled_missing_and_comple
     good = tmp_path / "good.mp4"
     good.write_bytes(b"x")
     # A stays queued; B runs; C fails; D completes with an output that has since vanished.
-    job = repository.get_job_model(ids[1])
-    repository.transition_job(job, JobStatus.RUNNING)
+    # B is started last: one worker has at most one running job.
     finish(repository, ids[2], JobStatus.FAILED, error="CUDA out of memory")
     finish(repository, ids[3], JobStatus.COMPLETED, result=video_result(tmp_path / "gone.mp4"))
+    job = repository.get_job_model(ids[1])
+    repository.transition_job(job, JobStatus.RUNNING)
 
     states = _states(build_review_group(repository, ids[0]))
 

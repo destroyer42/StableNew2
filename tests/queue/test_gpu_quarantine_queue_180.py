@@ -78,6 +78,7 @@ def test_release_restores_priority_then_fifo_order(repository):
     claimed = []
     while (job := queue.claim_next_job()) is not None:
         claimed.append(job.job_id)
+        queue.mark_completed(job.job_id)
     assert claimed == ["b", "a", "c", "d"]
 
 
