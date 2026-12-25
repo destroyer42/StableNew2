@@ -68,7 +68,9 @@ def test_the_button_opens_one_window(tk_root, monkeypatch, tmp_path) -> None:
     from src.gui.views import rating_history_window
     from src.gui.views.daily_ten_window import add_rating_buttons
 
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))  # Linux has none, and the history lies below it
+    monkeypatch.setenv(
+        "LOCALAPPDATA", str(tmp_path)
+    )  # Linux has none, and the history lies below it
     monkeypatch.setattr(rating_history_window, "rows", lambda folder: [_row(1)])
     tab: Any = ttk.Frame(tk_root)
     add_rating_buttons(tab, tab)
