@@ -2,7 +2,7 @@
 
 ``tests/fixtures/setting_sources_records.json`` holds what these cases compiled to before the source map existed. To
 make it again (only when a deliberate change of what runs has been agreed), run this file with the repository root as
-the working directory: ``python -m tests.helpers.setting_sources_cases <empty folder>``.
+the working directory and ``STABLENEW_SETTINGS_DIR`` set to an empty folder under the temporary folder: ``python -m tests.helpers.setting_sources_cases <empty folder>``.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from tests.generation_profiles.test_profile_service import (
     WORKING,
     _service,
 )
+from tests.helpers.own_settings import require_own_settings
 
 KLEIN = KLEIN_PROFILE_V1.transformer.filename
 ZIMAGE = ZIMAGE_PROFILE_V1.transformer.filename
@@ -304,6 +305,7 @@ def _records_of(world: World, root: Path) -> dict[str, list[Any]]:
 
 
 if __name__ == "__main__":
+    require_own_settings(Path(sys.argv[1]))
     text = json.dumps(all_records(Path(sys.argv[1])), sort_keys=True, separators=(",", ":"))
     BASELINE.write_text(text + "\n", encoding="utf-8", newline="\n")
     print(f"{BASELINE.name}: {len(text)} characters")
