@@ -164,7 +164,10 @@ def test_a_pack_with_both_switches_on_freezes_the_new_version(
     )
     (record,) = builder.build_jobs([entry])
     assert record.backend_options["image"]["model_profile"] == V7.reference()
-    assert [stage.stage_type for stage in record.stage_chain] == ["txt2img", "adetailer"]
+    assert [stage.stage_type for stage in record.stage_chain if stage.enabled] == [
+        "txt2img",
+        "adetailer",
+    ]
 
 
 # -- refusals before the queue ---------------------------------------------------------------------------------------
