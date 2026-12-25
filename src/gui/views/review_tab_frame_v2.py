@@ -52,6 +52,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     media_count_text,
     undo_rating_text,
 )
+from src.gui.views.review_clip_frame_v2 import show_without_metadata
 from src.gui.views.review_clip_rating_v2 import rate_shown_clip, refresh_rate_button
 from src.gui.views.review_clip_rules_v2 import (
     CLIP_METADATA_TEXT,
@@ -1717,10 +1718,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         self._apply_content_visibility_mode()
         self._refresh_prompt_diff()
         if not context.metadata_ok:
-            clip = is_clip(context.path)
-            self.meta_label.config(
-                text=CLIP_METADATA_TEXT if clip else f"Metadata: {context.metadata_status}"
-            )
+            show_without_metadata(self, context, CLIP_METADATA_TEXT)
             return
         preview_prompt = context.prompt.strip()
         if len(preview_prompt) > 120:

@@ -77,6 +77,7 @@ request. Buttons do not need any.
 - [Helper LoRAs](video/helpers.md): Extra small model files that nudge how a Wan 2.2 clip moves or looks, with a strength for each half.
 - [LTX LoRA](video/ltx-lora.md): One extra small model file for an LTX-2 clip, with its strength.
 - [Motion preset](video/motion-preset.md): A ready-made starting point for the movement: motion words, and for some engines a length and strengths.
+- [Save a frame](video/save-frame.md): Keeps one frame of a clip as a picture of its own, at the clip's full size.
 - [Smoothing](video/smoothing.md): Draws extra frames between the existing ones, so the clip plays at a higher frame rate.
 - [SVD preset](video/svd.md): A ready-made group of SVD settings.
 - [SVD decode chunk](video/svd-memory.md): How many frames are decoded together.

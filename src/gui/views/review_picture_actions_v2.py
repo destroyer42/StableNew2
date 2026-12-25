@@ -10,10 +10,11 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.gui.views.review_clip_frame_v2 import add_frame_action
 
 
 def add_picture_actions(tab: Any, actions: Any) -> None:
-    """Add both buttons to Review's action row, as attributes of ``tab``."""
+    """Add both buttons, and "Save frame..." for a clip, to Review's action row, as attributes of ``tab``."""
 
     tab.use_picture_button = ttk.Button(
         actions,
@@ -43,6 +44,7 @@ def add_picture_actions(tab: Any, actions: Any) -> None:
         "Inpaint part of the image shown (paint a mask) or extend its canvas (outpaint). Each opens an editor "
         "with its own frozen preview; nothing is queued until you add the prepared job there.",
     )
+    add_frame_action(tab, actions)
 
 
 def open_use_picture(tab: Any) -> None:

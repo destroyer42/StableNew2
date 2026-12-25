@@ -11,6 +11,7 @@ from pathlib import Path
 from tkinter import messagebox
 from typing import Any
 
+from src.gui.views.review_clip_frame_v2 import refresh_frame_action
 from src.review.clip_job import is_clip
 
 CLIP_METADATA_TEXT = "Metadata: a clip carries none in its file; More info shows its job."
@@ -80,6 +81,7 @@ class PictureToolGate:
         self._tips: dict[str, str] = {}
 
     def refresh(self, tab: Any) -> None:
+        refresh_frame_action(tab)
         shown = [tab._selected_image_path] if tab._selected_image_path is not None else []
         selected = tab._highlighted_image_paths()
         highlighted = selected or shown
