@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.controller.running_rows import jobs_in_runner
 from src.queue import mac_cancel, mac_return
-from src.queue.serial_attempt import worker_of_job
+from src.queue.serial_attempt import AttemptConflict, worker_of_job
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.thread_registry import get_thread_registry
@@ -125,7 +125,10 @@ def cancel_current_job(
             mac_way(service, job.job_id)
             continue
         if not return_to_queue:
-            service.cancel_job(job.job_id, reason="cancel_requested")
+            try:
+                service.cancel_job(job.job_id, reason="cancel_requested")
+            except AttemptConflict:
+                continue  # its attempt on the Mac began at this moment: the same answer as for a job that has one
         signal_runner(job.job_id)
     return running
 
