@@ -19,7 +19,7 @@ This module does no I/O, GPU, model or runtime work; the frozen graph lives in `
 from __future__ import annotations
 
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,6 +41,7 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     ZImageSizeRange,
+    has_seed_variation,
     validate_zimage_config,
     zimage_profile_for_model,
     zimage_size_allowed,
@@ -233,6 +234,25 @@ def is_zimage_comfy_selection(backend_options: Any, model_name: Any) -> bool:
     )
 
 
+def zimage_comfy_selected(config: Mapping[str, Any]) -> bool:
+    """Whether a configuration names one of these model identities."""
+
+    stage = config.get("txt2img")
+    return any(
+        zimage_comfy_profile_for_model(str(section.get(key) or "")) is not None
+        for section in ((config, stage) if isinstance(stage, Mapping) else (config,))
+        for key in _MODEL_KEYS
+    )
+
+
+def zimage_comfy_global_positive(
+    config: Mapping[str, Any], read: Callable[[Any], tuple[str, bool]]
+) -> tuple[str, bool]:
+    """The global positive words of a PromptPack job on this model, composed at compile as for Z-Image on Forge."""
+
+    return read(config) if zimage_comfy_selected(config) else ("", False)
+
+
 def zimage_comfy_prompt_problem(profile: ZImageComfyProfile, prompt: str) -> str | None:
     """Why this prompt or its LoRA tags cannot run: the Forge profile's own rule, under this profile's name."""
 
@@ -314,6 +334,8 @@ def validate_zimage_comfy_config(
                 raise ZImageComfyProfileError(
                     f"{name} runs exactly the {expected_name} {key.removesuffix('_name')}"
                 )
+        if has_seed_variation({"txt2img": section}):
+            raise ZImageComfyProfileError(f"{name} takes one seed and no seed variation")
         if str(section.get("vae") or "").strip().lower() not in _NO_VAE:
             raise ZImageComfyProfileError(f"{name} takes no VAE choice (it loads its own)")
     width, height = config.get("width"), config.get("height")
@@ -418,9 +440,11 @@ __all__ = [
     "resolve_zimage_comfy_plan",
     "validate_zimage_comfy_config",
     "validate_zimage_comfy_njr",
+    "zimage_comfy_global_positive",
     "zimage_comfy_loras",
     "zimage_comfy_profile_for_model",
     "zimage_comfy_profile_for_reference",
     "zimage_comfy_prompt_problem",
+    "zimage_comfy_selected",
     "zimage_comfy_twin",
 ]

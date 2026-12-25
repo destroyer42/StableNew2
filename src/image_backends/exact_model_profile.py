@@ -47,6 +47,17 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_njr
+from src.image_backends.comfy_zimage_profile import (
+    ZIMAGE_COMFY_PROFILE_IDS,
+    ZImageComfyProfile,
+    ZImageComfyProfileError,
+    validate_zimage_comfy_config,
+    validate_zimage_comfy_njr,
+    zimage_comfy_profile_for_model,
+    zimage_comfy_profile_for_reference,
+    zimage_comfy_prompt_problem,
+    zimage_comfy_twin,
+)
 from src.image_backends.diffusers_ideogram4_profile import (
     IDEOGRAM4_PROFILE_LATEST,
     IDEOGRAM4_PROFILE_V1,
@@ -111,6 +122,7 @@ ExactModelProfile = (
     | QwenImageProfile
     | Ideogram46Profile
     | KleinComfyProfile
+    | ZImageComfyProfile
     | QwenEditProfile
 )
 
@@ -119,6 +131,9 @@ def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
     klein_comfy = klein_comfy_profile_for_model(name)
     if klein_comfy is not None:
         return klein_comfy.reference()
+    zimage_comfy = zimage_comfy_profile_for_model(name)
+    if zimage_comfy is not None:
+        return zimage_comfy.reference()
     ideogram46 = ideogram46_profile_for_model(name)
     if ideogram46 is not None:
         return ideogram46.reference()
@@ -131,11 +146,14 @@ def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
     return zimage.reference() if zimage is not None else klein_reference(name)
 
 
-def comfy_twin_profile(model_name: str | None, options: Any) -> KleinComfyProfile | None:
-    """The ComfyUI profile running the same files as this Forge selection, or ``None``. For "Automatic" only."""
+def comfy_twin_profile(
+    model_name: str | None, options: Any
+) -> KleinComfyProfile | ZImageComfyProfile | None:
+    """The ComfyUI profile running the same files as this Forge selection, or ``None``: the one mapping."""
 
     image = options.get("image") if isinstance(options, Mapping) else None
-    return klein_comfy_twin(model_name, (image or {}).get("model_profile"))
+    reference = (image or {}).get("model_profile")
+    return klein_comfy_twin(model_name, reference) or zimage_comfy_twin(model_name, reference)
 
 
 def rename_model(section: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
@@ -172,6 +190,8 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
         return ideogram46_profile_for_reference(reference)
     if isinstance(reference, Mapping) and reference.get("id") == KLEIN_COMFY_PROFILE_V1.profile_id:
         return klein_comfy_profile_for_reference(reference)
+    if isinstance(reference, Mapping) and reference.get("id") in ZIMAGE_COMFY_PROFILE_IDS:
+        return zimage_comfy_profile_for_reference(reference)
     if isinstance(reference, Mapping) and reference.get("id") == QWEN_EDIT_PROFILE.profile_id:
         return qwen_edit_profile_for_reference(reference)
     qwen = qwen_image_profile_for_reference(reference)
@@ -194,6 +214,7 @@ def validate_profile_njr(njr: Any) -> None:
     validate_qwen_image_njr(njr)
     validate_ideogram46_njr(njr)
     validate_klein_comfy_njr(njr)
+    validate_zimage_comfy_njr(njr)
     validate_qwen_edit_njr(njr)
     validate_sdxl_comfy_njr(
         njr
@@ -293,6 +314,8 @@ def profile_prompt_refusal(
             if "<lora:" in text.lower()
             else None
         )
+    if isinstance(profile, ZImageComfyProfile):
+        return zimage_comfy_prompt_problem(profile, text)
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text, profile=profile)
@@ -382,6 +405,32 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             negative=str(intent.get("negative_prompt") or ""),
         )
         return MODE_SINGLE_REFERENCE_EDIT
+    if isinstance(profile, ZImageComfyProfile):
+        name = profile.display_name
+        if (
+            intent["backend_id"] != profile.backend_id
+            or tuple(intent["stage_names"]) != profile.modes
+        ):
+            raise ZImageComfyProfileError(
+                f"{name} supports only txt2img on the '{profile.backend_id}' backend"
+            )
+        if intent.get("unsupported_features"):
+            raise ZImageComfyProfileError(
+                f"{name} unsupported features: " + "; ".join(intent["unsupported_features"])
+            )
+        validate_zimage_comfy_config(
+            profile,
+            {
+                "model": intent["model_name"],
+                "sampler_name": intent.get("sampler"),
+                **{
+                    key: intent.get(key)
+                    for key in ("scheduler", "steps", "cfg_scale", "width", "height")
+                },
+            },
+            negative=str(intent.get("negative_prompt") or ""),
+        )
+        return "txt2img"
     if isinstance(profile, KleinComfyProfile):
         stages = tuple(intent["stage_names"])
         edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES

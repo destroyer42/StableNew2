@@ -47,7 +47,9 @@ class EffectiveProfileConfig:
     def evidence(self) -> dict[str, Any] | None:
         """Frozen, content-free provenance, or ``None`` when nothing was adapted."""
 
-        if not (self.normalizations or self.global_positive or self.global_negative or self.operations):
+        if not (
+            self.normalizations or self.global_positive or self.global_negative or self.operations
+        ):
             return None
         return {
             "contract": EFFECTIVE_CONFIGURATION_CONTRACT,
@@ -104,9 +106,11 @@ def _unused_negative(config: dict[str, Any]) -> tuple[dict[str, Any], ...]:
 def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     """Prepare one merged generic configuration for its exact profile (in place on the supplied copy)."""
 
+    from src.image_backends.comfy_zimage_profile import zimage_comfy_selected
     from src.image_backends.forge_zimage_profile import zimage_selected
 
-    if not zimage_selected(config):
+    on_comfy = zimage_comfy_selected(config)
+    if not (zimage_selected(config) or on_comfy):
         # Qwen-Image, Ideogram 4 and non-SDXL ComfyUI checkpoints cannot apply a variation seed: it is switched off with a notice
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
@@ -128,7 +132,10 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     sections = [item for item in (config, config.get("txt2img")) if isinstance(item, dict)]
     prompts = [(section, section.get("prompt")) for section in sections if "prompt" in section]
     normalize_profile_owned_values(config, changes)
-    for section, prompt in prompts:  # the projection blanks prompt channels; here the prompt is the real executable text
+    if on_comfy:
+        drop_unsupported_seed_variation(config, changes)
+    # The projection blanks prompt channels; here the prompt is the real executable text.
+    for section, prompt in prompts:
         section["prompt"] = prompt
     if status == "composed":
         from src.image_backends.model_policy import resolve_model_policy

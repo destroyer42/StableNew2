@@ -26,6 +26,9 @@ from src.image_backends.comfy_qwen_edit import (
 from src.image_backends.comfy_qwen_image_profile import (
     QwenImageProfile,
 )
+from src.image_backends.comfy_zimage_profile import (
+    ZImageComfyProfile,
+)
 from src.image_backends.diffusers_ideogram4_profile import (
     Ideogram4Profile,
 )
@@ -153,6 +156,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
         return _ideogram46_policy(profile)
     if isinstance(profile, KleinComfyProfile):
         return _klein_comfy_policy(profile)
+    if isinstance(profile, ZImageComfyProfile):
+        return _zimage_comfy_policy(profile)
     if isinstance(profile, QwenEditProfile):
         from src.image_backends.qwen_edit_policy import qwen_edit_policy  # it uses this module
 
@@ -337,6 +342,44 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=ideogram46_policy_note(profile, _size_list(profile.geometries)),
+    )
+
+
+def _zimage_comfy_policy(profile: ZImageComfyProfile) -> ModelPolicy:
+    """Z-Image Turbo on the managed Comfy backend: Forge's locked recipe and LoRA pins, txt2img only."""
+
+    return ModelPolicy(
+        policy_id=profile.profile_id,
+        family="z_image",
+        display_name=profile.display_name,
+        evidence=EVIDENCE_PROFILE,
+        allowed_backends=(profile.backend_id,),
+        required_backend=profile.backend_id,
+        profile_ref=profile.reference(),
+        stages=(STAGE_TXT2IMG,),
+        modes=profile.modes,
+        controls=_controls(
+            **_locked_controls(ZIMAGE_TURBO_LOCK),
+            vae=ControlPolicy(ControlMode.FIXED, ""),
+            geometry=_CONFIGURABLE,  # any size in the range; the profile's validator judges it
+        ),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                compatibility_policy=LORA_POLICY_ZIMAGE_PINNED,
+                stages=(STAGE_TXT2IMG,),
+            ),
+        ),
+        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        note=(
+            f"{profile.display_name} runs the same files as the Forge entry on StableNew's ComfyUI, with the same "
+            f"locked recipe (Euler, Beta, {profile.steps} steps, CFG {profile.cfg_scale:g}, shift {profile.shift:g}). "
+            f"Text to image only: {_zimage_size_note(profile.forge)}. {_zimage_lora_note(profile.forge)}"
+            "No face pass, editing, upscale, negative prompt or other LoRA here: use the Forge entry for those. "
+            "Its pictures have not been compared with Forge's yet."
+        ),
     )
 
 
