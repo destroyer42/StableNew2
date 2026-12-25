@@ -11,6 +11,8 @@ from PIL import Image
 
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
 from src.gui.view_contracts.review_workspace_contract import item_key
+from src.gui.views import review_klein_engine_v2
+from src.gui.views.review_klein_engine_v2 import FROM_FILE
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui_v2.model_policy_projection import project_model_selection
 from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
@@ -18,6 +20,7 @@ from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.learning.learning_record import LearningRecordWriter
 from src.review.workflow_adapter import ReviewWorkflowAdapter
+from tests.helpers.klein_comfy_files import install_klein_files
 
 KLEIN = "flux-2-klein-4b-fp8.safetensors"
 
@@ -231,7 +234,7 @@ def test_review_klein_edit_requires_exactly_one_image_and_an_edit_prompt(tk_root
     try:
         tab.klein_edit_var.set(True)
         tab.prompt_text.insert("1.0", "make it red")
-        tab._start_rework()  # two images -> multi-reference is not supported
+        tab._start_rework()  # two images: the second picture has its own box
         assert controller.calls == [] and "exactly one" in warnings[-1]
         assert tab._session.decide(item_key(images[1]), "retain")  # one image left marked
         tab.prompt_text.delete("1.0", tk.END)
@@ -440,5 +443,77 @@ def test_review_submit_after_unchecking_uses_the_restored_ordinary_settings(tk_r
         assert call["prompt_delta"] == "modified ordinary prompt" and call["negative_prompt_delta"] == "ordinary negative delta"
         assert call["source_metadata_by_image"] is None  # no Klein marker once the checkbox is off
         assert call["image_paths"] == [str(images[0])]
+    finally:
+        tab.destroy()
+
+
+def _klein_on_comfy(tab: ReviewTabFrame) -> Any:
+    tab.klein_edit_var.set(True)
+    choice = tab.klein_engine
+    choice.engine_var.set("ComfyUI")
+    choice._engine_chosen()
+    tab.update()
+    return choice
+
+
+def test_review_klein_edit_with_comfyui_and_a_second_picture(tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tkinter import messagebox
+
+    install_klein_files(monkeypatch, tmp_path / "comfy")
+    monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: None)
+    tab, controller, images = _review(tk_root, tmp_path, count=2)
+    try:
+        assert tab._session.decide(item_key(images[1]), "retain")  # one image stays marked for the edit
+        assert not tab.klein_engine.grid_info(), "nothing is shown before Klein is checked"
+        choice = _klein_on_comfy(tab)
+        assert list(choice.engine_box["values"]) == ["Forge", "ComfyUI"]
+        assert choice.second_box.grid_info() and not choice.reason_var.get()
+        tab._selected_image_path = images[0]
+        choice.list_pictures()
+        assert list(choice.second_box["values"]) == ["None", FROM_FILE, "r1.png"]
+        choice.second_var.set("r1.png")
+        choice._second_chosen()
+        tab.prompt_text.insert("1.0", "give the coat the pattern of the second picture")
+        tab._start_rework()
+        (call,) = controller.calls
+        assert call["image_paths"] == [str(images[0])]
+        assert call["source_metadata_by_image"][str(images[0])][KLEIN_EDIT_METADATA_KEY] == {
+            "engine": "comfyui", "second_reference": str(images[1]),
+        }
+    finally:
+        tab.destroy()
+
+
+def test_review_klein_second_picture_from_a_file_goes_with_forge(tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install_klein_files(monkeypatch, tmp_path / "comfy")
+    found = tmp_path / "from_file.png"
+    answers = [str(found), ""]
+    monkeypatch.setattr(review_klein_engine_v2.filedialog, "askopenfilename", lambda **_k: answers.pop(0))
+    tab, _controller, _images = _review(tk_root, tmp_path)
+    try:
+        choice = _klein_on_comfy(tab)
+        for _ in range(2):  # the second time the dialog is closed without a file: the first choice stays
+            choice.second_var.set(FROM_FILE)
+            choice._second_chosen()
+            assert (choice.second, choice.second_var.get()) == (found, "from_file.png")
+        choice.engine_var.set("Forge")
+        choice._engine_chosen()
+        assert choice.request() is True and not choice.second_box.grid_info()
+        _klein_on_comfy(tab)
+        tab.klein_edit_var.set(False)
+        assert choice.request() is True and not choice.grid_info()
+    finally:
+        tab.destroy()
+
+
+def test_review_klein_edit_says_why_comfyui_cannot_be_chosen(tk_root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = install_klein_files(monkeypatch, tmp_path / "comfy")
+    files["vae"].unlink()
+    tab, _controller, _images = _review(tk_root, tmp_path)
+    try:
+        tab.klein_edit_var.set(True)
+        choice = tab.klein_engine
+        assert str(choice.engine_box["state"]) == "disabled" and choice.engine_var.get() == "Forge"
+        assert choice.reason_var.get().startswith("ComfyUI cannot be chosen: ComfyUI does not have these Klein files: VAE")
     finally:
         tab.destroy()

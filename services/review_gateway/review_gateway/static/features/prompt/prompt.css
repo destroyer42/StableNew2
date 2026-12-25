@@ -15,3 +15,4 @@
   background: var(--bg);
   border: 1px solid var(--border);
 }
+.prompt-second img { display: block; max-width: 40%; margin: 0 0 var(--s2); }

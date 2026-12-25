@@ -14,6 +14,7 @@ import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../c
 import { withInfo } from "../../core/helpinfo.js";
 import { t } from "../../core/labels.js";
 import { loraPicker } from "../../core/lorapicker.js";
+import { ENGINE, engineEntry, kleinEngine, kleinSettings } from "./kleinengine.js";
 import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./store.js";
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
@@ -38,7 +39,7 @@ const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 // An edit takes an instruction, not the picture's prompt: neither box's words belong in the other.
 const crosses = (from, to) => EDITS.has(from) !== EDITS.has(to);
-const OWN = new Set(["mode", "positive", "negative"]); // drawn by this editor, not by the settings form
+const OWN = new Set(["mode", "positive", "negative", ENGINE]); // drawn by this editor, not by the settings form
 
 const button = (text, onclick, primary = false) =>
   el("button", { type: "button", text, onclick, ...(primary ? { class: "primary" } : {}) });
@@ -67,6 +68,7 @@ function answered(item, answer) {
     editable: negative.editable !== false,
     cut: Boolean(positive.cut || negative.cut),
     form: without(set),
+    entry: engineEntry(set),
     hint: set.hint || "",
     resolved: answer.receipt.action_summary && answer.receipt.action_summary.settings_resolved,
   };
@@ -78,6 +80,7 @@ function answered(item, answer) {
 function offline(item, from = {}) {
   const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)) };
   for (const name of EDITS) sets[name] = without(settingsFor(`${ACTION}_${name}`));
+  const entry = engineEntry(settingsFor(`${ACTION}_${from.mode}`));
   if (!sets.regenerate || !sets.rework) {
     return say("Edit prompt", "The PC is away, and it has not offered prompt editing to this phone yet.");
   }
@@ -99,6 +102,8 @@ function offline(item, from = {}) {
     editable: kept ? kept.editable : true,
     cut: false,
     form: sets[mode],
+    entry,
+    klein: from.klein,
     hint: sets[mode].hint || "",
     resolved: null,
     words: from.words || { ...base },
@@ -108,7 +113,7 @@ function offline(item, from = {}) {
 
 // What differs from what the editor started with: nothing else is sent.
 function changes(state) {
-  const settings = { ...state.values };
+  const settings = { ...state.values, ...kleinSettings(state) };
   for (const name of Object.keys(NAMES)) {
     if (state.words[name] !== state.base[name]) settings[name] = state.words[name];
   }
@@ -220,6 +225,7 @@ function editor(state) {
     edit ? null : loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
     edit ? null : field(state, "negative"),
     state.cut ? el("p", { class: "muted", text: "A prompt is too long to show whole; editing it replaces all of it." }) : null,
+    kleinEngine(state),
     adjust && adjust.node,
     alreadyWaiting(state.item) ? el("p", { text: "An edit of this picture is already waiting." }) : null,
     error,
@@ -242,7 +248,7 @@ async function ask(state, params, waiting, done) {
       if (!alive()) return;
       const leave = async () => {
         await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null); // a prepare admits nothing
-        offline(state.item, { words: state.words, mode: state.mode });
+        offline(state.item, { words: state.words, mode: state.mode, klein: state.klein });
       };
       node.querySelector(".sheet-actions").append(button("Edit it for later", leave, true));
     }, OFFER_AFTER_MS);
@@ -252,7 +258,7 @@ async function ask(state, params, waiting, done) {
     done(answer);
   } catch (error) {
     if (!alive()) return;
-    if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode });
+    if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode, klein: state.klein });
     say("Edit prompt", notSent(error));
   }
 }

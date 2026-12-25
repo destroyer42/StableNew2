@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.gui.views.review_klein_engine_v2 import KleinEngineChoice
 from src.image_backends.operation_compatibility import OperationAssessment
 from src.review.workflow_adapter import ReviewWorkflowAdapter
 
@@ -48,8 +49,11 @@ class SingleEditChoice:
     _prompt_mode_edits: dict[str, str]
     _negative_mode_edits: dict[str, str]
     _prompt_prev_mode: str
+    _selected_image_path: Path | None
     _negative_prev_mode: str
     _workflow_adapter: ReviewWorkflowAdapter
+    selected_images: list[Path]
+    klein_engine: KleinEngineChoice
     _get_text: Callable[[tk.Text], str]
     _sync_edit_box_to_mode: Callable[[str], None]
 
@@ -67,27 +71,40 @@ class SingleEditChoice:
             variable.trace_add("write", lambda *_: self._refresh_effective_settings())
 
     def _comfy_edit_readiness(self) -> OperationAssessment | None:
-        """The readiness of the checked edit on ComfyUI, or ``None`` when neither is checked."""
+        """The readiness of the checked edit on ComfyUI, or ``None`` when none is."""
 
         if self.ideogram46_edit_var.get():
             return self._workflow_adapter.assess_ideogram46_edit()
+        if self.klein_edit_var.get() and self.klein_engine.on_comfy:
+            return self._workflow_adapter.assess_klein_comfy_edit()
         return self._workflow_adapter.assess_qwen_edit() if self.qwen_edit_var.get() else None
 
     def _build_single_edit_checks(self, run_box: Any) -> None:
+        klein_box = ttk.Frame(run_box, style="Dark.TFrame")
+        klein_box.columnconfigure(0, weight=1)
+        klein_box.grid(row=6, column=0, sticky="ew", pady=(6, 0))
         klein_check = ttk.Checkbutton(
-            run_box,
-            text="FLUX.2 Klein single-reference edit (Forge)",
+            klein_box,
+            text="FLUX.2 Klein edit of one picture",
             variable=self.klein_edit_var,
             style="Dark.TCheckbutton",
         )
-        klein_check.grid(row=6, column=0, sticky="w", pady=(6, 0))
+        klein_check.grid(row=0, column=0, sticky="w")
         attach_tooltip(
             klein_check,
             "Edit exactly one selected image with FLUX.2 Klein 4B FP8 (img2img only, fixed Euler/Beta/"
-            "4 steps/CFG 1.0; sizes in steps of 16; 768x1024 and 1024x1024 are tested). Requires the Forge "
-            "backend. Describe the desired edit in the prompt box; it replaces the prompt.",
+            "4 steps/CFG 1.0; sizes in steps of 16; 768x1024 and 1024x1024 are tested). It is made with Forge, "
+            "which must be the image engine in Settings, unless you choose ComfyUI under it. "
+            "Describe the desired edit in the prompt box; it replaces the prompt.",
         )
         self.klein_check = klein_check
+        self.klein_engine = KleinEngineChoice(
+            klein_box,
+            pictures=self._second_picture_choices,
+            changed=lambda: self._refresh_effective_settings(),
+        )
+        self.klein_engine.grid(row=1, column=0, sticky="ew", padx=(20, 0), pady=(4, 0))
+        self.klein_engine.grid_remove()
         ideogram46_check = ttk.Checkbutton(
             run_box,
             text="Ideogram 4.6 edit of one picture (ComfyUI)",
@@ -118,15 +135,22 @@ class SingleEditChoice:
         )
         self.qwen_check = qwen_check
 
+    def _second_picture_choices(self) -> list[Path]:
+        """The listed pictures, without the one that is open."""
+
+        return [path for path in self.selected_images if path != self._selected_image_path]
+
     def _single_edit(self) -> SingleEdit | None:
         """The checked edit, or ``None`` for an ordinary re-work."""
 
         if self.klein_edit_var.get():
             return SingleEdit(
                 "Klein edit",
-                "FLUX.2 Klein single-reference edit needs exactly one selected image "
-                "(multi-reference is not supported).",
-                self._workflow_adapter.with_klein_edit_request,
+                "A FLUX.2 Klein edit needs exactly one selected image. With ComfyUI, choose the other picture as "
+                "the second reference picture.",
+                lambda sources, targets: self._workflow_adapter.with_klein_edit_request(
+                    sources, targets, self.klein_engine.request()
+                ),
             )
         if self.ideogram46_edit_var.get():
             return SingleEdit(
@@ -147,6 +171,8 @@ class SingleEditChoice:
             for other in (self.klein_edit_var, self.ideogram46_edit_var, self.qwen_edit_var):
                 if other is not chosen and other.get():
                     other.set(False)  # one edit at a time; this restores the form first
+        if chosen is self.klein_edit_var:
+            self.klein_engine.show(bool(chosen.get()))
         self._apply_edit_toggle(bool(chosen.get()))
 
     def _apply_edit_toggle(self, checked: bool) -> None:

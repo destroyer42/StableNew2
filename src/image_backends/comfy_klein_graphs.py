@@ -445,6 +445,7 @@ __all__ = [
     "KleinComfyGraph",
     "build_edit_graph",
     "build_t2i_graph",
+    "comfy_model_folders",
     "canonical_sha256",
     "check_klein_comfy_installation",
     "edit_graph_for",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -188,3 +189,55 @@ def test_attach_registers_queue_empty_and_runs_at_startup(monkeypatch: pytest.Mo
     assert triggers == ["startup"]
     registered[JobService.EVENT_QUEUE_EMPTY]()
     assert triggers == ["startup", "queue_idle"]
+
+
+def _waiting(status: str, *names: str) -> SimpleNamespace:
+    record = SimpleNamespace(to_dict=lambda: {"stages": [{"references": list(names)}]})
+    return SimpleNamespace(status=status, _normalized_record=record, snapshot=None)
+
+
+def test_a_file_a_waiting_job_names_is_kept_and_the_list_is_logged_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    held, free = "a" * 64, "b" * 64
+    reference = _file(tmp_path / f"stablenew_klein_{held[:32]}.png", 30)
+    left_over = _file(tmp_path / f"stablenew_klein_{free[:32]}.png", 30)
+    start = _file(tmp_path / "start.png", 30)
+    jobs = [_waiting("queued", held), _waiting("running", "C:/pictures/start.png")]
+    jobs.append(_waiting("completed", free))
+    queue = SimpleNamespace(
+        list_jobs=lambda status_filter: [job for job in jobs if job.status == status_filter.value]
+    )
+    service = SimpleNamespace(job_queue=queue)
+    monkeypatch.setattr(retention, "configured_input_dir_and_days", lambda: (tmp_path, 7))
+    logged_before: list[str] = []
+    real_unlink = os.unlink
+    monkeypatch.setattr(
+        retention.os,
+        "unlink",
+        lambda path: (logged_before.append(caplog.text), real_unlink(path)),
+    )
+
+    with caplog.at_level("INFO"):
+        result = retention.run_input_retention(
+            lambda: False, waiting=lambda: retention._unfinished_jobs(service)
+        )
+
+    assert result is not None and result.deleted == 1
+    assert reference.exists() and start.exists() and not left_over.exists()
+    assert f"will delete: {left_over.name}" in logged_before[0]
+
+
+def test_nothing_is_deleted_when_the_waiting_jobs_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = _file(tmp_path / "old.png", 30)
+    monkeypatch.setattr(retention, "configured_input_dir_and_days", lambda: (tmp_path, 7))
+
+    assert (
+        retention.run_input_retention(
+            lambda: False, waiting=lambda: retention._unfinished_jobs(object())
+        )
+        is None
+    )
+    assert old.exists()
