@@ -50,7 +50,7 @@ export async function newest(maxAgeMs) {
     if (have) return { found: have, state: "ready", offline: true };
     return { found: null, state: error.status ? "reading" : "offline" };
   }
-  held = { copy: now.body.copy, at: now.published_at, models, problems: now.body.problems };
+  held = { copy: now.body.copy, at: now.published_at, models, problems: now.body.problems, gaps: now.body.gaps };
   writeSetting(KEPT, held);
   return { found: held, state: "ready" };
 }

@@ -6,10 +6,13 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
+from src.gui.help_tooltip import attach_help
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.model_page_view import BEST, FAILS, HEADINGS, NEXT, SPEED, WORTH, Block, ModelPage
+from src.learning.model_record_gaps import NO_FILE_HEADING, NO_RECORD_HEADING, RecordGaps
 
 _MARGIN = 48
+_GAPS_SHOWN = 40
 
 
 class _BlockView(ttk.Frame):
@@ -71,11 +74,16 @@ class ModelPagePanel(ttk.Frame):
             self.blocks[NEXT], text="What Should I Test Next?", command=on_next, state="disabled"
         )
         self.next_button.grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self.gaps = ttk.Frame(body, style="Panel.TFrame", padding=(8, 4))
+        self.gaps.columnconfigure(0, weight=1)
+        self.gap_labels: list[ttk.Label] = []
         self.bind("<Configure>", self._wrap)
 
     def _wrap(self, event: tk.Event[tk.Misc]) -> None:
         width = max(200, event.width - _MARGIN)
         self._note.configure(wraplength=width)
+        for label in self.gap_labels:
+            label.configure(wraplength=width)
         for view in self.blocks.values():
             for label in view.labels:
                 label.configure(wraplength=width)
@@ -97,6 +105,31 @@ class ModelPagePanel(ttk.Frame):
                 view.expanded = False
             view.draw(given[key])
             view.grid()
+
+    def draw_gaps(self, gaps: RecordGaps) -> None:
+        """Under the page: what the files and the catalogue do not share, each list under its own heading."""
+
+        for child in self.gaps.winfo_children():
+            child.destroy()
+        self.gap_labels = []
+        width = max(200, self.winfo_width() - _MARGIN)
+        lists = ((NO_FILE_HEADING, gaps.no_file), (NO_RECORD_HEADING, gaps.no_record))
+        for heading, names in ((h, n) for h, n in lists if n):
+            title = ttk.Label(self.gaps, text=heading, style="Heading.TLabel")
+            title.grid(sticky="w")
+            attach_help(title, "learning.model_gaps")
+            said = ", ".join(names[:_GAPS_SHOWN])
+            if len(names) > _GAPS_SHOWN:
+                said += f" and {len(names) - _GAPS_SHOWN} more"
+            label = ttk.Label(
+                self.gaps, text=said, justify="left", style="Dark.TLabel", wraplength=width
+            )
+            label.grid(sticky="ew")
+            self.gap_labels.append(label)
+        if self.gap_labels:
+            self.gaps.grid(row=2 + len(self.blocks), column=0, sticky="ew")
+        else:
+            self.gaps.grid_remove()
 
     def shown_text(self) -> str:
         """What the page says now, block by block, for tests and for copying."""

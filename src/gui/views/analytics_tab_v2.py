@@ -24,6 +24,7 @@ from src.analytics import catalogue_view as cv
 from src.analytics import model_catalogue as mc
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import BackgroundWorkRunner, WorkOutcome, pooled_spawn
+from src.gui.views.analytics_next_tests import NextTestsPane
 
 logger = logging.getLogger(__name__)
 
@@ -431,6 +432,25 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self._build_matrix(self._frames["Feature matrix"])
         self._build_tests(self._frames["Things to test"])
         self._build_gaps(self._frames["Gaps"])
+        self._build_next_tests()
+
+    def _build_next_tests(self) -> None:
+        """Every model's next test: the Model evidence list, not the catalogue's, read when first looked at."""
+
+        frame = ttk.Frame(self.sections)
+        self.sections.add(frame, text="Next tests")
+        self.next_tests = NextTestsPane(frame, owner=self._learning_tab)
+        self.next_tests.pack(fill="both", expand=True)
+
+        def looked(_event: object = None) -> None:
+            if self.sections.select() == str(frame):  # type: ignore[no-untyped-call]
+                self.next_tests.shown()
+
+        self.sections.bind("<<NotebookTabChanged>>", looked, add="+")
+
+    def _learning_tab(self) -> Any:
+        window = getattr(self._app_controller, "main_window", None)
+        return getattr(window, "learning_tab", None)
 
     def _detail_label(self, parent: tk.Misc) -> tk.StringVar:
         var = tk.StringVar(value=cv.ROW_HINT)

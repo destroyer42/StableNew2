@@ -26,6 +26,7 @@ from src.gui_v2.model_page_view import (
 )
 from src.learning.model_facts import ModelFactsReport
 from src.learning.model_facts_reader import ModelFactsReader
+from src.learning.model_record_gaps import record_gaps
 from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,7 @@ class ModelPageHost:
                 return
             if isinstance(result, ModelFactsReport):
                 self.facts, self.note = result, missing
+                self.panel.draw_gaps(record_gaps(result))
             else:
                 self.note = f"The facts could not be read ({type(result).__name__})."
             self.render()

@@ -41,12 +41,15 @@ from src.learning.model_facts import (
     describe_failure,
     match_entry,
 )
+from src.learning.model_record_gaps import record_gaps
 from src.learning.model_run_history import FailureGroup
 from src.utils import review_gateway_flags as gateway_flags
 
 log = logging.getLogger(__name__)
 
 FEATURE: Final = gateway_flags.MODEL_PAGES
+#: The gateway feature for ``next`` and ``gaps`` (an older gateway would refuse a section that holds them).
+NEXT_FEATURE: Final = gateway_flags.MODEL_NEXT_TESTS
 SECTION: Final = "model_pages"
 _UNREADABLE: Final = (
     OSError,
@@ -87,6 +90,7 @@ _SETTINGS: Final = {
 _ADDS: Final = {"prompt text": "prompt text", "negative text": "negative prompt text"}
 
 _Read = Callable[[threading.Event], tuple[ModelFactsReport, Mapping[str, Any] | None]]
+_Next = Callable[[threading.Event], Mapping[str, Mapping[str, Any]]]
 
 
 def said(text: Any, limit: int = _MAX_LINE) -> str:
@@ -255,7 +259,12 @@ def _fixed(record: ModelRecord) -> list[str]:
     return list(dict.fromkeys(names))[:12]
 
 
-def model_entry(record: ModelRecord, identity: str, entries: Sequence[str]) -> dict[str, Any]:
+def model_entry(
+    record: ModelRecord,
+    identity: str,
+    entries: Sequence[str],
+    next_tests: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     asked = {
         "keep_rate": record.keep_rate,
         "ratings": record.ratings,
@@ -282,6 +291,8 @@ def model_entry(record: ModelRecord, identity: str, entries: Sequence[str]) -> d
     if len(rates) == 1 and rates[0].decisions:
         rate = rates[0]
         entry["keep"] = {"kept": rate.kept, "deleted": rate.deleted, "few": rate.too_few}
+    if next_tests:
+        entry["next"] = dict(next_tests)
     return entry
 
 
@@ -306,7 +317,9 @@ def catalogue_entries(
 
 
 def model_entries(
-    report: ModelFactsReport, catalogue: Mapping[str, Any] | None = None
+    report: ModelFactsReport,
+    catalogue: Mapping[str, Any] | None = None,
+    next_tests: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     about = catalogue_entries(report, catalogue)
     seen: dict[str, int] = {}
@@ -317,17 +330,31 @@ def model_entries(
         # Two files of one name are two models; their place among them tells them apart, never their hash.
         if seen[identity] > 1:
             identity += f" ({seen[identity]})"
-        sent.append(model_entry(record, identity, about.get(place, [])[:8]))
+        tests = (next_tests or {}).get(record.key) if record.kind == KIND_IMAGE else None
+        sent.append(model_entry(record, identity, about.get(place, [])[:8], tests))
     return sent
 
 
+def gap_lists(report: ModelFactsReport) -> dict[str, list[str]]:
+    """What the files and the catalogue do not share, cleaned and capped; {} when there is nothing to say."""
+
+    gaps = record_gaps(report)
+    lists = {"no_file": gaps.no_file, "no_record": gaps.no_record}
+    return {key: [said(name, 80) for name in names[:60]] for key, names in lists.items() if names}
+
+
 def paged(
-    entries: Sequence[Mapping[str, Any]], problems: Sequence[str], limit: int
+    entries: Sequence[Mapping[str, Any]],
+    problems: Sequence[str],
+    limit: int,
+    gaps: Mapping[str, list[str]] | None = None,
 ) -> tuple[Section, ...]:
     """The pages and their head, each body at most ``limit`` bytes."""
 
     said_problems = [said(problem, 200) for problem in problems[:4]]
-    copy = hashlib.sha256(json.dumps([entries, said_problems]).encode()).hexdigest()[:16]
+    copy = hashlib.sha256(json.dumps([entries, said_problems, gaps or {}]).encode()).hexdigest()[
+        :16
+    ]
     room = 64  # the body around the models
     pages: list[list[Mapping[str, Any]]] = []
     used = limit
@@ -347,6 +374,8 @@ def paged(
         "count": sum(len(page) for page in pages),
         "problems": said_problems,
     }
+    if gaps:
+        head["gaps"] = dict(gaps)
     # The head last: a phone told of a new copy then finds its pages.
     return (
         *(
@@ -362,6 +391,21 @@ def _waiting(state: str) -> tuple[Section, ...]:
     return (Section(SECTION, body),)
 
 
+def without_next_tests(sections: Iterable[Section]) -> tuple[Section, ...]:
+    """The same pages for an older gateway: no next tests and no gaps."""
+
+    kept = []
+    for section in sections:
+        body = {name: value for name, value in section.body.items() if name != "gaps"}
+        if "models" in body:
+            body["models"] = [
+                {name: value for name, value in model.items() if name != "next"}
+                for model in body["models"]
+            ]
+        kept.append(Section(section.name, body, section.truncated))
+    return tuple(kept)
+
+
 class ModelPagesSource:
     """Reads on its worker, keeps the sections made, and hands them out until the next read is done."""
 
@@ -371,11 +415,13 @@ class ModelPagesSource:
         limit: int,
         *,
         read: _Read | None = None,
+        next_tests: _Next | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._context = context
         self._limit = limit
         self._read = read or self._read_facts
+        self._next = next_tests or self._read_next_tests
         self._clock = clock
         self._worker = PrepWorker("PhoneModelFacts")
         self._reader: Any = None
@@ -397,7 +443,13 @@ class ModelPagesSource:
 
     def _work(self, cancel: threading.Event) -> tuple[Section, ...]:
         report, catalogue = self._read(cancel)
-        return paged(model_entries(report, catalogue), report.problems, self._limit)
+        entries = model_entries(report, catalogue, self._next(cancel))
+        return paged(entries, report.problems, self._limit, gap_lists(report))
+
+    def _read_next_tests(self, cancel: threading.Event) -> Mapping[str, Mapping[str, Any]]:
+        from src.app.phone_control.model_next_tests import read_next_tests
+
+        return read_next_tests(self._context, cancel)
 
     def due(self) -> bool:
         """A read has ended and nobody has its sections yet."""
@@ -426,11 +478,21 @@ class ModelPagesSource:
 
 def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource, ...]:
     source = ModelPagesSource(context, limit)
-    return (SectionSource(source, BUILD_SECONDS, due=source.due, feature=FEATURE),)
+    return (
+        SectionSource(
+            lambda: without_next_tests(source()),
+            BUILD_SECONDS,
+            due=source.due,
+            feature=FEATURE,
+            without=NEXT_FEATURE,
+        ),
+        SectionSource(source, BUILD_SECONDS, due=source.due, feature=NEXT_FEATURE),
+    )
 
 
 __all__ = [
     "FEATURE",
+    "NEXT_FEATURE",
     "SECTION",
     "ModelPagesSource",
     "answer",
@@ -439,4 +501,5 @@ __all__ = [
     "paged",
     "said",
     "section_sources",
+    "without_next_tests",
 ]

@@ -24,6 +24,8 @@ export const COPY = {
   rate: "{percent}% kept of {decisions}",
   few: "Too few decisions ({decisions})",
   unknown: "Not known",
+  noFile: "In the catalogue, no file on the PC",
+  noRecord: "Files with no catalogue record",
   clash: "The sources disagree. Both are shown.",
   more: "{count} more on the PC.",
   scopes: { family: "About the model family, not this file", "shared name": "Two files have this name, so it may be about the other one" },
@@ -44,6 +46,8 @@ export const COPY = {
   suggested: "The PC suggests tests for this model.",
   noTests: "The PC does not offer Learning tests now.",
   noTest: "The PC suggests no test for this model now.",
+  pcList: "The PC's suggestions, first choice first.",
+  onPc: "Start these on the PC, in Model evidence.",
   fixed: "The app keeps these fixed for this model: {names}.",
 };
 

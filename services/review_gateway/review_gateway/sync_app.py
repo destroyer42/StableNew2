@@ -103,6 +103,8 @@ PAGE_LIMIT = 500
 #: ``motion_scene`` (MOTION-SCENE): the ``motion_scene_save`` control (save a clip's whole movement), the
 #: ``motion_scene`` item action (run a saved movement with this picture), their results and the ``motion_scenes`` section.
 #: ``model_pages`` (MODEL-PAGE): the ``model_pages`` sections (what the PC knows about each picture model).
+#: ``model_next_tests`` (NEXT-TESTS-ON-ANALYTICS): in them, ``next`` (what to test next on a model) and ``gaps`` (what the
+#: PC's files and the catalogue do not share).
 #: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
 #: ``item_settings`` (MORE-INFO-2): the ``item_settings`` control (More info's full prompt and settings, prepare
 #: only), its ``result.item_settings``, and the ``review_lists`` section may say the PC takes it.

@@ -215,6 +215,35 @@ def test_without_a_next_test_the_page_gives_the_reason(phone, gateway) -> None:
     expect(hook(phone, "models.test")).to_have_count(0)
 
 
+def test_the_page_lists_the_tests_the_pc_suggests(phone, gateway) -> None:
+    sections = copy.deepcopy(SECTIONS)
+    for section in sections:
+        for model in section["body"].get("models", []):
+            if model["name"] == "Alpha One":
+                ready = {
+                    "title": "Try fewer steps",
+                    "purpose": "p",
+                    "state": "Ready",
+                    "ready": True,
+                }
+                blocked = {
+                    "title": "Compare VAEs",
+                    "purpose": "q",
+                    "state": "Blocked",
+                    "ready": False,
+                    "why": "no second VAE",
+                }
+                model["next"] = {"status": "s", "cards": [ready, blocked]}
+    publish(gateway, sections)
+    paired(phone, gateway, "#/models")
+    row(phone, "alpha one").click()
+
+    cards = hook(phone, "models.next-test")
+    expect(cards).to_have_count(2)
+    expect(cards.first).to_contain_text("Try fewer steps")
+    expect(cards.nth(1)).to_contain_text("no second VAE")
+
+
 def test_the_page_opens_from_analytics_and_from_learn(phone, gateway) -> None:
     publish_analytics(gateway)
     publish(gateway)
