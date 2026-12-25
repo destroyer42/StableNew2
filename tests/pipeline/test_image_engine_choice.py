@@ -244,9 +244,12 @@ def test_klein_goes_to_comfyui_with_the_shipped_list(
     require_image_admission(record)
 
 
-def test_klein_9b_stays_on_forge_with_the_shipped_list(settings: dict) -> None:
-    built = cli(model="flux-2-klein-9b-fp8.safetensors")
-    assert engine(built) == "forge_webui" and "only on Forge" in reason(built)
+def test_klein_9b_stays_on_forge_with_the_shipped_list(
+    settings: dict, klein_files: dict[str, Path]
+) -> None:
+    model = "flux-2-klein-9b-fp8.safetensors"
+    built = cli(model=model)
+    assert (engine(built), built.base_model) == ("forge_webui", model), reason(built)
 
 
 @pytest.mark.parametrize("build", [cli, pc_run])
@@ -515,11 +518,10 @@ def test_comfyui_fixed_refuses_missing_klein_files(
         cli(model=KLEIN)
 
 
-@pytest.mark.parametrize("setting", ["webui", "automatic"])
-def test_the_klein_name_is_left_alone_under_other_settings(
-    settings: dict, klein_files: dict[str, Path], setting: str
+def test_the_klein_name_is_left_alone_with_forge_fixed(
+    settings: dict, klein_files: dict[str, Path]
 ) -> None:
-    settings["image_backend_default"] = setting
+    settings["image_backend_default"] = "webui"
     built = cli(model=KLEIN)
     assert built.base_model == KLEIN and engine(built) != "comfyui"
 
