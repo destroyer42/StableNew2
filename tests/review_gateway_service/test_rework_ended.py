@@ -21,7 +21,11 @@ def rework(rig, *job_ids: str, **receipt) -> None:
 
 def end(rig, **ends) -> int:
     jobs = [{"job_id": name.replace("_", "-"), "end": told} for name, told in ends.items()]
-    body = {"schema_version": 1, "type": "rework_ends", "jobs": jobs}
+    body = {
+        "schema_version": "stablenew.review-gateway-sync.v1",
+        "type": "rework_ends",
+        "jobs": jobs,
+    }
     response = rig.sync.post("/sync/v1/rework-ends", json=body)
     assert response.status_code == 200, response.text
     return response.json()["ended"]

@@ -44,6 +44,9 @@
       "$ref": "#/$defs/item_withdrawal"
     },
     {
+      "$ref": "#/$defs/rework_ends"
+    },
+    {
       "$ref": "#/$defs/item_sources"
     },
     {
