@@ -40,6 +40,7 @@ from src.pipeline.config_contract_v26 import (
     extract_secondary_motion_intent,
 )
 from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
+from src.pipeline.engine_words import restore_negative, words_policy
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
@@ -57,7 +58,6 @@ from src.pipeline.job_models_v2 import (
     StageConfig,
     WorkloadKind,
 )
-from src.pipeline.klein_engine_negative import restore_negative, words_policy
 from src.pipeline.klein_face_pass import pack_backend_options
 from src.pipeline.matrix_expansion_plan import (
     SEVERITY_WARNING,
@@ -607,7 +607,7 @@ class PromptPackNormalizedJobBuilder:
             policy,
             lora_resolver=evidence.lora_evidence,
             optimizer_enabled=self._optimizer_enabled(prepared.source_config),
-            lora_selection=prepared.selection,
+            lora_selection=None if twin else prepared.selection,  # judged for `model`
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )

@@ -326,7 +326,7 @@ def test_add_to_job_leaves_out_what_the_model_cannot_use_and_preview_says_so(
 
     harness = Harness(tmp_path)
     _write_native_pack(
-        harness.packs["castles"].path, text="a castle on a hill <lora:made_up_style:0.8>"
+        harness.packs["castles"].path, text="a castle on a hill\n<lora:made_up_style:0.8>"
     )
     pipeline = object.__new__(PipelineController)
     pipeline._get_prompt_pack_builder = lambda: harness.builder
