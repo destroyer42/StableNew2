@@ -20,6 +20,7 @@ import { MAX_ACTION } from "../../core/select.js";
 import { key, markRework } from "../../core/store.js";
 
 const ASKING = 4; // requests in flight together
+const FOLLOW_MS = 90000; // how long a confirm is followed to its answer once its sheet is closed
 
 const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
 const button = (text, onclick, primary = false) => el("button", { type: "button", text, onclick, ...(primary ? { class: "primary" } : {}) });
@@ -60,7 +61,7 @@ async function inTurn(work, step, progress) {
 const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: entry.item.sha256, action: entry.action, params, idempotency_key: idempotencyKey() });
 export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
 
-// ``job``: {name, heading(n), entries: [{item, action}], settings(action, entry), recipe?, finished(), back?, deferrable?, mark?,
+// ``job``: {name, heading(n), entries: [{item, action}], settings(action, entry), recipe?, finished(queued, not) with the pictures that were and were not queued, back?, deferrable?, mark?,
 // batch? ({id, offset, count}: the reference of a step-through, shared by its fixes, so they are one Review batch),
 // review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
 // refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
@@ -118,7 +119,8 @@ export async function runFixes(job) {
       if (answer.reason_code === "summary_changed") return { ...found, changed: true };
       return { ...found, failed: answer.state === "pending" ? t("flow.silent") : refuse(answer) };
     } catch (error) {
-      return { ...found, failed: notSent(error) };
+      // Without an answer the request may still have arrived: said so, and not as "not sent".
+      return { ...found, failed: error.status ? notSent(error) : t("flow.maybe_sent") };
     }
   }
 
@@ -171,14 +173,23 @@ export async function runFixes(job) {
     const node = sheet(el("h2", { text: job.heading(ready.length) }), el("p", { class: "muted", role: "status", text: "Queuing…" }));
     const alive = () => document.getElementById("sheet") === node;
     const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Queuing… ${count} / ${ready.length}`);
-    const answers = (await inTurn(ready, (found) => confirm(found, alive), progress)).filter((found) => !found.gone);
+    // A confirm is followed to its answer for a while after the sheet is closed, so what was not queued is still said.
+    let closed = 0;
+    const follow = () => {
+      if (alive()) return true;
+      closed ||= Date.now();
+      return Date.now() - closed < FOLLOW_MS;
+    };
+    const all = await inTurn(ready, (found) => confirm(found, follow), progress);
+    const answers = all.filter((found) => !found.gone);
     if (job.mark) for (const found of answers.filter((one) => one.jobs && REWORK.has(one.action))) markRework(found.item, true);
-    const watching = alive(); // ``finished`` ends the selection, which closes this sheet: the receipt follows it
-    job.finished();
-    if (!watching) return;
     const queued = answers.filter((found) => found.jobs);
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
+    const not = [...all.filter((found) => !found.jobs), ...failed];
+    const watching = alive(); // ``finished`` ends the selection, which closes this sheet: the receipt follows it
+    job.finished(queued.map((found) => found.item), not.map((found) => found.item));
+    if (!watching) return toast(`${job.name}: ${queued.length} queued${not.length ? `, ${not.length} not` : ""}`);
     const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
     if (queued.length === flows.length) job.allQueued?.();
     const receipt = job.receipt || {};
@@ -213,7 +224,7 @@ export async function runFixes(job) {
     closeSheet();
     const left = flows.length - fresh.length;
     toast(`Saved ${plural(fresh.length, ...(job.unit || ["fix", "fixes"]))}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);
-    job.finished();
+    job.finished(flows.map((flow) => flow.item), []);
   }
 
   const heading = job.heading(flows.length);

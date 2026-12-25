@@ -159,7 +159,9 @@ export function doButton(ordered, place) {
   const context = { items: ordered.slice(0, MAX_ACTION), total: ordered.length, place };
   const entries = slots.render("select.actions", context);
   if (!entries.length) return null;
-  const done = () => {
+  // ``queued``, when the action says it: the items it queued. With none of them queued the selection stays.
+  const done = (queued) => {
+    if (queued && !queued.length) return;
     closeSheet();
     leave();
   };

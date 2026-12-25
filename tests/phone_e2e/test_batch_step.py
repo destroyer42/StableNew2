@@ -312,3 +312,53 @@ def test_queued_kinds_leave_the_screen_when_nothing_is_marked_any_more(phone, ga
         phone.evaluate(f"Object.keys(JSON.parse(localStorage.getItem('{STORE}') || '{{}}')).length")
         == 0
     )
+
+
+def test_marks_of_pictures_the_pc_did_not_queue_are_kept(phone, gateway) -> None:
+    start(phone, gateway, 2)
+    ids = grid_ids(phone)
+    open_step(phone, 2)
+    mark(phone, "fix_hands")
+    mark(phone, "fix_hands")
+    phone.locator("[data-step=done]").click()
+    phone.locator(".sheet .do-entry[data-kind=fix_hands]").click()
+    hook(phone, "flow.check").click()
+    asked = wait_for(
+        lambda: len(fixes(gateway, "prepare")) == 2 and fixes(gateway, "prepare"),
+        what="2 prepares",
+        page=phone,
+    )
+    summary = {
+        "expires_at": gateway.clock.stamp(minutes=30),
+        "action": "fix_hands",
+        "revision": REVISION,
+        "title": "Fix hands",
+        "lines": ["ADetailer hand pass on this exact image."],
+        "job_count": 1,
+        "queue_position": "next",
+        "warnings": [],
+    }
+    for record in asked:
+        gateway.acknowledge(record["record_id"], receipt={"action_summary": summary})
+    hook(phone, "flow.go").click()
+    confirms = wait_for(
+        lambda: len(fixes(gateway, "confirm")) == 2 and fixes(gateway, "confirm"),
+        what="2 confirms",
+        page=phone,
+    )
+    queued = next(r for r in confirms if r["target"]["library_id"] == ids[0])
+    refused = next(r for r in confirms if r["target"]["library_id"] == ids[1])
+    gateway.acknowledge(
+        queued["record_id"], receipt={"job_ids": ["a" * 32], "action_summary": summary}
+    )
+    gateway.acknowledge(
+        refused["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "model_family_refused"},
+    )
+
+    expect(phone.locator(".sheet h2")).to_have_text("Fix hands: 1 queued")
+    expect(phone.locator(".step")).to_have_count(1)  # one picture is still marked
+    marks = phone.evaluate(f"Object.keys(JSON.parse(localStorage.getItem('{STORE}') || '{{}}'))")
+    assert len(marks) == 1 and ids[1] in marks[0]

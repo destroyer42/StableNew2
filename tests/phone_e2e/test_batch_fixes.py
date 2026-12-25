@@ -349,3 +349,81 @@ def test_fix_all_sends_its_pictures_to_the_same_loop_as_one_batch(phone, gateway
     }
     # Each is still its own decided fix.
     assert {r["action_request"]["action"] for r in prepares} == {"fix_hands", "fix_face"}
+
+
+def to_summary(phone, gateway, count: int) -> None:
+    """``count`` pictures selected and checked: the combined summary is on screen."""
+
+    _refs, tiles = start(phone, gateway, count)
+    select(phone, tiles, count)
+    open_sheet(phone, "Fix hands", count)
+    hook(phone, "flow.check").click()
+    prepares = wait_for(
+        lambda: len(fixes(gateway, "prepare")) == count and fixes(gateway, "prepare"),
+        what="the prepares",
+        page=phone,
+    )
+    for record in prepares:
+        gateway.acknowledge(
+            record["record_id"], receipt={"action_summary": summary(gateway, "fix_hands")}
+        )
+    expect(hook(phone, "flow.go")).to_be_enabled()
+
+
+def to_confirms(phone, gateway, count: int) -> list[dict[str, Any]]:
+    """As ``to_summary``, then sent with Queue; returns the confirms, not yet answered."""
+
+    to_summary(phone, gateway, count)
+    hook(phone, "flow.go").click()
+    return wait_for(
+        lambda: len(fixes(gateway, "confirm")) == count and fixes(gateway, "confirm"),
+        what="the confirms",
+        page=phone,
+    )
+
+
+def refuse(gateway, record: dict[str, Any]) -> None:
+    gateway.acknowledge(
+        record["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "model_family_refused"},
+    )
+
+
+def test_a_batch_of_which_nothing_was_queued_keeps_its_selection(phone, gateway) -> None:
+    for record in to_confirms(phone, gateway, 2):
+        refuse(gateway, record)
+
+    expect(phone.locator(".sheet h2")).to_have_text("Fix hands: 0 queued")
+    expect(phone.locator(".sheet .lane-item")).to_have_count(2)
+    expect(phone.locator(".select-tools")).to_have_count(1)  # nothing was queued: still selected
+    expect(hook(phone, "core.selected-count")).to_contain_text("2")
+
+
+def test_a_queuing_sheet_that_is_closed_still_says_what_was_not_queued(phone, gateway) -> None:
+    first, second = to_confirms(phone, gateway, 2)
+    phone.keyboard.press("Escape")
+    expect(phone.locator("#sheet")).to_have_count(0)
+
+    gateway.acknowledge(
+        first["record_id"],
+        receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway, "fix_hands")},
+    )
+    refuse(gateway, second)
+
+    expect(phone.locator("#toast")).to_have_text("Fix hands: 1 queued, 1 not")
+
+
+def test_a_confirm_whose_answer_is_lost_is_not_called_not_sent(phone, gateway) -> None:
+    to_summary(phone, gateway, 1)
+    phone.route(
+        "**/api/actions",
+        lambda route: route.abort() if route.request.method == "POST" else route.continue_(),
+    )
+    hook(phone, "flow.go").click()
+
+    line = phone.locator(".sheet .lane-item")
+    expect(line).to_have_count(1, timeout=15000)
+    expect(line).to_contain_text("may have been queued")
+    expect(phone.locator(".select-tools")).to_have_count(1)

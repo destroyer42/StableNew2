@@ -159,10 +159,12 @@ function reference(kind) {
   return { id: run.plan.id, offset: run.plan.offsets[kind.id], count: run.plan.count };
 }
 
-// ``done`` of a kind's sheet: its pictures are no longer marked. The step screen is where it left off.
+// ``done`` of a kind's sheet: its pictures are no longer marked, except those in ``not``, which were not queued.
+// The step screen is where it left off.
 function queued(mine) {
-  return () => {
-    for (const item of mine) run.marks.delete(key(item));
+  return (_, not = []) => {
+    const left = new Set(not.map(key));
+    for (const item of mine) if (!left.has(key(item))) run.marks.delete(key(item));
     saveMarks();
     closeSheet();
     if (!run.marks.size) {
