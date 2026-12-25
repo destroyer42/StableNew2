@@ -73,7 +73,7 @@ def test_the_jobs_differ_only_by_the_pass(tmp_path: Path) -> None:
         assert [stage.stage_type for stage in njr.stage_chain] == ["txt2img", "adetailer"]
         profile = frozen_klein_comfy_profile(njr.backend_options)
         assert profile is not None and profile.supports_face_pass
-        section = klein.job_config(plan, CASES[0], arm)["adetailer"]
+        section = klein.job_config(plan, plan["cases"][0], arm)["adetailer"]
         assert (section[METHOD_KEY], section["adetailer_denoise"]) == klein.ARMS[arm]
 
 
