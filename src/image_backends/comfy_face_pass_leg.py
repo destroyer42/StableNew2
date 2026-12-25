@@ -33,6 +33,7 @@ from src.image_backends.comfy_image_graphs import (
     SDXL_T2I,
     SdxlGraphSlots,
     canonical_sha256,
+    sdxl_clip_layer,
 )
 from src.image_backends.comfy_sdxl_img2img import (
     ADETAILER,
@@ -422,6 +423,7 @@ class FacePassLegMixin:
                 "onnxruntime": _onnxruntime_version(),
                 "character_lora_rule": _character_rule(prompts.config),
                 "clip_skip": _clip_skip(base),
+                "clip_layer": sdxl_clip_layer(_clip_skip(base)),
                 "assets": {
                     "checkpoint": checkpoint.evidence(),
                     "vae": vae.evidence() if vae is not None else None,

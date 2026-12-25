@@ -53,6 +53,7 @@ request. Buttons do not need any.
 - [Img2img denoise](image/denoise.md): How far img2img may move away from the source picture.
 - [Edit a picture by an instruction](image/edit.md): Changes one existing picture as you say, such as: make the bicycle red.
 - [Hires fix](image/hires.md): Makes the picture at your size, then enlarges it and redraws detail in a second pass.
+- [LoRA labels](image/lora_labels.md): A LoRA's label says which model it was made for. The lists show a LoRA only for the models that can use it.
 - [Picture model](image/model.md): The model file that makes the picture. It decides style and what the app can do with it.
 - [SDXL refiner](image/refiner.md): Lets a second SDXL model, the refiner, finish the last part of the steps.
 - [Sampler](image/sampler.md): The method (denoising algorithm) that turns noise into the picture.

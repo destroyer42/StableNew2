@@ -310,6 +310,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "start_picture",
             "clip_again_engine",
             "lane_item_note",
+            "lora_labels",
             "model_pages",
             "motion_scene",
             "pack_fit",
