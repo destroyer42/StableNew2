@@ -6,8 +6,10 @@ import contextlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -223,19 +225,97 @@ def _metadata_command(
     return command
 
 
+def _ffmetadata_text(tags: Mapping[str, str]) -> str:
+    """The tags as an ffmetadata file. A backslash keeps the next character, line breaks included."""
+
+    def _escape(text: str) -> str:
+        return re.sub(r"([=;#\\\r\n])", r"\\\1", text.replace("\0", ""))
+
+    text = ";FFMETADATA1\n"
+    for key, value in tags.items():
+        # FFmpeg joins the next line to one that ends in a backslash, an escaped one too; a NUL ends it for sure.
+        end = "\0\n" if value.endswith("\\") else "\n"
+        text += f"{_escape(key)}={_escape(value)}{end}"
+    return text
+
+
+def _write_tags_through_file(
+    ffmpeg_executable: Path, output_path: Path, temp_path: Path, tags: Mapping[str, str]
+) -> bool:
+    """For tags a command line cannot carry: the same copy, with the tags read from a file."""
+
+    tags_path: Path | None = None
+    try:
+        handle, name = tempfile.mkstemp(prefix="stablenew_tags_", suffix=".ffmeta")
+        tags_path = Path(name)
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(_ffmetadata_text(tags).encode("utf-8", errors="replace"))
+        command = _metadata_command(ffmpeg_executable, output_path, temp_path, {})
+        source_end = command.index(str(output_path)) + 1
+        # The first map wins a shared name: ours, then the clip's own (ComfyUI's prompt and workflow).
+        command[source_end:source_end] = [
+            *("-f", "ffmetadata", "-i", str(tags_path)),
+            *("-map_metadata", "1", "-map_metadata", "0"),
+        ]
+        return _replace_with_tagged_copy(command, output_path, temp_path)
+    except OSError as exc:
+        logger.warning("Failed to write the tag file for %s: %s", output_path, exc)
+        return False
+    finally:
+        if tags_path is not None:
+            with contextlib.suppress(OSError):
+                tags_path.unlink(missing_ok=True)
+
+
+def _replace_with_tagged_copy(command: list[str], output_path: Path, temp_path: Path) -> bool:
+    """Run FFmpeg into ``temp_path`` and swap it in only when it succeeded; otherwise the clip stays as it was."""
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_FFMPEG_TIMEOUT_SECONDS,
+        )
+        if result.returncode != 0:
+            logger.warning(
+                "Failed to embed video metadata into %s: %s",
+                output_path,
+                (result.stderr or result.stdout or "").strip(),
+            )
+            temp_path.unlink(missing_ok=True)
+            return False
+        retry_file_in_use(lambda: temp_path.replace(output_path))
+        return True
+    except Exception as exc:
+        logger.warning("Failed to embed video metadata into %s: %s", output_path, exc)
+        # A temp file still held open stays behind; it must not fail the job whose clip is written.
+        with contextlib.suppress(OSError):
+            temp_path.unlink(missing_ok=True)
+        return False
+
+
 def build_video_container_tags(
     metadata_payload: Mapping[str, Any] | None,
     *,
     file_path: str | Path | None = None,
     reduce: int = 0,
+    whole: bool = False,
 ) -> dict[str, str]:
-    """``reduce`` shortens the description (see ``_reduced_payload``); 0 keeps everything up to the soft limit."""
+    """``reduce`` shortens the description (see ``_reduced_payload``); 0 keeps everything up to the soft limit,
+    and ``whole`` keeps everything past it too."""
 
     public_payload = build_public_media_payload(
         metadata_payload, media_type="video", file_path=file_path
     )
     description = _canonical_json(public_payload)
-    if reduce == 0 and len(description.encode("utf-8")) > _PUBLIC_DESCRIPTION_SOFT_LIMIT:
+    if (
+        reduce == 0
+        and not whole
+        and len(description.encode("utf-8")) > _PUBLIC_DESCRIPTION_SOFT_LIMIT
+    ):
         reduce = 1
     if reduce:
         description = _canonical_json(_reduced_payload(public_payload, reduce))
@@ -288,16 +368,25 @@ def write_video_container_metadata(
         )
         return False
     temp_path = output_path.with_name(f"{output_path.stem}.metadata_tmp{output_path.suffix}")
-    command: list[str] = []
-    # Every tag is an ffmpeg argument, and Windows refuses a command line over 32,767 characters (WinError 206):
-    # the clip then kept no StableNew tag at all. Shorten the description step by step until the command fits.
+    extra_tags = {
+        str(key).strip(): str(value)
+        for key, value in (additional_tags or {}).items()
+        if str(key).strip()
+    }
+    # Every tag is an ffmpeg argument, and Windows refuses a command line over 32,767 characters (WinError 206).
+    # Tags too long for that go through a file, whole.
+    tags = build_video_container_tags(metadata_payload, file_path=output_path, whole=True)
+    tags.update(extra_tags)
+    command = _metadata_command(ffmpeg_executable, output_path, temp_path, tags)
+    over_soft_limit = len(tags["description"].encode("utf-8")) > _PUBLIC_DESCRIPTION_SOFT_LIMIT
+    if over_soft_limit or not _command_fits(command):
+        if _write_tags_through_file(ffmpeg_executable, output_path, temp_path, tags):
+            return True
+    # The file way failed: shorten the description step by step, so the clip still keeps its tags.
     fits = False
     for reduce in range(4):
         tags = build_video_container_tags(metadata_payload, file_path=output_path, reduce=reduce)
-        for key, value in (additional_tags or {}).items():
-            normalized_key = str(key).strip()
-            if normalized_key:
-                tags[normalized_key] = str(value)
+        tags.update(extra_tags)
         command = _metadata_command(ffmpeg_executable, output_path, temp_path, tags)
         fits = _command_fits(command)
         if fits:
@@ -315,29 +404,7 @@ def write_video_container_metadata(
             output_path,
             reduce,
         )
-    try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=_FFMPEG_TIMEOUT_SECONDS,
-        )
-        if result.returncode != 0:
-            logger.warning(
-                "Failed to embed video metadata into %s: %s",
-                output_path,
-                (result.stderr or result.stdout or "").strip(),
-            )
-            temp_path.unlink(missing_ok=True)
-            return False
-        retry_file_in_use(lambda: temp_path.replace(output_path))
-        return True
-    except Exception as exc:
-        logger.warning("Failed to embed video metadata into %s: %s", output_path, exc)
-        # A temp file still held open stays behind; it must not fail the job whose clip is written.
-        with contextlib.suppress(OSError):
-            temp_path.unlink(missing_ok=True)
-        return False
+    return _replace_with_tagged_copy(command, output_path, temp_path)
 
 
 def _write_gif_metadata(path: Path, metadata_payload: Mapping[str, Any] | None) -> bool:
@@ -392,6 +459,8 @@ def read_video_container_metadata(path: str | Path) -> dict[str, str]:
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=_FFPROBE_TIMEOUT_SECONDS,
         )
         if result.returncode != 0:
