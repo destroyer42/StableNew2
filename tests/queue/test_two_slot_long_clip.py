@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 
 import pytest
 
 from src.queue import single_node_runner
 from src.queue.job_model import JobStatus
-from src.queue.job_queue import JobQueue
 from tests.queue.test_two_slot_cancel import SentMac
 from tests.queue.test_two_slots import (  # noqa: F401 - ``ready`` is a fixture, and ``farm`` asks for it by this name
     QUIET,
