@@ -34,6 +34,7 @@ from src.review.correction_advice import (
     detectors_for,
     recommend,
     resolve_target,
+    resources_for,
 )
 from src.review.findings import (
     MAX_FINDINGS,
@@ -611,7 +612,7 @@ class GuidedReviewDialog(tk.Toplevel):
         action = option.action
         stage = "adetailer" if action in (Action.FACE, Action.HANDS) else "img2img"
         target = self._targets[stage]
-        resources = self._resources()
+        resources = resources_for(target, self._resources())
         detectors = detectors_for(action, resources)
         draft = GuidedReprocess(
             finding.source,

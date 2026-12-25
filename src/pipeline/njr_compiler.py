@@ -57,6 +57,7 @@ from src.pipeline.image_engine_choice import (
     names_image_engine,
     on_fixed_engine,
     recorded_engine_choice,
+    refused_recorded_pass,
 )
 from src.pipeline.job_models_v2 import (
     CURRENT_NJR_SCHEMA_VERSION,
@@ -507,10 +508,13 @@ def with_automatic_engine(
     return record if choice is None else _with_automatic_choice(record, choice)
 
 
-def _with_followup_engine(record: NormalizedJobRecord, *, named: bool) -> NormalizedJobRecord:
+def _with_followup_engine(
+    record: NormalizedJobRecord, *, named: bool, recorded: bool = False
+) -> NormalizedJobRecord:
     """New work on an existing picture goes to an engine that can run its stages, or is refused in plain words.
 
-    The one place this is decided. A replay, retry, resume or re-identification never passes here.
+    The one place this is decided. A replay, retry, resume or re-identification never passes here. ``recorded`` says
+    the engine is the picture's own: a pass kept there for that reason goes to Forge when that engine would refuse it.
     """
 
     stages = [stage.stage_type for stage in record.stages if stage.enabled]
@@ -523,8 +527,14 @@ def _with_followup_engine(record: NormalizedJobRecord, *, named: bool) -> Normal
     ):
         return record
     choice = followup_engine(
-        thaw_json(workload.backend_options), record.base_model, stages, named=named
+        thaw_json(workload.backend_options),
+        record.base_model,
+        stages,
+        named=named,
+        recorded=recorded,
     )
+    if choice is None and recorded and not named:
+        choice = refused_recorded_pass(_with_prompt_steps(record), stages)
     return record if choice is None else _with_engine(record, choice)
 
 
@@ -571,7 +581,9 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         else:
             record = on_fixed_engine(record, rename=_with_model, stamp=_with_prompt_steps)
     record = _with_followup_engine(
-        record, named=not (draft.engine_unnamed or draft.engine_inherited)
+        record,
+        named=not (draft.engine_unnamed or draft.engine_inherited),
+        recorded=draft.engine_inherited,
     )
     record = _with_prompt_steps(record)
     record = _with_prompt_warnings(record)
@@ -600,7 +612,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
         if (recorded_engine_choice(record) or {}).get("mode") == "automatic":
             # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
             record = with_automatic_engine(record)
-        record = _with_followup_engine(record, named=False)
+        record = _with_followup_engine(record, named=False, recorded=True)
         record = _with_prompt_steps(record)
     _run_checks(record, change.checks)
     return record

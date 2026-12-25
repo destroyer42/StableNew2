@@ -14,6 +14,7 @@ from src.app.site_phone_admission import phone_records
 from src.controller.review_batch_service import prepare_review_batch
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.operation_compatibility import OperationNotSupportedError
+from src.pipeline import image_engine_choice
 from src.pipeline.image_engine_choice import ENGINE_CHOICE_KEY
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
@@ -49,6 +50,11 @@ def assert_moved_to_forge(record: NormalizedJobRecord, stage: str) -> None:
     assert engine(record) == "forge_webui"
     choice = record.provenance.metadata[ENGINE_CHOICE_KEY]
     assert choice["engine"] == "forge_webui"
+    if (
+        stage == "adetailer"
+    ):  # ComfyUI can do this one, but not with this checkpoint, which is not on disk
+        assert choice["reason"].startswith("Forge, because ComfyUI cannot take this pass: ")
+        return
     assert choice["reason"] == (
         f"Forge, because ComfyUI cannot do this on an existing picture: {WORK[stage]}."
     )
@@ -88,6 +94,68 @@ def test_phone_face_pass_moves_to_forge(settings: dict, picture: Any, tmp_path: 
     compiled = host.compile_gateway_fix(picture, _digest(picture), face=True, hands=False)
     (job,) = phone_records("owner", "receipt", "image", compiled.records)
     assert_moved_to_forge(job, "adetailer")
+
+
+@pytest.fixture
+def comfy_takes_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ComfyUI's own checks pass: the checkpoint is a readable SDXL file and the detector files are there."""
+
+    monkeypatch.setattr(image_engine_choice, "_comfy_refusal", lambda record: None)
+    monkeypatch.setattr(image_engine_choice, "_detector_refusal", lambda record: None)
+
+
+def test_the_repair_of_a_comfyui_picture_stays_on_comfyui(
+    settings: dict, picture: Any, tmp_path: Any, comfy_takes_it: None
+) -> None:
+    """Whatever Settings say: from the PC's reprocess, from Review and from the phone."""
+
+    item = ReprocessSourceItem(str(picture), model=MODEL, config={"backend_options": COMFY})
+    built = ReprocessJobBuilder().build_grouped_reprocess_jobs(items=[item], stages=["adetailer"])
+    reviewed = review(picture, "adetailer")
+    assert not reviewed.blocked
+    baseline = {"model": MODEL, "prompt": "a cat", "config": {"backend_options": COMFY}}
+    host = _compiler(tmp_path, baseline)._host
+    phone = host.compile_gateway_fix(picture, _digest(picture), face=True, hands=False)
+    for job in (built.jobs[0], reviewed.jobs[0], phone.records[0]):
+        assert engine(job) == "comfyui"
+        assert ENGINE_CHOICE_KEY not in job.provenance.metadata
+
+
+@pytest.mark.parametrize("options", [None, {"image": {"backend_id": "forge_webui"}}])
+def test_the_repair_of_any_other_picture_stays_on_forge(
+    settings: dict, picture: Any, comfy_takes_it: None, options: dict[str, Any] | None
+) -> None:
+    config = {"backend_options": options} if options else {}
+    item = ReprocessSourceItem(str(picture), model=MODEL, config=config)
+    built = ReprocessJobBuilder().build_grouped_reprocess_jobs(items=[item], stages=["adetailer"])
+    assert engine(built.jobs[0]) == "forge_webui"
+
+
+def test_a_repair_after_picture_to_picture_still_goes_to_forge(
+    settings: dict, picture: Any, comfy_takes_it: None
+) -> None:
+    item = ReprocessSourceItem(str(picture), model=MODEL, config={"backend_options": COMFY})
+    built = ReprocessJobBuilder().build_grouped_reprocess_jobs(
+        items=[item], stages=["img2img", "adetailer"]
+    )
+    assert engine(built.jobs[0]) == "forge_webui"
+
+
+@pytest.mark.parametrize("check", ["_comfy_refusal", "_detector_refusal"])
+def test_a_repair_comfyui_refuses_goes_to_forge_and_says_why(
+    settings: dict,
+    picture: Any,
+    comfy_takes_it: None,
+    monkeypatch: pytest.MonkeyPatch,
+    check: str,
+) -> None:
+    monkeypatch.setattr(image_engine_choice, check, lambda record: "the detector file is missing.")
+    item = ReprocessSourceItem(str(picture), model=MODEL, config={"backend_options": COMFY})
+    built = ReprocessJobBuilder().build_grouped_reprocess_jobs(items=[item], stages=["adetailer"])
+    assert engine(built.jobs[0]) == "forge_webui"
+    assert built.jobs[0].provenance.metadata[ENGINE_CHOICE_KEY]["reason"] == (
+        "Forge, because ComfyUI cannot take this pass: the detector file is missing."
+    )
 
 
 def test_an_unnamed_engine_under_the_comfyui_setting_moves_too(
