@@ -24,9 +24,9 @@ from src.image_backends.model_policy import (
 )
 from src.pipeline.resolution_layer import PackPromptIntent, adapt_pack_intent, render_pack_intent
 from src.prompting.pack_model_settings import (
-    CONTROLS,
     STAGES,
     fixed_text,
+    panel_keys,
     unused_stages_text,
     uses_global_negative,
 )
@@ -96,7 +96,7 @@ def shown(widget) -> bool:
 
 def pc_hidden(pc) -> set[str]:
     rows = pc.base._setting_widgets
-    found = {key for key in CONTROLS if not any(shown(widget) for widget in rows[key])}
+    found = {key for key in panel_keys() if not any(shown(widget) for widget in rows[key])}
     found |= {stage for stage in STAGES if not shown(pc.cards._stage_cards[stage])}
     if not any(shown(widget) for widget in pc.cards.adetailer_card._keep_lora_widgets):
         found.add("face_lora")
@@ -108,7 +108,17 @@ def pc_hidden(pc) -> set[str]:
 
 
 def stored(pc) -> dict:
-    names = ("sampler", "scheduler", "steps", "cfg", "vae", "width", "height")
+    names = (
+        "sampler",
+        "scheduler",
+        "steps",
+        "cfg",
+        "vae",
+        "width",
+        "height",
+        "subseed",
+        "subseed_strength",
+    )
     return {
         "base": {name: getattr(pc.base, f"{name}_var").get() for name in names},
         "cards": pc.cards.to_overrides(),

@@ -88,13 +88,11 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     apply_zimage_compile_policy,
     drop_seed_variation,
-    has_seed_variation,
     is_zimage_transformer_name,
     latest_zimage_profile,
     override_locked_values,
     project_shared_baseline,
     require_zimage_options,
-    reset_seed_variation,
     reset_zimage_inapplicable,
     snap_zimage_size,
     turbo_lock_for,
@@ -346,6 +344,7 @@ from src.image_backends.model_policy_types import (
 from src.image_backends.model_policy_types import (
     _features as _features,
 )
+from src.image_backends.seed_variation_settings import has_seed_variation, reset_seed_variation
 from src.image_backends.zimage_base import unproven_zimage
 
 # -- resolution -------------------------------------------------------------------------------------------------
@@ -479,7 +478,7 @@ def normalize_profile_owned_values(
     """Replace inherited values the selected exact profile itself owns with the profile's own (in place).
 
     The one effective-configuration normalization (PR-IMG-MODELS-159): sampling, VAE, CLIP skip, prompt optimizer and
-    global prompt terms/flags, plus what Z-Image cannot apply (seed variation; hires fix, refiner, restore faces,
+    global prompt terms/flags, plus what Z-Image cannot apply (seed resize; hires fix, refiner, restore faces,
     tiling, styles and a diffusion upscale: ``reset_zimage_inapplicable``) and a size it does not admit (swapped for
     the nearest admitted one). Counts, the main seed, the other stages, assets, other optional features and every other
     model's geometry are never touched, so ``apply_model_compile_policy`` still refuses a genuine conflict. A no-op
@@ -497,50 +496,52 @@ def normalize_profile_owned_values(
     return config
 
 
-def _backend_cannot_vary_seed(config: Mapping[str, Any]) -> bool:
-    """Whether the profile or backend this configuration will run on has no variation seed (LIM-IMAGE item 2).
+def _variation_support(config: Mapping[str, Any]) -> str:
+    """What of the variation seed this configuration's engine applies: ``all``, ``subseed`` (no seed resize) or ``none``.
 
-    Qwen-Image and Ideogram 4 (their frozen graphs and pipeline take one seed), and a checkpoint on the managed
-    ComfyUI image backend that is not SDXL (SDXL has StableNew's variation node there). Forge and A1111 apply
-    subseed and seed resize, and Z-Image has its own rule (``drop_seed_variation``), so none of them is touched here.
+    Ideogram 4 and 4.6 take one seed, and so does a checkpoint on ComfyUI that is not SDXL. Klein, Z-Image and
+    Qwen-Image on ComfyUI mix a second seed (``comfy_seed_variation``) but draw no noise of another size. Forge, A1111
+    and SDXL on ComfyUI apply everything; Z-Image on Forge has its own rule (``drop_seed_variation``).
     """
 
-    if (
-        qwen_image_selected(config)
-        or frozen_qwen_image_profile(config.get("backend_options"))
-        or ideogram4_selected(config)
-        or frozen_profile_is_ideogram4(config.get("backend_options"))
-    ):
-        return True
     from src.image_backends.forge_flux1_profile import selected_model_name
 
-    model = selected_model_name(config)
-    if model_profile_for_model(model) is not None:  # Z-Image, Klein: their own rules
-        return False
-    options = normalize_image_backend_options(
-        config.get("backend_options"), model_name=model or None
-    )
+    model, given = selected_model_name(config), config.get("backend_options")
+    if (
+        ideogram4_selected(config)
+        or frozen_profile_is_ideogram4(given)
+        or ideogram46_profile_for_model(model)
+    ):
+        return "none"
+    if (
+        qwen_image_selected(config)
+        or frozen_qwen_image_profile(given)
+        or klein_comfy_profile_for_model(model)
+        or zimage_comfy_profile_for_model(model)
+    ):
+        return "subseed"
+    if model_profile_for_model(model) is not None:  # Klein, Z-Image and FLUX.1 on Forge
+        return "all"
+    options = normalize_image_backend_options(given, model_name=model or None)
     if resolve_image_backend_id(options) != COMFY_IMAGE_BACKEND_ID:
-        return False
-    if not model:
-        return True
-    return resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family != FAMILY_SDXL
+        return "all"
+    policy = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()) if model else None
+    return "all" if policy is not None and policy.family == FAMILY_SDXL else "none"
 
 
 def drop_unsupported_seed_variation(
     config: dict[str, Any], changes: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """Switch off the seed-variation settings a fresh run carries for a model or backend that cannot apply them (in place).
+    """Switch off the seed-variation settings a fresh run carries that its model or engine cannot apply (in place).
 
-    The swap the Z-Image profile already makes (``drop_seed_variation``), for Qwen-Image, Ideogram 4 and non-SDXL
-    checkpoints on the managed ComfyUI backend: a working subseed, subseed strength or seed resize left on by another model no longer
-    refuses the job. Each change is recorded as ``profile_value_normalized`` (``changes``) and shown in Preview.
-    A frozen job is never passed here, so its validator still refuses the value, and a controlled comparison arm
-    (``prepare_candidate_baseline``) does not call it either: arms share one seed request.
+    A working subseed, strength or seed resize left on by another model no longer refuses the job. Each change is
+    recorded as ``profile_value_normalized`` (``changes``) and shown in Preview. A frozen job is never passed here, so
+    its validator still refuses the value, and a controlled comparison arm (``prepare_candidate_baseline``) does not
+    call it either: arms share one seed request.
     """
 
-    if has_seed_variation(config) and _backend_cannot_vary_seed(config):
-        reset_seed_variation(config, changes)
+    if has_seed_variation(config) and (support := _variation_support(config)) != "all":
+        reset_seed_variation(config, changes, keep_subseed=support == "subseed")
     return config
 
 

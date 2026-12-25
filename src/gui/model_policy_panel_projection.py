@@ -39,7 +39,7 @@ from src.image_backends.model_policy import (
     resolve_model_policy,
 )
 from src.image_backends.qwen_step_choices import step_choices_for_profile
-from src.prompting.pack_model_settings import CONTROLS, settings_fit
+from src.prompting.pack_model_settings import panel_keys, settings_fit
 
 logger = logging.getLogger(__name__)
 
@@ -195,7 +195,7 @@ class ModelPolicyPanelProjection:
         self._policy_key = key
         show_fit = getattr(panel, "show_settings_fit", None)
         if callable(show_fit):  # PMF-2: the same reading of the policy as the phone's run settings
-            show_fit(settings_fit(projection.policy, list(CONTROLS)))
+            show_fit(settings_fit(projection.policy, panel_keys()))
         show_choices = getattr(panel, "show_step_choices", None)
         if callable(show_choices):
             show_choices(choices)

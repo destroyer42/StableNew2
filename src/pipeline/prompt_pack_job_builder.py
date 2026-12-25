@@ -493,7 +493,7 @@ class PromptPackNormalizedJobBuilder:
                 section.pop("prompt", None)
             executable_config.setdefault("pipeline", {})
         else:
-            # Qwen-Image, Ideogram 4 and non-SDXL on ComfyUI take one seed: a variation seed goes off with a notice.
+            # What a ComfyUI graph cannot draw of a variation seed goes off with a notice.
             swap_unsupported_values(executable_config, normalizations)
         # The one model compile-policy evaluation of this prompt (nested shape). Its flat projection, per record, is
         # applied in ``_build_jobs_for_entry``; the policy does not run again.

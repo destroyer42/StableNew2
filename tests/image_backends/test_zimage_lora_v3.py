@@ -11,9 +11,10 @@ import pytest
 
 from src.assets.resource_catalog import load_catalog
 from src.assets.resource_readiness import InstalledEvidence, InstalledFile, build_report
-from src.image_backends.exact_model_profile import validate_profile_njr
+from src.image_backends.exact_model_profile import profile_prompt_refusal, validate_profile_njr
 from src.image_backends.forge_klein_assets import KleinProfileError, verify_zimage_loras
 from src.image_backends.forge_klein_profile import KleinAsset
+from src.image_backends.forge_zimage_lora import spell_zimage_loras
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V4,
@@ -129,10 +130,6 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
     "extra,reason",
     [
         (tag("adapter"), "LoRA 'adapter' is not verified for Z-Image-Turbo"),
-        (
-            tag(FIRST.lower()),
-            "must be written exactly as",
-        ),  # Forge resolves names case-sensitively
         (f"{tag()} {tag(SECOND)}", "add up to 1.6, over the combined limit of 1.4"),
         (f"{tag()} {tag(SECOND, 0.61)}", "add up to 1.41"),
         (f"{tag()} {tag(strength=0.4)}", "more than once"),
@@ -143,15 +140,56 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
         (f"<lora:{FIRST}:0.8:0.8>", "adapter/embedding tokens"),
         (f"<lora:{FIRST}:-0.8>", "strength -0.8 is outside 0.4 to 1"),
         (f"<lyco:{FIRST}:0.8>", "adapter/embedding tokens"),
-        (f"<LoRA:{FIRST}:0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
-        (f"< lora: {FIRST} :0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
-        (f"<lora: {FIRST}:0.8>", f"LoRA '{FIRST}' must be written without spaces"),
+        (f"{tag()} <LoRA:{FIRST.lower()}:0.4>", "more than once"),
         (f"{tag()} embedding:token", "adapter/embedding tokens"),
     ],
 )
 def test_anything_else_is_refused_with_a_reason_and_nothing_is_dropped_or_clamped(extra, reason):
     with pytest.raises(ZImageProfileError, match=reason):
         validate_profile_njr(record(f"{BASE} {extra}"))
+
+
+ODD_SPELLINGS = [
+    (tag(FIRST.lower()), "must be written exactly as"),
+    (tag(FIRST.upper()), "must be written exactly as"),
+    (f"<LoRA:{FIRST}:0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
+    (f"< lora: {FIRST} :0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
+    (f"<lora: {FIRST}:0.8>", f"LoRA '{FIRST}' must be written without spaces"),
+]
+
+
+@pytest.mark.parametrize("odd,reason", ODD_SPELLINGS)
+def test_other_capitals_and_spaces_become_the_exact_name_and_a_frozen_prompt_is_judged_as_written(
+    odd, reason
+):
+    """Forge finds a LoRA only by its exact file name, so the job itself carries that name (as SDXL's match allows)."""
+
+    job = record(f"{BASE} {odd}")
+    assert job.positive_prompt == f"{BASE} {tag()}"
+    validate_profile_njr(job)
+    assert profile_prompt_refusal(ZIMAGE_PROFILE_V8, f"{BASE} {odd}") is None
+
+    frozen = replace(job, workload=replace(job.workload, positive_prompt=f"{BASE} {odd}"))
+    with pytest.raises(ZImageProfileError, match=reason):
+        validate_profile_njr(frozen)
+
+
+def test_a_lora_from_the_saved_list_gets_its_file_name_and_an_unknown_one_keeps_its_own():
+    files = {"my style": "My Style"}
+
+    def spelled(text: str) -> str:
+        return spell_zimage_loras(ZIMAGE_PROFILE_V8, text, lambda name: files.get(name.lower()))
+
+    assert spelled("a < LoRA: my style :0.5> b") == "a <lora:My Style:0.5> b"
+    assert spelled("a <lora:Other:0.5> <lora:My Style>") == "a <lora:Other:0.5> <lora:My Style>"
+    assert spell_zimage_loras(ZIMAGE_PROFILE_V2, "a <LoRA:x:1>") == "a <LoRA:x:1>"  # takes none
+
+
+def test_the_lora_list_of_a_pack_is_judged_by_the_same_match():
+    policy = policy_for_profile(ZIMAGE_PROFILE_V8)
+    odd = f" {FIRST.lower()}"
+    found = assess_lora_selection(policy, [(odd, 0.8)], None)
+    assert not found.problems and found.statuses == {odd: "compatible"}
 
 
 @pytest.mark.parametrize(

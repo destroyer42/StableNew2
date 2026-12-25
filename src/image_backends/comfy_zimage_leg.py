@@ -16,6 +16,12 @@ from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
 from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_seed_variation import (
+    record_seed_variation,
+    seed_variation_of,
+    seed_variation_problems,
+    with_seed_variation,
+)
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.comfy_zimage_graphs import (
     ZImageComfyGraph,
@@ -115,6 +121,7 @@ class ZImageComfyLegMixin:
         )
 
         profile, plan = self._validate_zimage_comfy_request(request)
+        variation = seed_variation_of(request, getattr(self, "_rng", None))
         loras = self._zimage_comfy_lora_files(profile, str(request.prompt or ""))
         graph = graph_for_zimage_comfy_profile(profile, len(loras))
         if _cancelled(request.cancel_token):
@@ -140,6 +147,7 @@ class ZImageComfyLegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **variation,
         }
         try:
             result = self._execute_zimage_comfy_on_runtime(
@@ -178,6 +186,7 @@ class ZImageComfyLegMixin:
             )
         evidence["object_info_reused"] = reused
         problems = list(probe_zimage_comfy_graph(profile, graph, info))
+        problems += seed_variation_problems(evidence, info, self._process_manager)  # type: ignore[attr-defined]
         loras: list[tuple[str, float]] = []
         for item in evidence.get("loras", ()):
             spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
@@ -205,6 +214,7 @@ class ZImageComfyLegMixin:
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             loras=tuple(loras),
         )
+        prompt_graph = with_seed_variation(prompt_graph, evidence)
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
                 pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -296,6 +306,7 @@ class ZImageComfyLegMixin:
         names = model_choice_of(request.context_metadata.get("provenance"))
         if names is not None:
             metadata[MODEL_CHOICE_KEY] = names
+        record_seed_variation(metadata, evidence)
         return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,
