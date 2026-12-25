@@ -8,6 +8,7 @@ import shutil
 import socket
 from pathlib import Path
 
+import psutil
 import pytest
 
 from src.api.healthcheck import probe_webui_endpoint
@@ -57,6 +58,8 @@ def test_a_live_runtime_reads_as_absent_to_the_applications_probes(live_runtime:
 
     assert probe_webui_endpoint(url, timeout=0.5) == "free"
     assert probe_comfy_endpoint(url, timeout=0.5) == "free"
+    listening = {entry.laddr.port for entry in psutil.net_connections(kind="tcp") if entry.laddr}
+    assert live_runtime not in listening
     with socket.socket() as client:
         assert client.connect_ex(("127.0.0.1", live_runtime)) == errno.ECONNREFUSED
     with pytest.raises(ConnectionRefusedError):

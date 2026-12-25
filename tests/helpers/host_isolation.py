@@ -4,7 +4,7 @@
 endpoint probes of the runtime-transition code, so dozens of tests refused a dispatch that is accepted on a hosted
 runner, and a test could have posted to the operator's runtime. A connection from the test process to one of those
 loopback ports is refused here exactly as it is when nothing listens. A server the test process binds itself on such a
-port stays reachable. Child processes are not covered (the operator-journey harness points its own children at
+port stays reachable. The operating system's port list leaves the same ports out. Child processes are not covered (the operator-journey harness points its own children at
 loopback stand-ins).
 
 **Host tools (opt-in, ``STABLENEW_TESTS_CI_PARITY=1``).** The hosted runner has no FFmpeg, RIFE or ``nvidia-smi``. In
@@ -23,6 +23,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+import psutil
 
 from src.utils.settings_storage import settings_file_to_read
 
@@ -113,6 +115,21 @@ def install_network_guard() -> None:
         if isinstance(address, tuple) and len(address) >= 2 and address[1]:
             _bound_ports.add(address[1])
 
+    real_net_connections = psutil.net_connections
+
+    def net_connections(kind: str = "inet") -> list[Any]:
+        # An operator's runtime reads as absent here too, not only when a test connects to it.
+        return [
+            entry
+            for entry in real_net_connections(kind=kind)
+            if not (
+                entry.status == psutil.CONN_LISTEN
+                and entry.laddr
+                and refuses((entry.laddr.ip, entry.laddr.port))
+            )
+        ]
+
+    psutil.net_connections = net_connections
     socket.socket.connect = connect  # type: ignore[method-assign]
     socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]
     socket.socket.bind = bind  # type: ignore[method-assign]
