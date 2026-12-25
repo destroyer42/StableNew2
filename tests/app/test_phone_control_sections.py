@@ -216,6 +216,17 @@ def test_an_older_gateway_is_spared_what_it_would_refuse():
     assert ReviewGatewaySync._for_gateway(newer, receipt) == receipt
 
 
+def test_an_older_gateway_hears_an_hdr_refusal_as_an_unsupported_clip():
+    receipt = {"detail": "choice_unavailable", "result": {"code": "video_hdr"}}
+    taking = frozenset({"control_requests", "rework_settings"})
+    older = SimpleNamespace(_gateway_features=taking)
+    newer = SimpleNamespace(_gateway_features=taking | {"upload_refusal_hdr"})
+
+    sent = ReviewGatewaySync._for_gateway(older, receipt)
+    assert sent["result"] == {"code": "video_unsupported"}
+    assert ReviewGatewaySync._for_gateway(newer, receipt) == receipt
+
+
 def test_the_catalog_remembers_the_samplers_the_section_lists(tmp_path):
     listed = ["Euler"]
     catalog = ChoiceCatalog(

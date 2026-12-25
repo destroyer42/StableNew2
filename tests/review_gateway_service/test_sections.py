@@ -63,6 +63,14 @@ def test_the_pc_names_the_sections_of_earlier_items_and_does_not_rename_them(wor
     assert label(world, (world.pipeline, "testing")).json() == {"labelled": 0}
 
 
+def test_a_phones_picture_moves_from_other_to_its_own_section_and_no_other_does(world):
+    assert label(world, (world.old, "other")).json() == {"labelled": 1}
+    assert label(world, (world.old, "phone"), (world.learning, "phone")).json() == {"labelled": 1}
+    listed = sections(world)
+    assert list(listed) == ["pipeline", "learning", "phone"]
+    assert listed["learning"]["total"] == 1
+
+
 def test_a_rework_result_joins_its_originals_section(world):
     manifest, blobs = world.manifest("result", source="reprocess")
     manifest["parent"] = world.learning

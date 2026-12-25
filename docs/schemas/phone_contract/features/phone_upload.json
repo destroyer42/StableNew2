@@ -75,6 +75,7 @@
             "picture_size",
             "not_one_video_stream",
             "video_unsupported",
+            "video_hdr",
             "video_size",
             "video_too_short",
             "video_too_long",

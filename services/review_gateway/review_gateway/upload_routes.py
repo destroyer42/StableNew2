@@ -7,11 +7,13 @@ the custom header is required. No phone route returns a file. The PC reads one b
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import os
+from collections.abc import Awaitable, Callable, Iterator
+from typing import BinaryIO
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from .errors import GatewayError
@@ -135,11 +137,25 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
     ]
 
 
+def _pieces(stream: BinaryIO) -> Iterator[bytes]:
+    with stream:
+        while chunk := stream.read(PIECE_BYTES):
+            yield chunk
+
+
 def sync_upload_routes(uploads: UploadStore) -> list[Route]:
     async def upload(request: Request) -> Response:
         path = await run_in_threadpool(uploads.for_pc, _upload_id(request))
-        return FileResponse(
-            path, media_type="application/octet-stream", headers={"Cache-Control": "no-store"}
+        # Opened before the answer starts: a cancel in between is a plain 404, not a broken answer.
+        try:
+            stream = await run_in_threadpool(path.open, "rb")
+        except FileNotFoundError:
+            raise GatewayError(404, "not_found") from None
+        size = os.fstat(stream.fileno()).st_size
+        return StreamingResponse(
+            _pieces(stream),
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "no-store", "Content-Length": str(size)},
         )
 
     return [Route("/sync/v1/uploads/{upload_id}", upload, methods=["GET"])]

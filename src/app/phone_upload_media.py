@@ -61,6 +61,7 @@ RefusalCode = Literal[
     "picture_size",
     "not_one_video_stream",
     "video_unsupported",  # a codec, pixel format or rotation this check does not take
+    "video_hdr",  # HDR: without tone mapping the 8-bit copy would be washed out
     "video_size",
     "video_too_short",  # fewer than two frames
     "video_too_long",
@@ -93,6 +94,7 @@ _VIDEO_INPUT = (
     "mov",
 )
 _CODECS = {"h264", "hevc", "av1", "vp9", "mpeg4", "mjpeg", "prores"}
+_HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}  # PQ and HLG
 # Source pixel format -> (encoder, encoder's pixel format) that keeps every value.
 _LOSSLESS = {
     "yuv420p": ("libx264", "yuv420p"),
@@ -425,7 +427,7 @@ def _probe_json(
 
 def _streams(children: _Children, ffprobe: str, stream: BinaryIO) -> list[dict[str, Any]]:
     entries = (
-        "stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate,nb_frames"
+        "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,avg_frame_rate,nb_frames"
         ":stream_disposition=attached_pic:stream_side_data=rotation"
     )
     found = _probe_json(children, ffprobe, stream, ["-show_entries", entries]).get("streams", [])
@@ -446,6 +448,8 @@ def _check_header(streams: list[dict[str, Any]]) -> str:
     video = videos[0]
     if video.get("codec_name") not in _CODECS:
         raise UploadRefused("video_unsupported")
+    if video.get("color_transfer") in _HDR_TRANSFERS:
+        raise UploadRefused("video_hdr")
     try:
         sides = int(video["width"]), int(video["height"])
         turns = [float(side.get("rotation", 0)) for side in video.get("side_data_list", [])]
