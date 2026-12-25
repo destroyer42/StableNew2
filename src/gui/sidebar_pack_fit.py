@@ -2,8 +2,9 @@
 
 The answer is the phone's: ``pack_fits`` over ``read_pack``, so both lists read ``pack_model_fit`` and neither has rules
 of its own. Packs sort by mark, then name; a row names its mark and what is left out, a "Cannot run" row is greyed and
-says why, and it can still be selected. When only its size stops it, a button offers the nearest size for the run. A model StableNew cannot identify (or none) leaves the plain list, as on the
-phone, and so does a pack the phone does not offer. Nothing here writes a pack.
+says why, and it can still be selected. When only its size stops it, a button offers the nearest size for the run. A
+model StableNew cannot identify (or none) leaves the plain list, as on the phone, and so does a pack the phone does not
+offer. Nothing here writes a pack.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Sequence
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
@@ -180,7 +182,7 @@ class SidebarPackFit:
             button = ttk.Button(
                 self.size_frame,
                 text=size_text(name, choice, chosen),
-                command=lambda name=name, choice=choice: self._choose_size(name, choice),
+                command=partial(self._choose_size, name, choice),
             )
             button.pack(anchor="w", fill="x", pady=(4, 0))
             self.size_buttons[name] = button

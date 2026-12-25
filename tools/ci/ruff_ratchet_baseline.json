@@ -56,7 +56,6 @@
       "src/image_backends/backend_capabilities.py",
       "src/image_backends/forge_controlnet.py",
       "src/image_backends/forge_klein_assets.py",
-      "src/image_backends/forge_klein_profile.py",
       "src/image_backends/model_readiness_probe.py",
       "src/image_backends/openpose_capability.py",
       "src/learning/discovered_review_store.py",

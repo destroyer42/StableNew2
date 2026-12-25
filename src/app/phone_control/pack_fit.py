@@ -210,4 +210,20 @@ def fit_body(
     return body, truncated
 
 
-__all__ = ["family_policies", "fit_body", "pack_fits", "shown_fit"]
+def without_size_offers(body: dict[str, Any]) -> dict[str, Any]:
+    """The same body for a gateway that does not know ``size_offer``; the marks read from the cache stay as they are."""
+
+    packs = [
+        {
+            **pack,
+            "fits": {
+                family: {key: value for key, value in fit.items() if key != "size_offer"}
+                for family, fit in pack["fits"].items()
+            },
+        }
+        for pack in body["packs"]
+    ]
+    return {**body, "packs": packs}
+
+
+__all__ = ["family_policies", "fit_body", "pack_fits", "shown_fit", "without_size_offers"]

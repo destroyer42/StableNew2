@@ -6,7 +6,12 @@ import hashlib
 from types import SimpleNamespace
 
 from src.app.phone_control import pack_fit
-from src.app.phone_control.sections_packs import FIT_FEATURE, read_pack, section_sources
+from src.app.phone_control.sections_packs import (
+    FIT_FEATURE,
+    SIZE_OFFER_FEATURE,
+    read_pack,
+    section_sources,
+)
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
 from src.image_backends.model_policy import resolve_model_policy
@@ -102,3 +107,17 @@ def test_reasons_lose_paths_and_are_cut() -> None:
 def test_only_a_gateway_with_the_feature_gets_the_section() -> None:
     sources = section_sources(context([]))
     assert [source.feature for source in sources].count(FIT_FEATURE) == 1
+
+
+def test_an_older_gateway_gets_the_marks_without_the_size_offers() -> None:
+    offer = {"asked": [570, 1000], "use": [576, 1008]}
+    fit = {"mark": "cannot_run", "size_offer": offer}
+    body = {"models": [], "packs": [{"id": "p", "digest": "d", "fits": {"klein": fit}}]}
+    plain = pack_fit.without_size_offers(body)
+    assert plain["packs"][0]["fits"] == {"klein": {"mark": "cannot_run"}}
+    assert fit["size_offer"] == offer  # the shared marks are not changed
+
+    sources = section_sources(context([]))
+    assert [source.feature for source in sources].count(SIZE_OFFER_FEATURE) == 1
+    (old,) = [source for source in sources if source.feature == FIT_FEATURE]
+    assert old.without == SIZE_OFFER_FEATURE  # one of the two is sent, never both

@@ -12730,7 +12730,7 @@
       }
     },
     "pack_fit_mark": {
-      "description": "PMF-1: one pack's mark for one model family.",
+      "description": "PMF-1: one pack's mark for one model family. size_offer (KLEIN-COMFY-SIZES, only to a gateway with pack_size_offer): the pack's own size and the nearest one the model makes, [width, height] each, when the size is all that stops the pack. An offer: a run keeps the pack's size unless the owner chooses this one.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -12778,6 +12778,36 @@
           "items": {
             "type": "string",
             "maxLength": 160
+          }
+        },
+        "size_offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "asked",
+            "use"
+          ],
+          "properties": {
+            "asked": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            },
+            "use": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            }
           }
         }
       }

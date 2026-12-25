@@ -145,6 +145,7 @@ PAGE_LIMIT = 500
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
+#: ``pack_size_offer`` (KLEIN-COMFY-SIZES): a mark's ``size_offer`` (the nearest size the model makes).
 #: ``pack_words`` (PMF-5): the ``pack_words_save`` control and the ``pack_sections`` and ``pack_words`` sections (a
 #: pack's own words for a model family, read and saved from the phone).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.

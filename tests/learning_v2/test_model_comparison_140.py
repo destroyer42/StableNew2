@@ -179,7 +179,7 @@ def test_unclassified_candidates_warn_and_run_as_sdxl(tmp_path, other):
     "change,match",
     [
         (lambda c: c["backend_options"]["image"].update(backend_id="a1111_webui"), "backend"),
-        (lambda c: c["txt2img"].update(width=832, height=1216), "geometry"),
+        (lambda c: c["txt2img"].update(width=830, height=1210), "geometry"),
         (lambda c: c["txt2img"].update(enable_hr=True), "hires"),
         (lambda c: c["txt2img"].update(refiner_enabled=True), "refiner"),
         (lambda c: c["txt2img"].update(controlnet={"enabled": True}), "controlnet"),

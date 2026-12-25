@@ -142,7 +142,8 @@ def test_klein_fixes_and_locks_exactly_the_accepted_values(tk_root: tk.Tk) -> No
         assert (panel.sampler_var.get(), panel.scheduler_var.get(), panel.steps_var.get(), panel.cfg_var.get()) == ("Euler", "Beta", 4, 1.0)
         assert tuple(panel._preset_combo["values"]) == ("768x1024 (3:4)", "1024x1024 (1:1)")
         assert panel.vae_var.get() == "No VAE (model default)"
-        assert set(_states(panel).values()) == {"disabled"}
+        free = {name for name, state in _states(panel).items() if state != "disabled"}
+        assert free == {"_width_combo", "_height_combo"}  # any size Klein can make
         assert panel._model_policy_projection.last_projection.policy.profile_ref == latest_klein_profile().reference()
     finally:
         panel.destroy()

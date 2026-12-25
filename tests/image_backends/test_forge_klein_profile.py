@@ -79,7 +79,7 @@ def test_profile_resolves_from_the_persisted_reference_and_fails_closed_otherwis
     assert resolve_model_profile({"image": {"backend_id": "forge_webui"}}) is None
     assert resolve_model_profile(None) is None
     for bad in (
-        {"id": KLEIN_PROFILE_ID, "version": 3},
+        {"id": KLEIN_PROFILE_ID, "version": 99},
         {"id": "other", "version": 1},
         {"id": KLEIN_PROFILE_ID},
         "flux2_klein_4b_fp8",
@@ -94,7 +94,7 @@ def test_klein_is_identified_by_exact_transformer_name_only() -> None:
     for name in ("flux-2-klein-4b-fp8-bf16.safetensors", "flux-2-klein-9b-fp8.safetensors", "sdxl.safetensors", "", None):
         assert not is_klein_transformer_name(name)
     assert model_profile_for_model("sdxl.safetensors") is None
-    assert model_profile_for_model(KLEIN) == {"id": KLEIN_PROFILE_ID, "version": 2}  # new work is stamped v2 (PR-IMG-117)
+    assert model_profile_for_model(KLEIN) == {"id": KLEIN_PROFILE_ID, "version": 3}  # new work is stamped v3 (sizes)
 
 
 def test_the_qualified_envelope_is_accepted() -> None:
@@ -112,8 +112,8 @@ def test_the_qualified_envelope_is_accepted() -> None:
         ({"sampler": "DPM++ 2M"}, "sampler 'DPM++ 2M' conflicts"),
         ({"scheduler": "Karras"}, "scheduler 'Karras' conflicts"),
         ({"backend_id": "a1111_webui"}, "backend 'a1111_webui'"),
-        ({"width": 832, "height": 1216}, "geometry 832x1216 is not qualified"),
-        ({"width": 1024, "height": 768}, "geometry 1024x768 is not qualified"),
+        ({"width": 832, "height": 1216}, "size 832x1216 is not supported; the nearest is 768x1024"),
+        ({"width": 1024, "height": 768}, "size 1024x768 is not supported"),
         ({"negative_prompt": "blurry"}, "negative prompt"),
         ({"stage_names": ("txt2img", "adetailer")}, "stage chain"),
         ({"stage_names": ("txt2img", "upscale")}, "stage chain"),
@@ -132,7 +132,7 @@ def test_every_conflict_is_reported_at_once() -> None:
     with pytest.raises(KleinProfileError) as caught:
         validate_klein_intent(KLEIN_PROFILE_V1, **{**GOOD, "steps": 30, "cfg_scale": 7.0, "width": 512})
     message = str(caught.value)
-    assert "steps 30" in message and "CFG 7.0" in message and "geometry 512x1024" in message
+    assert "steps 30" in message and "CFG 7.0" in message and "size 512x1024" in message
 
 
 def test_unsupported_features_are_detected_from_the_execution_config() -> None:
@@ -167,7 +167,7 @@ def test_compile_policy_freezes_the_distilled_semantics_for_klein_only() -> None
     assert frozen["pipeline"]["apply_global_negative_txt2img"] is False
     assert frozen["pipeline"]["apply_global_positive_txt2img"] is False
     assert (frozen["global_positive_prompt"], frozen["global_negative_prompt"]) == ("", "")
-    assert frozen["backend_options"]["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 2}
+    assert frozen["backend_options"]["image"]["model_profile"] == {"id": KLEIN_PROFILE_ID, "version": 3}
     # geometry, hires and LoRA are not owned by the policy: conflicts remain visible to the validators
     assert "width" not in t and "enable_hr" not in t
 
