@@ -587,10 +587,15 @@ def test_the_queue_checks_the_detector_files_and_the_existing_picture(
         check()
 
 
-def test_only_a_named_comfyui_keeps_a_face_pass_on_an_existing_picture() -> None:
+def test_a_named_or_recorded_comfyui_keeps_a_face_pass_on_an_existing_picture() -> None:
     assert followup_engine(COMFY, CKPT, ["adetailer"], named=True) is None
     moved = followup_engine(COMFY, CKPT, ["adetailer"], named=False)
     assert moved is not None and moved.engine != "comfyui"
+    # The picture's own record names ComfyUI: the pass alone stays, img2img does not.
+    assert followup_engine(COMFY, CKPT, ["adetailer"], named=False, recorded=True) is None
+    for stages in (["img2img"], ["img2img", "adetailer"], ["upscale"]):
+        moved = followup_engine(COMFY, CKPT, stages, named=False, recorded=True)
+        assert moved is not None and moved.engine != "comfyui", stages
 
 
 def test_the_latent_mask_is_black_and_white_at_an_eighth() -> None:

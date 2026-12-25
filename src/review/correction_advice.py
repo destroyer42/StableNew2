@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.image_backend_types import (
+    COMFY_IMAGE_BACKEND_ID,
     FORGE_IMAGE_BACKEND_ID,
     normalize_image_backend_options,
 )
@@ -27,8 +28,13 @@ from src.image_backends.sdxl_target import (
     assess_sdxl_target,
 )
 from src.pipeline.adetailer_contract import split_detectors
+from src.pipeline.face_pass_detector import load_specs
 from src.pipeline.image_edit_inputs import KEY as FROZEN_EDIT_KEY
-from src.pipeline.image_engine_choice import picture_work_engine
+from src.pipeline.image_engine_choice import (
+    is_sdxl_comfy_pass,
+    names_image_engine,
+    picture_work_engine,
+)
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.review.findings import (
     Action,
@@ -52,6 +58,8 @@ class CorrectionTarget:
     inherited_mask: bool
     #: Why no engine can run this stage on an existing picture of this model ("" when one can).
     engine_refusal: str = ""
+    #: The SDXL face and hand pass that stays on ComfyUI because the picture was made there, whatever Settings say.
+    own_engine_pass: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,11 +106,17 @@ def resolve_target(
     )
     options = normalize_image_backend_options(config.get("backend_options"), model_name=model)
     # where the compile will send it, or why it will refuse
-    backend, refusal = picture_work_engine(model, (stage,), options)
+    own = names_image_engine((baseline.get("config") or {}).get("backend_options"))
+    backend, refusal = picture_work_engine(model, (stage,), options, recorded=own)
+    own_pass = (
+        backend == COMFY_IMAGE_BACKEND_ID and own and is_sdxl_comfy_pass(options, model, (stage,))
+    )
     try:
         stages = capabilities_for(backend).stage_types
     except KeyError:
         stages = ()
+    if own_pass:
+        stages = (*stages, stage)
     lookup = family_lookup if family_lookup is not None else RegistryFamilyLookup()
     policy = policy_for_model_profile_reference(options) or resolve_model_policy(
         model, family_lookup=lookup
@@ -123,6 +137,7 @@ def resolve_target(
         height if type(height) is int else None,
         inherited_mask,
         refusal.explain() if refusal is not None else "",
+        own_pass,
     )
 
 
@@ -140,13 +155,27 @@ def adetailer_available(catalog: Mapping[str, Any]) -> bool:
     )
 
 
+def resources_for(target: CorrectionTarget, resources: ReviewResources) -> ReviewResources:
+    """``resources`` as this target sees them: a pass on the picture's own engine is judged on that engine."""
+
+    return replace(resources, backend=target.backend) if target.own_engine_pass else resources
+
+
 def detectors_for(action: Action, resources: ReviewResources) -> tuple[str, ...]:
-    usable = (
+    """The usable face or hand detectors of the connected WebUI's list; for ComfyUI, the ones it has come first.
+
+    A pass that asks ComfyUI for another detector is compiled for Forge, so the rest of the list stays usable.
+    """
+
+    usable = [
         name
         for name in resources.detectors
-        if resources.backend != FORGE_IMAGE_BACKEND_ID
+        if resources.backend not in {FORGE_IMAGE_BACKEND_ID, COMFY_IMAGE_BACKEND_ID}
         or not name.casefold().startswith("mediapipe")
-    )
+    ]
+    if resources.backend == COMFY_IMAGE_BACKEND_ID:
+        known = load_specs()
+        usable.sort(key=lambda name: name not in known)
     faces, hands = split_detectors(usable)
     return tuple(faces if action is Action.FACE else hands if action is Action.HANDS else ())
 
@@ -209,6 +238,7 @@ def target_refusal(
 
     if target.engine_refusal:
         return target.engine_refusal
+    resources = resources_for(target, resources)
     stage = "adetailer" if action in (Action.FACE, Action.HANDS) else "img2img"
     size = (source_size or (None, None)) if action is Action.MASK else (target.width, target.height)
     assessment = assess_operation(

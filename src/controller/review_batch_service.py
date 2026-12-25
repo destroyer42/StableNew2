@@ -39,6 +39,7 @@ from src.review.correction_advice import (
     GuidedReprocess,
     detectors_for,
     resolve_target,
+    resources_for,
     target_refusal,
     target_verdict,
 )
@@ -339,10 +340,15 @@ def prepare_review_batch(
             config = dict(baseline.get("config") or {})
             if guided is not None:
                 target = resolve_target(baseline, fallback_config, guided.stage)
-                current = picture_work_engine(
-                    target.model, (guided.stage,), configured=configured_image_backend_id()
+                # A pass on the picture's own engine does not follow the engine in Settings.
+                current = (
+                    target.backend
+                    if target.own_engine_pass
+                    else picture_work_engine(
+                        target.model, (guided.stage,), configured=configured_image_backend_id()
+                    ).engine
                 )
-                if (target.model, target.backend, current.engine) != (
+                if (target.model, target.backend, current) != (
                     guided.model,
                     guided.backend,
                     guided.backend,
@@ -355,7 +361,7 @@ def prepare_review_batch(
                 if refusal:
                     raise ValueError(refusal)
                 if guided.stage == "adetailer" and guided.detector not in detectors_for(
-                    guided.action, guided.resources
+                    guided.action, resources_for(target, guided.resources)
                 ):
                     raise ValueError("The selected detector is unavailable for this pass.")
                 model = target.model
