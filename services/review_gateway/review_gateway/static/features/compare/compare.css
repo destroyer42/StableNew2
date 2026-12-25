@@ -7,11 +7,13 @@
   min-width: 0;
   height: 100%;
   margin: 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
 }
+.compare figure > .sound-toggle { position: absolute; left: var(--s2); top: var(--s2); z-index: 5; }
 .compare figcaption { font-size: var(--text-s); color: var(--muted); }
 .compare figure img, .compare figure video { max-height: calc(100% - 1.6rem); max-width: 100%; }
 .compare.flip figure:not(.shown) { display: none; }
@@ -31,6 +33,7 @@
 .compare.slider figure img { width: 100%; height: calc(100% - 1.6rem); max-height: none; }
 .compare.slider figcaption { width: 100%; padding: 0 var(--s3); text-align: left; }
 .compare.slider figure + figure figcaption { text-align: right; }
+.compare.slider figure + figure > .sound-toggle { left: auto; right: var(--s2); } /* its own half */
 .divider {
   position: absolute;
   top: 0;
