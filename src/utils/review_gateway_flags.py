@@ -70,6 +70,7 @@ CHARACTER_REFERENCE: Final = "character_reference"
 CHARACTER_STARTS: Final = "character_starts"
 CHARACTERS: Final = "characters"
 CHARACTER_COACH: Final = "character_coach"
+CLIP_RATED: Final = "clip_rated"
 CLIP_LTX_LORA: Final = "clip_ltx_lora"
 CLIP_END_PICTURE: Final = "clip_end_picture"
 CLIP_TIMES: Final = "clip_times"
@@ -178,6 +179,7 @@ ALL_FLAGS: Final = frozenset(
         CHARACTER_STARTS,
         CHARACTERS,
         CHARACTER_COACH,
+        CLIP_RATED,
         CLIP_LTX_LORA,
         CLIP_END_PICTURE,
         CLIP_TIMES,

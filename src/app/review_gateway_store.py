@@ -846,11 +846,11 @@ class SyncLedger:
 
         return int(self._read("SELECT count(*) FROM published WHERE state = 'published'")[0][0])
 
-    def newest_image_at(self) -> str:
-        """When the newest published image was sent; empty with none."""
+    def newest_sent_at(self, kind: str) -> str:
+        """When the newest published ``image`` or ``video`` was sent; empty with none."""
 
         rows = self._read(
-            "SELECT max(at) FROM published WHERE state = 'published' AND kind = 'image'"
+            "SELECT max(at) FROM published WHERE state = 'published' AND kind = ?", (kind,)
         )
         return str(rows[0][0] or "")
 

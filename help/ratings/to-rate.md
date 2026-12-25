@@ -22,6 +22,8 @@ phone gets: they carry no file name and no settings.
 - **Submit ratings** opens up when every item is answered. Notes and questions marked optional may stay empty.
 - Close the window at any time: what you answered so far is kept on the PC.
 - Today's ten opens in its own window. A set that asks you to draw on a picture is answered on the phone.
+- **Copy phone page**, with such a set chosen, shows the address of its page on the phone and copies it.
+  If it says there is no address yet, press **Phone Review** at the top of the main window and enter it there.
 
 ## PC and phone together
 

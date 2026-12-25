@@ -19,6 +19,7 @@ from src.app.phone_control import (
     ai_looks,
     character_pictures,
     characters,
+    clip_rated,
     face_match,
     picture_loras,
     registry,
@@ -195,6 +196,7 @@ def section_sources(
         tweaked,
         clipped,
         *ai_looks.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
+        *clip_rated.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *face_match.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         # CHAR-TRAIN-2B and CTW-1: the characters, their steps and the coach's walkthrough.
         *characters.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),

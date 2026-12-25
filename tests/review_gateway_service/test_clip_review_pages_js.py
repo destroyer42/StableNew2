@@ -133,3 +133,31 @@ def test_the_chips_and_the_not_saved_list_say_what_was_rated() -> None:
         "",
         {"motion": "bad"},
     ]
+
+
+def test_the_later_of_the_phones_and_the_pcs_rating_stands() -> None:
+    found = run(
+        """
+        const at = (minute) => `2026-03-01T12:0${minute}:00.000Z`;
+        const phone = (more) => ({ decision: { clip_review: { v: 1, motion: "good" } }, decided_at: at(2), ...more });
+        const pc = (minute, ratings = { motion: "bad" }) => ({ ratings, rated_at: at(minute) });
+        return [
+          r.standing({}, undefined), r.standing({}, pc(1)), r.standing(phone(), undefined),
+          r.standing(phone(), pc(1)), r.standing(phone(), pc(3)), r.standing(phone(), pc(3, {})),
+          r.standing(phone({ state: "unsent" }), pc(3)), r.standing(phone({ state: "rejected" }), pc(3)),
+        ].map(({ own, ratings }) => [own, ratings.motion ?? null]);
+        """
+    )
+    assert found == [
+        [False, None],
+        [False, "bad"],
+        [True, "good"],
+        [True, "good"],
+        [False, "bad"],
+        [False, None],
+        [True, "good"],
+        [True, "good"],
+    ]
+    assert run(
+        'return [r.sameRatings({}, {}), r.sameRatings({ motion: "good" }, {}), r.sameRatings({ motion: "good" }, { motion: "good" })];'
+    ) == [True, False, True]

@@ -524,6 +524,7 @@ SECTION_NAME = re.compile(
     r"|character_reference"
     r"|character_starts"
     r"|characters"
+    r"|clip_rated"
     r"|face_match"
     r"|face_models"
     r"|lora_labels"

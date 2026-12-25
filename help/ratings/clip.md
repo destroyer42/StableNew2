@@ -18,5 +18,12 @@ checked: "2026-12-25"
 
 ## One place
 
-The PC and the phone save to the same records, and the last answer counts. A rating from the PC counts in what the app learns. The
-phone's chips show what was tapped on the phone.
+The PC and the phone save to the same records, and the answer given last counts, whichever side it came from. The phone's chips
+show it, usually within a minute while the two are in touch. A chip you tapped yourself is not changed under your finger.
+
+## Take a rating away
+
+- **PC:** press **Remove rating**, or set answers back to not set and save.
+- **Phone:** tap each chip until it says not set, then Keep or Delete.
+
+The clip then has no rating on either side. A Best mark in its group stays.

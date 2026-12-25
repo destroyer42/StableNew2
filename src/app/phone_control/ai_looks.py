@@ -77,7 +77,7 @@ def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource,
         except OSError:
             records = None  # no file holds no look; one that cannot be read fails the build
         ledger = context.ledger
-        return records, ledger.newest_image_at(), ledger.published_deletions()
+        return records, ledger.newest_sent_at("image"), ledger.published_deletions()
 
     def due() -> bool:
         path = context.records_path

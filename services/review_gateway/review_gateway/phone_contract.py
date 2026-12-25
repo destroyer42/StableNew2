@@ -115,6 +115,7 @@ SECTION_NAME = re.compile(
     r"|character_reference"
     r"|character_starts"
     r"|characters"
+    r"|clip_rated"
     r"|face_match"
     r"|face_models"
     r"|lora_labels"
@@ -159,6 +160,7 @@ CONTROL_SECTIONS = (
     "character_reference",
     "character_starts",
     "characters",
+    "clip_rated",
     "face_match",
     "face_models",
     "motion_scenes",
@@ -231,6 +233,7 @@ FEATURES = (
     "character_starts",
     "characters",
     "character_coach",
+    "clip_rated",
     "clip_ltx_lora",
     "clip_end_picture",
     "clip_times",
