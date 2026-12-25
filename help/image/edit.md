@@ -14,7 +14,7 @@ settings:
     what: "Ideogram 4.6 on ComfyUI. It takes many picture sizes; the editor names the limits."
   - id: image.edit.qwen
     name: Edit with Qwen
-    what: "Qwen Image Edit on ComfyUI, with fixed steps. The result's sides can differ a little from the original's."
+    what: "Qwen-Image Edit on ComfyUI, with fixed steps. The result's sides can differ a little from the original's."
 related: [image.denoise]
 checked: "2026-12-24"
 ---
