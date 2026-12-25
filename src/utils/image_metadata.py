@@ -17,6 +17,7 @@ from PIL import Image, PngImagePlugin
 
 from src.pipeline.artifact_contract import artifact_manifest_payload
 from src.utils.atomic_io import atomic_write_json
+from src.utils.embedding_prompt_utils import without_comfy_embedding_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -552,6 +553,12 @@ def _iter_history_entries(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
+def _first_prompt(*values: Any) -> str:
+    """The first recorded prompt that holds text, in the form either engine reads."""
+
+    return without_comfy_embedding_prefix(_first_non_empty_string(*values))
+
+
 def resolve_prompt_fields(metadata_payload: dict[str, Any] | None) -> tuple[str, str]:
     payload = metadata_payload if isinstance(metadata_payload, dict) else {}
     stage_manifest = _dict_or_empty(payload.get("stage_manifest"))
@@ -577,7 +584,7 @@ def resolve_prompt_fields(metadata_payload: dict[str, Any] | None) -> tuple[str,
         )
     ]
 
-    prompt = _first_non_empty_string(
+    prompt = _first_prompt(
         stage_manifest.get("prompt"),
         stage_manifest.get("final_prompt"),
         stage_manifest.get("original_prompt"),
@@ -590,7 +597,7 @@ def resolve_prompt_fields(metadata_payload: dict[str, Any] | None) -> tuple[str,
         payload.get("final_prompt"),
         payload.get("original_prompt"),
     )
-    negative_prompt = _first_non_empty_string(
+    negative_prompt = _first_prompt(
         stage_manifest.get("negative_prompt"),
         stage_manifest.get("final_negative_prompt"),
         stage_manifest.get("original_negative_prompt"),
@@ -643,7 +650,7 @@ def _generating_entry(payload: dict[str, Any]) -> dict[str, Any] | None:
 def _entry_prompt(entry: dict[str, Any], field: str) -> tuple[str, str]:
     """``(as authored, as sent)`` of one history entry's ``prompt`` or ``negative_prompt``."""
 
-    return _first_non_empty_string(entry.get(f"original_{field}")), _first_non_empty_string(
+    return _first_prompt(entry.get(f"original_{field}")), _first_prompt(
         entry.get(field),
         entry.get(f"final_{field}"),
         _dict_or_empty(entry.get("config")).get(field),
@@ -675,10 +682,10 @@ def resolve_rework_baseline(metadata_payload: dict[str, Any] | None) -> ReworkBa
     stage_manifest = _dict_or_empty(payload.get("stage_manifest"))
     generation = _dict_or_empty(payload.get("generation"))
     as_sent, as_sent_negative = resolve_prompt_fields(payload)
-    original = _first_non_empty_string(
+    original = _first_prompt(
         stage_manifest.get("original_prompt"), generation.get("original_prompt")
     )
-    original_negative = _first_non_empty_string(
+    original_negative = _first_prompt(
         stage_manifest.get("original_negative_prompt"), generation.get("original_negative_prompt")
     )
     return ReworkBaseline(
@@ -699,7 +706,7 @@ def resolve_scene_prompt(metadata_payload: dict[str, Any] | None, prompt: str) -
     payload = metadata_payload if isinstance(metadata_payload, dict) else {}
     if _generating_entry(payload) is None:
         return prompt
-    words = " ".join(prompt.split())
+    words = " ".join(without_comfy_embedding_prefix(prompt).split())
     last_pass = _entry_prompt(_dict_or_empty(payload.get("stage_manifest")), "prompt")
     if not words or words not in (" ".join(text.split()) for text in last_pass):
         return prompt
