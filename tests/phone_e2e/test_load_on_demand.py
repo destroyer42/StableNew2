@@ -8,8 +8,8 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, label, pair
 
-#: PHONE-LOADER-NARROW: 32 of 39 before it. The same number as in tests/review_gateway_service/test_loader_places.py.
-FIRST_SCREEN = 27
+#: 32 of 39 before PHONE-LOADER-NARROW, 27 before PHONE-START-SPLIT. The same number as in tests/review_gateway_service/test_loader_places.py.
+FIRST_SCREEN = 15
 
 
 def scripts(phone, address: str, drawn: str = "") -> set[str]:
@@ -40,8 +40,9 @@ def test_a_cold_open_asks_only_for_the_features_of_the_screen(phone, gateway) ->
     opened = scripts(phone, "/#/settings")
 
     assert {"inbox", "lanes"} <= opened, "the tab bar's features are there at start"
-    # the features that read the PC's lists start with the app; the item screen's own code and what only it asks wait
+    # the core reads the PC's lists for the features that name them, so neither they nor the item screen's code load
     assert not opened & {"triage", "compare", "timing", "clipgroup", "clipreview"}
+    assert not opened & {"ailook", "characters", "clips", "movements", "recipes", "replay", "say"}
 
 
 def test_the_first_screen_asks_only_for_the_features_it_draws(phone, gateway) -> None:

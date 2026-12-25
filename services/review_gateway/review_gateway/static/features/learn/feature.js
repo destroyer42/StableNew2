@@ -4,24 +4,20 @@
 // published its "learning" section nothing here is shown.
 // LOOP-3: "Learned" (learned.js), a row on Review home and under More once the PC publishes its "learned" section.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 import { openTest } from "./builder.js";
 import { learnedRow, nextTest, redrawLearned, showCardTest, showLearned } from "./learned.js";
 import { redrawTests, showPicker, showTests } from "./tests.js";
 
 const offered = () => Boolean(section("learning")?.body?.variables?.length);
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await Promise.all([refreshSection("learning"), refreshSection("learned")]);
-}
-
 const card = () => ({
   id: "learn",
   order: 68,
+  sections: ["learning", "learned"],
   hook: "create.learn",
   title: t("create.learn.title"),
   summary: t("create.learn.summary"),
@@ -60,13 +56,10 @@ export default {
   start({ bus, slots }) {
     slots.contribute("create.cards", card);
     slots.contribute("form.tools", formTool);
-    slots.contribute("home.prepare", () => void sync());
     slots.contribute("review.home", learnedRow);
     slots.contribute("model.next", nextTest);
     slots.contribute("more.rows", () => ({ group: "improve", row: learnedRow() }));
     bus.on("catalog:changed", (name) => name === "learned" && redrawLearned());
     bus.on("catalog:changed", (name) => name === "learning" && redrawTests());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };
