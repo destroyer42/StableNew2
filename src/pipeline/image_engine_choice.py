@@ -38,6 +38,7 @@ from src.image_backends.image_backend_types import (
     configured_image_backend_id,
     configured_webui_image_backend_id,
     normalize_image_backend_default,
+    normalize_image_backend_options,
     resolve_image_backend_id,
 )
 from src.image_backends.model_backend_routing import required_backend_for_model
@@ -539,11 +540,48 @@ def followup_engine_id(
     Never raises for a stage no engine can run: it returns the options' engine, and the compile refuses.
     """
 
+    return _picture_work(backend_options, model, stages).engine
+
+
+class PictureWorkEngine(NamedTuple):
+    """The engine for work on an existing picture, and why no engine can do it (``None`` when one can)."""
+
+    engine: str
+    refusal: OperationAssessment | None = None
+
+
+def _picture_work(
+    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str]
+) -> PictureWorkEngine:
+    engine = resolve_image_backend_id(backend_options)
     try:
         choice = followup_engine(backend_options, model, stages, named=False)
-    except OperationNotSupportedError:
-        choice = None
-    return choice.engine if choice is not None else resolve_image_backend_id(backend_options)
+    except OperationNotSupportedError as exc:
+        return PictureWorkEngine(engine, exc.assessment)
+    return PictureWorkEngine(engine if choice is None else choice.engine)
+
+
+def picture_work_engine(
+    model: str | None,
+    stages: Collection[str],
+    backend_options: Mapping[str, Any] | None = None,
+    *,
+    configured: str | None = None,
+) -> PictureWorkEngine:
+    """What the compile will do with ``stages`` on an existing picture of ``model``, asked before a job exists.
+
+    The one question Review's readiness line, guided corrections, masked edits and the phone's Rework ask. The options
+    (the picture's own, when it recorded any) are completed as the compile completes them, so a model that runs only on
+    ComfyUI is judged there and not on the engine in Settings; then ``followup_engine`` decides. ``configured`` is that
+    Settings engine when the caller has already read it.
+    """
+
+    options = normalize_image_backend_options(
+        backend_options,
+        backend_id=(required_backend_for_model(model) or configured) if configured else None,
+        model_name=model,
+    )
+    return _picture_work(options, model, stages)
 
 
 __all__ = [
@@ -551,6 +589,7 @@ __all__ = [
     "ENGINE_CHOICE_KEY",
     "EngineChoice",
     "PROVEN_ON_COMFYUI",
+    "PictureWorkEngine",
     "ProvenFeature",
     "choose_image_engine",
     "features_used",
@@ -559,6 +598,7 @@ __all__ = [
     "image_engine_is_automatic",
     "names_image_engine",
     "on_fixed_engine",
+    "picture_work_engine",
     "recorded_engine_choice",
     "reuse_for_new_picture",
 ]

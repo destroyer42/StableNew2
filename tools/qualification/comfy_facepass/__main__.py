@@ -3,7 +3,7 @@
     python -m tools.qualification.comfy_facepass plan --root DIR --folder PICTURES [--folder ...] --settings pass.json [--character-lora NAME ...]
     python -m tools.qualification.comfy_facepass run --root DIR --forge-profile forge.json --run --plan-digest D
     python -m tools.qualification.comfy_facepass collect --root DIR
-    python -m tools.qualification.comfy_facepass sitting --root DIR --key-file FILE
+    python -m tools.qualification.comfy_facepass sitting --root DIR --key-file FILE [--task-id ID]
     python -m tools.qualification.comfy_facepass score --root DIR --key-file FILE
 
 ``--root`` and ``--key-file`` must be outside the repository: they hold picture paths, prompts and the key.
@@ -52,6 +52,9 @@ def _parser() -> argparse.ArgumentParser:
         "--forge-profile", type=Path, help="command, working_dir, env_overrides, endpoint"
     )
     p.add_argument("--key-file", type=Path)
+    p.add_argument(
+        "--task-id", default=sitting.TASK_ID, help="a new one for each sitting that is rated"
+    )
     p.add_argument("--plan-digest", default="")
     p.add_argument("--run", action="store_true", help="required by run: it uses the GPU")
     p.add_argument("--dry", action="store_true")
@@ -130,7 +133,7 @@ def _after(args: argparse.Namespace) -> None:
             print(f"dry: would build {len(plan['cases'])} pairs in {folder}")
             return
         made = sitting.build_sitting(
-            plan, run_mod.load_results(args.root, plan), folder, args.key_file
+            plan, run_mod.load_results(args.root, plan), folder, args.key_file, args.task_id
         )
         print(json.dumps(made))
         return
