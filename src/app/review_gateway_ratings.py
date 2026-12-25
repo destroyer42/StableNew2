@@ -34,6 +34,7 @@ from typing import Any
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from src.app.rating_history import HistorySender
 from src.app.rating_waiting import OutlookSender, rating_acknowledgement
 from src.app.review_gateway_client import (
     GatewayClient,
@@ -295,6 +296,7 @@ class RatingTaskSync:
         self._encodes_left = 0
         self._encode_until = float("inf")
         self._outlook = OutlookSender(self.folder, HEARTBEAT_SECONDS)
+        self._history = HistorySender(self.folder, HEARTBEAT_SECONDS)
         #: Cached copies this process has already decoded once (or written itself); never checked again.
         self._verified: set[Path] = set()
         self._checks_left = 0
@@ -333,6 +335,7 @@ class RatingTaskSync:
         self._exchange(client, busy, cancel)
         if not cancel.is_set():
             self._outlook.step(client, self._monotonic())
+            self._history.step(client, self._monotonic())
             self.reached_at = utc_text(utc_now())
 
     def _exchange(self, client: GatewayClient, busy: bool, cancel: Event) -> None:
@@ -664,7 +667,11 @@ class RatingTaskSync:
             return
         self._sent[spec.task_id] = (digest, self._monotonic())
         renditions = sorted({target.name for target in files.values()})
-        self._save_state(spec.task_id, status="open", manifest=manifest, renditions=renditions)
+        # TO-RATE-HISTORY: when the phone first got it. An open set from before this was kept stays without.
+        first = {} if state.get("status") == "open" else {"sent_at": utc_text(utc_now())}
+        self._save_state(
+            spec.task_id, status="open", manifest=manifest, renditions=renditions, **first
+        )
 
     def _withdraw(self, client: GatewayClient, registered: set[str]) -> None:
         """A removed registration leaves the phone."""

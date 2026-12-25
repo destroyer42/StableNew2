@@ -252,6 +252,7 @@ FEATURES = (
     "queue_stray_stop",
     "queue_mac_hold",
     "queue_running_jobs",
+    "rating_history",
     "rating_outlook",
     "rating_partial",
     "rating_thumbs",

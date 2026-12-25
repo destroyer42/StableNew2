@@ -13524,6 +13524,80 @@
         }
       }
     },
+    "rating_history": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/rating-history): rows of the PC's list of sent sets, new or changed ones. The gateway keeps them past its clean-up of finished sets and answers how many it holds; no rows only asks that. No pictures and no paths.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "rows"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_history"
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "task_id",
+              "title",
+              "sent_at",
+              "answered_at",
+              "items",
+              "status",
+              "outcome"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sent_at": {
+                "type": "string",
+                "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+              },
+              "answered_at": {
+                "description": "Empty when it was not answered.",
+                "type": "string",
+                "pattern": "^(20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$"
+              },
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "status": {
+                "description": "outcome: somebody wrote what came of it. unread: answered, nobody has read it. read: read, with nothing written.",
+                "enum": [
+                  "open",
+                  "unread",
+                  "read",
+                  "outcome"
+                ]
+              },
+              "outcome": {
+                "description": "What came of it, in one sentence; empty when nobody wrote it.",
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    },
     "rating_outlook": {
       "description": "PC to gateway (sync side only, POST /sync/v1/rating-outlook): what stands behind the To rate list. Counts and codes only; no title, id or path. Sent when it changes and every ten minutes.",
       "type": "object",
