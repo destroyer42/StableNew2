@@ -711,6 +711,8 @@ class AppStateV2:
 
         def on_saved(path: Path) -> None:
             self.pack_file_saved(path, packs_dir=packs_dir)
+            self.saved_pack_path = path
+            self._notify("pack_saved")  # the pack lists on screen take the file in (UXM-04)
 
         return on_saved
 

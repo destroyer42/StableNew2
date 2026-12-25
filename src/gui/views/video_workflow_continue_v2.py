@@ -27,6 +27,7 @@ from src.controller.continue_clip import (
     continue_clip,
     inspect_continuation,
 )
+from src.gui.help_tooltip import attach_help
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
@@ -84,6 +85,7 @@ class ContinueClipPanel(ttk.Frame):
         )
         self.frame_scale = ttk.Scale(self.frame_row, from_=0, to=0, command=self._on_scale)
         self.frame_scale.grid(row=0, column=1, sticky="ew")
+        attach_help(self.frame_scale, "video.continue.start_from")
         ttk.Label(self.frame_row, textvariable=self.frame_text_var, style="Muted.TLabel").grid(
             row=0, column=2, sticky="e", padx=(6, 0)
         )

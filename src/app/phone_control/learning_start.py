@@ -12,7 +12,6 @@ set) and the picture's file name and job, so a refusal can be traced. No path is
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import sqlite3
@@ -22,6 +21,7 @@ from typing import Any
 
 from src.app.phone_control.plan import ActionRefused, ControlContext
 from src.app.phone_control.recent_jobs import RecentJobs
+from src.app.phone_control.start_proofs import mark_of, proofs_of
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
@@ -127,12 +127,20 @@ def _txt2img_model_matches(job: _Job, model: str) -> bool:
     return not key or job.text is None or key.lower() in job.text
 
 
-def _prove(context: ControlContext, path: Path, digest: str, model: str) -> str | None:
-    """``None`` when ``path`` can start a test of ``model``, else the reason it cannot."""
+def _prove(
+    context: ControlContext, path: Path, digest: str, model: str, *, job_id: str, written: str
+) -> str | None:
+    """``None`` when ``path``, listed by the job ``job_id`` whose row was last ``written`` then, can start a test of
+    ``model``, else the reason it cannot. A refusal is not kept: what it lacked may have come back."""
 
     from src.app.phone_control.learning_source import test_source
     from src.learning import phone_experiment as phone
 
+    proofs = proofs_of(context.repository)
+    known = proofs.model(path, digest, written)
+    if known is not None:
+        return None if same_checkpoint(known, model) else OTHER_MODEL
+    mark = mark_of(path)
     try:
         source = test_source(context, path, digest)
     except ActionRefused as refused:
@@ -143,6 +151,15 @@ def _prove(context: ControlContext, path: Path, digest: str, model: str) -> str 
         recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
     except phone.TestRefused:
         return NO_SEED
+    made = source.run.txt2img
+    # Kept only when this file and this job's row are all the answer came from: not another job's picture, nor a seed
+    # that had to be read from another file.
+    if (
+        not source.earlier
+        and source.record.job_id == job_id
+        and (made is None or made.seed is not None or made.path == path)
+    ):
+        proofs.keep_model(path, mark, digest, written, recipe.model)
     return None if same_checkpoint(recipe.model, model) else OTHER_MODEL
 
 
@@ -165,7 +182,7 @@ def find_starts(
     found: list[Start] = []
     logged = 0
     try:
-        entries = _JOBS.read(repository, {JobStatus.COMPLETED}, scan)
+        entries = _JOBS.read_written(repository, {JobStatus.COMPLETED}, scan)
     except (
         sqlite3.Error,
         OSError,
@@ -173,7 +190,8 @@ def find_starts(
     ):  # History cannot be read: "cannot look", not a refusal
         log.warning("Learned start pictures: History could not be read", exc_info=True)
         return None
-    for entry in entries:
+    proofs = proofs_of(repository)
+    for written, entry in entries:
         if len(found) >= limit:
             break
         if not _txt2img_model_matches(entry, model):
@@ -190,11 +208,11 @@ def find_starts(
                 reason = NOT_IN_LIBRARY
             else:
                 digest = str(row["sha256"])
-                try:
-                    actual = hashlib.sha256(path.read_bytes()).hexdigest()
-                except OSError:
-                    actual = ""
-                reason = CHANGED if actual != digest else _prove(context, path, digest, model)
+                reason = (
+                    CHANGED
+                    if proofs.sha256(path) != digest
+                    else _prove(context, path, digest, model, job_id=entry.job_id, written=written)
+                )
             if reason is None:
                 found.append(Start(str(row["library_id"]), digest, entry.job_id, entry.when, path))
                 break  # one picture a job: the newest jobs differ more than one job's siblings

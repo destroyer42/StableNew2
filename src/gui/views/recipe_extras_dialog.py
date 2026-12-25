@@ -8,6 +8,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
+from src.gui.help_tooltip import attach_help
 from src.gui.widgets.lora_picker_panel import LoRAPickerPanel
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.recipe_extras_view import RecipeEdit
@@ -51,6 +52,7 @@ class RecipeExtrasDialog(tk.Toplevel):
             scroll.inner, webui_root=webui_root, defer_initial_scan=True
         )
         self.lora_picker.pack(fill="both", expand=True)
+        attach_help(self.lora_picker, "prompts.recipe.extra_lora")
         self.lora_picker.set_loras(list(edit.extras.loras))
         if edit.policy is not None:
             self.lora_picker.set_model_policy(edit.policy, edit.model)

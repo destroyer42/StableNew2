@@ -43,6 +43,7 @@ from src.gui.views.storyboard_compare_window_v2 import (
     column_clips,
     remake_button,
 )
+from src.gui.views.storyboard_continue_gate_v2 import gate_continue
 from src.gui.views.storyboard_motion_rows_v2 import StoryboardMotionRows
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.storyboard_columns_v2 import StoryboardColumnsV2
@@ -788,6 +789,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         )
         self.preview_button.pack(side="left", padx=2)
         self.queue_button.pack(side="left", padx=2)
+        gate_continue(self, NO_TARGET_TEXT)
         self.add_row()
 
     def _row_recipe_bar(self, parent: tk.Misc, row: ContinueRowFields) -> ttk.Frame:
@@ -893,19 +895,17 @@ class StoryboardTabFrameV2(ttk.Frame):
             self.target = None
         self.engine_var.set(contract.engine_line())
         self.rows_widget.hint_var.set(contract.negative_hint())
-        allowed = False
+        allowed, reason = False, NO_TARGET_TEXT
         if self.target is None:
             self.continue_title_var.set("Continue")
             self.banner_var.set(NO_TARGET_TEXT)
         else:
             owner, handoff = self.target
-            allowed = contract.continue_allowed(owner)[0]
+            allowed, reason = contract.continue_allowed(owner)
             where = "the still image" if handoff is None else f"its frame {handoff + 1}"
             self.continue_title_var.set(f"Continue {contract.label(owner)} from {where}")
         self.banner_var.set(self._banner_text())
-        state = "normal" if allowed and not self._busy else "disabled"
-        self.preview_button.configure(state=state)
-        self.queue_button.configure(state=state)
+        gate_continue(self, "Queueing…" if self._busy else "" if allowed else reason)
         self.motion_rows.refresh()
         self._sync_experimental()
 

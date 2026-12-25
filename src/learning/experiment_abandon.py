@@ -116,6 +116,26 @@ def reconcile_payload(payload: Mapping[str, Any], lookup: HistoryLookup | None) 
     return result
 
 
+def asked_once(
+    lookup: HistoryLookup | None, payloads: Iterable[Mapping[str, Any]]
+) -> HistoryLookup | None:
+    """``lookup`` for a pass over many experiments: History is asked once, for every unfinished variant of them all.
+
+    Only for ids of ``payloads``. Each separate question opens the History file again, which is most of what a pass
+    over the saved experiments costs."""
+
+    if lookup is None:
+        return None
+    wanted = {
+        str(item.get("job_id") or "")
+        for payload in payloads
+        for item in _plan(payload)
+        if _status(item) not in TERMINAL_STATUSES
+    }
+    known = lookup(sorted(wanted)) if wanted else {}
+    return lambda _job_ids: known
+
+
 def is_live(payload: Mapping[str, Any], lookup: HistoryLookup | None) -> bool:
     """Whether a variant still has a queued or running job in History (so the experiment is still running)."""
 
@@ -199,6 +219,7 @@ __all__ = [
     "DEFAULT_REASON",
     "abandon_closure",
     "abandon_experiment",
+    "asked_once",
     "default_lookup",
     "history_statuses",
     "is_abandoned",

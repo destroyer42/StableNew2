@@ -24,6 +24,11 @@ class RecentJobs[T]:
         self._name = f"_recent_jobs_{id(self)}"
 
     def read(self, repository: Any, statuses: Any, limit: int) -> list[T]:
+        return [value for _, value in self.read_written(repository, statuses, limit)]
+
+    def read_written(self, repository: Any, statuses: Any, limit: int) -> list[tuple[str, T]]:
+        """Each value with when its row was last written, for a caller that keeps what it derives from the row."""
+
         stamps = read_job_stamps(repository, statuses, limit)
         with self._lock:
             held: dict[str, tuple[str, T]] = getattr(repository, self._name, {})
@@ -36,7 +41,7 @@ class RecentJobs[T]:
                 elif job in held and held[job][0] == at:
                     kept[job] = held[job]
             setattr(repository, self._name, kept)
-        return [kept[job][1] for job, _ in stamps if job in kept]
+        return [kept[job] for job, _ in stamps if job in kept]
 
 
 __all__ = ["RecentJobs"]

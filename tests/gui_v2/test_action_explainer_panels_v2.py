@@ -163,6 +163,8 @@ def test_movie_clips_tab_exposes_workflow_help_and_build_tooltip(tk_root) -> Non
         assert isinstance(tab.workflow_help_panel, ActionExplainerPanel)
         assert "generate new motion" in tab.workflow_help_panel.summary_label.cget("text").lower()
         assert "video-output bundle" in tab.latest_video_tooltip.text.lower()
+        assert "first" in tab.build_tooltip.text  # nothing to assemble yet
+        tab.set_source_frame_paths(["a.png"])
         assert "assemble the currently ordered image list" in tab.build_tooltip.text.lower()
     finally:
         tab.destroy()

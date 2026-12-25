@@ -124,15 +124,15 @@ def test_the_clip_lab_makes_two_variants_with_no_confirmation(phone, gateway) ->
 
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
     expect(phone.get_by_text("5.1 s · 81 frames at 16 fps")).to_be_visible()
-    expect(phone.get_by_label("Engine").locator("option")).to_have_count(1)
+    expect(phone.get_by_label("Engine", exact=True).locator("option")).to_have_count(1)
     phone.get_by_role("button", name="2.1 s", exact=True).click()
     expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
 
-    phone.get_by_label("Show experimental").check()
-    expect(phone.get_by_label("Engine").locator("option")).to_have_count(2)
+    phone.get_by_label("Show experimental", exact=True).check()
+    expect(phone.get_by_label("Engine", exact=True).locator("option")).to_have_count(2)
     expect(phone.get_by_label(SENTENCE)).to_have_count(0)
     phone.get_by_text("Try variations").click()
-    phone.get_by_label("Vary").select_option("workflow_id")
+    phone.get_by_label("Vary", exact=True).select_option("workflow_id")
     phone.get_by_role("checkbox", name="A14B full picture").check()
     phone.get_by_role("checkbox", name="LTX-2.5").check()
     expect(phone.get_by_text("2 clips · one group · runs after queued work")).to_be_visible()
@@ -337,7 +337,7 @@ def test_again_with_changes_takes_a_preset_or_a_motion_step_not_both(phone, gate
     phone.get_by_role("button", name="Review all (1)").click()
 
     open_action(phone, "Again with changes")
-    phone.get_by_label("Motion preset").select_option("gesture")
+    phone.get_by_label("Motion preset", exact=True).select_option("gesture")
     phone.get_by_role("button", name="More motion", exact=True).click()
     hook(phone, "flow.check").click()
 

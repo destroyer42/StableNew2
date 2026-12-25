@@ -17,6 +17,7 @@ from functools import partial
 from tkinter import ttk
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
@@ -88,6 +89,7 @@ class WorkflowExperimentPanel(ttk.Frame):
             width=26,
         )
         self.variable_combo.grid(row=0, column=1, sticky="w")
+        attach_help(self.variable_combo, "video.vary")
         self.variable_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_variable())
         self.note_label = ttk.Label(
             self, textvariable=self.note_var, style="Muted.TLabel", wraplength=520, justify="left"

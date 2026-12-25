@@ -1,0 +1,27 @@
+---
+id: motion.movement
+name: Movement
+aliases: [follow a movement, motion library, driving clip, motion-driven]
+what: "The movement from the Motion Library that the person in your picture or clip follows."
+when: "Use it when words do not give the movement you want. A movement-driven part of a clip runs without helper LoRAs."
+cost: "Time: not measured."
+settings:
+  - id: motion.start
+    name: Start in the movement
+    what: "How many seconds into the movement to begin, when a clip is continued with one."
+  - id: motion.length
+    name: Movement length
+    what: "How much of the movement is made: all of it, or a shorter length the engine can make."
+    when: "Longer takes more time. The PC's summary or choices show what can be made."
+  - id: motion.align
+    name: Line up
+    what: "Fit moves and sizes the movement to match the person in your picture. Not lined up uses it as recorded."
+    when: "Fit is the usual choice. When the PC cannot line it up, it runs without and says why."
+  - id: motion.frame
+    name: Start frame
+    what: "Which frame of a clip the movement starts from: its last one, or the one on screen when you check."
+where: "Phone: Follow a movement, and Continue on a clip."
+related: [video.workflow]
+covers: ["screen:#/follow"]
+checked: "2026-12-24"
+---

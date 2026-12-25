@@ -11,7 +11,6 @@
       "src/assets/checkpoint_structure.py",
       "src/assets/component_evidence.py",
       "src/assets/controlnet_structure.py",
-      "src/assets/registry.py",
       "src/conditioning/openpose.py",
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
@@ -364,7 +363,7 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 59,
+        "BLE001": 58,
         "C901": 1,
         "S110": 26,
         "S112": 2

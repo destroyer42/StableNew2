@@ -61,6 +61,11 @@ logger = logging.getLogger(__name__)
 
 # Supported image file extensions
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}
+_BUILD_TIP = (
+    "Assemble the currently ordered image list (stills and videos) into one movie with the settings shown "
+    "here. The job is queued: follow it in the Queue, cancel it there, and find the movie in History."
+)
+_BUILD_EMPTY_TEXT = "Add images or videos to the list first."
 
 
 class MovieClipsTabFrameV2(ttk.Frame):
@@ -517,11 +522,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
             command=self._on_build_clip,
         )
         self.build_btn.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(0, 6))
-        self.build_tooltip = attach_tooltip(
-            self.build_btn,
-            "Assemble the currently ordered image list (stills and videos) into one movie with the settings shown "
-            "here. The job is queued: follow it in the Queue, cancel it there, and find the movie in History.",
-        )
+        self.build_tooltip = attach_tooltip(self.build_btn, _BUILD_TIP)
 
         self.build_status_label = ttk.Label(
             settings_frame,
@@ -531,6 +532,21 @@ class MovieClipsTabFrameV2(ttk.Frame):
             justify="center",
         )
         self.build_status_label.grid(row=14, column=0, columnspan=2, sticky="ew")
+        self._sync_build_gate()
+
+    def _sync_build_gate(self) -> None:
+        """Queue Assembly is off while the list is empty, and says why under the button and in its tooltip."""
+
+        label = getattr(self, "build_status_label", None)
+        if label is None:
+            return  # the tab is still being built
+        empty = not self._image_paths
+        self.build_btn.configure(state="disabled" if empty else "normal")
+        self.build_tooltip.text = _BUILD_EMPTY_TEXT if empty else _BUILD_TIP
+        if empty:
+            label.configure(text=_BUILD_EMPTY_TEXT)
+        elif str(label.cget("text")) == _BUILD_EMPTY_TEXT:
+            label.configure(text="")
 
     def _add_setting_row(
         self, row: int, text: str, help_key: str, widget: tk.Widget, *, bottom: int = 6
@@ -790,6 +806,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
                 self.image_list.selection_set(index)
         except tk.TclError:
             logger.debug("Movie Clips list refresh skipped", exc_info=True)
+        self._sync_build_gate()
 
     def _sync_durations(self) -> None:
         """Keep one duration slot per list item, whoever last replaced ``_image_paths``."""
