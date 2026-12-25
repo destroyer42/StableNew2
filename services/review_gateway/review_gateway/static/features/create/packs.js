@@ -12,6 +12,7 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
 import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf, modelRows, negativeCostLine, shownModels, sizeOffer } from "./packfit.js";
+import { stateOf } from "./packstate.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
@@ -20,7 +21,6 @@ import { rowCount, variationFields } from "./variations.js";
 const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 const FILTER_ABOVE = 8; // packs listed before a filter box is offered
-const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values, slots: {row: {name: values}}, units: {row: {face?, pose?}}}
 
 let reload = () => {}; // draws the open pack again from the PC's newest sections (PMF-5)
 
@@ -119,26 +119,8 @@ function rowsOf(pack) {
   }));
 }
 
-function stateOf(pack) {
-  const kept = choices.get(pack.id);
-  if (kept && kept.next === pack.digest) kept.digest = pack.digest; // this phone saved words in it
-  if (kept && kept.digest === pack.digest) return kept;
-  const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {}, slots: {}, units: {} };
-  choices.set(pack.id, fresh);
-  return fresh;
-}
-
-// PHONE-UX-18C: what Create > Recent needs: the pack as the PC offers it now, and the screen set up as a run was.
+// PHONE-UX-18C: what Create > Recent needs: the pack as the PC offers it now (packstate.js sets the screen up as a run was).
 export const offeredPack = (id) => packs().find((pack) => pack.id === id);
-
-export function restorePack(id, digest, params) {
-  const slots = {};
-  for (const { row, name, values } of params.row_slots || []) slots[row] = { ...slots[row], [name]: values };
-  const units = {};
-  for (const { row, kind, picture, ...rest } of params.row_units || []) units[row] = { ...units[row], [kind]: picture, ...rest };
-  const state = { digest, rows: new Set(params.rows), edits: { ...params.row_edits }, values: { ...params.settings }, slots, units };
-  choices.set(id, state);
-}
 
 // The run's settings say "as the desktop has it" where the shared form says "as the image has it".
 function desktopWording(node) {
@@ -332,7 +314,7 @@ export async function showPack(id, view, open = null, maxAge = undefined) {
   if (!view.alive()) return;
   reload = (again) => view.alive() && showPack(id, view, again, 0);
   const rows = rowsOf(pack);
-  const state = stateOf(pack);
+  const state = stateOf(pack, rows);
   draw(pack, rows, state, away);
   const row = open && rows.find((found) => found.index === open.row && found.known);
   if (row) editSheet(pack, row, state, () => draw(pack, rows, state, away), false, open.reason);
@@ -380,6 +362,7 @@ function draw(pack, rows, state, away) {
     pack.label,
     true,
     stepLine(0, { away }),
+    state.note ? el("p", { class: "info", role: "status", text: state.note, hook: "create.pack-changed" }) : null,
     el("p", { class: "muted", text: `${plural(pack.row_count, "row")}${asOf}` }),
     pack.rows.length < pack.row_count
       ? el("p", { class: "muted", text: `The first ${pack.rows.length} rows can be run from the phone.` })

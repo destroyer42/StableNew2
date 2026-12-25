@@ -7,6 +7,7 @@ their identity, a phone library ledger. Hermetic: no backend, GPU or display.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -80,6 +81,49 @@ def test_a_pruned_or_unpublished_picture_is_skipped_and_logged(env, caplog):
 def test_a_picture_edited_after_it_was_published_is_not_offered(env, caplog):
     path = _one_picture_job(env, "job-edited")
     publish(env, path)
+    Image.new("RGB", (40, 40), "#ffffff").save(path)
+
+    with caplog.at_level(logging.INFO):
+        assert find_starts(env.context, MODEL) == []
+
+    assert _reasons(caplog) == [learning_start.CHANGED]
+
+
+def _publish_scrubbed(env, path: Path) -> tuple[str, str, str]:
+    """Publish ``path`` as the phone library really does: the library row carries the digest of the bytes that were
+    SENT (metadata scrubbed), and the file's own digest is kept beside it. ``(library_id, public, file)``."""
+
+    file_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    public = hashlib.sha256(b"the scrubbed bytes of " + path.read_bytes()).hexdigest()
+    library_id = hashlib.sha256(str(path).encode()).hexdigest()[:32]
+    relative = path.relative_to(env.root).as_posix()
+    env.ledger.mark_published(
+        library_id, "v1", relative, public, "image", "published", "2026-11-30T00:00:00Z"
+    )
+    env.ledger.set_public_digest(library_id, public, file_sha)
+    return library_id, public, file_sha
+
+
+def test_an_untouched_picture_that_was_scrubbed_when_sent_is_offered(env, caplog):
+    path = _one_picture_job(env, "job-scrubbed")
+    library_id, public, file_sha = _publish_scrubbed(env, path)
+    assert public != file_sha
+
+    with caplog.at_level(logging.INFO):
+        starts = find_starts(env.context, MODEL)
+
+    assert starts is not None and [start.library_id for start in starts] == [library_id]
+    assert _reasons(caplog) == []  # not refused as changed: nothing changed it
+    [start] = starts
+    # The phone keeps naming the item by the digest it was sent as; the PC checks its own file.
+    assert start.wire()["sha256"] == public and start.sha256 == public
+    assert start.file_digest == file_sha
+    assert file_sha not in start.wire().values()
+
+
+def test_a_scrubbed_picture_edited_after_it_was_published_is_still_refused(env, caplog):
+    path = _one_picture_job(env, "job-scrubbed-edited")
+    _publish_scrubbed(env, path)
     Image.new("RGB", (40, 40), "#ffffff").save(path)
 
     with caplog.at_level(logging.INFO):
