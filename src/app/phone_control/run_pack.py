@@ -436,8 +436,6 @@ class RunPackHandler(ControlHandler):
             if not (key in POLICY and value == "")
         }
         clamped = set(outcome.clamped)
-        # Klein's face switch is the whole answer for that stage, whatever the stage's own switch says.
-        face_stage = {"adetailer": bool(values[KLEIN_FACE])} if KLEIN_FACE in values else {}
         # Klein refuses a pack's face pass without this setting, so "before" is the run without the stage.
         plain_stages = (("adetailer", False),) if KLEIN_FACE in values else ()
         plain_record = None  # the first row's job as the desktop and the pack's settings give it
@@ -458,6 +456,11 @@ class RunPackHandler(ControlHandler):
         not_applied = pack_settings.not_applied(str(model or ""), values) if values else ()
         for key in not_applied:  # PMF-2: never sent, never recorded as used
             values.pop(key, None)
+        # Klein's face switch is the whole answer for that stage, whatever the stage's own switch says. Another
+        # model does not use it: its run and its "before" keep the face pass the pack gives them.
+        face_stage = {"adetailer": bool(values[KLEIN_FACE])} if KLEIN_FACE in values else {}
+        if KLEIN_FACE in not_applied:
+            plain_stages, plain_record = (), None
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
         keep_face_lora: bool | None = None
@@ -568,7 +571,8 @@ class RunPackHandler(ControlHandler):
         if "model" in settings:  # an unknown choice is refused with the other settings
             named = _named(context.host.gateway_resources(), "model")
             return named.get(str(settings["model"]), "")
-        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+        stages = (("adetailer", False),) if KLEIN_FACE in settings else ()  # as in ``compile``
+        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,), stages=stages)
         return str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
 
     @staticmethod

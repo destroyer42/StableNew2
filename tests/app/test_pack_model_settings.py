@@ -74,9 +74,10 @@ def test_klein_on_comfyui_offers_the_face_pass_and_klein_on_forge_does_not() -> 
 
 
 def test_the_klein_switch_reaches_the_job_of_a_klein_run_only(site, monkeypatch) -> None:  # noqa: F811
-    plain = compiled(site, rows=(1,), settings={"klein_face_pass": True})
-    assert plain.provenance_extra["not_applied"] == ["klein_face_pass"]
-    same_job(plain.records[0], compiled(site, rows=(1,)).records[0])
+    for value in (True, False):  # neither switches the face pass of a model that does not use it
+        plain = compiled(site, rows=(1,), settings={"klein_face_pass": value})
+        assert plain.provenance_extra["not_applied"] == ["klein_face_pass"]
+        same_job(plain.records[0], compiled(site, rows=(1,)).records[0])
 
     klein = policy_for_profile(LATEST_KLEIN_COMFY_PROFILE)
     monkeypatch.setattr(pack_fit, "_resolve", lambda name: klein)
