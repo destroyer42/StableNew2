@@ -6,7 +6,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
-from src.gui.help_ui import attach_help
+from src.gui.help_tooltip import attach_help
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.model_page_view import BEST, FAILS, HEADINGS, NEXT, SPEED, WORTH, Block, ModelPage
 from src.learning.model_record_gaps import NO_FILE_HEADING, NO_RECORD_HEADING, RecordGaps
