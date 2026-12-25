@@ -1,0 +1,7 @@
+{
+  "about": "Uploads from a phone: their own Review section (item source phone) and the refusal of an HDR clip.",
+  "gateway_features": [
+    "item_source_phone",
+    "upload_refusal_hdr"
+  ]
+}

@@ -321,6 +321,8 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "paint_part",
             "pc_runs",
             "phone_upload",
+            "item_source_phone",
+            "upload_refusal_hdr",
             "picture_loras",
             "push_switch",
             "queue_inbox_decide",

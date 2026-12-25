@@ -9,10 +9,29 @@ from __future__ import annotations
 
 import io
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PIL.Image import Image as Picture
 
 EXIT_NOT_ONE_FRAME = 11
 EXIT_SIZE = 12
 EXIT_MEMORY = 13
+
+
+def _to_srgb(image: Picture, profile: bytes) -> Picture:
+    """``image`` (RGB) in sRGB, from the RGB profile it came with (a phone's Display P3, say). The pixels stay as
+    they are for a profile that cannot be used."""
+
+    from PIL import ImageCms
+
+    try:
+        source = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+        if source.profile.xcolor_space.strip() != "RGB":
+            return image
+        return ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB"))
+    except (ImageCms.PyCMSError, OSError, ValueError, TypeError):
+        return image
 
 
 def _convert(data: bytes, kind: str, smallest: int, largest: int) -> bytes | int:
@@ -32,7 +51,10 @@ def _convert(data: bytes, kind: str, smallest: int, largest: int) -> bytes | int
     image = ImageOps.exif_transpose(image)
     if image.mode.startswith("I"):  # 16-bit grey: convert() alone would clip it to white
         image = image.convert("I").point(lambda value: value * (1 / 257)).convert("L")
+    profile = image.info.get("icc_profile")
     image = image.convert("RGB")
+    if profile:
+        image = _to_srgb(image, profile)
     if min(image.size) < smallest or max(image.size) > largest:
         return EXIT_SIZE
     # Pixels only: a new image has no info, EXIF, profile or text to carry over.

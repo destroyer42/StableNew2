@@ -3,9 +3,9 @@
  "groups": [
   {
    "name": "ffmpeg",
-   "ceiling": 396,
+   "ceiling": 398,
    "tool_ceiling": 3,
-   "note": "389 -> 399: +9 for tests/app/test_ready_made_movements.py and +1 for tests/app/test_phone_motion_previews.py, which draw and cut real clips; the ffmpeg lane runs them. 383 -> 389: +2 because 383 was set from a run without the tool tests, which skip three more (hosted run 51235586509: 385 in the whole census); +4 for tests/video/test_movie_assembly_sound.py, which joins real clips; the ffmpeg lane runs them",
+   "note": "396 -> 398: +2 for tests/app/test_phone_upload_media.py, which makes real HDR clips and sees them refused; the ffmpeg lane runs them. 389 -> 399: +9 for tests/app/test_ready_made_movements.py and +1 for tests/app/test_phone_motion_previews.py, which draw and cut real clips; the ffmpeg lane runs them. 383 -> 389: +2 because 383 was set from a run without the tool tests, which skip three more (hosted run 51235586509: 385 in the whole census); +4 for tests/video/test_movie_assembly_sound.py, which joins real clips; the ffmpeg lane runs them",
    "pattern": "ffmpeg|ffprobe"
   },
   {

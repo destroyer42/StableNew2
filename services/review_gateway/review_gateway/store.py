@@ -73,7 +73,7 @@ NAMED_RUNS = 50
 #: ``all:<source>`` is the same within one review section.
 STREAM = "all"
 #: PHONE-FAST review sections, in the order the phone lists them. An item without one counts as "other".
-SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "other")
+SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "phone", "other")
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
 #: far above a person's use (a whole 300-item batch fixed while the PC sleeps fits). It protects the outbox and the PC's
 #: next sync from a phone stuck resending in a loop with fresh keys; answered requests never count.
@@ -543,7 +543,9 @@ class Store:
 
         with self.write() as db:
             named = db.executemany(
-                "UPDATE item SET source = ? WHERE library_id = ? AND source IS NULL",
+                # "phone" also replaces "other": what the PC filed for a phone before it had a section.
+                "UPDATE item SET source = ?1 WHERE library_id = ?2"
+                " AND (source IS NULL OR (?1 = 'phone' AND source = 'other'))",
                 [(source, library_id) for library_id, source in items],
             ).rowcount
             staged = db.executemany(

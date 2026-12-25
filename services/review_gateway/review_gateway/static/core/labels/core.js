@@ -26,7 +26,8 @@ export const core =
     },
     "section": {
       "pipeline": "Pipeline runs", "learning": "Learning runs", "reprocess": "Reprocess and rework",
-      "video": "Movie clips", "testing": "Test runs", "other": "Other"
+      "video": "Movie clips", "testing": "Test runs", "phone": "Sent from the phone",
+      "other": "Other"
     },
     "to_review": "To review", "to_review_in": "To review: {section}",
     "just_now": "just now", "minutes_ago": "{n} min ago", "hours_ago": "{n} h ago",

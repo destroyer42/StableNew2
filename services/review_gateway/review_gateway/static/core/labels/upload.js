@@ -42,6 +42,7 @@ export const upload =
       "picture_size": "The picture is too small or too large.",
       "video_size": "The clip's picture size is not one the PC takes.",
       "video_unsupported": "The PC cannot read this kind of clip.",
+      "video_hdr": "This is an HDR clip, and its colours would be washed out. Send one recorded without HDR.",
       "not_one_video_stream": "The file must hold exactly one clip.",
       "video_too_many_frames": "The clip has too many frames. Send a shorter one.",
       "video_too_short": "The clip is too short.",

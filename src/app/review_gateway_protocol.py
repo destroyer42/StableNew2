@@ -56,7 +56,7 @@ from src.utils import shared_ranges as ranges
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
 #: PHONE-FAST: the phone's review sections (the schema's ``item_source``).
-ITEM_SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "other")
+ITEM_SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "phone", "other")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 LIBRARY_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
