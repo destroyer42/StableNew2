@@ -501,3 +501,47 @@ def test_the_packs_and_the_runs_settings_are_listed_by_name(site, tmp_path):
     ]
     assert [choice["id"] for choice in entries["sampler"]["choices"]] == ["DDIM", "Euler"]
     assert "default" not in entries["model"] and "default" not in entries["sampler"]
+
+
+def test_a_run_says_which_lora_is_not_on_the_pc(site, monkeypatch):
+    """LORA-FITS-LEFT: Forge would skip it without a word; row 2 of the pack uses it."""
+
+    from src.controller.app_controller_services import pack_run_settings
+
+    monkeypatch.setattr(pack_run_settings, "MissingLoras", lambda: {"detail_tweaker"}.__contains__)
+    monkeypatch.setattr(pack_run_settings, "engine_refuses_missing", lambda *_args: False)
+    action = compiled(site, rows=(2,))
+    [record] = action.records
+    assert not record.lora_tags and "<lora:" not in record.positive_prompt
+    [line] = [line for line in action.lines if "Left out" in line]
+    assert "detail_tweaker" in line and "its file is not on the PC" in line
+
+
+def test_a_single_sdxl_run_leaves_out_what_is_made_for_sd1(site, monkeypatch):
+    """LORA-FITS-LEFT: the filter also runs when no other model family is in the run."""
+
+    from src.controller.app_controller_services import pack_run_settings
+    from src.image_backends import model_policy_lora
+    from src.image_backends.forge_klein_lora import KleinLoraStatus
+    from src.pipeline.batch_extras_fit import OTHER_FAMILY, EmbeddingFamilies
+
+    made_for_sd1 = SimpleNamespace(status=KleinLoraStatus.INCOMPATIBLE)
+    monkeypatch.setattr(pack_run_settings, "_fit_family", lambda *_args: ("sdxl", ""))
+    monkeypatch.setattr(
+        model_policy_lora, "resolver_for_rule", lambda *_args: lambda _name: made_for_sd1
+    )
+    monkeypatch.setattr(EmbeddingFamilies, "__call__", lambda _self, _name: "sd1")
+    rows = [
+        {
+            "text": "old oak",
+            "loras": [["sd1_style", 0.6]],
+            "negative_embeddings": [["old_neg", 1.0]],
+        }
+    ]
+    path = write_pack(site.pack.parent, rows=rows)
+    site.target = {"pack": pack_id("forest"), "digest": pack_digest(path)}
+    action = compiled(site)
+    [record] = action.records
+    assert not record.lora_tags and "old_neg" not in record.negative_prompt
+    [line] = [line for line in action.lines if "Left out" in line]
+    assert "sd1_style" in line and "old_neg" in line and OTHER_FAMILY in line

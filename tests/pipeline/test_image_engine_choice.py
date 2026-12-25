@@ -551,3 +551,27 @@ def test_a_forge_klein_name_keeps_negative_words_only_where_comfyui_runs_it(
 
     assert record.base_model == (KLEIN_COMFY if setting == "comfyui" else KLEIN)
     assert ("thick fog" in record.negative_prompt) is (setting == "comfyui")
+
+
+@pytest.mark.parametrize("proven", ["nothing", "plain", "negative"])
+def test_automatic_keeps_the_negative_words_of_a_forge_klein_name_when_comfyui_is_picked(
+    settings: dict,
+    klein_files: dict[str, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    proven: str,
+) -> None:
+    """LORA-FITS-LEFT: the engine is picked after the words are written, so both must agree in the end."""
+
+    words = ProvenFeature("flux2_klein", "txt2img", "negative_prompt")
+    lists = {"nothing": frozenset(), "plain": KLEIN_PLAIN, "negative": KLEIN_PLAIN | {words}}
+    monkeypatch.setattr(choice, "PROVEN_ON_COMFYUI", lists[proven])
+    pack = {
+        "txt2img": {"model": KLEIN, "width": 1024, "height": 1024, "negative_prompt": "thick fog"}
+    }
+    (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
+
+    on_comfy = engine(record) == "comfyui"
+    assert on_comfy is (record.base_model == KLEIN_COMFY)
+    assert on_comfy or proven != "negative"
+    assert ("thick fog" in record.negative_prompt) is (proven == "negative")

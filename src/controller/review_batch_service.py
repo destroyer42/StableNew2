@@ -410,9 +410,9 @@ def prepare_review_batch(
                 )
             if config_overrides:
                 config = builder._merge_nested_dicts(config, dict(config_overrides))
-            if model_override is not None:
+            if model_override is not None or {"img2img", "adetailer"} & set(stages):
                 prompt, negative, config, dropped = fit_switched_rework(
-                    recorded_model, model, prompt, negative, config, run_context
+                    recorded_model, model, prompt, negative, config, run_context, stages
                 )
                 if dropped:
                     left_out.update(dropped)

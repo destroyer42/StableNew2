@@ -439,6 +439,33 @@ def test_another_family_of_model_leaves_the_old_loras_out_and_says_so(tmp_path, 
     assert "made_up_style" in str(job.extra_metadata[reprocess_config.REWORK_NOTICES_KEY])
 
 
+@pytest.mark.parametrize("refuses", [False, True])
+def test_a_rework_names_a_lora_whose_file_has_gone(tmp_path, monkeypatch, refuses):
+    """LORA-FITS-LEFT: Forge would skip it without a word; an engine that refuses the job keeps it."""
+
+    from src.controller.app_controller_services import pack_run_settings
+
+    monkeypatch.setattr(pack_run_settings, "MissingLoras", lambda: {"gone_style"}.__contains__)
+    monkeypatch.setattr(pack_run_settings, "engine_refuses_missing", lambda *_args: refuses)
+    preview = prepare_review_batch(
+        _app(),
+        image_paths=[str(_picture(tmp_path))],
+        stages=["img2img"],
+        fallback_config=_desktop(["img2img"]),
+        prompt_delta="a lighthouse, <lora:gone_style:0.8>, <lora:made_up_style:0.8>",
+        prompt_mode="replace",
+    )
+
+    assert not preview.blocked, preview.blocked
+    [job] = preview.jobs
+    assert "<lora:made_up_style:0.8>" in job.positive_prompt
+    assert ("<lora:gone_style" in job.positive_prompt) is refuses
+    expected = {} if refuses else {("LoRA", "gone_style"): "its file is not on the PC"}
+    assert preview.left_out == expected
+    notices = str(job.extra_metadata.get(reprocess_config.REWORK_NOTICES_KEY))
+    assert ("gone_style" in notices) is not refuses
+
+
 def test_a_checkpoint_of_the_same_family_keeps_the_recorded_loras(tmp_path):
     preview = prepare_review_batch(
         _app(),

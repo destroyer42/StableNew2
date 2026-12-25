@@ -1,12 +1,13 @@
 """Which of a PromptPack prompt's LoRAs and embeddings one model of a Packs x Models batch can use (BATCH-EXTRAS-FIT).
 
-The compiler calls this on the structured intent, for a batch that holds a model outside the SDXL family. No rule about a
+The compiler calls this on the structured intent. No rule about a
 model lives here: a model with its own LoRA policy is judged by ``assess_lora_selection``; any other known family by the
 shared ``LoraFitRule`` over the registry's family evidence; an embedding by the shape in its own header.
 
 * SDXL (Pony and Illustrious included): only what is known to belong to another family is left out.
 * A family known not to be SDXL: only what is known to fit stays.
-* A model of unknown family: nothing is left out.
+* A model of unknown family: nothing is left out for its family.
+* A LoRA whose file is not on the PC is left out for any model, unless its engine refuses the job itself.
 
 What is left out is collected in ``ExtrasFit.left_out`` for the plan and the batch's saved metadata.
 """
@@ -57,15 +58,10 @@ OTHER_FAMILY = "made for another model family"
 NOT_KNOWN = "not known to fit this model"
 TAKES_NONE = "this model takes none"
 OVER_LIMIT = "more than this model takes"
+NOT_ON_PC = "its file is not on the PC"
 
 #: Embedding name -> the family its own header proves (``""``: nothing known).
 EmbeddingFamily = Callable[[str], str]
-
-
-def needs_extras_fit(families: Iterable[str]) -> bool:
-    """True when a batch holds a model known not to be SDXL; any other batch compiles exactly as it always did."""
-
-    return any(family not in _NOT_JUDGED and family != FAMILY_SDXL for family in families)
 
 
 class EmbeddingFamilies:
@@ -160,6 +156,10 @@ class ExtrasFit:
     family: str
     flux_variant: str = ""
     embedding_family: EmbeddingFamily = field(default_factory=EmbeddingFamilies)
+    #: Whether a LoRA's file is known not to be on the PC (``lora_presence.MissingLoras``).
+    missing: Callable[[str], bool] = lambda _name: False
+    #: The job's engine refuses a missing LoRA by name, so one that would fit the model stays in the job.
+    engine_refuses_missing: bool = False
     #: ``(kind, name) -> reason``, in the order first met.
     left_out: dict[tuple[str, str], str] = field(default_factory=dict)
 
@@ -173,8 +173,6 @@ class ExtrasFit:
     ) -> PackPromptIntent:
         """``intent`` without what the model cannot use (the same object when everything stays)."""
 
-        if self.family in _NOT_JUDGED:
-            return intent
         lora_stays, embedding_stays = self._checks(policy, evidence)
 
         def prose(text: str) -> str:
@@ -211,18 +209,21 @@ class ExtrasFit:
     def filter_text(self, text: str, policy: ModelPolicy, evidence: LoraEvidenceContext) -> str:
         """``apply`` for one finished prompt: a re-work has recorded words, not a PromptPack intent."""
 
-        if self.family in _NOT_JUDGED:
-            return text
         return _without_tags(text, *self._checks(policy, evidence))
 
     def _checks(
         self, policy: ModelPolicy, evidence: LoraEvidenceContext
     ) -> tuple[Callable[..., bool], Callable[[str], bool]]:
+        judged = self.family not in _NOT_JUDGED
+
         def lora_stays(name: str, weight: float = 1.0) -> bool:
-            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
+            reason = self._lora_reason(name, weight, policy, evidence) if judged else ""
+            if (reason or not self.engine_refuses_missing) and self.missing(name):
+                reason = NOT_ON_PC
+            return self._stays(LORA, name, reason)
 
         def embedding_stays(name: str) -> bool:
-            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+            return self._stays(EMBEDDING, name, self._embedding_reason(name) if judged else "")
 
         return lora_stays, embedding_stays
 
@@ -242,7 +243,9 @@ class ExtrasFit:
                 continue
             code = codes.get(index, "")
             reason = (
-                TAKES_NONE
+                NOT_ON_PC
+                if self.missing(lora.name)
+                else TAKES_NONE
                 if "unsupported" in code
                 else OVER_LIMIT
                 if "over_limit" in code
@@ -326,5 +329,4 @@ __all__ = [
     "EmbeddingFamilies",
     "ExtrasFit",
     "describe_left_out",
-    "needs_extras_fit",
 ]

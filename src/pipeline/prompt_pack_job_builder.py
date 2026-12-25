@@ -40,7 +40,7 @@ from src.pipeline.config_contract_v26 import (
     extract_secondary_motion_intent,
 )
 from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
-from src.pipeline.engine_words import restore_negative, words_policy
+from src.pipeline.engine_words import build_for_engine, restore_negative, words_policy
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
@@ -351,9 +351,8 @@ class PromptPackNormalizedJobBuilder:
             review.validate()
         # All evidence and operator decisions are complete before the first NJR exists.
         for prompt in prepared:
-            records.extend(
-                self._build_jobs_for_entry(prompt.entry, evidence=evidence, prepared=prompt)
-            )
+            model = self._selected_model_name(prompt.source_config)
+            records.extend(build_for_engine(self._build_jobs_for_entry, prompt, evidence, model))
 
         if assessments and hasattr(review, "validate"):
             review.validate()

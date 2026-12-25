@@ -1,14 +1,14 @@
-"""LoRAs and embeddings of a recorded prompt that a re-work's other checkpoint cannot use (PHONE-SINGLE-LORA-FILTER).
+"""LoRAs and embeddings of a recorded prompt that a re-work cannot use (PHONE-SINGLE-LORA-FILTER, LORA-FITS-LEFT).
 
 The rule is the pack runs' filter (``ExtrasFit``); this only hands it finished prompt words.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from src.controller.app_controller_services.pack_run_settings import RunContext, switched_extras_fit
+from src.controller.app_controller_services.pack_run_settings import RunContext, rework_extras_fit
 from src.pipeline.batch_extras_fit import describe_left_out
 
 
@@ -18,10 +18,11 @@ def switched_model_texts(
     texts: Sequence[str],
     config: Mapping[str, Any] | None = None,
     context: RunContext | None = None,
+    stages: Collection[str] = ("img2img",),
 ) -> tuple[list[str], dict[tuple[str, str], str]]:
     """``texts`` as ``model`` can use them, and what was left out as ``(kind, name) -> reason``."""
 
-    fit = switched_extras_fit(context or RunContext(), recorded, model)
+    fit = rework_extras_fit(context or RunContext(), recorded, model, stages)
     if fit is None:
         return list(texts), {}
     from src.pipeline.compile_evidence import CompileEvidence
@@ -39,6 +40,7 @@ def fit_switched_rework(
     negative: str,
     config: Mapping[str, Any],
     context: RunContext | None = None,
+    stages: Collection[str] = ("img2img",),
 ) -> tuple[str, str, dict[str, Any], dict[tuple[str, str], str]]:
     """A re-work's prompt, negative and every stage prompt in ``config``, filtered together."""
 
@@ -50,7 +52,7 @@ def fit_switched_rework(
         if str(key).endswith("prompt") and isinstance(value, str) and value
     ]
     texts = [prompt, negative, *(config[block][key] for block, key in slots)]
-    kept, left_out = switched_model_texts(recorded, model, texts, config, context)
+    kept, left_out = switched_model_texts(recorded, model, texts, config, context, stages)
     result = {
         block: dict(value) if isinstance(value, Mapping) else value
         for block, value in config.items()
