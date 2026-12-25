@@ -10,6 +10,7 @@ import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { draftId, draftLine, dropDraft, heldDraft, keepDraft } from "../../core/drafts.js";
 import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
 import { withInfo } from "../../core/helpinfo.js";
 import { t } from "../../core/labels.js";
@@ -113,6 +114,7 @@ function offline(item, from = {}) {
     words: { ...base, ...(from.words || {}) },
     values: from.values || {},
     parked: from.parked || {},
+    reopened: Boolean(from.reopened),
   });
 }
 
@@ -125,6 +127,15 @@ function changes(state) {
   // Away, "Regenerate" left as it is lets the PC rework a picture that cannot be regenerated.
   if (!state.away || state.mode !== "regenerate") settings.mode = state.mode;
   return settings;
+}
+
+// AWE-11: what was changed and not sent is kept for this picture (core/drafts.js), so a tap beside the sheet or Back
+// does not cost it. The draft is the editor's state; a form nothing was changed in leaves none.
+const draftOf = (item) => draftId(item, ACTION);
+function keep(state) {
+  const parked = Object.values(state.parked || {}).some((words) => Object.keys(words).length);
+  if (parked || Object.keys(changes(state)).some((name) => name !== "mode")) keepDraft(draftOf(state.item), state);
+  else dropDraft(draftOf(state.item));
 }
 
 // The prompts as edited, for the AI's "Suggest" and "What next?" (PHONE-CONTROL P7).
@@ -148,7 +159,10 @@ function field(state, name) {
   const input = el("textarea", { maxlength: String(LIMITS[name]), rows: name === "positive" ? "6" : "3", "data-prompt": name });
   input.value = state.words[name];
   if (name === "negative" && !state.editable) input.disabled = true;
-  input.addEventListener("input", () => (state.words[name] = input.value));
+  input.addEventListener("input", () => {
+    state.words[name] = input.value;
+    keep(state);
+  });
   return el("label", { class: "prompt-field" }, [
     el("span", { text: EDITS.has(state.mode) ? "What to change" : NAMES[name] }),
     input,
@@ -202,7 +216,7 @@ function editor(state) {
     const settings = read();
     if (!settings) return;
     if (!state.away) check(state, settings);
-    else if (Object.keys(settings).length) queueLater(state.item, settings);
+    else if (Object.keys(settings).length) (dropDraft(draftOf(state.item)), queueLater(state.item, settings));
     else error.textContent = "Change the prompt or a setting first.";
   };
   // The other mode has its own settings, and may start from another recorded prompt: edited words are kept.
@@ -221,9 +235,11 @@ function editor(state) {
   };
   const edit = EDITS.has(state.mode);
   const positive = field(state, "positive");
-  sheet(
+  const startOver = () => (dropDraft(draftOf(state.item)), openEditor(state.item));
+  const node = sheet(
     heading(),
     stepLine(0, { away: state.away }),
+    state.reopened ? draftLine(startOver) : null,
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     edit ? withInfo(el("p", { class: "muted", text: ABOUT[state.mode] }), HELP[state.mode]) : el("p", { class: "muted", text: ABOUT[state.mode] }),
@@ -239,6 +255,10 @@ function editor(state) {
     state.away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     actions(button("Close", closeSheet), checkButton(go, state.away)),
   );
+  // A setting, the Klein engine or its second picture: read once the control has taken the change.
+  const later = () => setTimeout(() => node.isConnected && (adjust && (state.values = adjust.read()), keep(state)));
+  for (const name of ["change", "click"]) node.addEventListener(name, later);
+  keep(state);
 }
 
 const send = (item, params) =>
@@ -286,9 +306,10 @@ function check(state, settings) {
       ...(state.suggestion ? { assist: { suggestion_id: state.suggestion } } : {}), // filled from an AI suggestion
       ...(state.recipe ? { recipe: state.recipe } : {}), // PHONE-CONTROL P5: the recipe the form was filled from
     },
-    send: (params) => send(state.item, params),
+    // "Queue" uses the draft up; a refusal or Back draws the editor again, which keeps it again.
+    send: (params) => (params.step === "confirm" && dropDraft(draftOf(state.item)), send(state.item, params)),
     // With nothing changed there is nothing to leave waiting.
-    later: named.some((name) => name !== "mode") ? () => queueLater(state.item, settings) : null,
+    later: named.some((name) => name !== "mode") ? () => (dropDraft(draftOf(state.item)), queueLater(state.item, settings)) : null,
     back: () => editor(state),
     refused: (answer) => refused(state, answer),
     done: (_, receipt) => {
@@ -306,11 +327,27 @@ export async function openEditor(item) {
   const node = sheet(heading(), el("p", { class: "muted", text: "Asking the PC for the prompt…" }), actions(button("Close", closeSheet)));
   const away = await pcAway();
   if (document.getElementById("sheet") !== node) return;
+  const held = heldDraft(draftOf(item));
+  if (held) return reopen(item, held, away);
   if (away) return offline(item);
   const empty = { item, words: undefined, values: {} };
   ask(empty, {}, "Asking the PC for the prompt…", (answer) => {
     const state = answered(item, answer);
     if (!state) return refused(empty, answer);
     editor(state);
+  });
+}
+
+// The form as it was left. A draft made with the PC away and opened with it back is put on the PC's fresh answer
+// (only what was changed); one made with the PC there and opened with it away goes on the away editor.
+function reopen(item, held, away) {
+  const { words, values, mode, parked, klein } = held;
+  if (away && !held.away) return offline(item, { words, values, mode, parked, klein, reopened: true });
+  if (away || !held.away) return editor({ ...held, reopened: true });
+  const mine = Object.fromEntries(Object.keys(NAMES).filter((name) => words[name] !== held.base[name]).map((name) => [name, words[name]]));
+  ask(held, { settings: { mode } }, "Asking the PC for the prompt…", (answer) => {
+    const next = answered(item, answer);
+    if (!next) return refused(held, answer);
+    editor({ ...next, words: { ...next.words, ...mine }, values, parked, klein, reopened: true });
   });
 }
