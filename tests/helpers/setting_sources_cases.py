@@ -244,8 +244,8 @@ CASES: dict[str, dict[str, Any]] = {
     "matrix": {"name": "matrix"},
     "phone": {"name": "plain", "typed": (("steps", 41), ("cfg_scale", 3.5))},
 }
-#: Drawn or stamped afresh by every compile.
-FRESH = ("job_id", "resolved_config_id")
+#: Drawn afresh by every compile, or (the version) moving with every commit.
+FRESH = ("job_id", "resolved_config_id", "app_version")
 
 
 def compile_case(world: World, case: str, *, trail: Any = None, **build: Any) -> list[Any]:
