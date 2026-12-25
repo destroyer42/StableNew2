@@ -18,6 +18,7 @@ from src.pipeline.global_prompt_policy import (
     GLOBAL_NEGATIVE_STAGE_FLAGS,
     GLOBAL_POSITIVE_STAGE_FLAG,
 )
+from src.pipeline.prompt_pack_builder_parts import note_recipe_values
 from src.pipeline.unread_settings import UNREAD, unread_settings
 
 
@@ -41,7 +42,21 @@ _AESTHETIC: tuple[dict[str, Any], dict[str, Any]] = (
     {"aesthetic": {"enabled": False}},
     {"aesthetic": {"enabled": True, "mode": "prompt", "text": "dramatic lighting"}},
 )
-SWITCHED = {"aesthetic": _AESTHETIC, "aesthetic_img2img": _AESTHETIC}
+_BOOST: tuple[dict[str, Any], dict[str, Any]] = (
+    {"prompt_optimizer": {"enabled": True, "allow_subject_anchor_boost": False}},
+    {
+        "prompt_optimizer": {
+            "enabled": True,
+            "allow_subject_anchor_boost": True,
+            "subject_anchor_boost_min_chunk_count": 1,
+        }
+    },
+)
+SWITCHED = {
+    "aesthetic": _AESTHETIC,
+    "aesthetic_img2img": _AESTHETIC,
+    "subject_anchor_boost": _BOOST,
+}
 VARIATION = ({"subseed": 99, "subseed_strength": 0.0}, {"subseed": 99, "subseed_strength": 0.4})
 
 
@@ -152,3 +167,25 @@ def test_a_setting_is_marked_only_for_the_engine_and_stage_that_ignore_it() -> N
     assert unread_settings(_record("a1111_webui", "img2img", _words(False))) == ()
     assert unread_settings(_record("a1111_webui", "img2img", on, enabled=False)) == ()
     assert unread_settings(_record("comfyui", "img2img", on)) == ()
+
+
+def test_a_fixed_recipe_names_what_it_replaced():
+    changes: list[dict] = []
+    asked = {
+        "txt2img": {"steps": 30, "cfg_scale": 1.0, "sampler_name": "DPM++ 2M", "vae": "Automatic"},
+        "pipeline": {"apply_global_positive_txt2img": True},
+        "global_positive_prompt": "sharp",
+    }
+    kept = {
+        "txt2img": {"steps": 4, "cfg_scale": 1.0, "sampler_name": "Euler", "vae": "ae"},
+        "global_positive_prompt": "",
+    }
+    note_recipe_values(asked, kept, changes, composed=False)
+    assert changes == [
+        {"setting": "steps", "from": 30, "to": 4},
+        {"setting": "sampler_name", "from": "DPM++ 2M", "to": "Euler"},
+        {"setting": "global_positive_left_out", "cleared": True},
+    ]
+    changes.clear()
+    note_recipe_values(asked, {**kept, "txt2img": asked["txt2img"]}, changes, composed=True)
+    assert changes == []

@@ -425,6 +425,7 @@ def test_sdxl_keeps_executor_owned_global_terms_and_its_own_settings(tmp_path, m
 def test_klein_still_uses_its_own_compile_policy_and_never_composes_global_positive(
     tmp_path, monkeypatch
 ):
+    from src.gui_v2.adaptation_notice import compact_adaptation_notice
     from src.image_backends.forge_klein_profile import latest_klein_profile
 
     profile = latest_klein_profile()
@@ -439,9 +440,9 @@ def test_klein_still_uses_its_own_compile_policy_and_never_composes_global_posit
     )
     assert record.backend_options["image"]["model_profile"] == profile.reference()
     assert GLOBAL_POSITIVE not in record.positive_prompt
-    assert OP_GLOBAL_POSITIVE_COMPOSED not in codes(
-        record
-    ) and OP_PROFILE_VALUE_NORMALIZED not in codes(record)
+    assert OP_GLOBAL_POSITIVE_COMPOSED not in codes(record)
+    notice = compact_adaptation_notice(record.extra_metadata["prompt_adaptation"])
+    assert "global positive omitted" in notice and GLOBAL_POSITIVE not in notice
     assert record.config["prompt_optimizer"]["enabled"] is False  # Klein's existing compile policy
     assert record.config["global_positive_prompt"] == ""
 
