@@ -21,6 +21,7 @@ from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispa
 from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
+from src.queue.mac_hold_watch import AGE_SECONDS
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
 from src.queue.serial_attempt import AttemptConflict, pc_first, targeted, worker_of_job
 from src.queue.serial_attempt_repository import owns_serial_attempt
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 QUEUE_JOB_SOFT_TIMEOUT_SECONDS = 600  # seconds
 # Cooldown between reprocess jobs to let WebUI stabilize and free VRAM
 REPROCESS_JOB_COOLDOWN_SECONDS = 2.0
+# Between two looks at a sent Mac job once its route's own wait is over (the Mac's own thread only).
+MAC_LATE_POLL_SECONDS = 60.0
 
 
 def _ensure_job_envelope(job: Job | None, exc: Exception) -> None:
@@ -651,6 +654,13 @@ class SingleNodeJobRunner:
             if pending is not None and not self._shutting_down:
                 self._serial_work(pending, recovery=True, slot=slot)
 
+    def _longer_mac_wait(self, slot: WorkerSlot | None, wait: float) -> float:
+        """The Mac's own thread has nothing else to do: a long clip's result is still read when it comes.
+
+        On this PC's thread the jobs behind it matter more, so there the route's own wait stays the limit.
+        """
+        return max(0.0, AGE_SECONDS - wait) if wait > 0 and slot is self._mac else 0.0
+
     def _serial_work(
         self, job: Job, *, recovery: bool = False, slot: WorkerSlot | None = None
     ) -> None:
@@ -674,7 +684,8 @@ class SingleNodeJobRunner:
             pilot = self.job_queue.serial_routes.for_record(job._normalized_record)
             wait = float(getattr(pilot, "receipt_wait_seconds", 0.0) or 0.0)
             poll = max(0.01, float(getattr(pilot, "receipt_poll_seconds", 5.0) or 5.0))
-            deadline = time.monotonic() + wait
+            quick_until = time.monotonic() + wait
+            deadline = quick_until + self._longer_mac_wait(slot, wait)
             while (
                 job.status == JobStatus.RUNNING
                 and time.monotonic() < deadline
@@ -682,7 +693,9 @@ class SingleNodeJobRunner:
                 and self._left_waiting != job.job_id
                 and awaiting_receipt(self.job_queue, job.job_id)
             ):
-                if self._stop_event.wait(min(poll, max(0.0, deadline - time.monotonic()))):
+                now = time.monotonic()
+                pause = poll if now < quick_until else max(poll, MAC_LATE_POLL_SECONDS)
+                if self._stop_event.wait(min(pause, max(0.0, deadline - now))):
                     break
                 settle_serial(self.job_queue, job, closing, recovery=True)
                 self.job_queue.serial_routes.watch.holds()  # logs a job past a limit, once

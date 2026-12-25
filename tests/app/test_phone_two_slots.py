@@ -29,7 +29,8 @@ def shown(env, *, slots: bool = True) -> dict:
     return payload["body"]
 
 
-def test_it_is_off_says_why_and_cannot_be_turned_on(phone) -> None:
+def test_with_a_text_in_the_guard_it_says_why_and_cannot_be_turned_on(phone, monkeypatch) -> None:
+    monkeypatch.setattr(two_slots, "NOT_READY", "It cannot be turned on yet.")
     state = shown(phone)["two_slots"]
     assert state["on"] is False and state["available"] is False
     assert "cannot be turned on yet" in state["reason"]
@@ -38,9 +39,9 @@ def test_it_is_off_says_why_and_cannot_be_turned_on(phone) -> None:
     assert not phone.jobs.job_queue.two_slots_on
 
 
-def test_once_it_may_be_on_a_confirm_switches_it_and_asking_does_not(phone, monkeypatch) -> None:
-    monkeypatch.setattr(two_slots, "NOT_READY", "")
+def test_it_is_off_and_a_confirm_switches_it_and_asking_does_not(phone) -> None:
     queue = phone.jobs.job_queue
+    assert shown(phone)["two_slots"] == {"on": False, "available": True, "reason": ""}
     prepared, ack = phone.ask("two_slots_on")
     assert ack["outcome"] == "applied" and not queue.two_slots_on
     revision = ack["receipt"]["action_summary"]["revision"]

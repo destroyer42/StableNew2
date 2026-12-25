@@ -62,11 +62,11 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     if held_worker > 0:
         parts.append(f"{held_worker} {ROUTE_OFF_WORDS} ({WORKER_HINT})")
     if held_gpu > 0:
-        parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
+        parts.append(f"{held_gpu} held by the GPU device-loss quarantine of this PC - {GPU_HINT}")
     held_probe = int(summary.get("held_gpu_probe") or 0)
     if held_probe > 0:
         reason = (summary.get("gpu_probe_hold") or {}).get("reason") or "no reason given"
-        parts.append(f"{held_probe} held because {reason} ({GPU_PROBE_HINT})")
+        parts.append(f"{held_probe} held because {reason} (on this PC; {GPU_PROBE_HINT})")
         held_admission = (
             0  # it covers every GPU job; a hold underneath shows once the card has answered
         )

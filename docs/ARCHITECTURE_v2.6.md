@@ -381,7 +381,8 @@ See the [MacBook handoff](work_packages/MACBOOK_handoff.md).
 ### 5.2 One slot per worker (default off)
 
 Owner approved, 24 December 2026: staged two-worker work, off by default. The
-code refuses to switch it on until close and the watchdog are safe with two jobs.
+setting can be switched on since FARM-2C-3 (a text in `NOT_READY` refuses it
+again); its first use is a watched pilot with the owner's own yes.
 
 - A worker is a computer that renders; `local` is this PC. A slot is a worker's
   one place for a running job. Routes to the same computer share its slot.

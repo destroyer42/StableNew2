@@ -148,7 +148,7 @@ class Farm:
 
 @pytest.fixture
 def ready(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The setting may be turned on, as after FARM-2C-3."""
+    """The setting may be turned on, whatever the guard says today."""
     monkeypatch.setattr(two_slots, "NOT_READY", "")
 
 
@@ -174,7 +174,20 @@ def begin(farm: Farm, name: str) -> None:
 # 1. The guard and the setting switched off --------------------------------------------------------------------------
 
 
-def test_it_cannot_be_turned_on_yet_whatever_the_database_says(tmp_path: Path) -> None:
+def test_it_may_be_turned_on_and_is_off_until_somebody_does(tmp_path: Path) -> None:
+    farm = Farm(tmp_path / "jobs.sqlite3")
+    try:
+        state = farm.queue.two_slots_state()
+        assert state == {"on": False, "available": True, "reason": ""}
+        assert farm.repo.get_setting(SETTING) is None
+    finally:
+        farm.close()
+
+
+def test_a_text_in_the_guard_keeps_it_off_whatever_the_database_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(two_slots, "NOT_READY", "It cannot be turned on yet.")
     farm = Farm(tmp_path / "jobs.sqlite3")
     try:
         state = farm.queue.two_slots_state()

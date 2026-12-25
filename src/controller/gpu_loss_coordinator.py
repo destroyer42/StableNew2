@@ -314,12 +314,12 @@ class GpuLossCoordinator:
         if info is None:
             waiting = summary.get("gpu_probe_hold")
             if waiting:
-                return {**base, "message": f"GPU jobs wait: {waiting['reason']}."}
+                return {**base, "message": f"GPU jobs wait on this PC: {waiting['reason']}."}
             return {**base, "message": "No GPU device-loss quarantine is active."}
         return {
             **base,
             "message": (
-                "GPU device loss was confirmed. GPU jobs (image, video, SVD and unresolved work) stay queued "
+                "GPU device loss was confirmed on this PC. Its GPU jobs (image, video, SVD and unresolved work) stay queued "
                 "and unchanged until the GPU has recovered and you confirm it."
             ),
             "incident_id": info.get("incident_id"),
