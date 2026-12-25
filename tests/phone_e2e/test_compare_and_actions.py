@@ -137,7 +137,7 @@ def test_a_refused_keep_still_shows_as_refused_once_sent_for_rework(phone, gatew
     hook(phone, "triage.keep").click()
     release_held(phone)
     (kept,) = wait_for(lambda: decisions(gateway.outbox()), what="the keep")
-    gateway.acknowledge(kept["record_id"], outcome="refused", reason_code="source_missing")
+    gateway.acknowledge(kept["record_id"], outcome="refused", reason_code="archive_failed")
     phone.goto(f"/#/triage/{RUN}/{refused['library_id']}")
     phone.reload()
     ready(phone)

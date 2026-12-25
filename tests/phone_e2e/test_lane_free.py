@@ -23,7 +23,13 @@ from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lan
 from tests.phone_e2e.test_stage_pairs import group_ready, publish_group
 from tests.phone_e2e.test_triage_space import check_room
 
-HOLD_LISTS: dict[str, Any] = {**LISTS, "lane_hold": True}
+#: With a second reason to keep a picture, so that one can be added to the other.
+GREAT_LIGHT = {**LISTS["reasons"][-1], "id": "great_light", "label": "Great light", "order": 20}
+HOLD_LISTS: dict[str, Any] = {
+    **LISTS,
+    "reasons": [*LISTS["reasons"], GREAT_LIGHT],
+    "lane_hold": True,
+}
 SIZE = PHONE
 
 
@@ -437,6 +443,7 @@ def test_a_chip_after_a_repeated_keep_adds_to_the_reasons_it_carries(phone, gate
 def test_a_batch_keep_into_a_chosen_lane_keeps_why_it_was_kept(phone, gateway) -> None:
     first, why = keep_with_why(phone, gateway)
     phone.goto(f"/#/run/{RUN}")
+    hook(phone, "inbox.grid-all").click()
     long_press(phone, phone.locator(f".grid .tile[data-anchor='{first}']"))
     hook(phone, "inbox.select-keep").click()
     hook(phone, "chips.choice").and_(phone.locator("[data-chip='inbox']")).click()
