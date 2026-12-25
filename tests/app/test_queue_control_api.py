@@ -36,6 +36,15 @@ class FakeQueue:
     def is_paused(self):
         return self.paused
 
+    def name_next_pause(self, by):
+        self.named = by
+
+    def pause_info(self):
+        named = getattr(self, "named", "")
+        return (
+            {"by": named, "since": "2026-12-25T10:00:00+00:00"} if self.paused and named else None
+        )
+
 
 class FakeApp:
     """``_ui_dispatch`` runs calls on one named thread, standing in for Tk."""
@@ -436,3 +445,21 @@ def test_start_without_local_app_data_degrades_to_a_noop(monkeypatch):
     monkeypatch.delenv(queue_control_api.STATE_DIR_ENV, raising=False)
     stop = start_queue_control(SimpleNamespace())
     assert stop() is None
+
+
+@pytest.mark.parametrize(
+    ("caller", "shown"),
+    [("gpu-night", "gpu-night"), ("cli", "a script"), (None, "a script")],
+)
+def test_a_pause_is_noted_with_the_name_the_caller_gave(served, caller, shown):
+    _app, server, _dir = served
+    body = {} if caller is None else {"caller": caller}
+
+    paused = _raw(server, "/v1/pause", token=server.token, method="POST", body=body)[1]
+
+    assert (paused["paused"], paused["paused_by"]) == (True, shown)
+    assert paused["paused_since"] == "2026-12-25T10:00:00+00:00"
+    status = _raw(server, "/v1/status", token=server.token)[1]
+    assert status["paused_by"] == shown
+    resumed = _raw(server, "/v1/resume", token=server.token, method="POST", body=body)[1]
+    assert "paused_by" not in resumed and "paused_since" not in resumed

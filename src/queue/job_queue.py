@@ -46,6 +46,7 @@ from src.queue.interrupt_marks import open_attempt
 from src.queue.job_history_store import RETURN_REFUSED_CONTROL_ACTION
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
+from src.queue.pause_note import PauseNote
 from src.queue.serial_attempt import AttemptConflict, pc_first, worker_of_job
 from src.queue.serial_attempt_runtime import SerialRoutes, claim_refused, refresh_serial_projection
 from src.queue.two_slots import LOCAL
@@ -89,7 +90,7 @@ class RemoveManyOutcome:
     errors: tuple[tuple[str, str], ...] = ()
 
 
-class JobQueue(DispatchSlot):
+class JobQueue(PauseNote, DispatchSlot):
     """Thread-safe runnable projection of one authoritative repository."""
 
     _FINAL_STATUSES = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
@@ -175,7 +176,7 @@ class JobQueue(DispatchSlot):
             self._counter += 1
             self._jobs[job.job_id] = job
             heapq.heappush(self._queue, (-int(job.priority), self._counter, job.job_id))
-        self._paused = bool(self._repository.get_setting("queue_paused", False))
+        self._restore_pause()
         stored = self._repository.get_setting(GPU_QUARANTINE_SETTING, None)
         if isinstance(stored, dict) and stored.get("incident_id"):
             self._gpu_quarantine = dict(stored)
@@ -669,22 +670,6 @@ class JobQueue(DispatchSlot):
                 heapq.heappush(self._queue, held)
             self._claimed_counters[job.job_id] = item[1]
             return job
-
-    def pause(self) -> None:
-        self._repository.set_setting("queue_paused", True)
-        with self._transition_lock, self._lock:
-            self._paused = True
-        self._notify_state_listeners()
-
-    def resume(self) -> None:
-        self._repository.set_setting("queue_paused", False)
-        with self._lock:
-            self._paused = False
-        self._notify_state_listeners()
-
-    def is_paused(self) -> bool:
-        with self._lock:
-            return bool(self._paused)
 
     def pause_running_job(self) -> Job | None:
         self.pause()

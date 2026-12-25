@@ -51,3 +51,11 @@ export function since(milliseconds) {
   const hours = Math.round(minutes / 60);
   return hours < 48 ? t("core.hours", { n: hours }) : t("core.days", { n: Math.round(hours / 24) });
 }
+
+// A moment as this phone's clock shows it: "14:05", with the day when it is not today ("24 Dec 14:05").
+export function clock(when) {
+  const at = new Date(when);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (at.toDateString() === new Date().toDateString()) return time;
+  return `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}

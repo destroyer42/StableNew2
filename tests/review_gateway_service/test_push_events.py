@@ -371,3 +371,33 @@ def test_a_delete_note_is_in_no_notification(house) -> None:
 
     assert messages and all(b"private" not in message for message in messages)
     assert "private" not in json.dumps(pushes.event_state())
+
+
+def test_a_pause_left_with_jobs_waiting_is_told_once_after_half_an_hour(house) -> None:
+    house.queue |= {"paused": True, "queued_total": 3}
+    assert house.look(seconds=15) == [] and house.look(minutes=29) == []
+    assert house.look(minutes=1) == ["queue_paused"]
+    assert house.look(minutes=40) == []
+    house.restart()
+    assert house.look(minutes=40) == []
+
+    house.queue["paused"] = False
+    assert house.look(seconds=15) == []
+    house.queue["paused"] = True
+    assert house.look(seconds=15) == [] and house.look(minutes=30) == ["queue_paused"]
+
+
+def test_a_pause_with_nothing_waiting_or_a_short_one_is_not_told(house) -> None:
+    house.queue |= {"paused": True, "queued_total": 0}
+    assert house.look(seconds=15) == [] and house.look(minutes=45) == []
+    house.queue["queued_total"] = 2  # the half hour starts when work is first seen waiting
+    assert house.look(seconds=15) == [] and house.look(minutes=20) == []
+    house.queue["paused"] = False
+    assert house.look(minutes=20) == []
+
+
+def test_a_pause_seen_before_the_pc_went_away_is_not_told_from_old_news(house) -> None:
+    house.queue |= {"paused": True, "queued_total": 3}
+    assert house.look(seconds=15) == []
+    house.here = False
+    assert "queue_paused" not in house.look(minutes=45)

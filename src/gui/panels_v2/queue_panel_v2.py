@@ -1102,6 +1102,8 @@ class QueuePanelV2(ttk.Frame):
         # Update queue control states
         is_paused = getattr(app_state, "is_queue_paused", False)
         self._is_queue_paused = is_paused
+        words = getattr(app_state, "queue_pause_words", None)
+        self._pause_note = str(words() or "") if is_paused and callable(words) else ""
 
         auto_run = getattr(app_state, "auto_run_queue", False)
         self._auto_run_enabled = auto_run
@@ -1228,6 +1230,7 @@ class QueuePanelV2(ttk.Frame):
             running_count=len(running_jobs),
             queue_count=int(queue_count or 0),
             dispatch_hold=self._dispatch_hold,
+            pause_note=getattr(self, "_pause_note", ""),
         )
         self.queue_status_label.configure(
             text=state.text,

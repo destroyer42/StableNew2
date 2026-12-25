@@ -219,7 +219,12 @@ def running_jobs(status: dict[str, Any], *, pc_only: bool = False) -> list[dict[
 def describe(status: dict[str, Any]) -> str:
     jobs = running_jobs(status)
     lines = [
-        f"paused: {'yes' if status['paused'] else 'no'}",
+        f"paused: {'yes' if status['paused'] else 'no'}"
+        + (
+            f" (by {status['paused_by']} since {status.get('paused_since', '?')})"
+            if status.get("paused_by")
+            else ""
+        ),
         *([] if jobs else ["running: none"]),
         *(
             f"running: {job['id']} ({job['kind']})"

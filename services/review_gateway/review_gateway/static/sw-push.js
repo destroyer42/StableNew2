@@ -9,6 +9,7 @@ const PUSH_SCREENS = {
   4: ["The PC is away", "It has not been heard from for a while.", "#/queue"],
   5: ["The queue is empty", "The PC has nothing left to do.", "#/queue"],
   6: ["Good morning", "Something happened during the night.", "#/"],
+  7: ["The queue is still paused", "Jobs have been waiting for half an hour. Queue says who paused it.", "#/queue"],
 };
 const PUSH_UNKNOWN = ["StableNew Review", "Something happened. Open the app to see it.", "#/"]; // a newer gateway's code
 

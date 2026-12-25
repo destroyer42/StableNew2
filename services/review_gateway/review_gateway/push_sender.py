@@ -31,6 +31,7 @@ CODES = {
     "pc_offline": b"4",
     "queue_quiet": b"5",
     "morning_summary": b"6",
+    "queue_paused": b"7",
 }
 TIMEOUT_S = 10.0
 #: How long a push service keeps a message for a phone that is off.

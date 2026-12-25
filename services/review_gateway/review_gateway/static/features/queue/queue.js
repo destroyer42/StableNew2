@@ -12,7 +12,7 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
-import { ago, since } from "../../core/text.js";
+import { ago, clock, since } from "../../core/text.js";
 import { showWanted } from "../../core/unsent.js";
 import { heldJobs, holdCancel, isHeld, leftCancels } from "./hold.js";
 import { moveButton } from "./moves.js";
@@ -324,6 +324,9 @@ function finished(jobs) {
   ];
 }
 
+// ``note``: who paused it and since when; a PC that does not say it gets the plain sentence.
+const pausedLine = (note) => (note ? t("queue.paused_by", { who: note.by, when: clock(note.since) }) : t("queue.paused"));
+
 // ``rows``: what the other features put in the tab; it belongs between the PC and what waits on it.
 function queueNodes(kept, line, rows) {
   const queue = kept.body;
@@ -334,7 +337,7 @@ function queueNodes(kept, line, rows) {
     heading(t("queue.section.pc"), "queue.section-pc"),
     el("p", { class: "muted", id: "queue-pc", text: line }),
     queue.chip ? el("p", { hook: "queue.chip", text: [queue.chip.state, queue.chip.left].filter(Boolean).join(" · ") }) : null,
-    queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
+    queue.paused ? el("p", { class: "warning-title", hook: "queue.paused", text: pausedLine(queue.pause_note) }) : null,
     HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
     queue.held === "video" ? button("Try again", "try_again", null, { class: "wide primary" }) : null,

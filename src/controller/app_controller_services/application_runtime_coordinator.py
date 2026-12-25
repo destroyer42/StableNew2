@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from src.queue.pause_note import words_of
 from src.utils.forge_companion_check import stale_companion_warning
 from src.utils.thread_registry import get_thread_registry
 
@@ -40,6 +41,9 @@ class ApplicationRuntimeCoordinator:
                 )
                 app_state.set_is_queue_paused(
                     bool(getattr(job_controller, "is_queue_paused", False))
+                )
+                app_state.queue_pause_words = lambda: words_of(
+                    getattr(job_service, "job_queue", None)
                 )
             except Exception:
                 pass
