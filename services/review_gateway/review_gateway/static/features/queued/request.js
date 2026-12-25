@@ -188,7 +188,7 @@ function notReady(item, action, answer) {
 function unreachable(item, action) {
   if (NOT_DEFERRABLE.has(action) || !usable()) return false;
   lostGateway();
-  sheetFor(item, action, asked, "The request is saved on this phone and sent when the PC is reachable.");
+  sheetFor(item, action, asked, "The PC cannot be reached now. Queued, the request is kept on this phone and sent when the PC is reachable.");
   return true;
 }
 

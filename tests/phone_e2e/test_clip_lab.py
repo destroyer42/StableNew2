@@ -167,6 +167,42 @@ def test_the_clip_lab_makes_two_variants_with_no_confirmation(phone, gateway) ->
     ).to_be_visible()
 
 
+def test_a_filled_in_clip_form_survives_a_check_that_cannot_reach_the_pc(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_engines(gateway)
+    paired(phone, gateway)
+    phone.get_by_role("button", name="Review all (1)").click()
+    open_action(phone, "Make clip")
+    phone.get_by_role("button", name="2.1 s", exact=True).click()
+    expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
+
+    phone.route("**/api/actions", lambda route: route.abort("internetdisconnected"))
+    hook(phone, "flow.check").click()
+
+    # Not the empty sheet for a request made while the PC is away, and nothing is called saved yet.
+    expect(hook(phone, "flow.later")).to_be_visible(timeout=15_000)
+    expect(phone.get_by_text("saved on this phone", exact=False)).to_have_count(0)
+    hook(phone, "flow.back").click()
+    expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
+    expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
+
+    hook(phone, "flow.check").click()
+    expect(hook(phone, "flow.later")).to_be_visible(timeout=15_000)
+    phone.unroute("**/api/actions")
+    hook(phone, "flow.later").click()
+
+    queued = wait_for(lambda: actions(gateway, "queue"), what="the waiting clip", page=phone)
+    assert queued[0]["action_request"] == {
+        "action": "make_video",
+        "params": {
+            "step": "queue",
+            "settings": {"duration_seconds": 33 / 16},
+            "settings_version": 1,
+        },
+    }
+    assert not actions(gateway, "prepare")
+
+
 def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> None:
     gateway.publish("one")
     publish_engines(gateway)

@@ -38,6 +38,10 @@ const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 // An edit takes an instruction, not the picture's prompt: neither box's words belong in the other.
 const crosses = (from, to) => EDITS.has(from) !== EDITS.has(to);
+// So each kind of words is set aside when the other kind's box is shown (``state.parked``), and comes back with it.
+const kindOf = (mode) => (EDITS.has(mode) ? "instruction" : "prompt");
+// Back to the editor as it was, where there is one: a sheet that only says what went wrong must not cost the words.
+const backTo = (state) => (state.form ? [backButton(() => editor(state))] : []);
 const OWN = new Set(["mode", "positive", "negative"]); // drawn by this editor, not by the settings form
 
 const button = (text, onclick, primary = false) =>
@@ -71,7 +75,7 @@ function answered(item, answer) {
     resolved: answer.receipt.action_summary && answer.receipt.action_summary.settings_resolved,
   };
   if (!EDITS.has(found.mode)) keepPrompts(item, found);
-  return { ...found, words: { ...found.base }, values: {} };
+  return { ...found, words: { ...found.base }, values: {}, parked: {} };
 }
 
 // The PC is away: what was last read from it, or empty boxes that keep the picture's own.
@@ -101,8 +105,9 @@ function offline(item, from = {}) {
     form: sets[mode],
     hint: sets[mode].hint || "",
     resolved: null,
-    words: from.words || { ...base },
+    words: { ...base, ...(from.words || {}) },
     values: from.values || {},
+    parked: from.parked || {},
   });
 }
 
@@ -197,14 +202,16 @@ function editor(state) {
   };
   // The other mode has its own settings, and may start from another recorded prompt: edited words are kept.
   const switchTo = (mode) => {
-    const kept = crosses(state.mode, mode) ? [] : Object.keys(NAMES);
-    const edited = kept.filter((name) => state.words[name] !== state.base[name]);
-    const words = Object.fromEntries(edited.map((name) => [name, state.words[name]]));
-    if (state.away) return offline(state.item, { mode, words: kept.length ? state.words : undefined });
+    const edited = Object.keys(NAMES).filter((name) => state.words[name] !== state.base[name]);
+    const mine = Object.fromEntries(edited.map((name) => [name, state.words[name]]));
+    const parked = { ...state.parked, [kindOf(state.mode)]: mine };
+    // Across the two kinds the words do not go along; those typed under the other kind earlier come back.
+    const words = crosses(state.mode, mode) ? parked[kindOf(mode)] || {} : mine;
+    if (state.away) return offline(state.item, { mode, words: crosses(state.mode, mode) ? words : state.words, parked });
     ask(state, { settings: { mode } }, "Asking the PC…", (answer) => {
       const next = answered(state.item, answer);
       if (!next) return refused(state, answer);
-      editor({ ...next, words: { ...next.words, ...words } });
+      editor({ ...next, words: { ...next.words, ...words }, parked });
     });
   };
   const edit = EDITS.has(state.mode);
@@ -242,18 +249,18 @@ async function ask(state, params, waiting, done) {
       if (!alive()) return;
       const leave = async () => {
         await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null); // a prepare admits nothing
-        offline(state.item, { words: state.words, mode: state.mode });
+        offline(state.item, { words: state.words, values: state.values, mode: state.mode, parked: state.parked });
       };
       node.querySelector(".sheet-actions").append(button("Edit it for later", leave, true));
     }, OFFER_AFTER_MS);
     const answer = await waitFor(recordId, alive);
     if (!answer) return;
-    if (answer.state === "pending") return say("Edit prompt", t("flow.silent"));
+    if (answer.state === "pending") return say("Edit prompt", t("flow.silent"), ...backTo(state));
     done(answer);
   } catch (error) {
     if (!alive()) return;
-    if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode });
-    say("Edit prompt", notSent(error));
+    if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode, parked: state.parked });
+    say("Edit prompt", notSent(error), ...backTo(state));
   }
 }
 
@@ -261,7 +268,7 @@ function refused(state, answer) {
   const text =
     answer.state === "refused" ? `Not possible: ${refusalText(answer)}` : "The PC needs updating for this.";
   // Back is the editor as it was; before the first answer there is none.
-  say("Edit prompt", text, ...(state.form ? [backButton(() => editor(state))] : []));
+  say("Edit prompt", text, ...backTo(state));
 }
 
 function check(state, settings) {
