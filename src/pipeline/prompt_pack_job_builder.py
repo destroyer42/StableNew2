@@ -57,6 +57,7 @@ from src.pipeline.job_models_v2 import (
     StageConfig,
     WorkloadKind,
 )
+from src.pipeline.klein_engine_negative import restore_negative, words_policy
 from src.pipeline.klein_face_pass import pack_backend_options
 from src.pipeline.matrix_expansion_plan import (
     SEVERITY_WARNING,
@@ -599,9 +600,8 @@ class PromptPackNormalizedJobBuilder:
         matrix_variant_index, matrix_variant_count = prepared.matrix_index, prepared.matrix_count
         randomizer_metadata = entry.randomizer_metadata or {}
         pack_config = {"version": prepared.revision}
-        policy = evidence.policy_for_job(
-            self._selected_model_name(prepared.source_config), prepared.source_config
-        )
+        model = self._selected_model_name(prepared.source_config)
+        policy, twin = words_policy(evidence, model, prepared.source_config, prepared.intent.loras)
         adapted = adapt_pack_intent(
             prepared.intent,
             policy,
@@ -611,7 +611,6 @@ class PromptPackNormalizedJobBuilder:
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
-        model = self._selected_model_name(prepared.source_config)
         if self._extras_fit and (fit := self._extras_fit.for_model(model)):
             fit.note_adapted(prepared.intent, adapted.intent, adapted.plan.operations)
         record_metadata = after_adaptation(record_metadata, adapted.intent)
@@ -728,9 +727,9 @@ class PromptPackNormalizedJobBuilder:
             # The flat payload this record carries: its effective configuration, then the prompt's one policy result
             # projected onto it. ``_build_config_payload`` omits the profile's backend options, the txt2img section
             # and some profile keys; the projection restores them in ``workload.config``. No second policy application.
-            record_config = prepared.policy.project_flat(
-                prepare_effective_config(config_mapping(item.config)).config
-            )
+            effective = prepare_effective_config(config_mapping(item.config)).config
+            kept = effective if twin else {}  # the words the engine that runs takes
+            record_config = restore_negative(prepared.policy.project_flat(effective), kept)
             prompt_info = with_global_negative(stage_prompt_info(record_config), global_words)
             # The expansion numbers variants within one Matrix variant; combine them with the Matrix position.
             inner_variant_total = max(1, int(item.variant_total))
