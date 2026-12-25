@@ -81,7 +81,8 @@ def read_clip_to_rate(path: Path, records_path: Path, repository: Any) -> ClipTo
 def save_clip_rating(
     writer: LearningRecordWriter, clip: ClipToRate, answers: Mapping[str, str], repository: Any
 ) -> bool:
-    """Append the clip's next rating; ``False`` when it already says this. The group a phone put it in stays."""
+    """Append the clip's next rating; ``False`` when it already says this. No answer at all takes the rating away.
+    The group a phone put it in stays."""
 
     if _digest(clip.path) != clip.digest:
         raise ClipRatingError(CLIP_CHANGED)
@@ -95,7 +96,7 @@ def save_clip_rating(
         if current.group_size is not None:
             wire["group_size"] = current.group_size
     review = parse_clip_review(wire)
-    if not review.says_something:
+    if not review.says_something and (current is None or not current.categories):
         raise ClipRatingError("Choose at least one answer.")
     if says_what_is_current(writer.records_path, clip.digest, review):
         return False

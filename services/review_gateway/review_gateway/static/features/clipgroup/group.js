@@ -9,7 +9,7 @@
 // for one Undo (the same hold every decision has, so one Undo takes the whole group back). The mark is not sent by
 // itself: it goes with the decision of the clip it is on (``clip_review.best``) and of every other clip decided after.
 
-import { forgetRatings, ratingChip, ratingsClaimed, ratingsOf } from "../../core/clipchips.js";
+import { forgetRatings, ratingChip, ratingsClaimed, ratingsOf, reviewOf } from "../../core/clipchips.js";
 import {
   REST_REASON,
   bestOf,
@@ -25,7 +25,7 @@ import {
   toggled,
   wireGroup,
 } from "../../core/clipgroup.js";
-import { categoriesFor, derivesReason, wireOf } from "../../core/clipratings.js";
+import { categoriesFor, derivesReason } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
@@ -219,12 +219,11 @@ function render({ item, screen, advance, rerender }, id, members) {
 
   // The decision of one clip: its ratings, and the group it is in (and whether it is the Best), ride with it.
   const choiceFor = (member, verdict, reasons) => {
-    const ratings = ratingsOf(member);
     const group = wireGroup(members, member, marked());
     const lane = verdict === "keep" && hold ? keepMembers(hold, member) : {};
     const lists = reviewLists();
     const why = verdict === "delete" && reasons.length && lists ? membersFor(lists, { verdict, reasons }) : {};
-    return [member, verdict, false, [], { ...lane, ...why, clip_review: wireOf(ratings, member, group) }];
+    return [member, verdict, false, [], { ...lane, ...why, clip_review: reviewOf(member, group) }];
   };
 
   function decide(verdict) {

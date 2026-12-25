@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,7 +16,13 @@ import pytest
 from src.app.review_gateway_apply import ApplyDeferred, RecordApplier
 from src.app.review_gateway_lanes import LaneSections, LedgerLaneFacts, lane_section_sources
 from src.app.review_gateway_protocol import ProtocolError, parse_record
-from src.review.clip_review import RECORD_KIND, read_clip_reviews
+from src.learning.learning_record import LearningRecordWriter
+from src.review.clip_review import (
+    RECORD_KIND,
+    parse_clip_review,
+    read_clip_reviews,
+    save_clip_review,
+)
 from src.review.review_evidence import REVIEW_REASONS
 from src.review.review_lists import default_lists
 from tests.app.test_review_gateway_sync import Env
@@ -113,6 +119,7 @@ def test_a_rated_keep_writes_one_disposition_and_one_rating_row(clips):
             "blind": False,
             "decision_record_id": record["record_id"],
             "revision": 1,
+            "rated_at": "2026-11-25T21:31:00+00:00",
         }
     ]
     # Isolated from image Learning: nothing an image reader keys on is on the rating row.
@@ -393,3 +400,44 @@ def test_the_lists_say_this_pc_takes_ratings_only_to_a_gateway_that_takes_them(c
     assert ("clip_ratings" in body) == ("clip_ratings" in features)
     assert body.get("clip_ratings", True) is True
     validate_def(body, "section_body_review_lists")
+
+
+def _rate_on_the_pc(clips, given_at: datetime, **answers) -> None:
+    save_clip_review(
+        LearningRecordWriter(clips.records),
+        parse_clip_review({"v": 1, **answers}),
+        job_id=clips.job,
+        artifact_sha256=clips.sha,
+        decision_record_id=f"desk-{given_at.isoformat()}",
+        given_at=given_at,
+    )
+
+
+@pytest.mark.parametrize("minutes, stands", [(-5, "good"), (5, "bad")])
+def test_the_answer_given_last_stands_however_late_the_phones_arrives(clips, minutes, stands):
+    record = clips.gateway.decide(
+        CLIP_ID, clips.sha, "keep", clip_review={"v": 1, "motion": "good"}
+    )
+    sent = parse_record(record).created_at
+    _rate_on_the_pc(clips, sent + timedelta(minutes=minutes), motion="bad")
+
+    assert clips.applier.handle(record).outcome == "applied"
+    assert len(clips.dispositions()) == 1
+    assert clips.current().categories == {"motion": stands}
+
+
+def test_a_later_pc_rating_stays_when_an_older_decision_brings_the_group(clips):
+    review = {"v": 1, "motion": "good", "group": GROUP, "best": True, "group_size": 2}
+    record = clips.gateway.decide(CLIP_ID, clips.sha, "keep", clip_review=review)
+    _rate_on_the_pc(clips, parse_record(record).created_at + timedelta(minutes=5), motion="bad")
+    assert clips.applier.handle(record).outcome == "applied"
+    found = clips.current()
+    assert (found.categories, found.group, found.best) == ({"motion": "bad"}, GROUP, True)
+
+
+def test_chips_emptied_on_the_phone_take_the_rating_away(clips):
+    clips.send("keep", clip_review={"v": 1, "motion": "good"})
+    _record, applied = clips.send("delete", clip_review={"v": 1})
+
+    assert applied.outcome == "applied"
+    assert clips.current().categories == {} and clips.current().revision == 2

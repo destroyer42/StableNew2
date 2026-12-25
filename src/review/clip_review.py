@@ -13,6 +13,9 @@ A row is keyed by ``(job_id, artifact_sha256)``. A later decision appends a high
 latest valid one and older lines stay. Unset categories are absent, never "good". ``decision_record_id`` is the outbox
 record the ratings came in, which is also what the disposition row's ``review_gateway_receipt`` names; a record already
 written appends nothing again.
+
+``rated_at`` says when the owner gave the answers (a decision may be applied hours later), so the later of the PC's and
+the phone's answers stands whichever is written last. A row with no categories takes an earlier rating away.
 """
 
 from __future__ import annotations
@@ -21,7 +24,8 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +154,8 @@ class SavedClipRating:
     group: str = ""
     best: bool | None = None
     group_size: int | None = None
+    #: When the answers were given (UTC, ISO 8601); for a row from before this was kept, when it was written.
+    rated_at: str = ""
 
     def said(self) -> tuple[Any, ...]:
         return (dict(self.categories), self.group, self.best, self.group_size)
@@ -161,7 +167,17 @@ _STORED_VALUES: Mapping[str, frozenset[str]] = {
 }
 
 
-def _saved(payload: Any) -> SavedClipRating | None:
+def moment(text: str) -> datetime | None:
+    """A stored time; one without a zone is UTC."""
+
+    try:
+        found = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return found if found.tzinfo else found.replace(tzinfo=UTC)
+
+
+def _saved(payload: Any, written_at: Any = "") -> SavedClipRating | None:
     """A stored payload, or ``None`` when it is not a valid one (an earlier valid revision then stands)."""
 
     if not isinstance(payload, dict):
@@ -198,6 +214,7 @@ def _saved(payload: Any) -> SavedClipRating | None:
         group=payload.get("group", ""),
         best=payload.get("best"),
         group_size=payload.get("group_size"),
+        rated_at=str(payload.get("rated_at") or written_at or ""),
     )
 
 
@@ -206,7 +223,7 @@ def _stored(records_path: Path) -> Iterator[SavedClipRating]:
 
     try:
         for row in rows_of_kind(records_path, (RECORD_KIND,)):
-            found = _saved(row["metadata"].get(REVIEW_KEY))
+            found = _saved(row["metadata"].get(REVIEW_KEY), row.get("timestamp"))
             if found is not None:
                 yield found
     except FileNotFoundError:
@@ -245,9 +262,11 @@ def read_clip_reviews(records_path: str | Path) -> dict[tuple[str, str], SavedCl
 def says_what_is_current(
     records_path: str | Path, artifact_sha256: str, review: ClipReview
 ) -> bool:
-    """Whether the current rating of these bytes already says exactly this."""
+    """Whether the current rating of these bytes already says exactly this; an empty one takes ratings away."""
 
     current = _latest(_of_bytes(Path(records_path), artifact_sha256))
+    if not review.says_something:
+        return current is None or not current.categories
     return current is not None and current.said() == (
         review.categories(),
         review.group,
@@ -297,6 +316,7 @@ def _clear_other_bests(
             "group": group,
             "best": False,
             "best_cleared_by": {"artifact_sha256": winner_sha256, "job_id": winner_job_id},
+            "rated_at": row.rated_at,
         }
         if row.group_size is not None:
             payload["group_size"] = row.group_size
@@ -316,6 +336,35 @@ def _clear_other_bests(
     return cleared
 
 
+@dataclass(frozen=True)
+class _Next:
+    """What the clip's next row says; ``categories`` is in the stored vocabulary."""
+
+    categories: Mapping[str, str]
+    group: str
+    best: bool | None
+    group_size: int | None
+    rated_at: datetime
+
+
+def _next_row(review: ClipReview, latest: SavedClipRating | None, given: datetime) -> _Next | None:
+    """The next row, or ``None`` when nothing would change what stands."""
+
+    said = _Next(review.categories(), review.group, review.best, review.group_size, given)
+    if latest is None:
+        return said if review.says_something else None
+    before = moment(latest.rated_at)
+    if before is not None and before > given:  # rated again since, on the other side: that stands
+        if not review.group:
+            return None
+        return replace(said, categories=latest.categories, rated_at=before)
+    if review.says_something:
+        return said
+    if not latest.categories:
+        return None
+    return _Next({}, latest.group, latest.best, latest.group_size, given)
+
+
 def save_clip_review(
     writer: LearningRecordWriter,
     review: ClipReview,
@@ -324,14 +373,17 @@ def save_clip_review(
     artifact_sha256: str,
     decision_record_id: str,
     video_of_job: VideoOfJob | None = None,
+    given_at: datetime | None = None,
 ) -> SavedClipRating | None:
     """Append the clip's next revision. ``None`` when there is nothing to record or this record is already saved.
+
+    ``given_at`` is when the owner answered (now, when not said). A review with nothing set takes the clip's ratings
+    away and leaves its group. An answer older than the one that stands changes no rating.
 
     Raises ``OSError`` when the file cannot be read or the row was not confirmed saved.
     """
 
-    if not review.says_something:
-        return None
+    given = given_at or datetime.now(UTC)
     if not _SHA256.fullmatch(artifact_sha256):
         raise ValueError("A clip rating needs the SHA-256 of the clip's bytes.")
     # Revision and append under the evidence file's lock, so two saves cannot take the same number.
@@ -339,11 +391,14 @@ def save_clip_review(
         rows = _of_bytes(writer.records_path, artifact_sha256)
         if any(row.decision_record_id == decision_record_id for row in rows):
             return None
+        latest = _latest(rows)
+        row = _next_row(review, latest, given)
+        if row is None:
+            return None
         if review.group and review.best is True:
             # CR-3: one Best per group. The later Best applied wins; the earlier ones are cleared first, so a
             # retry after a failed append still ends with one Best.
             _clear_other_bests(writer, review.group, artifact_sha256, job_id, decision_record_id)
-        latest = _latest(rows)
         if not job_id and latest is not None:
             job_id = latest.job_id
         engine, workflow_id = _video(video_of_job, job_id)
@@ -352,17 +407,18 @@ def save_clip_review(
             "artifact_sha256": artifact_sha256,
             "engine": engine,
             "workflow_id": workflow_id,
-            "categories": review.categories(),
+            "categories": dict(row.categories),
             "blind": False,
             "decision_record_id": decision_record_id,
             "revision": latest.revision + 1 if latest is not None else 1,
+            "rated_at": row.rated_at.astimezone(UTC).isoformat(),
         }
-        if review.group:
-            payload["group"] = review.group
-        if review.best is not None:
-            payload["best"] = review.best
-        if review.group_size is not None:
-            payload["group_size"] = review.group_size
+        if row.group:
+            payload["group"] = row.group
+        if row.best is not None:
+            payload["best"] = row.best
+        if row.group_size is not None:
+            payload["group_size"] = row.group_size
         record = LearningRecord.from_pipeline_context(
             base_config={},
             variant_configs=[],
@@ -406,6 +462,7 @@ __all__ = [
     "ClipReview",
     "SavedClipRating",
     "VideoOfJob",
+    "moment",
     "parse_clip_review",
     "read_clip_reviews",
     "save_clip_review",

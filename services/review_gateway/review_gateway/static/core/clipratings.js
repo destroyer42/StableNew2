@@ -43,6 +43,17 @@ export function ratingsFrom(review, item) {
   return found;
 }
 
+// PC-RATINGS-LEFT: a clip can also be rated on the PC. ``rated`` is what the PC's ``clip_rated`` section says of the
+// clip, if anything; the later answer stands. ``own``: it is this decision's, not yet known to be the PC's too.
+export function standing(item, rated) {
+  const review = item?.decision?.clip_review;
+  const later = !["unsent", "rejected"].includes(item?.state) && Date.parse(rated?.rated_at) >= Date.parse(item?.decided_at);
+  const own = Boolean(review) && !later;
+  return { own, ratings: ratingsFrom(own ? review : rated?.ratings, item) };
+}
+
+export const sameRatings = (one, other) => CATEGORIES.every(({ id }) => one[id] === other[id]);
+
 // The decision's ``clip_review`` member, or undefined when nothing was rated (a plain keep sends nothing new).
 // CLIP-REVIEW CR-3: a clip of a group of variants (``group``: {id, size, best?}, see clipgroup.js) always says which
 // group it was decided in, and whether it was the Best.

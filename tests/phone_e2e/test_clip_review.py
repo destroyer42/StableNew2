@@ -14,6 +14,8 @@ decision buttons wake on the video's ``error`` as well as on its metadata, as on
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from typing import Any
 
@@ -112,6 +114,35 @@ def open_clips(phone, count: int) -> None:
     expect(phone.locator("#title")).to_have_text("To review: Movie clips")
     expect(phone.locator(".triage.cr")).to_be_visible()
     ready(phone)
+
+
+def publish_rated(gateway, **ratings: dict[str, str]) -> None:
+    """The PC's list of the ratings that stand, by clip name."""
+
+    body = {
+        "items": [
+            {
+                "sha256": sha(f"original-{name}".encode() * 16),
+                "ratings": given,
+                "rated_at": gateway.clock.stamp(),
+            }
+            for name, given in ratings.items()
+        ]
+    }
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    response = gateway.sync.put(
+        "/sync/v1/catalog-sections/clip_rated",
+        json={
+            "schema_version": SCHEMA_VERSION,
+            "type": "catalog_section",
+            "name": "clip_rated",
+            "revision": hashlib.sha256(canonical.encode()).hexdigest(),
+            "published_at": gateway.clock.stamp(),
+            "truncated": False,
+            "body": body,
+        },
+    )
+    assert response.status_code == 200, response.text
 
 
 def on_screen(phone) -> str:
@@ -475,3 +506,36 @@ def test_the_buttons_are_delete_favorite_keep_and_the_chips_are_44_px_in_words(
     for index in range(chips.count()):
         assert chips.nth(index).bounding_box()["height"] >= 43.5
         assert re.search(r": (not set|good|bad|yes|partly|no)$", chips.nth(index).inner_text())
+
+
+# --- a rating given on the PC ----------------------------------------------------------------------------------------
+
+
+def start_rated(phone, gateway) -> None:
+    publish_rated(gateway, a={"motion": "bad"})
+    start(phone, gateway, SIZES[0], clips=("a",))
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.clip_rated'))"),
+        what="the PC's ratings on the phone",
+        page=phone,
+    )
+    open_clips(phone, 1)
+    expect(chip(phone, "Motion")).to_have_attribute("data-value", "bad")
+
+
+def test_a_pc_rating_is_on_the_chips_and_a_plain_keep_does_not_send_it_back(phone, gateway) -> None:
+    start_rated(phone, gateway)
+    swipe(phone, 220, 0)
+    release_held(phone)
+    [record] = sent(gateway)
+    assert "clip_review" not in record["decision"]
+
+
+def test_a_pc_rating_emptied_on_the_phone_is_sent_as_emptied(phone, gateway) -> None:
+    start_rated(phone, gateway)
+    chip(phone, "Motion").click()
+    expect(chip(phone, "Motion")).to_have_attribute("data-value", "")
+    swipe(phone, 220, 0)
+    release_held(phone)
+    [record] = sent(gateway)
+    assert record["decision"]["clip_review"] == {"v": 1}

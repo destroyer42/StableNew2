@@ -152,6 +152,36 @@ def test_todays_ten_opens_its_own_window_and_a_drawing_stays_on_the_phone(
     window.destroy()
 
 
+def test_a_drawing_set_gives_the_address_of_its_page_on_the_phone(
+    tk_root, env: Env, monkeypatch
+) -> None:
+    registry = use_manual_registry(monkeypatch)
+    env.register_pairs()
+    env.step()
+    [one] = rating_desk.open_sets(env.folder)
+    address = [""]
+    window = _window(tk_root, env, phone_address=lambda: address[0])
+    registry.run_all()
+    window.tree.selection_set("demo-pairs")
+    window._buttons()
+    assert _state(window.phone_button) == "disabled"  # it is answered here
+
+    window._show(([rating_desk.OpenSet(one.spec, rating_desk.PHONE)], ""))
+    window.tree.selection_set("demo-pairs")
+    window._buttons()
+    assert _state(window.phone_button) == "normal"
+    window.phone_button.invoke()
+    registry.run_all()
+    assert "no address" in window.status_var.get()
+
+    address[0] = "https://phone.example.test/"
+    window.phone_button.invoke()
+    registry.run_all()
+    page = "https://phone.example.test/#/rate/demo-pairs"
+    assert window.clipboard_get() == page and page in window.status_var.get()
+    window.destroy()
+
+
 def test_the_learning_tab_has_the_button(tk_root) -> None:
     from src.gui.views.daily_ten_window import add_rating_buttons
 

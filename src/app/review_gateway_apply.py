@@ -583,6 +583,7 @@ class RecordApplier:
                 artifact_sha256=record.target.sha256,
                 decision_record_id=record.record_id,
                 video_of_job=self._video_of_job,
+                given_at=record.created_at,
             )
         note_decision(self._records_path, index=self.lanes)
         return evidence.run_id[:128]
@@ -632,10 +633,10 @@ class RecordApplier:
 
 
 def _clip_ratings(decision: Decision, path: Path) -> ClipReview | None:
-    """The decision's ratings, when it is about a clip and they say something."""
+    """The decision's ratings, when it is about a clip. With nothing set they take the clip's ratings away."""
 
     review = decision.clip_review
-    if review is None or not review.says_something or media_of(path.name) != CLIP:
+    if review is None or media_of(path.name) != CLIP:
         return None
     return review
 

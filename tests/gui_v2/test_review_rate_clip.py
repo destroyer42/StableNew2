@@ -77,6 +77,28 @@ def test_nothing_is_written_without_an_answer_or_for_a_changed_clip(tmp_path) ->
     assert read_clip_reviews(writer.records_path) == {}
 
 
+def test_a_rating_can_be_taken_away_and_the_group_stays(tmp_path) -> None:
+    path, writer = _file(tmp_path), LearningRecordWriter(tmp_path / "records.jsonl")
+    clip = desk.read_clip_to_rate(path, writer.records_path, None)
+    assert desk.save_clip_rating(writer, clip, {"motion": "bad"}, None)
+    assert desk.save_clip_rating(writer, clip, {"motion": ""}, None)
+    assert dict(_only(writer.records_path).categories) == {}
+    assert desk.read_clip_to_rate(path, writer.records_path, None).answers == {}
+    with pytest.raises(desk.ClipRatingError):  # there is none any more
+        desk.save_clip_rating(writer, clip, {}, None)
+
+    save_clip_review(
+        writer,
+        parse_clip_review({"v": 1, "motion": "good", "group": "0123456789abcdef", "best": True}),
+        job_id="job-1",
+        artifact_sha256=str(file_sha256(path)),
+        decision_record_id="phone-1",
+    )
+    assert desk.save_clip_rating(writer, clip, {}, None)
+    row = _only(writer.records_path)
+    assert (dict(row.categories), row.group, row.best) == ({}, "0123456789abcdef", True)
+
+
 @pytest.mark.gui
 def test_the_rating_button_opens_the_clip_questions_and_saves_them(tk_root, tmp_path, monkeypatch):
     tab = ReviewTabFrame(tk_root)
@@ -96,6 +118,7 @@ def test_the_rating_button_opens_the_clip_questions_and_saves_them(tk_root, tmp_
             str(window.save_button.cget("state")) == "disabled"
         )  # the clip is read off the Tk thread
         registry.run_all()
+        assert str(window.remove_button.cget("state")) == "disabled"  # it has no rating yet
         assert not window._rows["identity"][0].grid_info()  # no picture is known to have started it
         window.answers["motion"].set("good")
         window.save()
@@ -103,6 +126,11 @@ def test_the_rating_button_opens_the_clip_questions_and_saves_them(tk_root, tmp_
         registry.run_all()
         assert window.status_var.get() == "Saved."
         assert dict(_only(writer.records_path).categories) == {"motion": "good"}
+        assert str(window.remove_button.cget("state")) == "normal"
+        window.remove_button.invoke()
+        registry.run_all()
+        assert dict(_only(writer.records_path).categories) == {}
+        assert str(window.remove_button.cget("state")) == "disabled"
         window.destroy()
 
         tab._select_key(item_key(image))

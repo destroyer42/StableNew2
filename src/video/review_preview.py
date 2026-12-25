@@ -81,6 +81,8 @@ class PreviewClip:
     duration_seconds: float | None
     raw: bytes
     note: str = ""
+    #: The clip's frame number (from 0) of the first frame held here.
+    first_frame: int = 0
 
     @property
     def frame_bytes(self) -> int:
@@ -150,8 +152,9 @@ def frames_allowed(
 
 
 def build_decode_command(
-    ffmpeg: str | Path, video: str | Path, width: int, height: int, frames: int
+    ffmpeg: str | Path, video: str | Path, width: int, height: int, frames: int, start: int = 0
 ) -> list[str]:
+    skip = f"select=gte(n\\,{start})," if start else ""  # by number, so it stays frame-exact
     return [
         str(ffmpeg),
         "-v",
@@ -170,7 +173,7 @@ def build_decode_command(
         "-frames:v",
         str(frames),
         "-vf",
-        f"scale={width}:{height}:flags=area",
+        f"{skip}scale={width}:{height}:flags=area",
         "-pix_fmt",
         "rgb24",
         "-f",
@@ -240,8 +243,11 @@ def prepare_review_preview(
     max_edge: int = MAX_PREVIEW_EDGE,
     max_frames: int = MAX_PREVIEW_FRAMES,
     max_bytes: int = MAX_PREVIEW_BYTES,
+    start_frame: int = 0,
 ) -> PreviewResult:
-    """Decode a bounded, downscaled, frame-exact preview of ``path``.  Never raises for a bad file."""
+    """Decode a bounded, downscaled, frame-exact preview of ``path``.  Never raises for a bad file.
+
+    ``start_frame`` is the clip's frame (from 0) it begins at, for a later part of a long clip."""
 
     text = str(path or "").strip()
     try:
@@ -279,14 +285,15 @@ def prepare_review_preview(
         )
     width, height = preview_dimensions(facts.display_width, facts.display_height, max_edge)
     frame_bytes = width * height * 3
-    wanted = frames_allowed(frame_bytes, facts.frame_count, max_frames, max_bytes)
+    left = None if facts.frame_count is None else max(1, facts.frame_count - start_frame)
+    wanted = frames_allowed(frame_bytes, left, max_frames, max_bytes)
     if wanted < 1:
         return _failure(
             text, ISSUE_FRAME_TOO_LARGE, "The preview bounds leave no room for even one frame."
         )
 
     outcome = runner(
-        build_decode_command(decode_exe, video, width, height, wanted),
+        build_decode_command(decode_exe, video, width, height, wanted, start_frame),
         timeout_seconds=DECODE_TIMEOUT_SECONDS,
         max_stdout_bytes=wanted * frame_bytes + 1,
         cancel=cancel,
@@ -336,6 +343,7 @@ def prepare_review_preview(
             duration_seconds=facts.duration_seconds,
             raw=bytes(outcome.stdout[: decoded * frame_bytes]),
             note=note,
+            first_frame=start_frame,
         ),
     )
 

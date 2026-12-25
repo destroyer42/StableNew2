@@ -13,7 +13,7 @@ from src.gui.views import review_clip_frame_v2 as frames
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.review import clip_desk_frame as desk
 from src.review.clip_frames import frame_path, read_lineage
-from src.video.review_preview import PreviewClip
+from src.video.review_preview import PreviewClip, PreviewResult, prepare_review_preview
 from tests.app.test_phone_use_frame import FRAMES, _clip, _digest, needs_ffmpeg
 from tests.gui_v2.edit_work_helpers import use_manual_registry
 from tests.gui_v2.test_review_clips_gui import _open_mixed, _state
@@ -43,6 +43,14 @@ def test_a_frame_is_kept_once_under_the_phones_name_with_its_lineage(tmp_path) -
     assert last.path == frame_path(root, before, FRAMES - 1)
     assert desk.frame_origin_text(kept.path, {before: "walk.mp4"}).startswith("Frame 3 of walk.mp4")
     assert before[:16] in desk.frame_origin_text(kept.path, {})
+
+    # The window reads a later part of a long clip: the same frames as in the whole one.
+    whole = prepare_review_preview(clip).clip
+    part = prepare_review_preview(clip, start_frame=3, max_frames=2).clip
+    assert whole is not None and part is not None
+    assert (part.first_frame, part.frame_count) == (3, 2)
+    for at in range(2):
+        assert part.frame_image(at).tobytes() == whole.frame_image(3 + at).tobytes()
 
 
 @needs_ffmpeg
@@ -139,3 +147,63 @@ def test_the_window_closes_when_review_hides_its_media(tk_root, tmp_path, monkey
         assert not window.winfo_exists()
     finally:
         tab.destroy()
+
+
+@pytest.mark.gui
+def test_every_frame_of_a_long_clip_can_be_picked_a_part_at_a_time(
+    tk_root, tmp_path, monkeypatch
+) -> None:
+    total, part = 300, 8
+
+    def clip_from(start: int, said: int = total) -> PreviewClip:
+        count = min(part, total - start)
+        raw = bytes(8 * 6 * 3 * count)
+        path = str(tmp_path / "long.mp4")
+        return PreviewClip(path, 8, 6, 64, 48, 16.0, count, said, 20.0, raw, first_frame=start)
+
+    starts: list[int] = []
+
+    def read(path, *, start_frame, **_kwargs) -> PreviewResult:
+        starts.append(start_frame)
+        if start_frame >= total:
+            return PreviewResult(str(path), "failed", message="No frame.")
+        return PreviewResult(str(path), "ok", clip_from(start_frame))
+
+    monkeypatch.setattr(frames, "prepare_review_preview", read)
+    registry = use_manual_registry(monkeypatch)
+    tk_root._output_root = lambda: tmp_path
+    tk_root._review_repository = lambda: None
+    window = frames.SaveFrameDialog(tk_root, tmp_path / "long.mp4", clip_from(0, total + 5), 7)
+    try:
+        window.step(1)
+        assert starts == [] and window.position == 7  # read off the Tk thread
+        assert str(window.save_button.cget("state")) == "disabled"
+        registry.run_all()
+        assert (starts, window.position) == ([8], 8)
+        assert str(window.save_button.cget("state")) == "normal"
+
+        window.go_var.set("250")
+        window.go_button.invoke()
+        registry.run_all()
+        assert window.position == 250 and window._clip.frame_count == part  # one part held
+
+        window.step(-1)
+        registry.run_all()
+        assert window.position == 249 and starts[-1] < 249 < starts[-1] + part
+        read_so_far = len(starts)
+        window.step(-1)
+        assert window.position == 248 and len(starts) == read_so_far
+
+        window.go_var.set("302")  # the clip has fewer frames than it says
+        window.go_button.invoke()
+        registry.run_all()
+        assert window.position == 248 and "cannot be shown" in window.status_var.get()
+        assert str(window.save_button.cget("state")) == "normal"
+
+        for text in ("305", "-1", "x", ""):
+            window.go_var.set(text)
+            window.go_button.invoke()
+            assert window.position == 248 and "from 0 to 304" in window.status_var.get()
+    finally:
+        window.destroy()
+        del tk_root._output_root, tk_root._review_repository

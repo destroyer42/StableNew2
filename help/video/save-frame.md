@@ -11,7 +11,8 @@ checked: "2026-12-25"
 
 ## What you get
 
-The window opens on the frame that was on screen; Back and Next step one frame at a time. The picture is taken from the frames the
+The window opens on the frame that was on screen; Back and Next step one frame at a time. To reach a later part of a long clip, type
+its number at **Go to frame** and press **Go**. The PC then reads the frames around it, which can take a few seconds. The picture is taken from the frames the
 job saved when they still exist, otherwise from the clip itself. It is offered like any other picture.
 
 The file's name holds the clip's fingerprint and the frame number, counted from 0. Saving the same frame again finds the picture and
@@ -20,4 +21,4 @@ writes nothing. The PC and the phone make the same file.
 ## When it cannot
 
 - A clip whose frame rate varies gives only its last frame.
-- The preview shows the first part of a long clip. Later frames cannot be picked there, except the last.
+- A frame number past the end of the clip is not taken.

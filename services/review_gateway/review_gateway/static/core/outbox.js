@@ -52,6 +52,7 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extr
   changeList(QUEUE_KEY, (list) => [...list, entry]);
   item.decision = decisionOf(entry);
   item.state = "unsent";
+  item.decided_at = new Date().toISOString(); // the gateway's own time replaces it when the list is read again
   item.reason_code = null;
   noteDecided([item]);
   flush();
@@ -73,9 +74,9 @@ export function decideUndoably(choices, by = "") {
   const before = [];
   for (const [item, verdict, favorite, tags, extra] of choices) {
     const copies = [item, ...findItem(key(item))];
-    before.push(...copies.map((copy) => [copy, copy.decision, copy.state, copy.reason_code]));
+    before.push(...copies.map((copy) => [copy, copy.decision, copy.state, copy.reason_code, copy.decided_at]));
     keys.push(queueDecision(item, verdict, favorite, tags, started + hold, extra));
-    for (const copy of copies) Object.assign(copy, { decision: item.decision, state: item.state, reason_code: null });
+    for (const copy of copies) Object.assign(copy, { decision: item.decision, state: item.state, reason_code: null, decided_at: item.decided_at });
   }
   const triage = currentTriage();
   const at = triage ? { runId: triage.runId, libraryId: triage.list[triage.index].library_id } : null;
@@ -133,8 +134,8 @@ function undo() {
   undoable = null;
   showUndo(false);
   changeList(QUEUE_KEY, (list) => list.filter((entry) => !keys.includes(entry.idempotency_key)));
-  for (const [copy, decision, state, reason] of before) {
-    Object.assign(copy, { decision, state, reason_code: reason });
+  for (const [copy, decision, state, reason, decidedAt] of before) {
+    Object.assign(copy, { decision, state, reason_code: reason, decided_at: decidedAt });
   }
   noteDecided(before.map(([copy]) => copy));
   bus.emit("decision:undone", keys); // once the items are back: a listener draws from them

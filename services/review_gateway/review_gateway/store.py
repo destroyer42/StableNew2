@@ -713,6 +713,8 @@ class Store:
                     "state": state,
                     "decision": decision,
                     "reason_code": reason,
+                    # PC-RATINGS-LEFT: a rating given on the PC after this replaces the decision's.
+                    "decided_at": json.loads(row["record"]).get("created_at") if decision else None,
                     # RG-160: requests for this image still waiting for the PC.
                     "waiting": waiting.get((row["library_id"], row["sha256"]), []),
                     "compare": original,

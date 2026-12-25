@@ -266,7 +266,8 @@ class ClipPairReport:
 
 
 def current_ratings(ratings: Iterable[SavedClipRating]) -> dict[str, SavedClipRating]:
-    """One rating per clip job: its latest revision (a row that names no job cannot be paired)."""
+    """One rating per clip job: its latest revision (a row that names no job cannot be paired). A rating that
+    was taken away is none."""
 
     latest: dict[str, SavedClipRating] = {}
     for rating in ratings:
@@ -275,7 +276,7 @@ def current_ratings(ratings: Iterable[SavedClipRating]) -> dict[str, SavedClipRa
         held = latest.get(rating.job_id)
         if held is None or rating.revision >= held.revision:
             latest[rating.job_id] = rating
-    return latest
+    return {job: rating for job, rating in latest.items() if rating.categories or rating.group}
 
 
 class _Acc:

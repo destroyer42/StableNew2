@@ -7,9 +7,10 @@ from collections.abc import Callable
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
+from urllib.parse import quote
 
 from src.app import rating_desk
-from src.app.rating_desk import DAILY, HERE, OpenSet, SetAnswers
+from src.app.rating_desk import DAILY, HERE, PHONE, OpenSet, SetAnswers
 from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import MUTED_LABEL_STYLE, apply_toplevel_theme
 from src.gui.view_contracts.edit_work_runner import build_edit_work_runner
@@ -17,10 +18,21 @@ from src.gui.views.rate_set_window import RateSetWindow, refusal
 
 _WHERE = {HERE: "Here", DAILY: "In Today's Ten"}
 _PHONE_ONLY = "On the phone: it asks for a drawing"
+_NO_ADDRESS = (
+    "There is no address for the phone yet. Press Phone Review at the top of the main window, enter it as Phone app"
+    " address and save it, then press this again."
+)
+
+
+def phone_page(address: str, task_id: str) -> str:
+    """Where the phone app shows this set (its ``#/rate/:task`` screen)."""
+
+    return f"{address.rstrip('/')}/#/rate/{quote(task_id, safe='')}"
 
 
 class ToRateWindow(tk.Toplevel):
-    """``why_empty`` says, on the worker, why there is nothing to rate."""
+    """``why_empty`` says, on the worker, why there is nothing to rate; ``phone_address``, there too, where the phone
+    app is opened ("" until that is entered)."""
 
     def __init__(
         self,
@@ -31,10 +43,11 @@ class ToRateWindow(tk.Toplevel):
         open_daily: Callable[[], Any],
         sfw: Callable[[], bool] = lambda: False,
         why_empty: Callable[[], str] = lambda: "",
+        phone_address: Callable[[], str] = lambda: "",
     ) -> None:
         super().__init__(master)
         self._folder, self._open_file, self._open_daily = folder, open_file, open_daily
-        self._sfw, self._why_empty = sfw, why_empty
+        self._sfw, self._why_empty, self._phone_address = sfw, why_empty, phone_address
         self._work = build_edit_work_runner(self)
         self.sets: dict[str, OpenSet] = {}
         self.rating: RateSetWindow | None = None
@@ -49,11 +62,16 @@ class ToRateWindow(tk.Toplevel):
         )
         self.rate_button.pack(side="right")
         attach_help(self.rate_button, "ratings.to_rate")
+        self.phone_button = ttk.Button(
+            bottom, text="Copy phone page", command=self.copy_phone_page, state="disabled"
+        )
+        self.phone_button.pack(side="right", padx=4)
+        attach_help(self.phone_button, "ratings.to_rate")
         self.refresh_button = ttk.Button(bottom, text="Refresh", command=self.reload)
         self.refresh_button.pack(side="right", padx=4)
         self.status_var = tk.StringVar(self)
         ttk.Label(
-            bottom, textvariable=self.status_var, style=MUTED_LABEL_STYLE, wraplength=520
+            bottom, textvariable=self.status_var, style=MUTED_LABEL_STYLE, wraplength=420
         ).pack(side="left")
 
         self.tree = ttk.Treeview(
@@ -112,6 +130,32 @@ class ToRateWindow(tk.Toplevel):
         one = self.chosen()
         usable = one is not None and one.where in _WHERE
         self.rate_button.configure(state="normal" if usable else "disabled")
+        self.phone_button.configure(
+            state="normal" if one is not None and one.where == PHONE else "disabled"
+        )
+
+    def copy_phone_page(self) -> None:
+        """Show the address of the drawing set's page on the phone and put it on the clipboard."""
+
+        one = self.chosen()
+        if one is None or one.where != PHONE:
+            return
+        task_id = one.spec.task_id
+        self._work.submit(
+            "phone-page",
+            self._phone_address,
+            on_result=lambda address: self._phone_page(address, task_id),
+            on_error=self._failed,
+        )
+
+    def _phone_page(self, address: str, task_id: str) -> None:
+        if not address:
+            self.status_var.set(_NO_ADDRESS)
+            return
+        page = phone_page(address, task_id)
+        self.clipboard_clear()
+        self.clipboard_append(page)
+        self.status_var.set(f"Copied. Open it on the phone: {page}")
 
     def rate_chosen(self) -> None:
         one = self.chosen()
@@ -163,6 +207,10 @@ def open_to_rate(owner: Any) -> ToRateWindow:
     app = getattr(owner, "app_controller", None)
     folder = default_rating_folder()
 
+    def phone_address() -> str:
+        sync = getattr(app, "review_gateway_sync", None)
+        return "" if sync is None else str(sync.phone_address())
+
     def open_file(path: Path) -> None:
         if app is not None:
             app.open_path_in_file_browser(path)
@@ -174,6 +222,7 @@ def open_to_rate(owner: Any) -> ToRateWindow:
         open_daily=lambda: open_daily_ten(owner),
         sfw=lambda: str(getattr(owner, "_content_visibility_mode", "nsfw")).lower() == "sfw",
         why_empty=lambda: phone_sets_text(app, folder),
+        phone_address=phone_address,
     )
     owner._to_rate_window = window
     return window

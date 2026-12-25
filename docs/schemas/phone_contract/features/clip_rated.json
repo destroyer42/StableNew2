@@ -1,0 +1,74 @@
+{
+  "about": "PC-RATINGS-LEFT: the current rating of each clip, from the PC or the phone, for the phone's chips.",
+  "gateway_features": [
+    "clip_rated"
+  ],
+  "sections": {
+    "clip_rated": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_clip_rated": {
+      "description": "PC-RATINGS-LEFT: the rating that stands on the PC for each clip the phone has, the one given last first. sha256 is the clip's sent digest. rated_at is when the answers were given; the phone shows its own last decision's ratings instead when that was made later. No answers: the rating was taken away. Closed values only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sha256",
+              "ratings",
+              "rated_at"
+            ],
+            "properties": {
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "ratings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "motion": {
+                    "enum": [
+                      "good",
+                      "bad"
+                    ]
+                  },
+                  "action": {
+                    "enum": [
+                      "yes",
+                      "partly",
+                      "no"
+                    ]
+                  },
+                  "prompt": {
+                    "enum": [
+                      "good",
+                      "bad"
+                    ]
+                  },
+                  "identity": {
+                    "enum": [
+                      "good",
+                      "bad"
+                    ]
+                  }
+                }
+              },
+              "rated_at": {
+                "$ref": "#/$defs/timestamp"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

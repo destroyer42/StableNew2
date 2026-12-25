@@ -9,8 +9,8 @@
 import { bus } from "../../core/bus.js";
 import { section } from "../../core/catalog.js";
 import { frameClaimed } from "../../core/clipframe.js";
-import { forgetRatings, ratingChip, ratingsOf } from "../../core/clipchips.js";
-import { categoriesFor, derivesReason, hasSource, wireOf } from "../../core/clipratings.js";
+import { forgetRatings, ratingChip, ratingsOf, reviewOf } from "../../core/clipchips.js";
+import { categoriesFor, derivesReason, hasSource } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
@@ -77,16 +77,15 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
     let members = {};
     if (lane) members = membersFor(lists, { verdict: "keep", lane });
     else if (verdict === "keep" && hold) members = keepMembers(hold, item); // a Keep leaves it in the lane it is in
-    const review = wireOf(ratings, item);
+    const review = reviewOf(item);
     if (review) members = { ...members, clip_review: review };
-    const given = { ...ratings };
     forgetRatings(item);
     const kept = starAfter(item, verdict, favorite);
     const [held] = decideUndoably([[item, verdict, favorite, [], members]], BY);
     // A bad rating already says why a clip was deleted; with none the reasons are offered, and can be ignored. Either
     // way a Delete can be undone into "Make again" (the existing rescue), when the PC has that lane.
     if (verdict === "delete") {
-      const askWhy = !derivesReason(given, item);
+      const askWhy = !derivesReason(review, item);
       const offer = laneOffered(MAKE_AGAIN.lane, "clip") ? MAKE_AGAIN : null;
       if (askWhy || offer) showChips(item, verdict, favorite, held, lists, null, { offer, askWhy });
     }

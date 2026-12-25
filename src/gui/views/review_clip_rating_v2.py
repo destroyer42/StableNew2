@@ -34,6 +34,9 @@ class RateClipDialog(tk.Toplevel):
         super().__init__(master)
         self._path, self._writer, self._repository = path, writer, repository
         self._clip: ClipToRate | None = None
+        self._rated = self._sent = (
+            False  # whether the clip has a rating, and whether the one being saved has answers
+        )
         self._work = build_edit_work_runner(self)
         self.title(f"Rate {path.name}")
         self.transient(master.winfo_toplevel())
@@ -71,6 +74,16 @@ class RateClipDialog(tk.Toplevel):
             buttons, text="Save rating", style="Dark.TButton", command=self.save, state="disabled"
         )
         self.save_button.pack(side="left", padx=(0, 6))
+        self.remove_button = ttk.Button(
+            buttons,
+            text="Remove rating",
+            style="Dark.TButton",
+            command=self.remove,
+            state="disabled",
+        )
+        self.remove_button.pack(side="left", padx=(0, 6))
+        for button in (self.save_button, self.remove_button):
+            attach_help(button, "ratings.clip")
         ttk.Button(buttons, text="Close", style="Dark.TButton", command=self.destroy).pack(
             side="left"
         )
@@ -83,7 +96,7 @@ class RateClipDialog(tk.Toplevel):
         )
 
     def _loaded(self, clip: ClipToRate) -> None:
-        self._clip = clip
+        self._clip, self._rated = clip, bool(clip.answers)
         for name, value in clip.answers.items():
             self.answers[name].set(value)
         if not clip.has_source and "identity" not in clip.answers:
@@ -96,14 +109,27 @@ class RateClipDialog(tk.Toplevel):
             if clip.answers
             else "Answer what you like; the rest stays not set."
         )
+        self._ready()
+
+    def _ready(self) -> None:
         self.save_button.configure(state="normal")
+        self.remove_button.configure(state="normal" if self._rated else "disabled")
+
+    def remove(self) -> None:
+        """Take the clip's rating away: every answer back to not set, and saved."""
+
+        for answer in self.answers.values():
+            answer.set("")
+        self.save()
 
     def save(self) -> None:
         clip = self._clip
         if clip is None:
             return
         given: Mapping[str, str] = {name: var.get() for name, var in self.answers.items()}
+        self._sent = any(given.values())
         self.save_button.configure(state="disabled")
+        self.remove_button.configure(state="disabled")
         self.status_var.set("Saving...")
         self._work.submit(
             "clip-rating",
@@ -113,8 +139,14 @@ class RateClipDialog(tk.Toplevel):
         )
 
     def _saved(self, written: bool) -> None:
-        self.status_var.set("Saved." if written else "Nothing changed: this is already its rating.")
-        self.save_button.configure(state="normal")
+        self._rated = self._sent
+        if not written:
+            self.status_var.set("Nothing changed: this is already its rating.")
+        else:
+            self.status_var.set(
+                "Saved." if self._sent else "The rating is removed, here and on the phone."
+            )
+        self._ready()
 
     def _failed(self, error: Exception) -> None:
         self.status_var.set(
@@ -123,7 +155,7 @@ class RateClipDialog(tk.Toplevel):
             else f"The rating is not saved: {error}"
         )
         if self._clip is not None:
-            self.save_button.configure(state="normal")
+            self._ready()
 
     def destroy(self) -> None:
         self._work.close()
