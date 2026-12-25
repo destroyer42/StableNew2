@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.app.phone_control.queue_ops import _mac_cancel
+from src.app.phone_control.mac_hold import cancel_lines
 from src.app.runtime_stack import build_queue_stack
 from src.controller.app_controller_services.dispatch_hold_status import describe_dispatch_hold
 from src.controller.job_service import JobService
@@ -318,8 +318,7 @@ def test_an_unanswered_send_is_explained_on_desk_and_phone(app) -> None:
     assert read_attempt(app.repo, JOB).state == AttemptState.DISPATCH_UNKNOWN
     words = mac_picture_words(app.queue, JOB)
     assert "got no clear answer" in words and "never sends it again" in words
-    phone = _mac_cancel(app.queue.get_job(JOB), words)
-    assert words in str(phone)
+    assert words in cancel_lines(words)
     app.service.submit_njrs([_record(job_id="waiting")])
     assert "got no clear answer" in describe_dispatch_hold(app.queue)
     assert "got no clear answer" in app.desk.open_job()

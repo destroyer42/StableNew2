@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from types import SimpleNamespace
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -24,6 +25,7 @@ from src.queue.job_model import JobStatus
 from src.queue.serial_attempt import CONSENT_KEY
 from src.queue.serial_attempt_repository import advance_attempt, read_attempt
 from src.queue.serial_attempt_runtime import refresh_serial_projection
+from src.queue.stub_runner import StubRunner
 from tests.app.test_phone_control_queue import QueueEnv, refused
 from tests.app.test_queue_control_api import FakeApp, _job, cli
 from tests.app.test_queue_control_close import FakeWindow
@@ -64,6 +66,8 @@ def two_running(env) -> None:
     """The Mac's job started first; the PC's is shown first all the same."""
     run_on_mac(env.jobs.job_queue, mac_job("mac-job"))
     env.add("pc-job", "next")
+    # The service passes the job id only to a runner whose signature has it.
+    env.runner.cancel_current = create_autospec(StubRunner(env.jobs.job_queue).cancel_current)
     env.runner.current_job = env.jobs.job_queue.mark_running("pc-job")
 
 

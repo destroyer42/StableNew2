@@ -25,6 +25,9 @@ def test_the_button_names_the_pc_only_while_both_work(tk_root) -> None:
     state = AppStateV2()
     button = ttk.Button(tk_root, text=STOP)
     follow_running_jobs(button, state)
+    first = button.tooltip
+    follow_running_jobs(button, state)
+    assert button.tooltip is first  # the window wires its toolbar more than once
     seen = []
     for jobs in ((), rows("pc"), rows("pc", "mac"), rows("mac"), ()):
         state.set_running_jobs(jobs)

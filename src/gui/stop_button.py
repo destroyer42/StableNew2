@@ -15,7 +15,8 @@ STOP_PC = "Stop PC job"
 
 
 def follow_running_jobs(button: ttk.Button, app_state: Any) -> None:
-    tooltip = attach_tooltip(button, "")  # an empty one never opens
+    # The window wires its toolbar again when a controller is connected: still one tooltip. An empty one never opens.
+    tooltip = getattr(button, "tooltip", None) or attach_tooltip(button, "")
 
     def show(*_: Any) -> None:
         both = len(running_jobs_of(app_state)) > 1
