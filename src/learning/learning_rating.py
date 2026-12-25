@@ -28,6 +28,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from src.learning.learning_record import LearningRecordWriter, evidence_file_lock
+from src.learning.record_store import read_records
 from src.review.review_evidence import file_sha256, normalize_digest
 from src.utils.atomic_io import atomic_write_bytes
 from src.utils.file_cache import FileCache
@@ -134,28 +135,20 @@ def current_ratings(records: Path, experiment_id: str) -> dict[str, int]:
 
 def _scan_ratings(records: Path, experiment_id: str) -> dict[str, int]:
     found: dict[str, int] = {}
-    needle = json.dumps(experiment_id)
-    with records.open(encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if needle not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            metadata = row.get("metadata") if isinstance(row, dict) else None
-            if not isinstance(metadata, dict) or metadata.get("experiment_id") != experiment_id:
-                continue
-            if metadata.get("record_kind", RATING_KIND) not in RATING_KINDS:
-                continue
-            image = metadata.get("image_path")
-            value = metadata.get("user_rating_raw", metadata.get("user_rating"))
-            if (
-                isinstance(image, str)
-                and isinstance(value, int | float)
-                and not isinstance(value, bool)
-            ):
-                found[image] = int(value)
+    for row in read_records(records).rows:
+        metadata = row.get("metadata") if isinstance(row, dict) else None
+        if not isinstance(metadata, dict) or metadata.get("experiment_id") != experiment_id:
+            continue
+        if metadata.get("record_kind", RATING_KIND) not in RATING_KINDS:
+            continue
+        image = metadata.get("image_path")
+        value = metadata.get("user_rating_raw", metadata.get("user_rating"))
+        if (
+            isinstance(image, str)
+            and isinstance(value, int | float)
+            and not isinstance(value, bool)
+        ):
+            found[image] = int(value)
     return found
 
 

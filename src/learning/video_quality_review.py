@@ -41,6 +41,7 @@ from src.learning.learning_record import (
     LearningRecordWriter,
     evidence_file_lock,
 )
+from src.learning.record_store import rows_of_kind
 
 RECORD_KIND = "video_workflow_quality_rating"
 REVIEW_KEY = "video_quality_review"
@@ -342,6 +343,10 @@ def _payload_of(line: str) -> dict[str, Any] | None:
         record = json.loads(line)
     except ValueError:
         return None
+    return _payload_of_row(record)
+
+
+def _payload_of_row(record: Any) -> dict[str, Any] | None:
     metadata = record.get("metadata") if isinstance(record, dict) else None
     if not isinstance(metadata, dict) or metadata.get("record_kind") != RECORD_KIND:
         return None
@@ -429,29 +434,28 @@ class VideoReviewStore:
         if not path.exists():
             return StoredReviews()
         try:
-            handle = open(path, encoding="utf-8", errors="replace")  # noqa: SIM115 - closed below
+            rows = list(rows_of_kind(path, (RECORD_KIND,)))
         except OSError:
             return StoredReviews()
-        with handle:
-            for line in handle:
-                payload = _payload_of(line)
-                if payload is None or payload["experiment_id"] != experiment_id:
+        for row in rows:
+            payload = _payload_of_row(row)
+            if payload is None or payload["experiment_id"] != experiment_id:
+                continue
+            entry_type = payload.get("entry_type")
+            if entry_type == ENTRY_CLIP:
+                saved = _clip_from_payload(payload)
+                if saved is None:
                     continue
-                entry_type = payload.get("entry_type")
-                if entry_type == ENTRY_CLIP:
-                    saved = _clip_from_payload(payload)
-                    if saved is None:
-                        continue
-                    key = (saved.job_id, saved.artifact_sha256)
-                    current = clips.get(key)
-                    if current is None or saved.revision >= current.revision:
-                        clips[key] = saved
-                elif entry_type == ENTRY_PREFERENCE:
-                    candidate = _preference_from_payload(payload)
-                    if candidate is not None and (
-                        preference is None or candidate.revision >= preference.revision
-                    ):
-                        preference = candidate
+                key = (saved.job_id, saved.artifact_sha256)
+                current = clips.get(key)
+                if current is None or saved.revision >= current.revision:
+                    clips[key] = saved
+            elif entry_type == ENTRY_PREFERENCE:
+                candidate = _preference_from_payload(payload)
+                if candidate is not None and (
+                    preference is None or candidate.revision >= preference.revision
+                ):
+                    preference = candidate
         return StoredReviews(clips=clips, preference=preference)
 
     # -------------------------------------------------------------------------------- writing
@@ -556,6 +560,7 @@ class VideoReviewStore:
             )
 
     def _confirm_tail(self, review_id: str) -> bool:
+        # Not from the shared store: this asks what is on disk after the append, and needs only the last bytes.
         path = self._writer.records_path
         try:
             size = path.stat().st_size
