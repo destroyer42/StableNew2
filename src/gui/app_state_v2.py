@@ -100,6 +100,7 @@ class AppStateV2:
     preview_jobs: list[NormalizedJobRecord] = field(default_factory=list)
     preview_revision: int = 0
     preview_error: str | None = None
+    preview_sources: Any = field(default_factory=dict)  # UXM-05: job_id -> setting sources
     #: Why the last Queue / Run / Replay queued nothing, for the Preview panel (``None``: nothing to show).
     queue_refusal: str | None = None
     #: Serializes the Preview lifecycle (invalidate / claim for admission / guarded publish) across the UI thread,

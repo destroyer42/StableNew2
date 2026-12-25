@@ -24,6 +24,9 @@ class PackJobEntry:
     row_override: Any = None
     #: PHONE-PACK-VARIATIONS: a Matrix declaration (the stored shape) used for this run instead of the pack's own.
     matrix_override: Any = None
+    #: UXM-05: setting name -> ``setting_sources.Source``, for the Preview's words. Beside ``config_snapshot``, never
+    #: in it, and never in a job. ``None``: not recorded.
+    setting_sources: dict[str, Any] | None = None
 
 
 @dataclass

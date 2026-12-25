@@ -139,6 +139,10 @@ class AppStateProjectionSink:
         app_state = self._app_state
         if app_state is None:
             return
+        if projection.preview_revision in (None, app_state.preview_revision):
+            app_state.preview_sources = (
+                projection.setting_sources
+            )  # keyed by job id; read when the jobs are shown
         # Revision check and assignment are one atomic step in AppStateV2 (a queue admission may be claiming it).
         app_state.accept_preview_result(
             list(projection.preview_jobs), revision=projection.preview_revision, error=projection.error

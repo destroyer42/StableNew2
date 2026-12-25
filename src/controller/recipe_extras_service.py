@@ -190,7 +190,8 @@ def build_with_recipes(
     pipeline: Any, builder: Any, entries: list[Any], overrides: dict[str, Any]
 ) -> list[Any]:
     """Compile Add to Job or a phone pack run. ``overrides``: this run's app-wide text, ``recipe_extras`` on/off, and
-    a phone run's ``extras_fit`` (the LoRAs and embeddings its model cannot use are left out)."""
+    a phone run's ``extras_fit`` (the LoRAs and embeddings its model cannot use are left out). ``setting_sources``
+    collects where each setting came from (UXM-05); only a preview passes it."""
 
     if builder is None:
         return []
@@ -198,6 +199,8 @@ def build_with_recipes(
     extras = recipe_compile_options(pipeline, overrides.pop("recipe_extras", None))
     if fit is not None:
         extras["extras_fit"] = fit
+    if (collector := overrides.pop("setting_sources", None)) is not None:
+        extras["setting_sources"] = collector
     return list(builder.build_jobs(overlay_current_policy(pipeline, entries, overrides), **extras))
 
 
