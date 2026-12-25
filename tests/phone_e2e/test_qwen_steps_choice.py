@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from src.image_backends.qwen_step_choices import QWEN_IMAGE_20B_STEP_CHOICES
 from tests.phone_e2e.harness import hook, wait_for
 from tests.phone_e2e.test_pack_model_settings import SDXL, SETTINGS, _setting
 from tests.phone_e2e.test_run_pack import (
@@ -15,9 +14,15 @@ from tests.phone_e2e.test_run_pack import (
     put_section,
 )
 
-FAST, FULL, BEST = (label for _, label in QWEN_IMAGE_20B_STEP_CHOICES)
+#: What the PC sends (``src/image_backends/qwen_step_choices.py``), typed here: this suite runs without the app's packages.
+STEP_CHOICES = (
+    (8, "Fast (8 steps, about 19 seconds, no negative words)"),
+    (20, "Full (20 steps, about 90 seconds, uses negative words)"),
+    (40, "Best (40 steps, about 1.8 times as long as 20 steps)"),
+)
+FAST, FULL, BEST = (label for _, label in STEP_CHOICES)
 CHOICES = {
-    "options": [{"value": steps, "label": label} for steps, label in QWEN_IMAGE_20B_STEP_CHOICES],
+    "options": [{"value": steps, "label": label} for steps, label in STEP_CHOICES],
     "checkpoints": [SDXL],  # stands for the Qwen-Image 20B checkpoint
     "current": False,
 }
