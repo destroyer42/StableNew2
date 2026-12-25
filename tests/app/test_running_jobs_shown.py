@@ -363,9 +363,10 @@ def test_close_waits_for_every_running_job(tmp_path, jobs, held, reason) -> None
     code, answer = QueueControlServer(app, state_dir=tmp_path).dispatch("POST", "close", {}, "t")
     assert (code, answer.get("error", "")) == ((409, reason) if reason else (200, ""))
     assert len(app.main_window._pending) == (0 if reason else 1)
-    # Two running jobs are both named, each with its computer; with one the answer is as ever.
+    # Two jobs are both named, each with its computer, also one that is still stopping.
+    both = jobs + held
     named = {job["id"]: job["worker"] for job in answer.get("running_jobs", [])}
-    assert named == ({job.job_id: worker_of_job(job) for job in jobs} if len(jobs) > 1 else {})
+    assert named == ({job.job_id: worker_of_job(job) for job in both} if len(both) > 1 else {})
 
 
 def test_the_tool_names_both_jobs_that_keep_the_app_open(monkeypatch) -> None:
