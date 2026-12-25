@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from src.analytics import model_catalogue as mc
+from src.gui.view_contracts.background_work import WorkOutcome
 from src.gui.views import analytics_tab_v2
 from src.gui.views.analytics_tab_v2 import AnalyticsTabFrameV2
 from tests.analytics.catalogue_fixture import merged
@@ -174,3 +175,25 @@ def test_the_page_never_calls_a_controller(tk_root: Any, tmp_path: Path) -> None
     manual.run_all()
     assert tab.doc is not None
     assert mc.SCHEMA in json.dumps(tab.doc)
+
+
+def test_a_missing_file_offers_engine_settings(tk_root: Any, tmp_path: Path) -> None:
+    opened: list[bool] = []
+
+    class Controller:
+        def on_open_settings(self) -> None:
+            opened.append(True)
+
+    tab = AnalyticsTabFrameV2(
+        tk_root,
+        app_controller=Controller(),
+        catalogue_path=tmp_path / "absent.json",
+        autoload=False,
+    )
+    try:
+        tab._loaded(WorkOutcome(value=mc.load_catalogue(tmp_path / "absent.json")))
+        assert tab.settings_button.winfo_manager() == "pack"
+        tab.settings_button.invoke()
+        assert opened == [True]
+    finally:
+        tab.destroy()
