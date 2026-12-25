@@ -81,6 +81,7 @@ def test_a_photo_imported_from_a_txt2img_pipeline_queues_img2img(tmp_path):
     )
 
     assert [stage.stage_type for job in plan.jobs for stage in job.stage_chain] == ["img2img"]
+    assert plan.group_count == 1  # the operator is told how many compatible groups will run
 
 
 def test_photos_with_no_stage_are_all_named_with_the_fix(tmp_path):

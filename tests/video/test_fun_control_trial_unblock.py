@@ -125,3 +125,12 @@ def test_trial_preview_no_longer_reports_queue_off_for_hardware(tmp_path):
     assert view.frozen
     assert "NOT QUALIFIED" not in dict(view.summary)["Hardware"]
     assert "Queue is off" not in view.headline
+
+
+def test_a_video_section_left_on_a_job_without_a_video_stage_is_not_judged():
+    stage = {"workflow_id": FUN_ID, "workflow_version": "9.9.9"}
+    video = SimpleNamespace(config={"video_workflow": stage}, stage_chain_labels=["video_workflow"])
+    with pytest.raises(ValueError, match="Unknown version"):
+        require_workflow_admission(video)
+    picture = SimpleNamespace(config={"video_workflow": stage}, stage_chain_labels=["txt2img"])
+    require_workflow_admission(picture)
