@@ -401,6 +401,77 @@ def test_a_picture_edit_takes_an_instruction_and_nothing_else(phone, gateway, mo
     expect(phone.locator("[data-prompt=positive]")).to_have_value("make the bicycle red")
 
 
+def test_words_typed_under_one_kind_of_mode_come_back_with_it(phone, gateway) -> None:
+    open_review(phone, gateway)
+    open_action(phone, "Edit prompt")
+    modes = ("regenerate", "rework", "klein_edit")
+
+    def answer(mode: str, **values) -> None:
+        record = unanswered(gateway, "prepare")
+        assert record["action_request"]["params"].get("settings", {"mode": mode}) == {"mode": mode}
+        found = {"positive": POSITIVE, "negative": NEGATIVE, **values}
+        gateway.acknowledge(
+            record["record_id"],
+            receipt={
+                "action_summary": summary(gateway, "a" * 64),
+                "settings": descriptors(mode, values=found, modes=modes),
+            },
+        )
+
+    box = phone.locator("[data-prompt=positive]")
+    answer("regenerate")
+    box.fill("a blue heron")
+    hook(phone, "prompt.mode-klein_edit").click()
+    answer("klein_edit", positive="", negative="")
+    expect(box).to_have_value("")
+    box.fill("make the bicycle red")
+
+    hook(phone, "prompt.mode-regenerate").click()
+    answer("regenerate")
+    expect(box).to_have_value("a blue heron")  # not the picture's own prompt again
+
+    hook(phone, "prompt.mode-klein_edit").click()
+    answer("klein_edit", positive="", negative="")
+    expect(box).to_have_value("make the bicycle red")
+
+
+def test_words_typed_away_come_back_with_their_kind_of_mode(phone, gateway) -> None:
+    open_review(phone, gateway, edit=True)
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.settings'))"),
+        what="the settings section on the phone",
+        page=phone,
+    )
+    gateway.stop()
+    open_action(phone, "Edit prompt")
+    box = phone.locator("[data-prompt=positive]")
+    box.fill("a blue heron")
+    hook(phone, "prompt.mode-klein_edit").click()
+    expect(box).to_have_value("")
+    box.fill("make the bicycle red")
+
+    hook(phone, "prompt.mode-rework").click()
+    expect(box).to_have_value("a blue heron")
+    hook(phone, "prompt.mode-klein_edit").click()
+    expect(box).to_have_value("make the bicycle red")
+    gateway.start()
+
+
+def test_a_switch_the_pc_is_too_busy_for_keeps_the_words(phone, gateway) -> None:
+    open_review(phone, gateway)
+    open_action(phone, "Edit prompt")
+    prepared(gateway, unanswered(gateway, "prepare"))
+    phone.locator("[data-prompt=positive]").fill("a blue heron")
+
+    busy = {"status": 429, "content_type": "application/json", "body": '{"error": "rate_limited"}'}
+    phone.route("**/api/actions", lambda route: route.fulfill(**busy))
+    hook(phone, "prompt.mode-rework").click()
+
+    hook(phone, "flow.back").click()  # the message alone, with only Close, cost the words
+    expect(phone.locator("[data-prompt=positive]")).to_have_value("a blue heron")
+    phone.unroute("**/api/actions")
+
+
 @EDIT_MODES
 def test_a_picture_edit_made_offline_waits_as_an_edit(phone, gateway, mode) -> None:
     open_review(phone, gateway, edit=True)
