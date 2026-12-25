@@ -530,6 +530,37 @@ def _tester(env):
     return PcTester(env.context, finder)  # type: ignore[arg-type]
 
 
+def test_the_pc_test_starts_from_a_picture_that_was_scrubbed_when_sent(env):
+    """The phone library names an item by the digest of the bytes it SENT; the PC's file has its own digest."""
+
+    from src.app.phone_control.learning_start import Start
+    from src.app.phone_control.learning_test_pc import PcTester, PcTestRefused
+
+    env.observed()
+    proposal = next(p for p in env.loop_cards() if p.kind == "test_this")
+    resources = {
+        "models": ["test.safetensors"],
+        "samplers": ["Euler", "DPM++ 2M"],
+        "schedulers": ["Normal"],
+        "vaes": [],
+    }
+    own = _own_start(env)
+    public = hashlib.sha256(b"the scrubbed bytes").hexdigest()
+    assert public != env.sha
+
+    def tester(start):
+        return PcTester(env.context, SimpleNamespace(starts_of=lambda _proposal: [start]))  # type: ignore[arg-type]
+
+    scrubbed = Start(env.library_id, public, "job-1", "", own.path, env.sha)
+    test = tester(scrubbed).prepare(proposal, 0, resources)
+    # The same test as the phone would freeze from this picture: its identity comes from the file, not the wire.
+    assert test.experiment_id == tester(own).prepare(proposal, 0, resources).experiment_id
+
+    # Checked against the public digest alone, the untouched file would be called changed.
+    with pytest.raises(PcTestRefused):
+        tester(Start(env.library_id, public, "job-1", "", own.path)).prepare(proposal, 0, resources)
+
+
 def test_the_pc_prepares_a_test_from_a_start_picture_and_queues_nothing_until_admitted(env):
     from src.app.phone_control.learning_test_pc import PcTestRefused
 

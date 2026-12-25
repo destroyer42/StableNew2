@@ -361,7 +361,7 @@ class LaneSections(SectionPublisher):
         self._facts = facts
         self._copies = DeletedCopies(facts.ledger, facts.output_root)
 
-    def step(self, client: Any, now: float) -> None:
+    def step(self, client: Any, now: float, cancel: Any = None) -> None:
         self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
         self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
         self._facts.lane_hold = LANE_HOLD_FEATURE in client.features
@@ -379,7 +379,7 @@ class LaneSections(SectionPublisher):
         self._facts.again_engine = (
             self._facts.item_settings and AGAIN_ENGINE_FEATURE in client.features
         )
-        super().step(client, now)
+        super().step(client, now, cancel)
 
     def send_deleted_copy(self, client: Any, publisher: Any, cancel: Event) -> None:
         """DELETE-OWN-LANE: one listed deleted item's copy, once the gateway has the lane that lists it."""

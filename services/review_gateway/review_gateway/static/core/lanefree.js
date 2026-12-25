@@ -62,10 +62,15 @@ export function standing(lists, item) {
   return { verdict, favorite, lane: lane || (verdict === "keep" ? { id: defaultLane(lists, item) } : null) };
 }
 
-// What a Keep carries so the item stays in the lane it is in (lanes are independent of the verdict).
+// What a Keep carries so the item stays in the lane it is in (lanes are independent of the verdict), and, for one that
+// is kept already, why it was kept or rescued: the PC writes a decision from what it is sent, so a Keep that left the
+// reasons and the note out would lose them.
 export function keepMembers(lists, item) {
-  const { lane } = standing(lists, item);
-  return lane ? { lane, lists_revision: lists.revision } : {};
+  const { verdict, lane } = standing(lists, item);
+  if (!lane) return {};
+  const kept = (verdict === "keep" && !["refused", "rejected"].includes(item.state) && item.decision) || {};
+  const said = verdict === "keep" ? membersFor(lists, { verdict, reasons: kept.reasons || item.reasons || [], note: kept.note || item.note || "" }) : {};
+  return { ...(said.reasons ? { reasons: said.reasons } : {}), ...(said.note ? { note: said.note } : {}), lane, lists_revision: lists.revision };
 }
 
 // A Keep in a lane that holds its Immich upload (Rework): what to say about it, else "".

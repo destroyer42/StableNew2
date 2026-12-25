@@ -5,6 +5,8 @@ export const create =
   {
     "none": "Nothing to run from here yet.",
     "row_ask": "Ask the AI for variations",
+    "pack_changed_kept": "The pack changed on the PC. Your rows and settings were kept.",
+    "pack_changed_some": "The pack changed on the PC. {n} of the rows you chose or changed read differently now and were left out; your settings were kept.",
     "worker": {
       "title": "Run this job on",
       "pc": "This PC",
