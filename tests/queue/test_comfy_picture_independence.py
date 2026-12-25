@@ -11,10 +11,17 @@ import pytest
 from src.controller.pipeline_controller import PipelineController
 from src.controller.pipeline_controller_services.preview_admission import PreviewSupersededError
 from src.controller.webui_connection_controller import WebUIConnectionState
+from src.controller.webui_start_policy import next_job_needs_webui
 from src.gui.app_state_v2 import AppStateV2
 from src.image_backends import build_default_image_backend_registry
+from src.image_backends.comfy_sdxl_img2img import SDXL_COMFY_CHAINS
 from src.image_backends.image_backend_types import RUNTIME_FAMILY_WEBUI
-from src.queue.backend_dependency import BackendDependency, classify_job
+from src.queue.backend_dependency import (
+    BackendDependency,
+    classify_job,
+    classify_record,
+    classify_snapshot,
+)
 from src.queue.dispatch_evidence import assess_dispatch
 from src.queue.gpu_loss_assessment import facts_from_failure, needs_host_evidence
 from src.queue.job_model import Job, JobStatus
@@ -91,18 +98,85 @@ def test_the_frozen_id_decides_for_a_live_and_for_a_persisted_job(backend_id, ex
         assert classify_job(job).webui_backend_id == "a1111_webui"
 
 
-def test_a_stage_the_backend_cannot_run_stays_held() -> None:
-    job = picture("p", stage_chain=[make_stage_config("txt2img"), make_stage_config("adetailer")])
-    assert classify_job(job).dependency is BackendDependency.UNRESOLVED
+def chain(*stages: str) -> list[Any]:
+    return [make_stage_config(stage) for stage in stages]
+
+
+def every_level(job: Job) -> list[Any]:
+    """The answer for the record, its saved snapshot, the live job, and a job restored from the snapshot alone."""
+
+    return [
+        classify_record(job._normalized_record),
+        classify_snapshot(job.snapshot),
+        classify_job(job),
+        classify_job(Job(job_id=job.job_id, snapshot=job.snapshot)),
+    ]
+
+
+COMFY_CHAINS = [
+    ("img2img",),
+    ("adetailer",),
+    ("txt2img", "img2img"),
+    ("txt2img", "adetailer"),
+    ("img2img", "adetailer"),
+    ("txt2img", "img2img", "adetailer"),
+]
+
+
+@pytest.mark.parametrize("stages", COMFY_CHAINS, ids="+".join)
+def test_work_that_runs_only_on_comfyui_needs_no_webui(stages) -> None:
+    job = picture("p", stage_chain=chain(*stages))
+    for assessment in every_level(job):
+        assert assessment.dependency is BackendDependency.INDEPENDENT_IMAGE
+        assert assessment.reason == "comfy_image" and not assessment.webui_backend_id
+        assert not assessment.held_by_webui_outage and assessment.held_by_gpu_loss
+    assert runs_on_comfy(job)
+
+
+def test_every_sdxl_chain_of_comfyui_is_independent() -> None:
+    for stages in SDXL_COMFY_CHAINS:
+        assert not classify_job(picture("p", stage_chain=chain(*stages))).held_by_webui_outage
+
+
+@pytest.mark.parametrize("stages", COMFY_CHAINS, ids="+".join)
+@pytest.mark.parametrize("backend_id", ["forge_webui", "a1111_webui", "", None])
+def test_the_same_work_for_forge_or_without_an_engine_still_needs_the_webui(
+    backend_id, stages
+) -> None:
+    for assessment in every_level(picture("p", backend_id, stage_chain=chain(*stages))):
+        assert assessment.dependency is BackendDependency.REQUIRES_WEBUI
+        assert assessment.webui_backend_id == (backend_id or "a1111_webui")
+
+
+@pytest.mark.parametrize(
+    ("backend_id", "stages"),
+    [
+        ("comfyui", ("upscale",)),
+        ("comfyui", ("txt2img", "adetailer", "upscale")),
+        ("comfyui", ("img2img", "upscale")),
+        ("diffusers", ("img2img",)),
+        ("diffusers", ("txt2img", "adetailer")),
+    ],
+)
+def test_one_stage_the_backend_cannot_run_keeps_the_job_held(backend_id, stages) -> None:
+    for assessment in every_level(picture("p", backend_id, stage_chain=chain(*stages))):
+        assert assessment.dependency is BackendDependency.UNRESOLVED
+        assert assessment.held_by_webui_outage
+
+
+def test_a_stage_that_is_switched_off_does_not_count() -> None:
+    stages = [make_stage_config("img2img"), make_stage_config("upscale", enabled=False)]
+    for assessment in every_level(picture("p", stage_chain=stages)):
+        assert assessment.dependency is BackendDependency.INDEPENDENT_IMAGE
 
 
 def test_independence_matches_the_registered_backends() -> None:
     registry = build_default_image_backend_registry()
     for backend_id in registry.list_backend_ids():
         capabilities = registry.get(backend_id).capabilities
-        chain = [make_stage_config(stage) for stage in capabilities.stage_types]
+        stages = chain(*capabilities.stage_types)
         independent = not classify_job(
-            picture("p", backend_id, stage_chain=chain)
+            picture("p", backend_id, stage_chain=stages)
         ).held_by_webui_outage
         assert independent is (capabilities.runtime_family != RUNTIME_FAMILY_WEBUI), backend_id
 
@@ -185,6 +259,33 @@ def test_a_gpu_loss_still_holds_a_comfy_picture(make_stack) -> None:
     assert stack.queue.is_job_held_by_gpu_loss("c1") and not stack.queue.is_job_held_by_webui("c1")
 
 
+def test_comfy_work_on_a_picture_runs_during_a_forge_outage_and_asks_nothing_of_it(
+    make_stack,
+) -> None:
+    stack = make_stack(startup_gate=True)
+    handoff = Handoff()
+    stack.coordinator.enable_runtime_handoff(handoff)
+    stack.submit(
+        picture("i2i", stage_chain=chain("img2img")),
+        picture("face", stage_chain=chain("txt2img", "adetailer")),
+    )
+    stack.start()
+    wait_for(lambda: len(stack.calls) == 2)
+    assert stack.calls == ["i2i", "face"]
+    assert handoff.touched == []
+
+
+def test_the_app_starts_without_forge_for_comfy_work_on_a_picture(make_stack) -> None:
+    stack = make_stack()
+    stack.submit(picture("i2i", stage_chain=chain("img2img")))
+    assert not next_job_needs_webui(stack.queue)
+    stack.queue.pause()  # no next job is named: every waiting job is asked
+    stack.submit(picture("face", stage_chain=chain("txt2img", "adetailer")))
+    assert not next_job_needs_webui(stack.queue)
+    stack.submit(picture("up", stage_chain=chain("img2img", "upscale")))
+    assert next_job_needs_webui(stack.queue)
+
+
 # -- the Run button --------------------------------------------------------------------------------------------------
 
 
@@ -251,15 +352,3 @@ def test_a_draft_changed_during_the_compile_is_reported_and_not_submitted() -> N
     assert isinstance(errors[0], PreviewSupersededError)
     controller.submit_preview_jobs_to_queue.assert_not_called()
     controller._webui_connection.ensure_connected.assert_not_called()
-
-
-def test_a_repair_on_comfyui_needs_no_webui() -> None:
-    """The face and hand pass alone; the same pass stamped for Forge still needs Forge."""
-
-    repair = [make_stage_config("adetailer")]
-    job = picture("r", stage_chain=repair)
-    for each in (job, Job(job_id="r", snapshot=job.snapshot)):
-        assert classify_job(each).dependency is BackendDependency.INDEPENDENT_IMAGE
-        assert runs_on_comfy(each)
-    forge = picture("f", "forge_webui", stage_chain=repair)
-    assert classify_job(forge).dependency is BackendDependency.REQUIRES_WEBUI
