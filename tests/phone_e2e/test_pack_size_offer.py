@@ -37,7 +37,7 @@ def test_the_offered_size_is_used_only_after_a_press(phone, gateway) -> None:
     models = [{"id": FAMILY, "label": "FLUX.2 Klein"}]
     put_section(gateway, "pack_fit", {"models": models, "packs": [pack]})
     gateway.outbox_page()  # the PC has just been there
-    open_pack(phone, gateway)
+    open_pack(phone, gateway, folded=True)
 
     offer = hook(phone, "create.size_offer")
     expect(offer).to_contain_text("570x1000")
