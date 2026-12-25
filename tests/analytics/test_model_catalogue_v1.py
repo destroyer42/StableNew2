@@ -191,12 +191,34 @@ def test_the_exporter_writes_a_valid_file_from_a_folder(
     ):
         (data / f"{name}.json").write_text(json.dumps(own[name]), encoding="utf-8")
     (data / "duet_analysis.json").write_text(json.dumps(theirs()), encoding="utf-8")
+    (data / "name_aliases.json").write_text("{}", encoding="utf-8")
     (src / "analysis.md").write_text(GAPS_MD, encoding="utf-8")
     out = tmp_path / "out" / "c.json"
     assert exporter.main(["--source", str(src), "--out", str(out)]) == 0
     assert "Rows:" in capsys.readouterr().out
     assert mc.load_catalogue(out).ok
     assert exporter.main(["--source", str(tmp_path / "nowhere"), "--out", str(out)]) == 1
+
+
+def test_a_hand_written_alias_joins_a_name_to_its_model_and_keeps_the_name() -> None:
+    own = ours()
+    plain = merge_all(own, theirs())
+    target = next(model["id"] for model in plain["models"] if model["name"] == "Klein Four")
+    assert any(item["name"] == "mystery-arm" for item in plain["unmatched"])
+
+    own["name_aliases"] = {"image": {"mystery-arm": target}}
+    doc = merge_all(own, theirs())
+    rows = [row for row in doc["timings"] if row["model_name"] == "mystery-arm"]
+    assert rows and {row["model_id"] for row in rows} == {target}
+    assert not any(item["name"] == "mystery-arm" for item in doc["unmatched"])
+
+
+def test_an_alias_to_no_model_is_refused_without_naming_it() -> None:
+    own = ours()
+    own["name_aliases"] = {"image": {"a private name": "image:nothing"}}
+    with pytest.raises(ValueError) as fault:
+        merge_all(own, theirs())
+    assert "private name" not in str(fault.value)
 
 
 def test_merge_all_of_nothing_is_a_valid_empty_catalogue() -> None:

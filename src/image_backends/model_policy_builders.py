@@ -352,7 +352,11 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
         allowed_backends=(profile.backend_id,),
         required_backend=profile.backend_id,
         profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG, *((STAGE_IMG2IMG,) if profile.max_references else ())),
+        stages=(
+            STAGE_TXT2IMG,
+            *((STAGE_IMG2IMG,) if profile.max_references else ()),
+            *((STAGE_ADETAILER,) if profile.supports_face_pass else ()),
+        ),
         modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler),
@@ -368,11 +372,19 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             lora=FeaturePolicy(
                 Support.SUPPORTED,
                 limit=profile.max_loras,
-                stages=(STAGE_TXT2IMG,),
+                stages=(
+                    STAGE_TXT2IMG,
+                    *((STAGE_ADETAILER,) if profile.supports_face_pass else ()),
+                ),
                 compatibility_policy=LORA_POLICY_KLEIN_4B_EXPLICIT,
             )
             if profile.max_loras
             else _UNSUPPORTED,
+            **(
+                {"adetailer": FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))}
+                if profile.supports_face_pass
+                else {}
+            ),
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         global_negative_applies=profile.supports_negative_prompt,
@@ -382,7 +394,9 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}"
             f"{other_sizes_text(profile.size_range)}, one image per job. "
             + (
-                "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
+                "Face and hand pass, one LoRA made for Klein 4B and a negative prompt (NAG); not yet compared. No "
+                if profile.supports_face_pass
+                else "A negative prompt is applied with NAG (it adds about a second a picture). No LoRA, "
                 if profile.supports_negative_prompt
                 else "One LoRA made for Klein 4B (not yet compared). No negative prompt, "
                 if profile.max_loras

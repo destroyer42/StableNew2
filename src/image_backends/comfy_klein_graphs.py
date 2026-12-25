@@ -42,6 +42,7 @@ from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V2,
     KLEIN_COMFY_PROFILE_V3,
     KLEIN_COMFY_PROFILE_V4,
+    KLEIN_COMFY_PROFILE_V7,
     KleinComfyProfile,
     KleinComfyProfileError,
 )
@@ -69,6 +70,7 @@ NAG_NODE_CLASSES: tuple[str, ...] = (
     "NAGuidance",
     "CFGGuider",
 )
+NAG_LORA_NODE_CLASSES: tuple[str, ...] = (*NAG_NODE_CLASSES, "LoraLoaderModelOnly")
 LORA_NODE_CLASSES: tuple[str, ...] = (*T2I_NODE_CLASSES, "LoraLoaderModelOnly")
 EDIT_NODE_CLASSES: tuple[str, ...] = (
     *T2I_NODE_CLASSES,
@@ -153,7 +155,8 @@ def build_t2i_graph(
             lora_name=lora_name,
             strength_model=float(strength),
         )
-        for user in ("6", "10"):
+        # With a negative text the guider keeps NAG's model, and NAG gets the LoRA's.
+        for user in ("15" if "15" in graph else "6", "10"):
             graph[user]["inputs"]["model"] = ["16", 0]
     return graph
 
@@ -277,6 +280,15 @@ KLEIN_COMFY_T2I_LORA = KleinComfyGraph(
 )
 
 
+#: The graph of a version 7 job with a LoRA and a negative text; the hash is of the template with ``x`` for both.
+KLEIN_COMFY_T2I_NAG_LORA = KleinComfyGraph(
+    KLEIN_COMFY_PROFILE_V7.graph_id,
+    KLEIN_COMFY_PROFILE_V7.graph_version,
+    NAG_LORA_NODE_CLASSES,
+    "8764ce1627f4a6f506288abd0a4d6cddfc509a928ca2b610a70d2169f28d1622",
+)
+
+
 #: The graphs of an edit with one and with two references; the hashes are of the templates with the pictures ``a``, ``b``.
 KLEIN_COMFY_EDIT: tuple[KleinComfyGraph, ...] = (
     KleinComfyGraph(
@@ -308,12 +320,14 @@ def graph_for_klein_comfy_profile(
     """The frozen graph a job really sends: the NAG or LoRA graph only when its profile has it and the job uses it."""
 
     versions = {g.version for g in (KLEIN_COMFY_T2I, KLEIN_COMFY_T2I_NAG, KLEIN_COMFY_T2I_LORA)}
-    versions.update(graph.version for graph in KLEIN_COMFY_EDIT)
+    versions.update(graph.version for graph in (*KLEIN_COMFY_EDIT, KLEIN_COMFY_T2I_NAG_LORA))
     if profile.graph_id != KLEIN_COMFY_T2I.graph_id or profile.graph_version not in versions:
         raise KleinComfyProfileError(
             f"No frozen graph for {profile.display_name} v{profile.version}"
         )
     if lora:
+        if profile.max_loras and profile.nag is not None and negative.strip():
+            return KLEIN_COMFY_T2I_NAG_LORA
         if not profile.max_loras or negative.strip():
             raise KleinComfyProfileError(
                 f"{profile.display_name} v{profile.version} has no graph for this LoRA job"
