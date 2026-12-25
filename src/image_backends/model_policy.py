@@ -55,6 +55,7 @@ from src.image_backends.comfy_qwen_image_profile import (
     qwen_image_selected,
 )
 from src.image_backends.comfy_qwen_image_profile import QwenImageProfile as QwenImageProfile
+from src.image_backends.comfy_zimage_profile import zimage_comfy_profile_for_model
 from src.image_backends.diffusers_ideogram4_profile import (
     IDEOGRAM4_PROFILE_LATEST,
     apply_ideogram4_compile_policy,
@@ -398,6 +399,9 @@ def _resolve_checkpoint_policy(
     klein_comfy = klein_comfy_profile_for_model(model_name)
     if klein_comfy is not None:
         return policy_for_profile(klein_comfy)
+    zimage_comfy = zimage_comfy_profile_for_model(model_name)
+    if zimage_comfy is not None:
+        return policy_for_profile(zimage_comfy)
     ideogram46 = ideogram46_profile_for_model(model_name)
     if ideogram46 is not None:
         return policy_for_profile(ideogram46)

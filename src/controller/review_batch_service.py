@@ -5,12 +5,16 @@ import hashlib
 import json
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageOps
 
+from src.controller.app_controller_services.switched_model_extras import (
+    fit_switched_rework,
+    left_out_notice,
+)
 from src.curation.curation_manifest import build_review_chunk_lineage_block
 from src.image_backends.comfy_ideogram46_edit import IDEOGRAM46_EDIT_METADATA_KEY
 from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY
@@ -90,6 +94,8 @@ class ReviewBatchPreview:
     group_count: int
     group_by_model: bool
     guided: bool = False
+    #: LoRAs and embeddings left out because ``model_override`` cannot use them: ``(kind, name) -> reason``.
+    left_out: dict[tuple[str, str], str] = field(default_factory=dict)
 
     @property
     def blocked(self) -> tuple[ReviewBatchItem, ...]:
@@ -185,14 +191,22 @@ require_history_iterate_identity = _require_history_iterate_identity
 
 
 def prepare_review_batch(
-    controller: Any, *, image_paths: list[str], stages: list[str], fallback_config: dict[str, Any],
-    prompt_delta: str = "", negative_prompt_delta: str = "", prompt_mode: str = "append",
-    negative_prompt_mode: str = "append", batch_size: int = 1,
+    controller: Any,
+    *,
+    image_paths: list[str],
+    stages: list[str],
+    fallback_config: dict[str, Any],
+    prompt_delta: str = "",
+    negative_prompt_delta: str = "",
+    prompt_mode: str = "append",
+    negative_prompt_mode: str = "append",
+    batch_size: int = 1,
     source_metadata_by_image: dict[str, dict[str, Any]] | None = None,
     group_by_model: bool = False,
     guided: GuidedReprocess | None = None,
     adetailer_passes: AdetailerPasses | None = None,
     model_override: str | None = None,
+    run_context: Any = None,  # what the saved recipes know about ``model_override``
     config_overrides: Mapping[str, Any] | None = None,
     extra_metadata: Mapping[str, Any] | None = None,
     clear_negative_prompt: bool = False,
@@ -215,17 +229,25 @@ def prepare_review_batch(
         raise ValueError("Images and target stages are required for reprocessing")
     if set(stages) - {"adetailer", "upscale", "img2img"}:
         raise ValueError(f"Invalid Review stages: {stages}")
-    if prompt_mode not in {"append", "replace", "modify"} or negative_prompt_mode not in {"append", "replace", "modify"}:
+    if prompt_mode not in {"append", "replace", "modify"} or negative_prompt_mode not in {
+        "append",
+        "replace",
+        "modify",
+    }:
         raise ValueError("Prompt modes must be append, replace or modify")
     if batch_size <= 0:
         raise ValueError("batch_size must be >= 1")
     if guided is not None and (
         guided.action not in (Action.REPROCESS, Action.FACE, Action.HANDS)
         or guided.resources is None
-        or (guided.stage == "adetailer" and classify_detector(guided.detector) != (
-            "face" if guided.action is Action.FACE else "hand"
-        ))
-        or len(image_paths) != 1 or batch_size != 1 or stages != [guided.stage]
+        or (
+            guided.stage == "adetailer"
+            and classify_detector(guided.detector)
+            != ("face" if guided.action is Action.FACE else "hand")
+        )
+        or len(image_paths) != 1
+        or batch_size != 1
+        or stages != [guided.stage]
     ):
         raise ValueError("A guided correction prepares exactly one source and one stage.")
     if adetailer_passes is not None and (
@@ -240,18 +262,25 @@ def prepare_review_batch(
     builder, sources, rows, jobs = ReprocessJobBuilder(), [], [], []
     output_dir = review_output_dir(controller)
     hash_source = current_file_sha256 if guided is not None else _source_sha256
+    left_out: dict[tuple[str, str], str] = {}
 
     def extra(chunk: list[ReprocessSourceItem], _output: str) -> dict[str, Any]:
         metadata = dict(chunk[0].metadata)
         result = build_review_chunk_lineage_block(metadata, target_stage=" -> ".join(stages))
-        result.update(batch_id=batch_id, parent_job_id=metadata.get("source_job_id"),
-                      parent_artifact_id=metadata.get("source_artifact_id"))
+        result.update(
+            batch_id=batch_id,
+            parent_job_id=metadata.get("source_job_id"),
+            parent_artifact_id=metadata.get("source_artifact_id"),
+        )
         if guided is not None:
             result[CORRECTION_KEY] = correction_context(
                 guided.source, guided.category, guided.region, guided.action
             )
-        result["review_batch"] = {"batch_id": batch_id, "source_count": source_count,
-                                  "group_by_model": group_by_model}
+        result["review_batch"] = {
+            "batch_id": batch_id,
+            "source_count": source_count,
+            "group_by_model": group_by_model,
+        }
         if metadata.get(REWORK_NOTICES_KEY):
             result[REWORK_NOTICES_KEY] = list(metadata[REWORK_NOTICES_KEY])
         result.update(extra_metadata or {})
@@ -350,6 +379,7 @@ def prepare_review_batch(
                     dict(fallback_config.get("adetailer") or {}),
                 )
             vae = baseline.get("vae")
+            recorded_model = model
             if model_override is not None:  # the recorded VAE belongs to the recorded checkpoint
                 model, vae = model_override.strip(), None
                 for block in (config, config.get("img2img"), config.get("txt2img")):
@@ -380,6 +410,16 @@ def prepare_review_batch(
                 )
             if config_overrides:
                 config = builder._merge_nested_dicts(config, dict(config_overrides))
+            if model_override is not None:
+                prompt, negative, config, dropped = fit_switched_rework(
+                    recorded_model, model, prompt, negative, config, run_context
+                )
+                if dropped:
+                    left_out.update(dropped)
+                    metadata[REWORK_NOTICES_KEY] = [
+                        *(metadata.get(REWORK_NOTICES_KEY) or ()),
+                        left_out_notice(dropped),
+                    ]
             source = ReprocessSourceItem(
                 input_image_path=str(path),
                 prompt=prompt,
@@ -447,11 +487,17 @@ def prepare_review_batch(
     # Preserve explicitly requested legacy compatible multi-source jobs. Default remains one job per source.
     if batch_size > 1 and sources:
         plan = builder.build_grouped_reprocess_jobs(
-            items=sources, stages=stages, fallback_config=fallback_config, batch_size=batch_size,
-            pack_name="ReviewReprocess", source="review_tab", extra_metadata_builder=extra,
+            items=sources,
+            stages=stages,
+            fallback_config=fallback_config,
+            batch_size=batch_size,
+            pack_name="ReviewReprocess",
+            source="review_tab",
+            extra_metadata_builder=extra,
             output_dir=output_dir,
         )
         jobs = plan.jobs
+
     def group_key(job: NormalizedJobRecord) -> tuple[str, str]:
         profile = job.backend_options.get("image", {}).get("model_profile") or {}
         return job.base_model.casefold(), json.dumps(profile, sort_keys=True)
@@ -459,4 +505,12 @@ def prepare_review_batch(
     group_count = len({group_key(job) for job in jobs})
     if group_by_model:
         jobs.sort(key=group_key)
-    return ReviewBatchPreview(batch_id, tuple(rows), tuple(jobs), group_count, group_by_model, guided is not None)
+    return ReviewBatchPreview(
+        batch_id,
+        tuple(rows),
+        tuple(jobs),
+        group_count,
+        group_by_model,
+        guided is not None,
+        left_out,
+    )

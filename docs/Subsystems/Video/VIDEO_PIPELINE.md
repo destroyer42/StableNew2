@@ -252,17 +252,17 @@ if none, crossfaded, limited mix. No per-clip trims/interpolation.
 One NJR/queue/run_njr, <=12 segments/972 requested frames/one backend. Digest-checked typed plan freezes all per-shot
 inputs/opt-in; unknown/unsupported/illegal intent refuses. Exact hashed native PNG carry (decoded basis disclosed for
 encoded-only), count/size/PNG/hash mismatch stops. Overrides copy/allow-list/isolate IDs, never mutate NJR.
-Atomic prefix ledger before next dispatch, write failure stops; ledger artifact never owns lifecycle. Preserve completed
+Atomic prefix ledger before next dispatch, write failure stops; ledger artifact never owns lifecycle. Keep completed
 files. Hold owned Comfy across segments, release once finally; release errors never replace original. Resume is new
 lineage/NJR: verify parent/plan/ledger/job/in-run paths/PNGs/hashes at admission+dispatch, copy/re-hash prefix, run suffix
 or assembly only. Bad prefix refuses, no full fallback/automatic device-loss resume. Replay recomputes, records divergence.
 Assembly inside same job verifies order/overlap/count/size/hash; movie primary, segments retained. Colour match off,
-derived copies only/not identity repair. Cut RIFE chunks 200/keeps native on failure. Continue reuses verified same-rate/
-factor parent smooth prefix + new smoothing, otherwise whole-cut; records scope/reason/counts, lossy decode noted;
+derived copies only/not identity repair. Clip sound stays. Cut RIFE chunks 200/keeps native on failure. Continue reuses verified same-rate/
+factor parent smooth prefix + new smoothing, otherwise whole-cut; records scope/reason/counts, decode noted;
 old plans unchanged. Guide/evidence below owns overlap, text inheritance, authoring and smoothing contracts.
 Draft edits never queue, revision/atomic/future-schema protection/changed-byte acceptance. Take v2 preserves v1 digests,
-always assembly/no colour/no SVD; exact handoff/hashed lead-in exempt from caps. Tree CAS/lock/2MB, Drop hides/no delete;
-1..6 takes/one submit, preserve admitted on partial failure. External roots bounded/import-recorded, job match path-only.
+always assembly/no colour/no SVD; exact handoff/hashed lead-in exempt from caps. Tree CAS/lock/2MB, Drop hides;
+1..6 takes/one submit, preserve admitted on partial failure. External roots bounded/recorded, job match path-only.
 Driven windows freeze/reverify, replace whole overrides/None; align segment0 only, prepare nonzero windows, exclude retired
 picker engines. Mixed-rate assembled non-take Comfy needs declared rife_x4_nearest, >native <=4x, endpoint on grid;
 native frames exact, failed RIFE nearest-native/judder warning, cancel propagates. Carry native, overlap after conversion,

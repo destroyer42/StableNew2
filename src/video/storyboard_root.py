@@ -31,12 +31,13 @@ import shutil
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, Literal
 
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video.cut_sound import SoundSpan, span_for
 from src.video.frame_retention import frames_were_removed
 from src.video.frames_out import frames_output_fps, natural_frame_order
 from src.video.sequence_admission import read_still_size, workflow_segment_errors
@@ -234,7 +235,13 @@ def _png_size(path: str) -> tuple[int, int]:
 
 
 def _root_manifest(
-    frames: tuple[CutFrame, ...], *, basis: str, fps: int, size: tuple[int, int], job_id: str
+    frames: tuple[CutFrame, ...],
+    *,
+    basis: str,
+    fps: int,
+    size: tuple[int, int],
+    job_id: str,
+    sound: tuple[SoundSpan, ...] = (),
 ) -> CutManifest:
     return CutManifest(
         fps=fps,
@@ -244,6 +251,7 @@ def _root_manifest(
         ranges=(CutRange(ROOT_PARENT, 0, len(frames) - 1, basis, 0),),
         lead_in_frames=0,
         job_id=job_id,
+        sound=sound,
     )
 
 
@@ -556,7 +564,12 @@ def _take_root(
         BASIS_DECODED if any(item.basis == BASIS_DECODED for item in cut.ranges) else BASIS_NATIVE
     )
     return _root_manifest(
-        frames, basis=basis, fps=job.fps, size=(cut.width, cut.height), job_id=job.job_id
+        frames,
+        basis=basis,
+        fps=job.fps,
+        size=(cut.width, cut.height),
+        job_id=job.job_id,
+        sound=cut.sound,
     )
 
 
@@ -565,17 +578,28 @@ def _sequence_root(
 ) -> CutManifest:
     ledger = _ledger(job, output_root)
     used: list[FileRecord] = []
+    sound: list[SoundSpan] = []
     for segment in ledger.segments:
+        start = len(used)
         # Colour-matched copies are made after the trim, from exactly the frames the assembly encodes.
         if segment.color_matched:
             used.extend(segment.color_matched)
-            continue
-        try:
-            used.extend(trim_overlap(segment.frames, segment.overlap_frames))
-        except SequenceFrameError as exc:
-            raise StoryboardRootError(
-                f"segment {segment.index} of job {job.job_id}: {exc}"
-            ) from exc
+        else:
+            try:
+                used.extend(trim_overlap(segment.frames, segment.overlap_frames))
+            except SequenceFrameError as exc:
+                raise StoryboardRootError(
+                    f"segment {segment.index} of job {job.job_id}: {exc}"
+                ) from exc
+        if segment.clip is not None:
+            span = span_for(
+                segment.clip.path,
+                segment.clip.sha256,
+                start=start,
+                count=len(used) - start,
+                offset=segment.overlap_frames,
+            )
+            sound.extend([] if span is None else [span])
     if not used:
         raise StoryboardRootError(f"the sequence of job {job.job_id} recorded no frames")
     frames = _verified(
@@ -590,6 +614,7 @@ def _sequence_root(
         fps=job.fps,
         size=_png_size(frames[0].path),
         job_id=job.job_id,
+        sound=tuple(sound),
     )
 
 
@@ -916,7 +941,24 @@ def _clip_root_plan(
                 )
 
             build = build_decoded
+        build = _with_clip_sound(build, unsmoothed, hash_file)
     return _RootPlan(job, build, smoothed_fps)
+
+
+def _with_clip_sound(build: RootBuild, clip: Path | None, hash_file: FileHasher) -> RootBuild:
+    """SOUND-REST: ``build``, with the finished clip's own sound over the root's frames when it has any."""
+
+    def built(staging: Path, final: Path) -> CutManifest:
+        manifest = build(staging, final)
+        if clip is None or not clip.is_file():
+            return manifest
+        path = str(clip.resolve())
+        span = span_for(path, "", start=0, count=len(manifest.frames))
+        if span is None:
+            return manifest
+        return replace(manifest, sound=(replace(span, sha256=hash_file(path)),))
+
+    return built
 
 
 def resolve_root_workflow(

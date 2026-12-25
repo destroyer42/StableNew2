@@ -200,13 +200,19 @@ def build_with_recipes(
 
     if builder is None:
         return []
-    fit = overrides.pop("extras_fit", None)
+    from src.controller.app_controller_services.add_to_job_extras import ExtrasFitByModel
+
+    by_model = None if "extras_fit" in overrides else ExtrasFitByModel()  # a phone run brings one
+    fit = overrides.pop("extras_fit", by_model)
     extras = recipe_compile_options(pipeline, overrides.pop("recipe_extras", None))
     if fit is not None:
         extras["extras_fit"] = fit
     if (collector := overrides.pop("setting_sources", None)) is not None:
         extras["setting_sources"] = collector
-    return list(builder.build_jobs(overlay_current_policy(pipeline, entries, overrides), **extras))
+    records = list(
+        builder.build_jobs(overlay_current_policy(pipeline, entries, overrides), **extras)
+    )
+    return by_model.noted(records) if by_model is not None else records
 
 
 def preview_failed(request: Any, error: Exception) -> list[Any]:

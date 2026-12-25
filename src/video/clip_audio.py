@@ -22,6 +22,26 @@ AUDIO_ENCODE_ARGS: tuple[str, ...] = ("-c:a", "aac", "-b:a", "192k")
 #: How far the new picture's length may differ from the source's for the source's sound to still fit it.
 LENGTH_TOLERANCE_SECONDS = 0.2
 PROBE_TIMEOUT_SECONDS = 30.0
+#: The one format clip sound and music are brought to before they are joined or mixed.
+MIX_RATE = 48000
+#: ``pan`` puts a mono source on both channels at its own level (the automatic upmix takes 3 dB off it);
+#: a stereo source is unchanged and a surround one keeps its front and centre.
+MIX_FORMAT = (
+    "pan=stereo|FL=FL+FC|FR=FR+FC,"
+    f"aformat=sample_fmts=fltp:sample_rates={MIX_RATE}:channel_layouts=stereo"
+)
+
+
+def sound_chain(source: int | None, label: str, seconds: float, start: float = 0.0) -> str:
+    """One filter chain: input ``source``'s sound from ``start`` (silence for ``None``), exactly ``seconds`` long."""
+
+    if source is None:
+        head = f"anullsrc=r={MIX_RATE}:cl=stereo,{MIX_FORMAT}"
+    else:
+        # first_pts=0 keeps a track that starts after its picture where it was.
+        head = f"[{source}:a]aresample={MIX_RATE}:async=1:first_pts=0,{MIX_FORMAT},apad"
+    cut = f"start={start:.6f}:end={start + seconds:.6f}" if start else f"end={seconds:.6f}"
+    return f"{head},atrim={cut},asetpts=PTS-STARTPTS[{label}]"
 
 
 @dataclass(frozen=True)
@@ -121,4 +141,12 @@ def restore_sound(
     return ""
 
 
-__all__ = ["AUDIO_ENCODE_ARGS", "ClipStreams", "clip_has_sound", "probe_clip", "restore_sound"]
+__all__ = [
+    "AUDIO_ENCODE_ARGS",
+    "MIX_FORMAT",
+    "ClipStreams",
+    "clip_has_sound",
+    "probe_clip",
+    "restore_sound",
+    "sound_chain",
+]

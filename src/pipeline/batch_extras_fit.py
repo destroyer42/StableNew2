@@ -44,6 +44,8 @@ from src.utils.embedding_prompt_utils import (
 )
 
 FAMILY_SDXL = ModelFamily.SDXL.value
+#: Job metadata: the Preview line naming what "Add to Job" left out.
+LEFT_OUT_NOTICE_KEY = "extras_left_out_notice"
 _NOT_JUDGED = frozenset({"", "unknown"})
 
 _ZIMAGE_LABEL = re.compile(r"^(?:[\w-]+/)?z[\W_]*image", re.IGNORECASE)
@@ -161,6 +163,11 @@ class ExtrasFit:
     #: ``(kind, name) -> reason``, in the order first met.
     left_out: dict[tuple[str, str], str] = field(default_factory=dict)
 
+    def for_model(self, model: str | None) -> ExtrasFit:
+        """This filter: a pack run or a batch cell compiles one model."""
+
+        return self
+
     def apply(
         self, intent: PackPromptIntent, policy: ModelPolicy, evidence: LoraEvidenceContext
     ) -> PackPromptIntent:
@@ -168,12 +175,7 @@ class ExtrasFit:
 
         if self.family in _NOT_JUDGED:
             return intent
-
-        def lora_stays(name: str, weight: float = 1.0) -> bool:
-            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
-
-        def embedding_stays(name: str) -> bool:
-            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+        lora_stays, embedding_stays = self._checks(policy, evidence)
 
         def prose(text: str) -> str:
             return _without_tags(text, lora_stays, embedding_stays)
@@ -205,6 +207,24 @@ class ExtrasFit:
             ),
         )
         return intent if changed == intent else changed
+
+    def filter_text(self, text: str, policy: ModelPolicy, evidence: LoraEvidenceContext) -> str:
+        """``apply`` for one finished prompt: a re-work has recorded words, not a PromptPack intent."""
+
+        if self.family in _NOT_JUDGED:
+            return text
+        return _without_tags(text, *self._checks(policy, evidence))
+
+    def _checks(
+        self, policy: ModelPolicy, evidence: LoraEvidenceContext
+    ) -> tuple[Callable[..., bool], Callable[[str], bool]]:
+        def lora_stays(name: str, weight: float = 1.0) -> bool:
+            return self._stays(LORA, name, self._lora_reason(name, weight, policy, evidence))
+
+        def embedding_stays(name: str) -> bool:
+            return self._stays(EMBEDDING, name, self._embedding_reason(name))
+
+        return lora_stays, embedding_stays
 
     def note_adapted(
         self, before: PackPromptIntent, after: PackPromptIntent, operations: Iterable[Any]

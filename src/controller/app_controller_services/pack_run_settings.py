@@ -147,12 +147,26 @@ def run_extras_fit(context: RunContext, model: str) -> ExtrasFit | None:
 
     if not model:
         return None
-    recipe = resolve_recipes(context.recipes, [model])[model]
-    facts = model_facts(context.recipes, model, recipe)
-    family = known_family(facts, recipe)
+    family, flux_variant = _fit_family(context, model)
     if not needs_extras_fit([family]):
         return None
-    return ExtrasFit(family, facts.flux_variant)
+    return ExtrasFit(family, flux_variant)
+
+
+def switched_extras_fit(context: RunContext, recorded: str, model: str) -> ExtrasFit | None:
+    """One job moved from the ``recorded`` checkpoint to ``model``: a batch that holds both models."""
+
+    if not model or same_model(recorded, model):
+        return None
+    family, flux_variant = _fit_family(context, model)
+    old = _fit_family(context, recorded)[0] if recorded else family
+    return ExtrasFit(family, flux_variant) if needs_extras_fit([old, family]) else None
+
+
+def _fit_family(context: RunContext, model: str) -> tuple[str, str]:
+    recipe = resolve_recipes(context.recipes, [model])[model]
+    facts = model_facts(context.recipes, model, recipe)
+    return known_family(facts, recipe), facts.flux_variant
 
 
 def _policy_family(model: str) -> str:

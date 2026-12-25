@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from src.utils.atomic_io import atomic_write_json
+from src.video.cut_sound import SoundSpan, clip_spans, span_for
 from src.video.sequence_ledger import (
     BASIS_DECODED,
     BASIS_NATIVE,
@@ -38,7 +39,7 @@ MAX_FPS: Final = 120
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 MANIFEST_KEYS: Final = frozenset(
-    {"schema", "fps", "width", "height", "frames", "ranges", "lead_in_frames", "job_id"}
+    {"schema", "fps", "width", "height", "frames", "ranges", "lead_in_frames", "job_id", "sound"}
 )
 FRAME_KEYS: Final = frozenset({"path", "sha256"})
 RANGE_KEYS: Final = frozenset({"owner", "start", "end", "basis", "trimmed"})
@@ -135,6 +136,8 @@ class CutManifest:
     #: How many leading frames are the lead-in carried from a parent cut (0 for a root cut).
     lead_in_frames: int
     job_id: str | None
+    #: SOUND-REST: which frames carry a clip's own sound; written only when some do.
+    sound: tuple[SoundSpan, ...] = ()
 
     def validate(self) -> list[str]:
         errors: list[str] = []
@@ -180,6 +183,7 @@ class CutManifest:
             "job_id": self.job_id,
             "frames": [frame.to_dict() for frame in self.frames],
             "ranges": [cut_range.to_dict() for cut_range in self.ranges],
+            **({"sound": [span.to_dict() for span in self.sound]} if self.sound else {}),
         }
 
     @classmethod
@@ -205,7 +209,12 @@ class CutManifest:
                 ranges=tuple(CutRange.from_dict(item) for item in ranges),
                 lead_in_frames=_int("manifest", "lead_in_frames", data.get("lead_in_frames", 0)),
                 job_id=None if job_id is None else str(job_id),
+                sound=tuple(SoundSpan.from_dict(item) for item in data.get("sound") or ()),
             )
+        except (TypeError, ValueError) as exc:
+            if isinstance(exc, CutManifestError):
+                raise
+            raise CutManifestError(f"the cut manifest is malformed: {exc}") from exc
         except KeyError as exc:
             raise CutManifestError(f"the cut manifest is missing {exc}") from exc
 
@@ -242,6 +251,7 @@ class CutManifest:
             ranges=kept,
             lead_in_frames=min(self.lead_in_frames, count),
             job_id=self.job_id,
+            sound=clip_spans(self.sound, count),
         )
 
 
@@ -354,6 +364,7 @@ def take_manifest(
     *,
     lead_in: CutManifest | None,
     segments: Sequence[tuple[str, Sequence[FileRecord], int, str]],
+    clips: Sequence[FileRecord | None] = (),
     fps: int,
     width: int,
     height: int,
@@ -361,7 +372,7 @@ def take_manifest(
 ) -> CutManifest:
     """Append each segment's kept frames (its overlap dropped) to the lead-in as one range.
 
-    ``segments`` are ``(owner, frames, overlap_frames, basis)``. The first ``overlap_frames`` of a segment's frames
+    ``clips`` are the segments' encoded clips, for their sound. ``segments`` are ``(owner, frames, overlap_frames, basis)``. The first ``overlap_frames`` of a segment's frames
     repeat the frame before them and are not part of the cut; the range records them as ``trimmed``.
     """
 
@@ -373,7 +384,8 @@ def take_manifest(
     frames: list[CutFrame] = list(lead_in.frames) if lead_in is not None else []
     ranges: list[CutRange] = list(lead_in.ranges) if lead_in is not None else []
     lead_in_count = len(frames)
-    for owner, records, overlap, basis in segments:
+    sound = list(lead_in.sound) if lead_in is not None else []
+    for number, (owner, records, overlap, basis) in enumerate(segments):
         if not 0 <= overlap < len(records):
             raise CutManifestError(
                 f"segment {owner!r} has {len(records)} frame(s) and cannot drop an overlap of {overlap}"
@@ -383,6 +395,12 @@ def take_manifest(
             CutFrame(path=record.path, sha256=record.sha256) for record in records[overlap:]
         )
         ranges.append(CutRange(owner, start, len(frames) - 1, basis, overlap))
+        clip = clips[number] if clips else None
+        if clip is not None:
+            span = span_for(
+                clip.path, clip.sha256, start=start, count=len(frames) - start, offset=overlap
+            )
+            sound.extend([] if span is None else [span])
     manifest = CutManifest(
         fps=fps,
         width=width,
@@ -391,6 +409,7 @@ def take_manifest(
         ranges=tuple(ranges),
         lead_in_frames=lead_in_count,
         job_id=job_id,
+        sound=tuple(sound),
     )
     errors = manifest.validate()
     if errors:

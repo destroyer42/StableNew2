@@ -535,3 +535,19 @@ def test_the_refusal_reaches_a_phone_pack_run_and_leaves_the_pc_preview_empty(
         return
     with pytest.raises(OperationNotSupportedError, match="why not"):
         preview_failed(request, error)
+
+
+@pytest.mark.parametrize("setting", ["webui", "comfyui"])
+def test_a_forge_klein_name_keeps_negative_words_only_where_comfyui_runs_it(
+    settings: dict, klein_files: dict[str, Path], tmp_path: Path, setting: str
+) -> None:
+    """KLEIN-FORGE-NAME-NEGATIVE: ComfyUI takes a negative prompt; Forge's Klein does not."""
+
+    settings["image_backend_default"] = setting
+    pack = {
+        "txt2img": {"model": KLEIN, "width": 1024, "height": 1024, "negative_prompt": "thick fog"}
+    }
+    (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
+
+    assert record.base_model == (KLEIN_COMFY if setting == "comfyui" else KLEIN)
+    assert ("thick fog" in record.negative_prompt) is (setting == "comfyui")

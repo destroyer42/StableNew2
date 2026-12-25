@@ -24,6 +24,7 @@ def stamp_prompt_steps(
     from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
     from src.image_backends.comfy_sdxl_img2img import ADETAILER, SDXL_COMFY_CHAINS
     from src.image_backends.comfy_sdxl_profile import is_sdxl_comfy_selection
+    from src.image_backends.comfy_zimage_profile import is_zimage_comfy_selection
 
     stamped = {key: value for key, value in metadata.items() if key != PROMPT_STEPS_KEY}
     if (
@@ -33,6 +34,7 @@ def stamp_prompt_steps(
         and resolve_image_backend_id(backend_options) == COMFY_IMAGE_BACKEND_ID
         and not is_klein_comfy_selection(backend_options, model_name)
         and not is_ideogram46_selection(backend_options, model_name)
+        and not is_zimage_comfy_selection(backend_options, model_name)
         and is_sdxl_comfy_selection(backend_options, model_name)
     ):
         stamped[PROMPT_STEPS_KEY] = PROMPT_STEPS_VERSION

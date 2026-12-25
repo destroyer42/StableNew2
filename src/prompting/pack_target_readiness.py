@@ -23,6 +23,7 @@ from src.image_backends.comfy_klein_profile import (
     KleinComfyProfileError,
     check_klein_comfy_negative,
 )
+from src.image_backends.comfy_zimage_profile import ZImageComfyProfile
 from src.image_backends.exact_model_profile import profile_prompt_refusal
 from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
 from src.image_backends.frozen_negative import policy_at_saved_steps
@@ -266,6 +267,15 @@ def assess_pack_readiness(
         )
         refusals.extend(problem.message for problem in assessment.problems)
         if width is not None and height is not None:
+            if isinstance(profile, ZImageComfyProfile):
+                size = zimage_size_swap(profile.forge, width, height)
+                if (
+                    size is not None
+                ):  # refused with the size to use instead, as for Klein on ComfyUI
+                    refusals.append(
+                        f"size {width}x{height} is not supported; the nearest is {size[0]}x{size[1]}"
+                    )
+                    size_offer = ((width, height), size)
             if any(problem.code == GEOMETRY_UNSUPPORTED for problem in assessment.problems):
                 size_offer = _size_offer(policy, width, height)
 
