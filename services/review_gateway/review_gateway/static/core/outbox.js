@@ -30,12 +30,21 @@ export function decisionOf(entry) {
   return decision;
 }
 
+// FAVOURITES-LOST-STARS: a Keep that says nothing about the star (``favorite`` false) leaves the one the item has; only
+// UNSTAR takes it off. Without this, a favourite given a lane and then Kept to move on lost its star.
+export const UNSTAR = "unstar";
+export function starred(item) {
+  const decision = item.state === "refused" || item.state === "rejected" ? null : item.decision;
+  return Boolean(decision ? decision.verdict === "keep" && decision.favorite : item.favorite);
+}
+export const starAfter = (item, verdict, favorite) => verdict === "keep" && favorite !== UNSTAR && (Boolean(favorite) || starred(item));
+
 // ``extra``: the REVIEW-LANES members (reasons, note, lane, lists_revision); a member left undefined is not sent.
 export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extra = {}) {
   const entry = {
     library_id: item.library_id,
     sha256: item.sha256,
-    ...decisionOf({ ...extra, verdict, favorite, tags }),
+    ...decisionOf({ ...extra, verdict, favorite: starAfter(item, verdict, favorite), tags }),
     idempotency_key: idempotencyKey(),
     ...(heldUntil ? { held_until: heldUntil } : {}),
   };
@@ -83,6 +92,7 @@ export function amendHeld(idempotency, change) {
   const held = readList(QUEUE_KEY).find((e) => e.idempotency_key === idempotency && e.held_until > Date.now());
   if (!undoable || !held || !undoable.keys.includes(idempotency) || until <= Date.now()) return false;
   const amended = { ...held, ...decisionOf({ ...held, ...change }), held_until: until };
+  if (amended.verdict === "keep" && held.verdict === "keep" && held.favorite) amended.favorite = true; // no chip takes a star off
   for (const name of REVIEW_FIELDS) if (name in change && change[name] === undefined) delete amended[name];
   changeList(QUEUE_KEY, (list) =>
     list.map((e) => (e.idempotency_key === idempotency ? amended : e.held_until ? { ...e, held_until: until } : e)),

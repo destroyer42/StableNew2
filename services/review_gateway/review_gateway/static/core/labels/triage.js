@@ -14,6 +14,7 @@ export const triage =
     "swipe": { "keep": "KEEP", "delete": "DELETE", "favorite": "FAVORITE" },
     "delete_because": "Delete it because of", "delete_for": "Delete: {label}",
     "delete": "Delete", "favorite_button": "★ Favorite", "favorite": "Favorite", "keep": "Keep",
+    "unfavorite_button": "Remove ★", "unfavorite": "Remove favorite", "done_unfavorite": "★ removed",
     "load_failed": "This item could not be loaded.", "decide_unseen": "Decide without seeing it",
     "previous_item": "Previous item", "next_item": "Next item", "position": "{n} / {total}", "info": "More info", "more": "More", "full_size": "See it full size",
     "done_favorite": "★ Favorite", "done_keep": "Kept", "done_delete": "Deleted",

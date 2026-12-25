@@ -13,7 +13,8 @@ A review decision (``clip_decision_job``) has one more: a job that failed or was
 recorded. That job made it when the file's name carries its id **and** the clip lies in the run folder the job recorded.
 A decision that still finds no job says why under ``MISSING_JOB_KEY``.
 
-``plan_job_links`` and ``apply_job_links`` are the one-time backfill for decisions saved before this. They never
+``plan_job_links`` and ``apply_job_links`` are the one-time backfill for decisions saved before this, by the same
+proof (``clip_decision_job``). They never
 rewrite a decision row: one ``review_job_link`` row is appended per proven clip, which ``decision_rates`` reads only
 when no decision row names a job.
 """
@@ -184,7 +185,7 @@ def plan_job_links(records_path: str | Path, *, repository: Any) -> LinkPlan:
         if clip.is_file() and file_sha256(clip) != digest:
             skipped[CHANGED] += 1
             continue
-        job_id = clip_source_job(clip, repository=repository)
+        job_id = clip_decision_job(clip, repository=repository)
         if job_id:
             links.append(JobLink(digest, image_path, job_id))
         else:
