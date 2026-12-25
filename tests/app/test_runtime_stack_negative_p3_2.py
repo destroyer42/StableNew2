@@ -295,18 +295,18 @@ def test_n5_n6_production_construction_and_shutdown_take_no_process_or_cancel_sh
 def test_n6_one_cancel_token_per_claim_created_by_the_runner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import src.queue.single_node_runner as runner_module
+    import src.queue.worker_slot as slot_module  # the runner's slot takes the job and makes its token
     from tests.helpers.njr_factory import make_queue_job
 
     tokens: list[object] = []
-    original = runner_module.CancelToken
+    original = slot_module.CancelToken
 
     def counting_token(*args, **kwargs):
         token = original(*args, **kwargs)
         tokens.append(token)
         return token
 
-    monkeypatch.setattr(runner_module, "CancelToken", counting_token)
+    monkeypatch.setattr(slot_module, "CancelToken", counting_token)
     queue = JobQueue(repository=JobRepository())
     queue.submit(make_queue_job(job_id="n6-a"))
     queue.submit(make_queue_job(job_id="n6-b"))
