@@ -4,9 +4,9 @@ Whole files, split by ``census_weights`` (longest first) over the times in ``pho
 estimates read from job logs and only affect the balance: the files come from the folder, so a new one is run by exactly
 one part with nothing to list. Prints one path per line. Standard library only.
 
-PHONE-E2E-STEADY: the files in ``UNSTEADY`` have failed without a real phone fault. ``--without-unsteady`` leaves them
-out; ``validation_plan.py`` (``phone_unsteady``) says when, so they run nightly and on pull requests that change the
-phone's own files. Take a file off the list once it has stayed green.
+PHONE-E2E-STEADY: the files in ``UNSTEADY`` are those that fail without a real phone fault. ``--without-unsteady``
+leaves them out; ``validation_plan.py`` (``phone_unsteady``) says when, so they run nightly and on pull requests that
+change the phone's own files. List a file only while it fails that way; the list is empty now.
 """
 
 from __future__ import annotations
@@ -19,12 +19,7 @@ import census_weights
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = "tests/phone_e2e"
 TIMINGS = "tools/ci/phone_e2e_timings.json"
-UNSTEADY = (
-    # Service worker updates depend on the browser's own timing.
-    f"{FOLDER}/test_installable.py",
-    # Compared with saved pictures: the runner's fonts and browser can change them.
-    f"{FOLDER}/test_screens.py",
-)
+UNSTEADY: tuple[str, ...] = ()
 
 
 def test_files(root: Path = ROOT) -> list[str]:
