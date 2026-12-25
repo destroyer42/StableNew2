@@ -51,6 +51,7 @@ from src.image_backends.diffusers_readiness import (
     check_installation,
     query_gpu_memory,
 )
+from src.image_backends.ideogram4_block_card import BLOCKED_CODE, BLOCKED_MESSAGE, blocked_entries
 from src.image_backends.ideogram4_caption import CaptionError, CaptionResolution, resolve_caption
 from src.image_backends.image_backend_types import (
     DIFFUSERS_IMAGE_BACKEND_ID,
@@ -595,6 +596,10 @@ class DiffusersImageBackend:
             raise Ideogram4ExecutionError(
                 "failed", "The Ideogram 4 model process returned the wrong number of images"
             )
+        # The block card is not a picture: it is never saved; a job with nothing else fails with that reason.
+        blocked = blocked_entries(job_dir, images)
+        if len(blocked) == len(images):
+            raise Ideogram4ExecutionError(BLOCKED_CODE, BLOCKED_MESSAGE)
         output_dir = Path(request.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         manifest_dir = output_dir / "manifests"
@@ -646,6 +651,9 @@ class DiffusersImageBackend:
             },
         }
         saved: list[Path] = []
+        kept_seeds: list[int] = []
+        if blocked:
+            common["ideogram4"]["blocked_seeds"] = [plan.seeds[index] for index in sorted(blocked)]
         manifests: list[tuple[Path, dict[str, Any]]] = []
         for index, (entry, seed) in enumerate(zip(images, plan.seeds, strict=True)):
             source = job_dir / str(entry.get("file") or "")
@@ -657,6 +665,8 @@ class DiffusersImageBackend:
                 raise Ideogram4ExecutionError(
                     "failed", "The Ideogram 4 model process returned an unexpected image entry"
                 )
+            if index in blocked:
+                continue
             name = (
                 base_name
                 if len(images) == 1
@@ -678,6 +688,7 @@ class DiffusersImageBackend:
             }
             self._save_png(source, target, run_dir, metadata, request)
             saved.append(target)
+            kept_seeds.append(seed)
             manifest_path = manifest_dir / f"{target.stem}.json"
             metadata["artifact"] = artifact_manifest_payload(
                 stage="txt2img",
@@ -689,8 +700,8 @@ class DiffusersImageBackend:
             metadata.update(
                 expected_images=len(plan.seeds),
                 returned_images=len(images),
-                saved_images=len(images),
-                partial_success=False,
+                saved_images=len(images) - len(blocked),
+                partial_success=bool(blocked),
             )
             manifests.append((manifest_path, metadata))
         manifest_dir.mkdir(parents=True, exist_ok=True)
@@ -703,13 +714,13 @@ class DiffusersImageBackend:
             "path": str(primary),
             "output_path": str(primary),
             "all_paths": [str(path) for path in saved],
-            "seed": plan.seeds[0],
-            "actual_seed": plan.seeds[0],
+            "seed": kept_seeds[0],
+            "actual_seed": kept_seeds[0],
             "manifest_path": str(manifests[0][0]),
             "expected_images": len(plan.seeds),
             "returned_images": len(images),
             "saved_images": len(saved),
-            "partial_success": False,
+            "partial_success": bool(blocked),
         }
         return ImageExecutionResult.from_stage_result(
             backend_id=self.backend_id,
