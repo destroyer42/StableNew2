@@ -117,7 +117,7 @@ def test_sdxl_keeps_forge(setting: str, stage: str, options: dict[str, Any] | No
 
 @pytest.mark.parametrize(("action", "category"), [(row[0], row[1]) for row in GUIDED[1:]])
 def test_a_guided_repair_of_a_comfyui_picture_stays_on_comfyui(
-    setting: str, picture: Path, action: Action, category: Category
+    setting: str, picture: Path, comfy_detectors: None, action: Action, category: Category
 ) -> None:
     """Judged on the picture's own engine, though the connected WebUI (which lists the detectors) is Forge."""
 
