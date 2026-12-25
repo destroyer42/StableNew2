@@ -26,7 +26,9 @@ ENDED = (
 )
 
 
-def add(db: sqlite3.Connection, jobs: list[dict[str, Any]], at: str) -> tuple[int, list[tuple[str, str]]]:
+def add(
+    db: sqlite3.Connection, jobs: list[dict[str, Any]], at: str
+) -> tuple[int, list[tuple[str, str]]]:
     """Keep these ends; the first word on a job stays. Returns how many were new and the items they are about."""
 
     new = []

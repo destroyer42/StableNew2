@@ -40,11 +40,11 @@ from src.review.review_lanes import (
     DELETED_LANE_ITEMS,
     DONE,
     FINISHED_FOR,
+    WAITING,
     LaneEntry,
     LaneIndex,
     lane_state,
     media_of,
-    WAITING,
 )
 from src.review.review_lists import (
     DELETE,

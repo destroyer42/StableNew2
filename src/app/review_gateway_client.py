@@ -33,7 +33,6 @@ from src.app.review_gateway_protocol import (
     item_sources,
     item_withdrawal,
     parse_json,
-    rework_ends,
 )
 from src.app.review_gateway_store import GatewaySettings
 
@@ -417,10 +416,10 @@ class GatewayClient:
         self._require(response, 200, 201)
         return True
 
-    def send_rework_ends(self, ends: Mapping[str, Mapping[str, str]]) -> bool:
+    def send_rework_ends(self, payload: Mapping[str, Any]) -> bool:
         """REWORK-FAILED-STUCK: these rework jobs failed or were cancelled; ``False`` when it was not accepted."""
 
-        response = self._post("rework_ends", rework_ends(ends))
+        response = self._post("rework_ends", payload)
         if response.status in (404, 422):
             return False
         self._require(response, 200, 201)

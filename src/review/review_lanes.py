@@ -431,7 +431,11 @@ class LaneIndex:
             " WHERE digest = ? AND at >= ? ORDER BY at DESC, job_id DESC LIMIT 1",
             (digest, since),
         )
-        return {name: str(rows[0][name]) for name in ("outcome", "reason") if rows[0][name]} if rows else None
+        return (
+            {name: str(rows[0][name]) for name in ("outcome", "reason") if rows[0][name]}
+            if rows
+            else None
+        )
 
     def jobs_since(self, digest: str, since: str) -> list[str]:
         """The item's jobs since then, without those that failed or were cancelled."""

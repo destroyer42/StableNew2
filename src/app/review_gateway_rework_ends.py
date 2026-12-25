@@ -11,11 +11,12 @@ The end is a note, never a decision. Runs on the sync worker thread.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Callable, Mapping
 from threading import Event
 from typing import Any
 
-from src.app.review_gateway_protocol import MAX_REWORK_REASON, scrub_text
+from src.app.review_gateway_protocol import SCHEMA_VERSION, scrub_text
 from src.queue.failure_triage import triage_failure
 from src.queue.job_model import JobStatus
 from src.review.review_lanes import LaneIndex
@@ -25,6 +26,8 @@ log = logging.getLogger(__name__)
 
 #: Ends sent in one request, and failed jobs read in full in one cycle.
 BATCH = 200
+#: The longest reason the gateway takes.
+MAX_REASON = 120
 
 
 class ReworkEnds:
@@ -39,13 +42,14 @@ class ReworkEnds:
     def step(self, client: Any, cancel: Event | None = None) -> None:
         try:
             self._look()
-        except Exception as error:  # noqa: BLE001 - looked at again in the next cycle; the sync goes on
+        except (sqlite3.Error, OSError, LookupError, RuntimeError, ValueError) as error:
+            # Looked at again in the next cycle; the sync goes on.
             log.warning("The ended reworks could not be read (%s)", type(error).__name__)
         if self._refused or REWORK_ENDED not in client.features:
             return
         while self._unsent and not (cancel is not None and cancel.is_set()):
             some = dict(list(self._unsent.items())[:BATCH])
-            if not client.send_rework_ends(some):
+            if not client.send_rework_ends(rework_ends(some)):
                 self._refused = True  # asked again after a restart
                 log.warning("The review gateway refused the ended reworks")
                 return
@@ -78,6 +82,16 @@ class ReworkEnds:
             self._unsent.update(ends)
 
 
+def rework_ends(ends: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
+    """The request for ``{job id: {outcome, reason?}}``."""
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "rework_ends",
+        "jobs": [{"job_id": job_id, "end": dict(end)} for job_id, end in ends.items()],
+    }
+
+
 def _failed(entry: Any) -> dict[str, str]:
     """The failure in the words the PC's Batches uses, never the raw error (it can hold paths)."""
 
@@ -86,8 +100,8 @@ def _failed(entry: Any) -> dict[str, str]:
         envelope=entry.error_envelope,
         result=entry.result if isinstance(entry.result, Mapping) else None,
     )
-    reason = scrub_text(triage.label, MAX_REWORK_REASON)
+    reason = scrub_text(triage.label, MAX_REASON)
     return {"outcome": "failed", **({"reason": reason} if reason else {})}
 
 
-__all__ = ["ReworkEnds"]
+__all__ = ["ReworkEnds", "rework_ends"]

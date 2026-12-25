@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
+from src.gui.view_contracts.review_rework_end import ended_note, latest_rework
 from src.queue.job_model import JobStatus
 from src.review.archive import (
     ALREADY_ARCHIVED,
@@ -323,26 +324,6 @@ def _held_lane(index: EvidenceIndex, path: Path, digest: str) -> Mapping[str, An
     return lane if held else None
 
 
-def rework_end_text(end: Mapping[str, str]) -> str:
-    """The words for a re-work that ended without a result (``{outcome, reason?}``)."""
-
-    if end.get("outcome") == "cancelled":
-        return "re-work cancelled"
-    reason = end.get("reason") or ""
-    return f"re-work failed: {reason}" if reason else "re-work failed"
-
-
-def _latest_rework(facts: ItemFacts) -> ReviewChild | None:
-    """The newest job made from the image since its last decision."""
-
-    since = [
-        child
-        for child in facts.children
-        if facts.decided_at is None or child.created_at > facts.decided_at
-    ]
-    return max(since, key=lambda child: child.created_at, default=None)
-
-
 def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
     """The state of an image from its recorded decision and the jobs that name it as their source."""
 
@@ -358,7 +339,7 @@ def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
     if disposition in ("", "rework") and any(child.active for child in facts.children):
         return ItemState.REWORK_QUEUED
     if disposition == "rework":
-        latest = _latest_rework(facts)
+        latest = latest_rework(facts)
         if latest is not None and latest.status is JobStatus.FAILED:
             return ItemState.REWORK_FAILED
         if latest is not None and latest.status is JobStatus.CANCELLED:
@@ -818,18 +799,11 @@ class ReviewWorkspaceSession:
             return ""
         return f" · {self._lane_label(str(facts.hold.get('id') or ''))} · {NOT_DECIDED}"
 
-    def _ended_text(self, facts: ItemFacts, state: ItemState) -> str:
-        """Why an undecided image's re-work brought nothing back; nothing while one is queued or it is decided."""
-
-        latest = _latest_rework(facts) if state in UNDECIDED and facts.loaded else None
-        if latest is None or facts.identity == IDENTITY_CHANGED:
+    @staticmethod
+    def _ended_text(facts: ItemFacts, state: ItemState) -> str:
+        if not facts.loaded or state not in UNDECIDED or state is ItemState.CHANGED:
             return ""
-        if state in REWORK_ENDED:
-            return f" · {NOT_DECIDED}{': ' + latest.failure if latest.failure else ''}"
-        if not latest.verified or latest.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
-            return ""
-        end = {"outcome": latest.status.value, "reason": latest.failure}
-        return f" · {rework_end_text(end)}"
+        return ended_note(facts, NOT_DECIDED, marked=state in REWORK_ENDED)
 
     def archive_line(self, key: str | None) -> str:
         """What to tell the operator about one image's archive: where the file is, why not moved, other copies."""
@@ -1505,7 +1479,6 @@ __all__ = [
     "ReviewWorkspaceSession",
     "STATE_LABELS",
     "UNDECIDED",
-    "rework_end_text",
     "UndoEntry",
     "ViewFilter",
     "WorkspaceFacts",
