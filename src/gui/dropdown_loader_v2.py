@@ -11,6 +11,7 @@ from typing import Any
 from src.api.webui_resource_service import CANONICAL_WEBUI_RESOURCE_KEYS, normalize_resource_map
 from src.assets.hidden_checkpoints import visible_checkpoints
 from src.utils.config import ConfigManager
+from src.utils.picker_order import in_picker_order
 from src.utils.webui_resource_names import normalize_vae_config_value, strip_webui_resource_suffix
 
 
@@ -208,7 +209,7 @@ class DropdownLoader:
             return
         new_values = self._combo_options(values or [], resource_key)
         try:
-            combo["values"] = new_values
+            combo["values"] = tuple(in_picker_order(new_values))
         except Exception:
             return
         current = var.get() if hasattr(var, "get") else ""

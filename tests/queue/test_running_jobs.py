@@ -17,6 +17,7 @@ from src.queue.serial_attempt import CONSENT_KEY, pc_first, worker_of_job
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.queue.stub_runner import StubRunner
 from tests.helpers.njr_factory import make_pipeline_njr, make_queue_job
+from tests.helpers.two_workers import mac_job, run_on_mac
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ def test_old_and_new_readers_agree_at_every_step_of_a_job(queue: JobQueue, mac: 
 
 
 def test_two_running_rows_list_the_pc_first(queue: JobQueue) -> None:
-    _on_mac(_run(queue, "mac"))
+    run_on_mac(queue, mac_job("mac"))
     _run(queue, "pc")
     service = JobService(queue, runner=StubRunner(queue))
     assert _ids(queue.running_jobs()) == _ids(service.running_jobs()) == ["pc", "mac"]
@@ -108,7 +109,7 @@ def test_two_running_rows_list_the_pc_first(queue: JobQueue) -> None:
 def test_a_cancel_by_id_leaves_the_other_job_alone(
     queue: JobQueue, named: str | None, stays: str
 ) -> None:
-    _on_mac(_run(queue, "mac"))
+    run_on_mac(queue, mac_job("mac"))
     _run(queue, "pc")
     service = JobService(queue, runner=StubRunner(queue))
     cancelled = service.cancel_current(job_id=named)

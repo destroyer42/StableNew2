@@ -18,7 +18,8 @@ KEEPS_NEEDED = 50
 KEEPS_EARLY = 25
 #: The tools a row can be made with. A second edit tool is one more line here and in ``picture_jobs.BUILDERS``.
 KLEIN = "klein_edit"
-TOOL_LABELS = {KLEIN: "Klein edit"}
+QWEN = "qwen_edit"
+TOOL_LABELS = {KLEIN: "Klein edit", QWEN: "Qwen edit"}
 
 OFF = "off"
 LEFT = "left"

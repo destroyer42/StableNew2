@@ -22,6 +22,7 @@ from src.image_backends.image_backend_types import new_job_image_backend_id
 from src.image_backends.model_policy import ModelPolicy
 from src.prompting.pack_model_fit import MARK_CANNOT_RUN, PackFit, left_out_text, sort_key
 from src.prompting.pack_target_readiness import job_negatives
+from src.utils.picker_order import in_picker_order, picker_key
 from src.utils.prompt_packs import PromptPackInfo
 
 logger = logging.getLogger(__name__)
@@ -94,9 +95,11 @@ class SidebarPackFit:
                 key=lambda name: (
                     (0, *sort_key(self.fits[name], name))
                     if name in self.fits
-                    else (1, 0, name.casefold())
+                    else (1, 0, picker_key(name))
                 )
             )
+        else:
+            names = in_picker_order(names)
         self._names = names
         return list(names)
 

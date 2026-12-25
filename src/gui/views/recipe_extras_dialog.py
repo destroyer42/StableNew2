@@ -26,7 +26,7 @@ class RecipeExtrasDialog(tk.Toplevel):
     ) -> None:
         super().__init__(parent, **kwargs)
         self._on_save = on_save
-        self.title(f"Recipe text and LoRAs - {edit.model}")
+        self.title(f"Recipe text and LoRAs - {edit.title or edit.model}")
         self.minsize(560, 560)
         body = ttk.Frame(self, padding=10)
         body.pack(fill="both", expand=True)

@@ -12,6 +12,7 @@ from src.controller.content_visibility_resolver import ContentVisibilityResolver
 from src.gui.review_batch_dialog import ReviewBatchDialog
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.review.correction_advice import GuidedReprocess
+from src.utils.picker_order import in_picker_order
 
 
 class GuidedReprocessDialog(tk.Toplevel):
@@ -51,7 +52,10 @@ class GuidedReprocessDialog(tk.Toplevel):
         if detectors:
             ttk.Label(body, text="Detector").pack(anchor="w", pady=(6, 0))
             chooser = ttk.Combobox(
-                body, textvariable=self.detector, values=detectors, state="readonly"
+                body,
+                textvariable=self.detector,
+                values=in_picker_order(detectors),
+                state="readonly",
             )
             chooser.pack(fill="x")
             self.detector.trace_add("write", self._edited)

@@ -150,6 +150,11 @@ def test_preview_submits_nothing(storyboard_tab, fake_service):
     assert storyboard_tab.status_var.get().endswith("Nothing was queued.")
 
 
+def test_one_row_queues_one_take_in_the_singular(storyboard_tab):
+    _continue_from(storyboard_tab, "t1b", index=13, rows=["a"])
+    assert storyboard_tab.queue_button.cget("text") == "Queue 1 take"
+
+
 def test_queue_parallel_sends_one_request(storyboard_tab, fake_service):
     _continue_from(storyboard_tab, "t1b", index=13, rows=["a", "b", "c"])
     assert storyboard_tab.queue_button.cget("text") == "Queue 3 takes"

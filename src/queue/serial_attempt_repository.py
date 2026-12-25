@@ -15,6 +15,8 @@ from src.queue.serial_attempt import (
     CHOICE_KEY,
     CONSENT_KEY,
     IMAGE_TARGET,
+    MAC_TARGETS,
+    UNREADABLE,
     AttemptAcknowledgement,
     AttemptConflict,
     AttemptIdentity,
@@ -124,12 +126,48 @@ def guard_attempt_write(
         raise AttemptConflict("Attempt-owned row requires fenced reconciliation")
 
 
-def guard_serial_claim(connection: sqlite3.Connection, job_id: str) -> None:
-    rows = connection.execute(
-        "SELECT execution_metadata FROM jobs WHERE status = 'running' AND job_id != ?", (job_id,)
-    )
-    if any(has_serial_attempt(row["execution_metadata"]) for row in rows):
-        raise AttemptConflict("Serial attempt still owns the render slot")
+def _snapshot_worker(row: sqlite3.Row) -> str:
+    """The worker the stored job names. A job that names none is this PC's, but only when its text can be read."""
+    try:
+        job = json.loads(row["njr_snapshot"])["normalized_job"]
+        provenance = job.get("provenance")
+        metadata = provenance.get("metadata") if provenance is not None else None
+        chosen = read_choice(metadata, row["job_id"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return UNREADABLE
+    if chosen == UNREADABLE or (metadata is not None and not isinstance(metadata, dict)):
+        return UNREADABLE
+    if chosen:
+        return "mac"
+    # A mark in a place where nobody looks for it is damage, not a job of this PC.
+    return UNREADABLE if _names_worker(row["njr_snapshot"]) else "local"
+
+
+def _row_worker(row: sqlite3.Row) -> str:
+    """``local``, ``mac`` or ``UNREADABLE`` for a stored row. Both Mac routes are the one Mac."""
+    named = _snapshot_worker(row)
+    if named == UNREADABLE or not has_serial_attempt(row["execution_metadata"]):
+        return named
+    try:
+        target = _read(row).identity.target_id
+    except (AttributeError, KeyError, TypeError, ValueError, AttemptConflict):
+        return UNREADABLE
+    # An attempt is only ever another computer's, also for an offline fixture whose job names no worker.
+    return "mac" if target in MAC_TARGETS else UNREADABLE
+
+
+def _guard_worker_free(connection: sqlite3.Connection, job_id: str, worker: str) -> None:
+    """At most one running row per worker. A row whose worker cannot be read counts for both."""
+    for row in connection.execute(
+        "SELECT * FROM jobs WHERE status = 'running' AND job_id != ?", (job_id,)
+    ):
+        if UNREADABLE in (worker, other := _row_worker(row)) or worker == other:
+            raise AttemptConflict(f"Another job owns the render slot: {row['job_id']}")
+
+
+def guard_serial_claim(connection: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """Inside the transaction that writes RUNNING, so no other connection can claim between check and write."""
+    _guard_worker_free(connection, row["job_id"], _row_worker(row))
 
 
 def _row(connection: sqlite3.Connection, job_id: str) -> sqlite3.Row:
@@ -233,11 +271,10 @@ def begin_attempt(repository: JobRepository, identity: AttemptIdentity) -> Seria
         _guard_target(row, identity)
         if has_serial_attempt(row["execution_metadata"]):
             raise AttemptConflict("Job already owns an attempt; reconcile it")
-        if (
-            connection.execute("SELECT COUNT(*) FROM jobs WHERE status = 'running'").fetchone()[0]
-            != 1
-        ):
-            raise AttemptConflict("Another job owns the render slot")
+        target = identity.target_id
+        _guard_worker_free(
+            connection, identity.job_id, "mac" if target in MAC_TARGETS else UNREADABLE
+        )
         attempt = SerialAttempt(identity)
         fence_writer(connection)
         _write(connection, row, attempt)

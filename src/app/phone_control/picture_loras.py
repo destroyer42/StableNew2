@@ -16,12 +16,14 @@ import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from operator import itemgetter
 from typing import Any, Final
 
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
 from src.image_backends.forge_klein_lora import LoraTag, extract_lora_tags
 from src.utils import review_gateway_flags as gateway_flags
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -165,6 +167,13 @@ def loras_body(
         body["not_listed"] = len(visible) - len(names)
         for group in groups:
             group["fits"] = [place for place in group["fits"] if place < len(names)]
+    # Cut first, as listed; then the names in the pickers' order, and each group's places moved with them.
+    order = in_picker_order(range(len(names)), key=names.__getitem__)
+    moved = {old: new for new, old in enumerate(order)}
+    body["loras"] = [names[place] for place in order]
+    for group in groups:
+        group["fits"] = sorted(moved[place] for place in group["fits"])
+    body["checkpoints"] = in_picker_order(checkpoints, key=itemgetter("name"))
     return body, truncated
 
 

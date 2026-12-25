@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping
+from operator import itemgetter
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -22,6 +23,7 @@ from src.app.site_media_files import SiteOutputError
 from src.controller.masked_edit_service import MaskEditSettings
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +73,10 @@ def _label(name: str) -> str:
 
 def section(context: ControlContext) -> Section:
     models = usable_models(context.host)
-    listed = [{"id": key, "label": _label(name)} for key, name in models.items()]
+    listed = in_picker_order(
+        [{"id": key, "label": _label(name)} for key, name in models.items()],
+        key=itemgetter("label"),
+    )
     why = "" if models else NO_MODEL
     return Section(FEATURE, {"available": bool(models), "why": why, "models": listed})
 
@@ -87,7 +92,10 @@ def form(models: Mapping[str, str], checkpoint: str) -> dict[str, Any]:
             "checkpoint",
             "Model",
             "choice",
-            choices=[choice_entry(key, _label(name)) for key, name in models.items()],
+            choices=in_picker_order(
+                [choice_entry(key, _label(name)) for key, name in models.items()],
+                key=itemgetter("label"),
+            ),
             default=checkpoint,
         ),
         entry(

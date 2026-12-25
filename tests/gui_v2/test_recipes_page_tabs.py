@@ -21,6 +21,7 @@ from src.generation_profiles.identity import ModelIdentityResolver
 from src.gui.view_contracts.background_work import BackgroundWorkRunner
 from src.gui.views.image_recipes_tab_v2 import EMPTY_TEXT
 from src.gui.views.recipes_page_v2 import CLIPS, EMPTY_CLIPS_TEXT, IMAGES, RecipesPageFrameV2
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 
 pytestmark = pytest.mark.gui
 
@@ -380,6 +381,30 @@ def test_text_and_loras_are_saved_through_the_dialog(env) -> None:
     assert (now.name, now.revision, now.extras.positive) == ("Portrait glow", 2, "glow")
     assert now.settings == made.settings
     assert env.service.recipe_in_use(MODEL) is None  # saving does not make it the favorite
+
+
+def test_a_recipe_of_an_exact_model_is_renamed_and_edited_and_shows_its_title(env) -> None:
+    """Its profile holds a title ("FLUX.2 Klein 4B FP8"), which no model lookup knows."""
+
+    model = KLEIN_PROFILE_V1.transformer.filename
+    made = env.service.save_custom("Exact", model, {}, extras=RecipeExtras("glow"), select=False)
+    page = env.page()
+    page.images.select_recipe(made.profile_id)
+    env.answer = "Exact two"
+    page.images.rename()
+    env.settle()
+    now = env.stored(made.profile_id)
+    assert (now.name, now.revision, now.model) == ("Exact two", 2, made.model)
+
+    page.images.edit_extras()
+    env.settle()
+    edit = env.dialog.edit
+    assert edit.title == made.model.display_name != edit.model
+    assert env.service.resolve(edit.model).identity == made.model
+    env.dialog.save("Exact two", RecipeExtras("rain"))
+    env.settle()
+    now = env.stored(made.profile_id)
+    assert (now.revision, now.extras.positive, now.model) == (3, "rain", made.model)
 
 
 def test_the_dialog_keeps_what_was_typed_when_the_recipe_changed_meanwhile(env) -> None:

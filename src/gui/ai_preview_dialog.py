@@ -22,6 +22,7 @@ from src.ai_assist.contracts import AssistOutcome
 from src.ai_assist.remote_preview import MODEL_LABELS, REMOTE_PREVIEW_LABEL, RemoteApproval
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui_v2.ai_suggestion_view import preview_status_text
+from src.utils.picker_order import in_picker_order
 
 
 class AiPreviewDialog(tk.Toplevel):
@@ -167,7 +168,7 @@ class AiPreviewDialog(tk.Toplevel):
         choices = {MODEL_LABELS[item.model]: item for item in settings.approvals}
         if choices != self._remote_choices:
             self._remote_choices = choices
-            self.remote_box.configure(values=tuple(choices))
+            self.remote_box.configure(values=in_picker_order(choices))
         self.remote_model.set(MODEL_LABELS.get(settings.active_model or "", ""))
         selectable = (
             choices
@@ -198,7 +199,7 @@ class AiPreviewDialog(tk.Toplevel):
     def _refresh_models(self) -> None:
         choices = tuple(self._owner.model_choices())
         self._choices = {choice.display_name: choice for choice in choices}
-        self.model_box.configure(values=list(self._choices))
+        self.model_box.configure(values=in_picker_order(self._choices))
         active = next((choice for choice in choices if choice.active), None)
         self.model_var.set(active.display_name if active is not None else "")
         busy = bool(getattr(self._owner, "busy", False))

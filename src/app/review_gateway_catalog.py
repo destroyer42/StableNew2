@@ -18,6 +18,7 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
+from operator import itemgetter
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -38,6 +39,7 @@ from src.app.review_gateway_settings import (
 )
 from src.app.review_gateway_store import SyncLedger
 from src.pipeline.policy_warnings import PolicyWarning
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -180,7 +182,9 @@ class ChoiceCatalog:
         samplers = self.sampler_names()
         body["settings_version"] = SETTINGS_VERSION
         body["actions"] = [descriptors(action, samplers=samplers) for action in SETTINGS]
-        return _fitted(body)
+        fitted = _fitted(body)  # cut first, as listed; then in the pickers' order
+        fitted["models"] = in_picker_order(fitted["models"], key=itemgetter("label"))
+        return fitted
 
 
 def _fitted(body: dict[str, Any]) -> dict[str, Any]:

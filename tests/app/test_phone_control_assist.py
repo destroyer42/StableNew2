@@ -209,7 +209,7 @@ def test_what_next_waits_for_the_worker_then_answers_checked_suggestions_and_que
     assert set(lines) == {"denoise", "cfg", "steps", "sampler", "seed", "prompt_extra"}
     assert "this picture 7" in lines["cfg"] and "from 1 to 15" in lines["cfg"]
     assert "tried 0.55" in lines["denoise"] and "this picture 0.35" in lines["denoise"]
-    assert "one of: Euler a | DPM++ 2M" in lines["sampler"]
+    assert "one of: DPM++ 2M | Euler a" in lines["sampler"]
 
     env.ai.advise(
         ("cfg", "9", "Higher CFG follows the prompt more strongly."),

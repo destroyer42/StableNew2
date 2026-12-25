@@ -20,6 +20,7 @@ from src.image_backends.lora_weight_range import lora_weight_range, lora_weight_
 from src.image_backends.model_policy import ModelPolicy
 from src.utils.lora_keyword_detector import LoRAMetadata
 from src.utils.lora_scanner import LoRAResource, LoRAScanner, get_lora_scanner
+from src.utils.picker_order import in_picker_order
 from src.utils.thread_registry import get_thread_registry
 
 if TYPE_CHECKING:
@@ -201,7 +202,7 @@ class LoRAPickerPanel(ttk.Frame):
             resource = self._resources.get(name)
             if resource and visible_resource(resource, self._content_visibility_mode):
                 visible.append(name)
-        self._visible_loras = sorted(visible)
+        self._visible_loras = in_picker_order(visible)
         self._fitting_loras, hidden = menu_loras(
             [self._resources[name] for name in self._visible_loras],
             self._policy,

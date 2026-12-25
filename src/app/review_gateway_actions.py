@@ -65,6 +65,7 @@ from src.app.review_gateway_protocol import (
     EXTENSION_ACTIONS,
     IN_PROGRESS,
     INVALID_RECORD,
+    MAX_CHOICES,
     MAX_RECEIPT_JOBS,
     MAX_SEEDS,
     MAX_SUMMARY_LINES,
@@ -106,6 +107,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import phone_control_block
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings
 from src.pipeline.reprocess_config import rework_notice_lines
+from src.utils.picker_order import in_picker_order
 
 log = logging.getLogger(__name__)
 
@@ -1241,6 +1243,7 @@ class AppActionCompiler:
             raise ActionRefused("model_unavailable")
         current = str(self._host.image_baseline(path).get("model") or "")
         ordered = sorted(models, key=str.casefold)
+        shown = in_picker_order(ordered[:MAX_CHOICES], key=lambda name: PureWindowsPath(name).name)
         listed = ActionChoices(
             "another_model",
             tuple(
@@ -1249,7 +1252,7 @@ class AppActionCompiler:
                     PureWindowsPath(name).name or name,
                     _same_model(current, name),
                 )
-                for name in ordered
+                for name in shown
             ),
         )
         return listed, {model_choice_id(name): name for name in ordered}, current

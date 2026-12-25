@@ -18,6 +18,8 @@ class RecipeEdit:
     negative_supported: bool = True
     support_lines: tuple[str, ...] = ()
     policy: Any = None
+    #: What a person reads for ``model``, when that is another name (an exact model's title).
+    title: str = ""
 
     @property
     def save_label(self) -> str:

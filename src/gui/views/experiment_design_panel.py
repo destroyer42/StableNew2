@@ -41,6 +41,7 @@ from src.learning.study_eligibility import EligibleStudies, eligible_studies
 from src.promptpacks.paths import resolve_prompt_pack_dir
 from src.utils.embedding_prompt_utils import normalize_embedding_entries, render_embedding_reference
 from src.utils.file_io import read_prompt_pack
+from src.utils.picker_order import in_picker_order
 from src.utils.prompt_packs import discover_packs
 
 
@@ -949,11 +950,10 @@ class ExperimentDesignPanel(ttk.Frame):
         return resolve_prompt_pack_dir()
 
     def _refresh_prompt_pack_choices(self) -> None:
-        self._prompt_pack_paths = {
-            info.name: info.path for info in discover_packs(self._resolve_packs_dir())
-        }
+        packs = discover_packs(self._resolve_packs_dir())
+        self._prompt_pack_paths = {info.name: info.path for info in packs}
         pack_names = list(self._prompt_pack_paths.keys())
-        self.prompt_pack_combo.configure(values=pack_names)
+        self.prompt_pack_combo.configure(values=in_picker_order(pack_names))
 
         current_name = self.prompt_pack_var.get().strip()
         if current_name not in self._prompt_pack_paths:
@@ -1904,6 +1904,7 @@ class ExperimentDesignPanel(ttk.Frame):
         self._update_policy_buttons()
         if self.variable_var.get() == "Model":
             from src.learning.variable_metadata import get_variable_metadata
+
             selected = {name for name, value in self.choice_vars.items() if value.get()}
             self._populate_checklist(get_variable_metadata("Model"))
             for name, value in self.choice_vars.items():
@@ -1911,7 +1912,7 @@ class ExperimentDesignPanel(ttk.Frame):
         elif self.variable_var.get() == "LoRA Strength" and policy.qualified:
             combo = getattr(self, "lora_selector_combo", None)
             if combo is not None:
-                combo.configure(values=capability.lora_candidates)
+                combo.configure(values=in_picker_order(capability.lora_candidates))
 
     def _study_key(self) -> str:
         """The study-type key ``baseline_exclusions`` and the snapshots use for the selected study."""
@@ -2163,18 +2164,16 @@ class ExperimentDesignPanel(ttk.Frame):
         self.checkbox_container.pack(fill="both", expand=True)
         self._bind_checklist_wheel(self.checkbox_container)
 
-        entries = [str(choice) for choice in choices]
-        # Create checkboxes for each choice
-        for choice in entries:
-            internal_choice = self._choice_display_map.get(choice, choice)
+        inner = {str(name): self._choice_display_map.get(str(name), str(name)) for name in choices}
+        for choice in in_picker_order(inner):
             var = tk.BooleanVar(value=False)
             cb = ttk.Checkbutton(self.checkbox_container, text=choice, variable=var)
             cb.pack(anchor="w", pady=2)
             self._bind_checklist_wheel(cb)
-            self.choice_vars[internal_choice] = var
-
-            # Bind checkbox changes to update count
+            self.choice_vars[inner[choice]] = var
             var.trace_add("write", lambda *args: self._update_choice_count())
+        # Drawn by name; ``choice_vars`` keeps the given order, which the variants run in.
+        self.choice_vars = {name: self.choice_vars[name] for name in inner.values()}
 
         # Add count label
         self.choice_count_var = tk.StringVar(value="0 items selected")
@@ -2468,7 +2467,7 @@ class ExperimentDesignPanel(ttk.Frame):
         lora_combo = ttk.Combobox(
             lora_select_frame,
             textvariable=self.lora_selector_var,
-            values=available_loras,
+            values=in_picker_order(available_loras),
             state="readonly",
         )
         lora_combo.pack(fill="x")
@@ -2618,12 +2617,13 @@ class ExperimentDesignPanel(ttk.Frame):
                 button_frame, text="Clear All", command=lambda: self._select_all_lora_choices(False)
             ).pack(side="left")
 
-            # Checkboxes
-            for lora in available_loras:
+            # Drawn by name; ``lora_choice_vars`` keeps the given order, as above.
+            for lora in in_picker_order(available_loras):
                 var = tk.BooleanVar(value=False)
                 cb = ttk.Checkbutton(checklist_inner, text=lora, variable=var)
                 cb.pack(anchor="w", pady=2)
                 self.lora_choice_vars[lora] = var
+            self.lora_choice_vars = {name: self.lora_choice_vars[name] for name in available_loras}
 
             # Count label
             self.lora_count_var = tk.StringVar(value="0 LoRAs selected")

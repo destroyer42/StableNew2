@@ -82,7 +82,7 @@ def test_changing_the_model_refilters_the_menu_and_keeps_the_selection(panel):  
     panel._entry_widgets["flux"] = MagicMock()  # its row: slider and labels
     panel.lora_name_var.set("flux")
     panel.set_model_policy(policy_for_profile(ZIMAGE_PROFILE_V8), "z")
-    assert panel.lora_name_combo["values"] == sorted([PIN, "turbo"])
+    assert panel.lora_name_combo["values"] == sorted([PIN, "turbo"], key=str.casefold)
     assert panel.lora_name_var.get() == "" and panel.fit_status.get().startswith("2 hidden")
     assert panel._lora_entries == [selected]
     panel.set_model_policy(policy_for_profile(FLUX1_DEV_PROFILE_V3), "f")

@@ -18,6 +18,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 from src.utils.webui_resource_names import normalize_vae_config_value
 
 
@@ -58,8 +59,10 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         self.sampler_combo = ttk.Combobox(
             self.sampler_section,
             textvariable=self.sampler_var,
-            values=getattr(self.controller, "get_available_samplers", lambda: [])()
-            or ["Euler", "DPM++ 2M"],
+            values=in_picker_order(
+                getattr(self.controller, "get_available_samplers", lambda: [])()
+                or ["Euler", "DPM++ 2M"]
+            ),
             state="readonly",
             width=18,
             style="Dark.TCombobox",
@@ -302,7 +305,7 @@ class AdvancedImg2ImgStageCardV2(BaseStageCardV2):
         values = [self._normalize_sampler_entry(entry) for entry in entries]
         values = [value for value in values if value]
         combo = self.sampler_combo
-        combo["values"] = values
+        combo["values"] = in_picker_order(values)
         if not values:
             return
         current = self.sampler_var.get()

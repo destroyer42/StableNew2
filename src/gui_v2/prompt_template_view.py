@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from src.utils.picker_order import in_picker_order
 from src.utils.prompt_templates import PromptTemplateDefinition, compose_prompt_text
 
 NO_TEMPLATE_LABEL = "(No template)"
@@ -48,7 +49,7 @@ def template_choices(
     saved = str(saved_template_id or "").strip()
     if saved and saved not in known:
         choices.append(TemplateChoice(saved, f"{saved} — not in catalog (kept as saved)"))
-    return choices
+    return in_picker_order(choices, key=lambda choice: choice.label)
 
 
 def template_guidance(definition: PromptTemplateDefinition | None, template_id: str) -> str:

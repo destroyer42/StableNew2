@@ -3,7 +3,7 @@
 Framework: v1.2. Assessment class: Focused. Execution class: Architectural (research and design only).
 Status: draft for owner review. Completeness: COMPLETE for the compile path; PARTIAL where marked "not re-run" or
 "reachability unverified". Decision required: whether to authorize the first package (P4-2A) in
-[the work-package plan](../work_packages/P4-2_unified_njr_compiler_migration.md).
+[the work-package plan](../archive/work_packages/P4-2_unified_njr_compiler_migration.md).
 
 This report is a decision aid. It does not supersede `AGENTS.md` or `STATUS.md`, changes no production code, test,
 golden snapshot, schema or ratchet baseline, and authorizes none of the packages it proposes.
@@ -334,7 +334,7 @@ untouched routes are reused at their accepted SHA.
 
 ## 7. Migration (Deliverable E)
 
-Six packages, detailed in [the work-package plan](../work_packages/P4-2_unified_njr_compiler_migration.md):
+Six packages, detailed in [the work-package plan](../archive/work_packages/P4-2_unified_njr_compiler_migration.md):
 
 | Order | Package | Outcome | Depends on |
 |---|---|---|---|
@@ -440,7 +440,7 @@ further field).
 
 ## Evidence links
 
-- Work-package plan: [`docs/work_packages/P4-2_unified_njr_compiler_migration.md`](../work_packages/P4-2_unified_njr_compiler_migration.md)
+- Work-package plan: [`docs/archive/work_packages/P4-2_unified_njr_compiler_migration.md`](../archive/work_packages/P4-2_unified_njr_compiler_migration.md)
 - Audit finding C2 and package P4-2: `docs/audits/2026-10-16_repo_audit_and_roadmap.md`
 - Prior static design record: [`2026-11-10_arch_design_950_coordination_hotspot_decomposition.md`](2026-11-10_arch_design_950_coordination_hotspot_decomposition.md)
 - Golden suite: `tests/golden/test_njr_golden_p4_2.py`, `tests/golden/njr/`

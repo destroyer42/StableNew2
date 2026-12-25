@@ -14,6 +14,7 @@ from src.pipeline.config_merger_v2 import (
     Txt2ImgOverrides,
 )
 from src.utils import shared_ranges as ranges
+from src.utils.picker_order import in_picker_order
 
 Choice = str | int | float
 CATALOGS = {"model": "models", "vae": "vaes", "sampler": "samplers", "scheduler": "schedulers"}
@@ -77,7 +78,7 @@ def describe_settings(
             choices = option_names(resources, key)
             if key == "model":  # DATA-HOLES: offered only; validation still accepts a stored choice
                 choices = visible_checkpoints(choices, keep=(str(default or ""),))
-            result[key] = {"default": default, "choices": choices}
+            result[key] = {"default": default, "choices": in_picker_order(choices)}
         else:
             minimum, maximum, step = NUMBERS[key]
             result[key] = {"default": default, "min": minimum, "max": maximum, "step": step}

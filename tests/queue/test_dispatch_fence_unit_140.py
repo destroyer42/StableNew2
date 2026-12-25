@@ -97,11 +97,14 @@ def test_once_the_fence_returns_no_claim_can_succeed_even_against_concurrent_cla
             was_fenced = fenced.is_set()  # read BEFORE the claim: a claim that begins after the fence returned
             job = queue.claim_next_job()
             if job is None:
-                return
+                if was_fenced or len(claimed_total) == len(ids):
+                    return
+                continue  # another claimer's job still runs: one per worker
             with guard:
                 claimed_total.append(job.job_id)
                 if was_fenced:
                     claimed_after_fence.append(job.job_id)
+            queue.mark_completed(job.job_id)
 
     threads = [threading.Thread(target=claimer) for _ in range(4)]
     for thread in threads:
@@ -113,8 +116,10 @@ def test_once_the_fence_returns_no_claim_can_succeed_even_against_concurrent_cla
         thread.join(DEADLINE)
 
     assert claimed_after_fence == [], "a claim began after fence_dispatch() returned and still succeeded"
-    running = [j for j in ids if repository.get_job_model(j).status is JobStatus.RUNNING]
-    assert sorted(running) == sorted(claimed_total)  # every RUNNING row was claimed before the fence
+    stored = {j: repository.get_job_model(j).status for j in ids}
+    ran = [j for j in ids if stored[j] is JobStatus.COMPLETED]
+    assert sorted(ran) == sorted(claimed_total)  # every job that ran was claimed before the fence
+    assert set(stored.values()) <= {JobStatus.COMPLETED, JobStatus.QUEUED}
     assert len(claimed_total) < len(ids) or queue.is_dispatch_fenced()
     repository.close()
 

@@ -207,3 +207,13 @@ def test_again_is_refused_when_the_file_changed(env, monkeypatch) -> None:
     _record, outcome = env.ask("rerun_clip", path=clip)
     assert "has changed since" in str(outcome)
     assert not env.submitted
+
+
+def test_the_list_is_in_the_pickers_order(monkeypatch) -> None:
+    rows = [{"name": name, "fits": True, "reason": ""} for name in ("b v10", "C", "b v2")]
+    monkeypatch.setattr(clip_ltx_lora, "available_ltx_loras", lambda: rows)
+
+    engines = engine_catalog().engines
+    catalog = clip_ltx_lora.catalog([item.spec for item in engines])
+
+    assert catalog is not None and catalog["loras"] == ["b v2", "b v10", "C"]

@@ -900,7 +900,8 @@ def test_the_catalog_lists_the_settings_without_values_and_keeps_the_last_sample
             "prompt_extra",
         ]
         assert another["settings"][3]["choices"] == [
-            {"id": name, "label": name, "warnings": []} for name in SAMPLERS
+            {"id": name, "label": name, "warnings": []}
+            for name in sorted(SAMPLERS, key=str.casefold)
         ]
         assert all(
             "default" not in item
