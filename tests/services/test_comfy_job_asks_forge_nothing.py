@@ -23,13 +23,13 @@ _PORT = 7871
 def forge(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """The configured Forge address, what listens on this computer, and every request that was tried."""
 
-    state = SimpleNamespace(url=f"http://127.0.0.1:{_PORT}", listening=[], requests=[], probe="free")
+    state = SimpleNamespace(
+        url=f"http://127.0.0.1:{_PORT}", listening=[], requests=[], probe="free"
+    )
 
     def connections(kind: str) -> list[Any]:
         return [
-            SimpleNamespace(
-                status=psutil.CONN_LISTEN, laddr=SimpleNamespace(ip=ip, port=port)
-            )
+            SimpleNamespace(status=psutil.CONN_LISTEN, laddr=SimpleNamespace(ip=ip, port=port))
             for ip, port in state.listening
         ]
 

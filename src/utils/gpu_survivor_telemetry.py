@@ -253,7 +253,8 @@ class GpuSurvivorTelemetry:
                 snapshot = self._snapshot_provider()
                 return (dict(snapshot) if snapshot is not None else None), None
             began = time.monotonic()
-            self._recent_gpu = None  # a query that fails must not leave an older good reading to repeat
+            # A query that fails must not leave an older good reading to repeat.
+            self._recent_gpu = None
             result = query_gpu_survivor_snapshot()
             query = {"status": result.status}
             if result.detail:
