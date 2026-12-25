@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 
-from src.image_backends.comfy_sdxl_profile import SdxlComfyError, validate_sdxl_comfy_njr
+from src.image_backends.comfy_sdxl_profile import (
+    SdxlComfyError,
+    unapplied_settings,
+    validate_sdxl_comfy_njr,
+)
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.image_engine_choice import BASE, ProvenFeature
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
@@ -66,7 +70,11 @@ def test_a_switched_on_setting_is_refused_by_name_before_queueing(
 def test_a_setting_that_is_off_or_writes_no_prompt_changes_nothing(
     config: dict[str, Any], intent: dict[str, Any]
 ) -> None:
-    _admit(_job(config, intent))
+    job = _job(config, intent)
+
+    assert unapplied_settings(job) == []
+    assert validate_sdxl_comfy_njr(job, family_lookup=SDXL_LOOKUP) is None  # a refusal raises
+    assert (job.config, job.intent_config) == (config, intent)
 
 
 @pytest.mark.parametrize(("config", "intent"), [(AESTHETIC, {}), ({}, ADAPTIVE)])
