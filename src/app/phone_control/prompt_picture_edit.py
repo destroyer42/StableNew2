@@ -1,4 +1,4 @@
-"""IMG-IDEOGRAM46-EDIT: the ``edit`` mode of the phone's ``prompt_edit`` action (Review's Ideogram 4.6 edit)."""
+"""The modes of the phone's ``prompt_edit`` action that are Review's edits of one picture: Klein, Ideogram 4.6, Qwen."""
 
 from __future__ import annotations
 
@@ -11,12 +11,11 @@ from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext
 from src.app.phone_control.validate import plain_words
 from src.image_backends import comfy_ideogram46_edit, comfy_qwen_edit
-from src.image_backends.comfy_ideogram46_profile import (
-    IDEOGRAM46_EDIT_PROFILE,
-    Ideogram46ProfileError,
-)
-from src.image_backends.comfy_qwen_edit import QWEN_EDIT_PROFILE, QwenEditProfileError
+from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
+from src.image_backends.comfy_qwen_edit import QWEN_EDIT_PROFILE
+from src.image_backends.forge_klein_profile import KleinProfileError, latest_klein_profile
 from src.image_backends.model_policy_warnings import shown_model_warnings
+from src.pipeline.klein_edit_reprocess import check_klein_edit_source
 
 
 def _in_hint(reason: str) -> str:
@@ -25,6 +24,18 @@ def _in_hint(reason: str) -> str:
     if len(reason) <= 200:
         return reason
     return reason[:189].rpartition(", ")[0] + " and more."
+
+
+def _klein_reason(error: KleinProfileError, path: Path) -> str:
+    """The PC's own reason without folders; when it is too long for a hint, without the profile's name before it."""
+
+    reason = str(error).replace(str(path), path.name)
+    if len(reason) > 200:
+        reason = reason.partition(" cannot run this work: ")[2] or reason
+    if len(reason) <= 200:
+        return reason
+    start = reason[:199]
+    return (start.rpartition("; ")[0] or start.rpartition(" ")[0]) + "…"
 
 
 def picture_edit(
@@ -42,7 +53,7 @@ def picture_edit(
         raise ActionRefused("setting_unknown")
     if words.get("negative"):
         raise ActionRefused("setting_invalid")
-    qwen = mode == prompt_edit.QWEN_EDIT
+    qwen, klein = mode == prompt_edit.QWEN_EDIT, mode == prompt_edit.KLEIN_EDIT
     empty = {"positive": "", "negative": ""}
     form = prompt_edit._editor(
         prompt_edit._descriptor_set(mode, modes=modes),
@@ -57,23 +68,28 @@ def picture_edit(
         if qwen:
             source = comfy_qwen_edit.freeze_edit_source(QWEN_EDIT_PROFILE, path)
             comfy_qwen_edit.require_qwen_edit_files()
+            width, height = source.width, source.height
+        elif klein:
+            width, height = check_klein_edit_source(path, ["img2img"])
         else:
             source = comfy_ideogram46_edit.freeze_edit_source(IDEOGRAM46_EDIT_PROFILE, path)
+            width, height = source.width, source.height
         if not raw.strip():
             raise ActionRefused("prompt_required", settings=form)  # the editor starts from this
         instruction, cut = plain_words(raw, prompt_edit.LIMITS["positive"])
-        instruction = (
-            comfy_qwen_edit.check_edit_instruction(QWEN_EDIT_PROFILE, instruction)
-            if qwen
-            else comfy_ideogram46_edit.check_edit_instruction(IDEOGRAM46_EDIT_PROFILE, instruction)
-        )
-    except (Ideogram46ProfileError, QwenEditProfileError) as error:
+        if qwen:
+            instruction = comfy_qwen_edit.check_edit_instruction(QWEN_EDIT_PROFILE, instruction)
+        elif not klein:
+            instruction = comfy_ideogram46_edit.check_edit_instruction(
+                IDEOGRAM46_EDIT_PROFILE, instruction
+            )
+    except KleinProfileError as error:  # the Ideogram and Qwen refusals are kinds of it
         why = setting_set(
             prompt_edit.ACTION,
             [],
             version=prompt_edit.SETTINGS_VERSION,
             action=prompt_edit.ACTION,
-            hint=_in_hint(str(error)),
+            hint=_klein_reason(error, path) if klein else _in_hint(str(error)),
         )
         raise ActionRefused("setting_invalid", settings=why) from error
     change = {
@@ -88,6 +104,8 @@ def picture_edit(
     compile_edit = (
         context.host.compile_gateway_qwen_edit
         if qwen
+        else context.host.compile_gateway_klein_edit
+        if klein
         else context.host.compile_gateway_ideogram46_edit
     )
     draft = compile_edit(
@@ -100,12 +118,18 @@ def picture_edit(
     if job.positive_prompt != instruction:
         prompt_edit.log.error("A phone picture edit did not reach the compiled job")
         raise ActionRefused("compile_failed")
-    size_note = comfy_qwen_edit.output_size_note(source) if qwen else ""
+    note = comfy_qwen_edit.output_size_note(source) if qwen else ""
+    if klein:
+        fixed = latest_klein_profile()
+        note = (
+            f"Klein runs on Forge with fixed settings: {fixed.steps} steps, CFG {fixed.cfg_scale}."
+        )
+    editor_name = "Qwen" if qwen else "Klein" if klein else "Ideogram 4.6"
     return CompiledAction(
         tuple(draft.records),
         (
-            f"{'Qwen' if qwen else 'Ideogram 4.6'} changes this exact picture ({source.width}x{source.height}) as you say.",
-            *([size_note] if size_note else []),
+            f"{editor_name} changes this exact picture ({width}x{height}) as you say.",
+            *([note] if note else []),
             "The original stays as it is; the result is a new image in Reprocess.",
             f"Checkpoint {prompt_edit._model(job)}.",
         ),

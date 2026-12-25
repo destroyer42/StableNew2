@@ -30,6 +30,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     decide_run_settings,
     run_extras_fit,
 )
+from src.controller.klein_edit_job import prepare_klein_edit
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.qwen_edit_job import prepare_qwen_edit
@@ -531,6 +532,14 @@ class PhonePreviewHost:
         """QWEN-EDIT-APP: Review's Qwen edit of exactly the image at ``path``, by ``instruction``."""
 
         preview = prepare_qwen_edit(self._app, path, instruction, metadata=metadata)
+        return self._one_edit(preview, path, digest)
+
+    def compile_gateway_klein_edit(
+        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+    ) -> PhonePreviewInput:
+        """PHONE-KLEIN-EDIT: Review's Klein edit of exactly the image at ``path``, by ``instruction``."""
+
+        preview = prepare_klein_edit(self._app, path, instruction, metadata=metadata)
         return self._one_edit(preview, path, digest)
 
     @staticmethod
