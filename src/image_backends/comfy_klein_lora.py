@@ -20,11 +20,14 @@ from src.image_backends.forge_klein_lora import (
     LoraResolver,
     LoraTag,
     RegistryLoraResolver,
+    _evidence_items,
     evaluate_klein_loras,
     frozen_selection_problems,
+    is_undecided_klein_value,
 )
 
-#: The transformer's hidden size (``double_blocks.0.img_attn.qkv`` of the pinned file takes 3072 inputs; Klein 9B has 4096).
+#: The transformer's hidden size (``double_blocks.0.img_attn.qkv`` of the pinned file takes 3072 inputs). Black Forest
+#: Labs' published ``flux2`` model code gives 3072 for Klein 4B, 4096 for Klein 9B and 6144 for FLUX.2 [dev].
 KLEIN_4B_WIDTH = 3072
 _BLOCK = re.compile(r"(?:double_blocks|single_blocks|transformer_blocks)[._]\d+[._]")
 _TEXT_ENCODER = re.compile(r"^(?:lora_te\d*_|text_encoders?\d*\.|text_model\.|conditioner\.)")
@@ -67,6 +70,31 @@ def klein_comfy_lora_selection(
     return problems, decisions, tags
 
 
+def _layer_widths(shapes: Mapping[str, tuple[int, ...]]) -> set[int]:
+    return {shape[-1] for key, shape in shapes.items() if shape and _WIDTH_LAYER.search(key)}
+
+
+def klein_4b_width_proof(record: Any) -> tuple[str, str] | None:
+    """A file whose label says FLUX.2 or Klein but no size is a Klein 4B LoRA when its layers are 3072 wide.
+
+    Without such a label the width proves nothing: FLUX.1 is 3072 wide too.
+    """
+
+    if not any(is_undecided_klein_value(raw) for _source, raw in _evidence_items(record)):
+        return None
+    for location in getattr(record, "locations", None) or ():
+        path = getattr(location, "path", None)
+        if path is None:
+            continue
+        try:
+            shapes = _header_shapes(path)
+        except ValueError:
+            continue
+        widths = _layer_widths({key: shape for key, shape in shapes.items() if _BLOCK.search(key)})
+        return ("file_header", f"{KLEIN_4B_WIDTH} wide") if widths == {KLEIN_4B_WIDTH} else None
+    return None
+
+
 def klein_lora_shape_problem(path: str | Path) -> str:
     """Why ComfyUI would not apply all of this file to Klein 4B ("" when it would). Reads the header only."""
 
@@ -78,8 +106,7 @@ def klein_lora_shape_problem(path: str | Path) -> str:
         return "its file has no layers that FLUX.2 Klein 4B has"
     if any(_TEXT_ENCODER.match(key) for key in shapes):
         return "its file also changes the text encoder, which this workflow does not apply"
-    widths = {shape[-1] for key, shape in shapes.items() if shape and _WIDTH_LAYER.search(key)}
-    other = widths - {KLEIN_4B_WIDTH}
+    other = _layer_widths(shapes) - {KLEIN_4B_WIDTH}
     if other:
         return f"its layers are {max(other)} wide and FLUX.2 Klein 4B needs {KLEIN_4B_WIDTH}"
     return ""
@@ -87,6 +114,7 @@ def klein_lora_shape_problem(path: str | Path) -> str:
 
 __all__ = [
     "KLEIN_4B_WIDTH",
+    "klein_4b_width_proof",
     "klein_comfy_lora_selection",
     "klein_lora_shape_problem",
     "selection_from_config",

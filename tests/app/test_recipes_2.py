@@ -20,8 +20,11 @@ from src.app.phone_control.sections import envelope
 from src.app.phone_control.sections_engines import engine_catalog
 from src.app.phone_control.sections_recipes import recipe_pages, recipes_section
 from src.app.review_gateway_protocol import ControlRequest, encode_json, utc_now
-from src.generation_profiles.contract import KIND_CUSTOM
+from src.generation_profiles.contract import IDENTITY_EXACT, KIND_CUSTOM
 from src.generation_profiles.recipe_order import load_order
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.video.wan_helper_loras import HELPER_LORAS_KEY
 from tests.app import test_phone_control_recipes as saved
 from tests.app.test_phone_control_clips import Env, _finished_clip, _no_rife, stage  # noqa: F401
@@ -33,6 +36,11 @@ from tests.helpers.review_gateway_fakes import validate_def
 
 context, picture, service = saved.context, saved.picture, saved.service  # the P5 fixtures
 HELPER = HELPERS[0]["helper"]
+EXACT_MODELS = (
+    KLEIN_PROFILE_V1.transformer.filename,
+    KLEIN_COMFY_MODEL_NAME,
+    latest_zimage_profile("").transformer.filename,
+)
 CHOSEN = {"helper_1": HELPER, "helper_1_high": 0.8, "helper_1_low": 0.5}
 
 
@@ -166,6 +174,54 @@ def test_a_copy_keeps_the_form_and_the_model_and_nothing_it_was_not_sent(service
     )
     wrong = _save("X", **{"for": "fix_face", "values": {}, "copy_of": source})
     assert _refused(handler, context, wrong).detail == "setting_invalid"
+
+
+@pytest.mark.parametrize("model", EXACT_MODELS)
+def test_a_recipe_of_an_exact_model_is_saved_again_and_copied_for_that_model(
+    service, context, model
+):
+    """Its profile holds a title ("FLUX.2 Klein 4B FP8"), which no model lookup knows."""
+
+    handler = _handler(service)
+    first = service.save_custom(
+        "Soft",
+        model,
+        {},
+        phone_values={"denoise": 0.45},
+        select=False,
+        provenance={"surface": "phone", "for": "another_model", "settings_version": 1},
+    )
+    title = first.model.display_name
+    assert first.model.kind == IDENTITY_EXACT and title != model
+
+    form = {"for": "another_model", "values": {"denoise": 0.3}}
+    again = _compile(handler, context, _save("Soft", first.profile_id, **form, revision=1))
+    assert again.lines[0] == f"Updates “Soft” for Rework · {title}."
+    assert again.apply("r1")["recipe"] == {"id": first.profile_id, "revision": 2}
+
+    copied = _compile(handler, context, _save("Softer", **form, copy_of=first.profile_id))
+    assert copied.lines[0] == f"Copies “Soft” as “Softer” for Rework · {title}."
+    made = copied.apply("r2")["recipe"]["id"]
+
+    found = {p.profile_id: p for p in service.store.list_latest(KIND_CUSTOM)}
+    assert set(found) == {first.profile_id, made}
+    assert found[first.profile_id].model == found[made].model == first.model
+
+
+def test_a_picture_of_an_exact_model_saves_into_the_recipe_of_that_name(service, context, picture):
+    """The picture names the file, the recipe its title: they are the same model."""
+
+    handler = _handler(service)
+    manifest = {**saved.RECORDED["stage_manifest"], "model": EXACT_MODELS[0]}
+    context.host.recorded = {"stage_manifest": manifest}
+    form = {"for": "another_model", "item": _item(picture)}
+    results = []
+    for number, denoise in enumerate((0.45, 0.3)):
+        compiled = _compile(handler, context, _save("Soft", **form, values={"denoise": denoise}))
+        assert "FLUX.2 Klein 4B" in compiled.lines[0]
+        results.append(compiled.apply(f"r{number}")["recipe"])
+    assert [found["revision"] for found in results] == [1, 2]
+    assert results[0]["id"] == results[1]["id"]
 
 
 # -- the order -----------------------------------------------------------------------------------------------------------
