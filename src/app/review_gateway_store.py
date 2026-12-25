@@ -290,6 +290,8 @@ CREATE TABLE IF NOT EXISTS clip_copies (
 CREATE TABLE IF NOT EXISTS input_checked (library_id TEXT PRIMARY KEY);
 -- PHONE-FAST: which admitted job reworks which item, and which published result came from which original.
 CREATE TABLE IF NOT EXISTS rework_jobs (job_id TEXT PRIMARY KEY, library_id TEXT NOT NULL, sha256 TEXT NOT NULL);
+-- REWORK-FAILED-STUCK: the ones that ended and need no more looking at.
+CREATE TABLE IF NOT EXISTS rework_closed (job_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS rework_result (
     library_id TEXT PRIMARY KEY, original_id TEXT NOT NULL, original_sha256 TEXT NOT NULL
 );
@@ -806,6 +808,21 @@ class SyncLedger:
             db.executemany(
                 "INSERT OR REPLACE INTO rework_jobs VALUES (?, ?, ?)",
                 [(job_id, library_id, sha256) for job_id in job_ids],
+            )
+
+    def open_reworks(self) -> list[str]:
+        """The rework jobs whose end is not dealt with yet."""
+
+        rows = self._read(
+            "SELECT job_id FROM rework_jobs WHERE job_id NOT IN (SELECT job_id FROM rework_closed)"
+            " ORDER BY rowid"
+        )
+        return [str(row["job_id"]) for row in rows]
+
+    def close_reworks(self, job_ids: Sequence[str]) -> None:
+        with self._transaction() as db:
+            db.executemany(
+                "INSERT OR IGNORE INTO rework_closed VALUES (?)", [(job_id,) for job_id in job_ids]
             )
 
     def has_rework(self) -> bool:

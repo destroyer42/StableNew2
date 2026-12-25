@@ -180,6 +180,7 @@ class FakeGateway:
         self.statuses: list[dict[str, Any]] = []  # LAUNCH-UPDATE-2 pc_status payloads, in order
         self.offers_pc_status = True  # False: an older gateway without the route (404)
         self.withdrawn: list[str] = []  # PHONE-FAST library ids the PC asked to withdraw
+        self.rework_ends: list[dict] = []  # REWORK-FAILED-STUCK jobs the PC says ended
         self.stage_groups: dict[str, dict[str, Any]] = {}  # REVIEW-LANES labels by library id
         self.refuse_withdrawals = False
         self.catalogs: list[dict[str, Any]] = []  # RG-160 choice catalogs, in order
@@ -340,6 +341,11 @@ class FakeGateway:
                 return Response(422, b'{"error":"invalid_payload"}')
             self.withdrawn.extend(withdrawal["library_ids"])
             return Response(200, json.dumps({"withdrawn": len(withdrawal["library_ids"])}).encode())
+        if route == "/sync/v1/rework-ends" and method == "POST":
+            ends = json.loads(data or b"")
+            validate_def(ends, "rework_ends")
+            self.rework_ends.extend(ends["jobs"])
+            return Response(200, json.dumps({"ended": len(ends["jobs"])}).encode())
         if route == "/sync/v1/item-sources" and method == "POST":
             labels = json.loads(data or b"")
             validate_def(labels, "item_sources")

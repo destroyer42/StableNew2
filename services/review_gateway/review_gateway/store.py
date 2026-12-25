@@ -26,6 +26,7 @@ from . import (
     deferred,
     lane_policy,
     listing,
+    rework_ends,
     stage_groups,
     upload_queue,
     upload_store,
@@ -243,6 +244,7 @@ class Store:
         self.events = Events()
         with self.connection() as db:
             db.executescript(_TABLES)
+            db.execute(rework_ends.TABLE)
             _migrate(db)
             deferred.initialize(db)
             upload_queue.initialize(db)
@@ -507,6 +509,15 @@ class Store:
         self.events.raised(*changed)
         return len(keys)
 
+    def end_reworks(self, jobs: list[dict[str, Any]]) -> int:
+        """REWORK-FAILED-STUCK: rework jobs that failed or were cancelled. Returns how many were new."""
+
+        with self.write() as db:
+            count, keys = rework_ends.add(db, jobs, stamp(self.clock()))
+            changed = _shown_in(db, keys)
+        self.events.raised(*changed)
+        return count
+
     def _release(self, db: sqlite3.Connection, purged: list[tuple[str, str]]) -> int:
         """Remove the cached files only the just purged items used, and stale unreferenced ones. Call under the
         write lock, so no publish can count on a file while it is being removed."""
@@ -681,8 +692,10 @@ class Store:
         reworked = _reworked(db)
         waiting = deferred.waiting_actions(db)
         originals = self._originals(db, rows, reworked, waiting)
+        ended = rework_ends.by_item(db)
         items = []
         for row in rows:
+            key = (row["library_id"], row["sha256"])
             state, decision, reason = _item_state(row, reworked)
             # A result still to be judged is shown beside what it was made from, or says that is not here.
             open_result = state in ("undecided", "refused")
@@ -704,6 +717,8 @@ class Store:
                     "waiting": waiting.get((row["library_id"], row["sha256"]), []),
                     "compare": original,
                     "original_missing": open_result and had_input and original is None,
+                    # REWORK-FAILED-STUCK: why a picture sent for rework is undecided again.
+                    **({"rework_ended": ended[key]} if open_result and key in ended else {}),
                 }
             )
         return items

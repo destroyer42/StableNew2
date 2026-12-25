@@ -268,6 +268,7 @@ FEATURES = (
     "rating_thumbs",
     "rating_reference_thumbs",
     "recipe_extras",
+    "rework_ended",
     "setting_sources",
     "step_choices",
     "use_picture",

@@ -62,6 +62,7 @@ class ItemState(str, Enum):
     REWORK_MARKED = "rework_marked"
     REWORK_QUEUED = "rework_queued"
     REWORK_FAILED = "rework_failed"
+    REWORK_CANCELLED = "rework_cancelled"
     RETURNED = "returned"
     CHANGED = "changed"
 
@@ -73,16 +74,17 @@ STATE_LABELS: dict[ItemState, str] = {
     ItemState.REWORK_MARKED: "Re-work marked",
     ItemState.REWORK_QUEUED: "Re-work queued",
     ItemState.REWORK_FAILED: "Re-work failed",
+    ItemState.REWORK_CANCELLED: "Re-work cancelled",
     ItemState.RETURNED: "Returned",
     ItemState.CHANGED: "Changed since reviewed",
 }
 #: What is said of an image that waits in a lane without a decision (the lane view's and the phone's words).
 NOT_DECIDED = "not decided"
 #: States that still need an operator decision (what "advance to the next undecided image" looks for).
-UNDECIDED = frozenset({ItemState.TO_REVIEW, ItemState.RETURNED, ItemState.CHANGED})
-REWORK_STATES = frozenset(
-    {ItemState.REWORK_MARKED, ItemState.REWORK_QUEUED, ItemState.REWORK_FAILED}
-)
+#: A re-work that ended without a result gives its image back: undecided, and still offered for another re-work.
+REWORK_ENDED = frozenset({ItemState.REWORK_FAILED, ItemState.REWORK_CANCELLED})
+UNDECIDED = frozenset({ItemState.TO_REVIEW, ItemState.RETURNED, ItemState.CHANGED}) | REWORK_ENDED
+REWORK_STATES = frozenset({ItemState.REWORK_MARKED, ItemState.REWORK_QUEUED}) | REWORK_ENDED
 
 
 class ViewFilter(str, Enum):
@@ -321,6 +323,26 @@ def _held_lane(index: EvidenceIndex, path: Path, digest: str) -> Mapping[str, An
     return lane if held else None
 
 
+def rework_end_text(end: Mapping[str, str]) -> str:
+    """The words for a re-work that ended without a result (``{outcome, reason?}``)."""
+
+    if end.get("outcome") == "cancelled":
+        return "re-work cancelled"
+    reason = end.get("reason") or ""
+    return f"re-work failed: {reason}" if reason else "re-work failed"
+
+
+def _latest_rework(facts: ItemFacts) -> ReviewChild | None:
+    """The newest job made from the image since its last decision."""
+
+    since = [
+        child
+        for child in facts.children
+        if facts.decided_at is None or child.created_at > facts.decided_at
+    ]
+    return max(since, key=lambda child: child.created_at, default=None)
+
+
 def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
     """The state of an image from its recorded decision and the jobs that name it as their source."""
 
@@ -336,14 +358,11 @@ def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
     if disposition in ("", "rework") and any(child.active for child in facts.children):
         return ItemState.REWORK_QUEUED
     if disposition == "rework":
-        since = [
-            child
-            for child in facts.children
-            if facts.decided_at is None or child.created_at > facts.decided_at
-        ]
-        latest = max(since, key=lambda child: child.created_at, default=None)
+        latest = _latest_rework(facts)
         if latest is not None and latest.status is JobStatus.FAILED:
             return ItemState.REWORK_FAILED
+        if latest is not None and latest.status is JobStatus.CANCELLED:
+            return ItemState.REWORK_CANCELLED
         if latest is not None and latest.status is JobStatus.COMPLETED:
             # Its re-work is back: the source awaits a decision (and is no longer in the re-work scope).
             return ItemState.RETURNED
@@ -790,7 +809,7 @@ class ReviewWorkspaceSession:
             if facts.inspection in INSPECTION_LABELS
             else ""
         )
-        return f"[{label}] {item.name}{self._held_text(facts)}{place}{rating}{inspected}"
+        return f"[{label}] {item.name}{self._held_text(facts)}{self._ended_text(facts, state)}{place}{rating}{inspected}"
 
     def _held_text(self, facts: ItemFacts) -> str:
         """The lane view's and the phone's words for a held image; nothing for any other."""
@@ -798,6 +817,19 @@ class ReviewWorkspaceSession:
         if facts.hold is None or facts.identity == IDENTITY_CHANGED:
             return ""
         return f" · {self._lane_label(str(facts.hold.get('id') or ''))} · {NOT_DECIDED}"
+
+    def _ended_text(self, facts: ItemFacts, state: ItemState) -> str:
+        """Why an undecided image's re-work brought nothing back; nothing while one is queued or it is decided."""
+
+        latest = _latest_rework(facts) if state in UNDECIDED and facts.loaded else None
+        if latest is None or facts.identity == IDENTITY_CHANGED:
+            return ""
+        if state in REWORK_ENDED:
+            return f" · {NOT_DECIDED}{': ' + latest.failure if latest.failure else ''}"
+        if not latest.verified or latest.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
+            return ""
+        end = {"outcome": latest.status.value, "reason": latest.failure}
+        return f" · {rework_end_text(end)}"
 
     def archive_line(self, key: str | None) -> str:
         """What to tell the operator about one image's archive: where the file is, why not moved, other copies."""
@@ -1403,12 +1435,12 @@ class ReviewWorkspaceSession:
     # -- re-work scope and tool gating -------------------------------------------------------------------
 
     def rework_scope(self) -> list[ReviewItem]:
-        """The images a re-work would process: marked (or failed) and not already queued or running."""
+        """The images a re-work would process: marked (or failed, or cancelled) and not already queued or running."""
 
         return [
             item
             for item in self.items
-            if self.state_of(item.key) in (ItemState.REWORK_MARKED, ItemState.REWORK_FAILED)
+            if self.state_of(item.key) in REWORK_ENDED | {ItemState.REWORK_MARKED}
         ]
 
     def marked_items(self) -> list[ReviewItem]:
@@ -1473,6 +1505,7 @@ __all__ = [
     "ReviewWorkspaceSession",
     "STATE_LABELS",
     "UNDECIDED",
+    "rework_end_text",
     "UndoEntry",
     "ViewFilter",
     "WorkspaceFacts",

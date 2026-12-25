@@ -18,7 +18,7 @@ import { openSheet } from "../../core/kit/sheet.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { isDeleted, placesOf, reasonNodes, restoreOne } from "./deleted.js";
-import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
+import { DONE, endedText, laneModel, refreshLanes, suggestion } from "./model.js";
 
 const BY = "lanes";
 const MAX_REASONS = 8;
@@ -107,7 +107,7 @@ function statusText(model, lane, item) {
   }
   const where = laneText(model.lists, { id: lane.id, ...(item.action ? { action: item.action } : {}) }, item.media);
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState;
-  return `${where} · ${item.held ? "not decided · " : ""}${state}`;
+  return [where, item.held ? "not decided" : "", endedText(item), state].filter(Boolean).join(" · ");
 }
 
 let undone = null; // draws the deleted item on screen again: Undo took back what it says

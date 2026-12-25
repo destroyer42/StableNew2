@@ -1309,6 +1309,20 @@ class ActionChoices:
         return body
 
 
+#: The longest reason said for a rework that failed (REWORK-FAILED-STUCK).
+MAX_REWORK_REASON = 120
+
+
+def rework_ends(ends: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
+    """``{job id: {outcome, reason?}}`` of reworks that failed or were cancelled."""
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "rework_ends",
+        "jobs": [{"job_id": job_id, "end": dict(end)} for job_id, end in ends.items()],
+    }
+
+
 def item_withdrawal(library_ids: Sequence[str]) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,

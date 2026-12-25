@@ -103,6 +103,9 @@ CREATE TABLE IF NOT EXISTS review_lane_state (key TEXT PRIMARY KEY, value TEXT N
 CREATE TABLE IF NOT EXISTS review_lane_job (
     digest TEXT NOT NULL, job_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (digest, job_id)
 );
+CREATE TABLE IF NOT EXISTS review_lane_job_end (
+    job_id TEXT PRIMARY KEY, outcome TEXT NOT NULL, reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS review_lane_sitting (
     task_id TEXT NOT NULL, digest TEXT NOT NULL, at TEXT NOT NULL, done_at TEXT NOT NULL,
     PRIMARY KEY (task_id, digest)
@@ -130,6 +133,7 @@ _FINGERPRINTED: dict[str, tuple[str, ...]] = {
     "review_lane_held": ("digest", "evidence_id"),
     "review_lane_favorite": ("digest", "evidence_id"),
     "review_lane_job": ("digest", "job_id", "at"),
+    "review_lane_job_end": ("job_id", "outcome", "reason"),
     "review_lane_sitting": ("task_id", "digest", "at", "done_at"),
 }
 
@@ -410,9 +414,31 @@ class LaneIndex:
                 [(digest, str(job_id), _stamp(at)) for job_id in job_ids],
             )
 
-    def jobs_since(self, digest: str, since: str) -> list[str]:
+    def note_job_ends(self, ends: Mapping[str, Mapping[str, str]]) -> None:
+        """REWORK-FAILED-STUCK: ``{job id: {outcome, reason?}}`` of jobs that failed or were cancelled."""
+
+        with self._transaction() as db:
+            db.executemany(
+                "INSERT OR IGNORE INTO review_lane_job_end VALUES (?, ?, ?)",
+                [(job, end["outcome"], end.get("reason", "")) for job, end in ends.items()],
+            )
+
+    def job_end(self, digest: str, since: str) -> dict[str, str] | None:
+        """How the item's last job since then ended without a result (asked of an item that waits)."""
+
         rows = self._read(
-            "SELECT job_id FROM review_lane_job WHERE digest = ? AND at >= ? ORDER BY at, job_id",
+            "SELECT outcome, reason FROM review_lane_job JOIN review_lane_job_end USING (job_id)"
+            " WHERE digest = ? AND at >= ? ORDER BY at DESC, job_id DESC LIMIT 1",
+            (digest, since),
+        )
+        return {name: str(rows[0][name]) for name in ("outcome", "reason") if rows[0][name]} if rows else None
+
+    def jobs_since(self, digest: str, since: str) -> list[str]:
+        """The item's jobs since then, without those that failed or were cancelled."""
+
+        rows = self._read(
+            "SELECT job_id FROM review_lane_job WHERE digest = ? AND at >= ?"
+            " AND job_id NOT IN (SELECT job_id FROM review_lane_job_end) ORDER BY at, job_id",
             (digest, since),
         )
         return [str(row["job_id"]) for row in rows]
@@ -648,6 +674,7 @@ def lane_documents(
     unavailable_of: Callable[[LaneEntry, tuple[str, str]], Mapping[str, Any] | None] = (
         lambda _entry, _ref: None
     ),
+    ended_of: Callable[[LaneEntry], Mapping[str, str] | None] = lambda _entry: None,
 ) -> list[tuple[str, dict[str, Any], bool]]:
     """``(section name, body, truncated)``: the ``lanes`` overview and each ``lanes/{id}/{page}`` after it.
 
@@ -696,6 +723,8 @@ def lane_documents(
         if entry.lane == "rework" and entry.media == "image":
             if blocked := unavailable_of(entry, ref):
                 item["unavailable"] = dict(blocked)
+        if state == WAITING and (ended := ended_of(entry)):
+            item["rework_ended"] = dict(ended)
         lane["items"].append(item)
     lanes = list(found.items())[:MAX_SECTION_LANES]
     overview: dict[str, Any] = {

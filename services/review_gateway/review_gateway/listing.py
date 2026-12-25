@@ -22,6 +22,7 @@ from typing import Any
 
 from .errors import GatewayError
 from .lane_policy import NOT_DELETED
+from .rework_ends import ENDED
 
 #: The most entries one page holds.
 PAGE_MAX = 500
@@ -31,13 +32,15 @@ REWORK_ACTIONS = ("fix_face", "fix_hands", "fix_both", "another_model", "aspect_
 #: An item's review section.
 SOURCE = "COALESCE(item.source, 'other')"
 #: Items with a queued rework: a confirm (or a one-step ``queue``, RG-160) the PC has not refused and the phone has
-#: not cancelled. Derived from the outbox, so an older PC counts.
+#: not cancelled, unless all its jobs failed or were cancelled (``rework_ends``). Derived from the outbox, so an
+#: older PC counts.
 REWORKED = (
     "SELECT DISTINCT library_id, sha256 FROM outbox WHERE kind = 'action_request'"
     " AND status NOT IN ('refused', 'superseded')"
     " AND json_extract(record, '$.action_request.params.step') IN ('confirm', 'queue')"
     " AND json_extract(record, '$.action_request.action') IN"
     f" ({', '.join(repr(action) for action in REWORK_ACTIONS)})"
+    f" AND NOT {ENDED}"
 )
 
 _ITEM_KEY = "library_id || char(1) || sha256"

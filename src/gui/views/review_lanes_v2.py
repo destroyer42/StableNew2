@@ -26,7 +26,11 @@ from typing import Any
 
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
-from src.gui.view_contracts.review_workspace_contract import NOT_DECIDED, ReviewItem
+from src.gui.view_contracts.review_workspace_contract import (
+    NOT_DECIDED,
+    ReviewItem,
+    rework_end_text,
+)
 from src.gui.views.review_reasons_v2 import DeletedLaneTools, QuickReasons, ReasonRow
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.review.review_desk_lanes import (
@@ -526,7 +530,8 @@ class ReviewLaneTools:
                 values=(
                     item.name,
                     _STATE_TEXT.get(item.state, item.state)
-                    + (f" · {NOT_DECIDED}" if item.entry.held else ""),
+                    + (f" · {NOT_DECIDED}" if item.entry.held else "")
+                    + (f" · {rework_end_text(item.ended)}" if item.ended else ""),
                     action_label(entry.action) if entry.action else "",
                     ", ".join(self._reason_label(reason) for reason in entry.reasons),
                     entry.since[:19].replace("T", " "),

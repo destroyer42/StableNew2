@@ -4,7 +4,7 @@
 import { setTabCount } from "../../core/nav.js";
 import { itemUndone, showLaneItem } from "./item.js";
 import { leaveLanes, redraw, showLane, showLanes } from "./lanes.js";
-import { forgetMoves, laneModel, noteMoves, refreshLanes } from "./model.js";
+import { endedText, forgetMoves, laneModel, noteMoves, refreshLanes } from "./model.js";
 
 const LANE = /^[a-z][a-z0-9_]{1,31}$/;
 const isLanes = (name) => name === "lanes" || name.startsWith("lanes/") || name === "review_lists";
@@ -19,6 +19,7 @@ export default {
   id: "lanes",
   order: 47,
   shows: ["item.tools@harvest"],
+  via: { "item.status": [] }, // words only
   routes: [
     { pattern: "#/lanes", tab: "lanes", list: true, render: (params, view) => showLanes(view), refresh: (params, view) => showLanes(view, true) },
     {
@@ -41,6 +42,7 @@ export default {
   ],
   start({ bus, slots }) {
     slots.contribute("home.prepare", () => refreshLanes(20000));
+    slots.contribute("item.status", ({ item }) => (endedText(item) ? ` · ${endedText(item)}` : ""));
     slots.contribute("nav.tabs", () => ({ id: "lanes", label: "Lanes", order: 15, hash: "#/lanes" }));
     bus.on("app:started", countTab);
     bus.on("route:start", leaveLanes);
