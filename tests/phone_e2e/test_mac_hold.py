@@ -10,9 +10,11 @@ from tests.phone_e2e.harness import hook
 from tests.phone_e2e.test_queue_tab import (
     answer,
     controls,
+    job,
     next_request,
     open_queue,
     params,
+    sheet,
     snapshot,
 )
 
@@ -81,3 +83,33 @@ def test_an_unreadable_record_is_asked_twice(phone, gateway) -> None:
 def test_an_older_pc_shows_nothing(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
     expect(hook(phone, "queue.mac-hold")).to_have_count(0)
+
+
+def cancel_on_the_mac(phone, gateway, **changes: Any) -> None:
+    running = {**job(0), "job": JOB, "stopping": False}
+    open_queue(phone, gateway, snapshot(running=running, mac_hold=hold(**changes)))
+    hook(phone, "queue.running-cancel").click()
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": JOB}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "This job cannot be cancelled here", ask=True)
+
+
+def test_cancel_on_a_mac_job_offers_check_again_and_the_release(phone, gateway) -> None:
+    cancel_on_the_mac(phone, gateway)
+    expect(sheet(phone).get_by_role("button")).to_have_count(
+        3
+    )  # keep, check, release: none that cannot work
+    hook(phone, "queue.mac-cancel-check").click()
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": JOB}, {"step": "prepare", "op": "mac_check"})
+
+
+def test_the_release_from_cancel_still_asks(phone, gateway) -> None:
+    cancel_on_the_mac(phone, gateway, unreadable=True)
+    hook(phone, "queue.mac-cancel-release").click()
+    first = next_request(phone, gateway)
+    assert params(first)[1]["op"] == "mac_release"
+    answer(gateway, first, "Release this Mac job")
+    hook(phone, "queue.mac-go").click()
+    second = next_request(phone, gateway)  # the only one: the first sheet confirmed nothing
+    assert params(second) == ({"job": JOB}, {"step": "prepare", "op": "mac_release_unreadable"})

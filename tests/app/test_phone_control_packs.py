@@ -375,7 +375,8 @@ def test_a_run_made_while_the_pc_was_away_is_compiled_and_admitted_on_arrival(en
 
 
 def test_run_pack_has_landed():
-    assert "run_pack" in CONTROLS and registry.CONTROLS["run_pack"] is run_pack.HANDLER
+    # The choice of computer wraps the pack run's own handler.
+    assert "run_pack" in CONTROLS and registry.CONTROLS["run_pack"].inner is run_pack.HANDLER
     assert run_pack.HANDLER.setting_sets(ControlContext()) == []
     assert run_pack.HANDLER.section_sources(ControlContext()) == ()
     with pytest.raises(ActionRefused) as found:

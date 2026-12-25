@@ -8,8 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.controller.app_controller_services.dispatch_hold_status import (
+    MAC_AWAY_WORDS,
+    ROUTE_OFF_WORDS,
+)
+from src.queue.interrupt_marks import crash_note
+from src.queue.job_model import Job
 from src.queue.mac_hold_watch import MacHold
-from src.queue.serial_attempt import IMAGE_TARGET, AttemptConflict
+from src.queue.serial_attempt import IMAGE_TARGET, AttemptConflict, worker_of_job
 from src.services.serial_pilot import (
     RELEASE_QUESTION,
     UNREADABLE_QUESTION,
@@ -58,6 +64,30 @@ def questions(app: Any, queue: Any, hold: MacHold, *, second: bool) -> tuple[str
         text = text.replace("clip", "picture")
     text = text.replace("Yes records", "Releasing records").replace("\n\n", "|")
     return tuple(text.replace(". ", ".|").split("|"))
+
+
+def waiting_note(queue: Any, job: Job) -> str:
+    """Why a waiting job for the Mac does not start, in the words of the PC's queue panel. Reads memory only."""
+    if worker_of_job(job) != "mac" or not queue.serial_routes.holds(job):
+        return ""
+    return MAC_AWAY_WORDS if queue.serial_routes.pausing(job) else ROUTE_OFF_WORDS
+
+
+def row_note(queue: Any, job: Job) -> str:
+    """What a waiting row says first: that a crash put it back, and why the Mac does not take it."""
+    return " · ".join(filter(None, (crash_note(job), waiting_note(queue, job))))
+
+
+def cancel_lines(words: str) -> tuple[str, ...]:
+    """What the phone's Cancel says for a job on the Mac: what can be done here, and what cannot."""
+    return (
+        "It was handed to the Mac, and the PC cannot stop it there.",
+        *((words,) if words else ()),
+        "From this phone: press Check again to look at the Mac once more, or look at ComfyUI on the Mac and then "
+        "release this job.",
+        "Only ComfyUI on the Mac can stop the work itself. Only the PC can switch the Mac route on or off, in "
+        "Engine Settings, Mac pilot.",
+    )
 
 
 def check_again(app: Any, queue: Any, job_id: str) -> None:

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import STATUS_LABEL_STYLE, SURFACE_FRAME_STYLE
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import (
@@ -16,14 +17,10 @@ from src.gui.view_contracts.background_work import (
     pooled_spawn,
 )
 from src.gui.view_contracts.serial_pilot import queue_mac_picture
+from src.services.worker_choice import NO_MAC, THE_MAC, THIS_PC, picture_desk
 
 logger = logging.getLogger(__name__)
 
-THIS_PC = "This PC"
-THE_MAC = "The Mac"
-NO_MAC = (
-    "No Mac is set up. Nothing was queued. Choose This PC, or open Mac pilot in Engine Settings."
-)
 QUEUED = "Queued for the Mac. The next job is for this PC again."
 
 
@@ -53,6 +50,7 @@ class WorkerChoiceBar(ttk.Frame):
             self, textvariable=self.choice, values=(THIS_PC, THE_MAC), state="readonly", width=12
         )
         self.box.grid(row=0, column=1, sticky="w", padx=(6, 0))
+        attach_help(self.box, "queue.worker_choice")
         self.box.bind("<<ComboboxSelected>>", lambda _event: self.status.set(""))
         ttk.Label(self, textvariable=self.status, wraplength=440, style=STATUS_LABEL_STYLE).grid(
             row=1, column=0, columnspan=2, sticky="w"
@@ -66,8 +64,7 @@ class WorkerChoiceBar(ttk.Frame):
             self.status.set("")
             return False
         # The app makes the desk at startup, after this panel.
-        pilot = getattr(self._panel.controller, "mac_pilot_desk", None)
-        desk = getattr(pilot, "picture", None)
+        desk = picture_desk(self._panel.controller)
         if desk is None:
             self.status.set(NO_MAC)
             return True

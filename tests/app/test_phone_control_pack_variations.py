@@ -338,4 +338,4 @@ def test_a_changed_pack_is_refused_as_run_pack_refuses_it(asking):
     assert refused(asking.site, target=asking.site.target | {"digest": "0" * 64}) == (
         "source_changed"
     )
-    assert run_pack.HANDLER is registry.CONTROLS["run_pack"]
+    assert run_pack.HANDLER is registry.CONTROLS["run_pack"].inner

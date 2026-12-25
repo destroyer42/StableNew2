@@ -32,15 +32,15 @@ from src.app.phone_control import (
     recipe_extras,
     recipes,
     replay_job,
-    run_pack,
     storyboards,
     use_picture,
+    worker_choice,
 )
 from src.app.phone_control.plan import ControlHandler
 
 CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
     {
-        "run_pack": run_pack.HANDLER,
+        "run_pack": worker_choice.HANDLER,  # FARM-PHONE-WORKER-CHOICE
         "recipe_save": recipes.HANDLER,
         "recipe_delete": recipes.HANDLER,
         "recipe_order": recipes.HANDLER,
