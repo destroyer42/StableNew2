@@ -14,7 +14,7 @@ from src.video.motion_alignment import AlignmentIntent
 from src.video.motion_source_preparation import prepare_for_form
 from src.video.workflow_catalog_animate2_frames import FRAMES_VARIANTS
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DRIVE_ID
-from tests.video.test_animate2_frames_out import PASSES, REGISTRY, _job, installed  # noqa: F401
+from tests.video.test_animate2_frames_out import PASSES, REGISTRY, installed  # noqa: F401
 from tests.video.test_pr_vid_motion_210_preparation import FFMPEG, _run, needs_ffmpeg
 from tests.video.test_pr_vid_motion_420_admission import (
     _aligned,
@@ -24,7 +24,7 @@ from tests.video.test_pr_vid_motion_420_admission import (
     _submit,
     moving_square_clip,
 )
-from tests.video.test_vid_finish_njr import _stage
+from tests.video.test_vid_finish_njr import _queue, _stage
 
 FRAMES = 41
 PAIRS = [(base[1], copy[1]) for base, copy in FRAMES_VARIANTS.items()]
@@ -51,9 +51,11 @@ def _movement(tmp_path: Path, version: str) -> tuple[Path, dict[str, Any]]:
 def _queued(
     tmp_path: Path, version: str, clip: Path, record: Any, **choices: Any
 ) -> dict[str, Any]:
-    njr = _job(
+    njr = _queue(
         tmp_path,
-        version,
+        workflow_id=WAN_ANIMATE2_DRIVE_ID,
+        workflow_version=version,
+        frame_count=FRAMES,
         pose_video_path=str(clip),
         prepared_motion_source=record,
         **choices,
