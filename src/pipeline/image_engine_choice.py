@@ -47,6 +47,7 @@ from src.image_backends.image_backend_types import (
 )
 from src.image_backends.model_backend_routing import required_backend_for_model
 from src.image_backends.model_policy import (
+    FAMILY_FLUX2_KLEIN,
     FAMILY_SDXL,
     FAMILY_UNKNOWN,
     RegistryFamilyLookup,
@@ -91,7 +92,14 @@ class ProvenFeature(NamedTuple):
 #: The proven list. A row is added only with parity evidence (docs/work_packages/COMFY-FIRST_gap_survey.md, section 6).
 #: A job needs a row for each stage (``BASE``) and for each feature that stage uses. Before a ControlNet row is added, the
 #: PromptPack planner must freeze its units for the chosen engine: today it freezes them for Forge.
-PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset()
+PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset(
+    {
+        # Klein 4B: 13 rated pack pairs, ComfyUI 7.5 points and Forge 5.5 (the rule: 8 pairs, Forge at most 14 of 24).
+        ProvenFeature(FAMILY_FLUX2_KLEIN, "txt2img", BASE),
+        # Its own rating set passed (PR 1334). Forge's Klein leaves these words out.
+        ProvenFeature(FAMILY_FLUX2_KLEIN, "txt2img", "negative_prompt"),
+    }
+)
 
 #: Steps StableNew itself does, with the same code, before either engine sees the job. They need no picture evidence, so
 #: they are never the reason a job goes to Forge.

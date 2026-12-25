@@ -117,8 +117,13 @@ def pc_run(**config: Any) -> NormalizedJobRecord:
 # -- the list --------------------------------------------------------------------------------------------------------
 
 
-def test_the_shipped_list_is_empty_so_automatic_picks_forge(settings: dict) -> None:
-    assert PROVEN_ON_COMFYUI == frozenset()
+def test_the_shipped_list_holds_klein_only_so_automatic_picks_forge_for_the_rest(
+    settings: dict,
+) -> None:
+    assert PROVEN_ON_COMFYUI == {
+        ProvenFeature("flux2_klein", "txt2img", BASE),
+        ProvenFeature("flux2_klein", "txt2img", "negative_prompt"),
+    }
     chosen = with_automatic_engine(job())
     assert engine(chosen) == "forge_webui"
     assert reason(chosen).startswith(
@@ -228,10 +233,23 @@ def names(record: NormalizedJobRecord) -> Any:
     return record.provenance.metadata[ENGINE_CHOICE_KEY].get("model")
 
 
-def test_klein_stays_on_forge_with_the_shipped_list(settings: dict) -> None:
-    built = cli(model=KLEIN)
-    assert engine(built) == "forge_webui" and "not proven" in reason(built)
-    assert built.base_model == KLEIN and names(built) is None
+@pytest.mark.parametrize("negative", ["", "thick fog"])
+def test_klein_goes_to_comfyui_with_the_shipped_list(
+    settings: dict, klein_files: dict[str, Path], tmp_path: Path, negative: str
+) -> None:
+    pack = {"txt2img": {"model": KLEIN, "width": 1024, "height": 1024, "negative_prompt": negative}}
+    (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
+    assert (engine(record), record.base_model) == ("comfyui", KLEIN_COMFY), reason(record)
+    assert negative in record.negative_prompt
+    require_image_admission(record)
+
+
+def test_klein_9b_stays_on_forge_with_the_shipped_list(
+    settings: dict, klein_files: dict[str, Path]
+) -> None:
+    model = "flux-2-klein-9b-fp8.safetensors"
+    built = cli(model=model)
+    assert (engine(built), built.base_model) == ("forge_webui", model), reason(built)
 
 
 @pytest.mark.parametrize("build", [cli, pc_run])
@@ -500,11 +518,10 @@ def test_comfyui_fixed_refuses_missing_klein_files(
         cli(model=KLEIN)
 
 
-@pytest.mark.parametrize("setting", ["webui", "automatic"])
-def test_the_klein_name_is_left_alone_under_other_settings(
-    settings: dict, klein_files: dict[str, Path], setting: str
+def test_the_klein_name_is_left_alone_with_forge_fixed(
+    settings: dict, klein_files: dict[str, Path]
 ) -> None:
-    settings["image_backend_default"] = setting
+    settings["image_backend_default"] = "webui"
     built = cli(model=KLEIN)
     assert built.base_model == KLEIN and engine(built) != "comfyui"
 
