@@ -135,7 +135,7 @@ checkpoint resume and sequence resume use it, with `history_lineage` for the par
 list of exact files, or when a model-family name appears here. Known and deliberate: PromptPack
 applies the model compile policy once per configuration shape (nested per prepared prompt, flat
 per record), so "once per record" does not hold for that route; unifying the two applications
-is an open design decision recorded in `docs/work_packages/P4-2_unified_njr_compiler_migration.md`.
+is an open design decision recorded in `docs/archive/work_packages/P4-2_unified_njr_compiler_migration.md`.
 
 ## 4. NormalizedJobRecord
 
