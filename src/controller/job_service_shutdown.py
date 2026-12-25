@@ -14,6 +14,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from src.controller.running_rows import jobs_in_runner
+from src.queue import mac_cancel
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.thread_registry import get_thread_registry
@@ -106,6 +107,8 @@ def cancel_current_job(
         job for job in jobs if not owns_serial_attempt(service.job_queue.repository, job.job_id)
     ]
     if jobs and not ours:
+        if not shutting_down and mac_cancel.own_cancel(service.job_queue, jobs[0]):
+            mac_cancel.cancel_mac_job(service, jobs[0].job_id)
         return running
     if shutting_down:
         if len(jobs) > 1:
@@ -118,6 +121,9 @@ def cancel_current_job(
                 service.cleanup_external_processes(job.job_id, reason="app_close")
         return running
     for job in ours:
+        if not return_to_queue and mac_cancel.own_cancel(service.job_queue, job):
+            mac_cancel.cancel_mac_job(service, job.job_id)
+            continue
         if not return_to_queue:
             service.cancel_job(job.job_id, reason="cancel_requested")
         signal_runner(job.job_id)

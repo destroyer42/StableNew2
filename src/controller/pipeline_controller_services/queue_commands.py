@@ -17,9 +17,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from src.queue.serial_attempt_runtime import MAC_CANCEL_ANSWER, is_mac_attempt
+from src.queue.mac_cancel import both_at_work
+from src.queue.serial_attempt_runtime import MAC_CANCEL_ANSWER, MAC_STOPPED_WAITING, is_mac_attempt
 
 _logger = logging.getLogger(__name__)
+
+NOTHING_STOPPED = "Nothing was stopped: that job had already ended."
 
 
 def _queue(controller: Any) -> Any:
@@ -122,10 +125,16 @@ def cancel_running_job(
     if job_id is not None:
         options["job_id"] = job_id
     running = job_service.cancel_current(**options)
-    if is_mac_attempt(getattr(job_service, "job_queue", None), getattr(running, "job_id", None)):
-        _logger.warning(MAC_CANCEL_ANSWER)
+    queue = getattr(job_service, "job_queue", None)
+    answer = ""
+    if is_mac_attempt(queue, getattr(running, "job_id", None)):
+        answer = MAC_STOPPED_WAITING if both_at_work(queue) else MAC_CANCEL_ANSWER
+    elif running is None and job_id is not None:
+        answer = NOTHING_STOPPED
+    if answer:
+        _logger.warning(answer)
         append = getattr(getattr(controller, "_app_state", None), "append_operator_log_line", None)
         if callable(append):
-            append(MAC_CANCEL_ANSWER)
+            append(answer)
     if return_to_queue:
         persist_queue_flags(controller)

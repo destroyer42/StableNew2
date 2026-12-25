@@ -39,6 +39,7 @@ from src.app.phone_control.plan import (
     ControlHandler,
     SectionSource,
 )
+from src.app.phone_control.running_cancel import running_cancel
 from src.app.phone_control.sections_queue import (
     BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
@@ -56,8 +57,6 @@ from src.app.phone_control.sections_queue import (
     describe,
     inbox_controls,
     record_of,
-    running_job,
-    running_rows,
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.controller.batch_operations_service import BatchOperationsService
@@ -80,7 +79,6 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
 from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
-from src.queue.serial_attempt_runtime import is_mac_attempt, mac_picture_words
 from src.utils.stray_engine_process import GONE, STOPPED
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
@@ -277,50 +275,11 @@ def _mac_op(app: Any, service: Any, op: str, job_id: str) -> CompiledAction:
     return _change(op, title, lines, (job_id, str(unreadable)), apply)
 
 
-def _mac_cancel(job: Job, words: str) -> CompiledAction:
-    """Cancel cannot stop a job on the Mac: say so and what to press, and change nothing."""
-
-    def refuse() -> None:
-        raise ActionRefused("operation_unsupported")
-
-    lines = (_label(job), *mac_hold.cancel_lines(words))
-    return _change(
-        "cancel",
-        "This job cannot be cancelled here",
-        lines,
-        (job.job_id, "mac"),
-        refuse,
-        ask=True,
-    )
-
-
 def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
-    rows = running_rows(service, service.job_queue.list_active_jobs_ordered())
-    running, stopping = next((row for row in rows if row[0].job_id == job_id), (None, False))
-    if running is not None:
-        if stopping:
-            raise ActionRefused("no_change")  # already cancelled; the backend is still stopping
-        if is_mac_attempt(service.job_queue, job_id):
-            return _mac_cancel(running, mac_picture_words(service.job_queue, job_id))
-        if running is not rows[0][0]:
-            # The PC's Cancel would stop the first running job instead.
-            raise ActionRefused("choice_unavailable")
-
-        def stop() -> None:
-            current, held = running_job(service, service.job_queue.list_active_jobs_ordered())
-            # Cancel stops the first running job, so it is made only while this job is that one.
-            if current is None or held or current.job_id != job_id:
-                raise ActionRefused("choice_unavailable")
-            app.on_cancel_current_job()
-
-        return _change(
-            "cancel",
-            "Cancel the running job?",
-            (_label(running), "It is stopped now. What it has not finished is lost."),
-            (job_id, "running"),
-            lambda: _on_ui(app, stop),
-            ask=True,
-        )
+    plan = running_cancel(app, service, job_id, _label)
+    if plan is not None:
+        title, lines, state, stop = plan
+        return _change("cancel", title, lines, state, lambda: _on_ui(app, stop), ask=True)
     job = next((job for job in _waiting(service) if job.job_id == job_id), None)
     if job is None:
         raise ActionRefused("choice_unavailable")

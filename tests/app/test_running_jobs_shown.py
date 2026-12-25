@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from types import SimpleNamespace
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -22,12 +23,16 @@ from src.app.queue_control_api import QueueControlServer, queue_status
 from src.app.review_gateway_protocol import utc_now
 from src.queue.job_model import JobStatus
 from src.queue.serial_attempt import CONSENT_KEY
+from src.queue.serial_attempt_repository import advance_attempt, read_attempt
+from src.queue.serial_attempt_runtime import refresh_serial_projection
+from src.queue.stub_runner import StubRunner
 from tests.app.test_phone_control_queue import QueueEnv, refused
 from tests.app.test_queue_control_api import FakeApp, _job, cli
 from tests.app.test_queue_control_close import FakeWindow
 from tests.helpers.njr_factory import make_pipeline_njr
 from tests.helpers.review_gateway_fakes import validate_def
 from tests.helpers.two_workers import mac_job, run_on_mac
+from tests.queue.test_two_slots import begin
 
 
 def on_mac(job):
@@ -61,6 +66,8 @@ def two_running(env) -> None:
     """The Mac's job started first; the PC's is shown first all the same."""
     run_on_mac(env.jobs.job_queue, mac_job("mac-job"))
     env.add("pc-job", "next")
+    # The service passes the job id only to a runner whose signature has it.
+    env.runner.cancel_current = create_autospec(StubRunner(env.jobs.job_queue).cancel_current)
     env.runner.current_job = env.jobs.job_queue.mark_running("pc-job")
 
 
@@ -121,16 +128,89 @@ def test_only_a_gateway_that_lists_the_feature_is_sent_the_list(env) -> None:
     assert sources[first - 1].feature == MAC_HOLD_FEATURE
 
 
+def signalled(env) -> list[str]:
+    return [call.kwargs["job_id"] for call in env.runner.cancel_current.call_args_list]
+
+
+def sent_to_the_mac(env) -> None:
+    """The Mac's job was handed over: its send mark is stored."""
+    begin(SimpleNamespace(repo=env.repository), "mac-job")
+    advance_attempt(env.repository, read_attempt(env.repository, "mac-job"))
+    with env.jobs.job_queue._transition_lock:
+        refresh_serial_projection(env.jobs.job_queue)
+
+
 def test_cancel_acts_on_the_named_row_and_never_on_the_other(env) -> None:
     two_running(env)
-    assert refused(env.ask("cancel", "mac-job")[1])[1] == "choice_unavailable"
-    env.jobs.job_queue._serial_attempt_ids = frozenset({"mac-job"})
-    summary = env.ask("cancel", "mac-job")[1]["receipt"]["action_summary"]
-    assert summary["title"] == "This job cannot be cancelled here"  # sent: the PC's own explanation
-    env.runner.cancel_current.assert_not_called()
     assert env.do("cancel", "pc-job")["outcome"] == "applied"
-    env.runner.cancel_current.assert_called_once()
+    assert signalled(env) == ["pc-job"]
+    assert env.status("pc-job") is JobStatus.CANCELLED
     assert env.status("mac-job") is JobStatus.RUNNING
+
+
+def test_cancel_of_the_macs_unsent_job_leaves_the_pcs(env) -> None:
+    two_running(env)
+    assert env.do("cancel", "mac-job")["outcome"] == "applied"
+    assert signalled(env) == ["mac-job"]
+    assert env.status("mac-job") is JobStatus.CANCELLED
+    assert env.status("pc-job") is JobStatus.RUNNING
+
+
+def test_cancel_of_the_macs_sent_job_only_stops_waiting_and_says_so(env) -> None:
+    two_running(env)
+    sent_to_the_mac(env)
+    prepared, ack = env.ask("cancel", "mac-job")
+    summary = ack["receipt"]["action_summary"]
+    assert summary["title"] == "Stop waiting for this job?"
+    assert any("the Mac may still finish it" in line for line in summary["lines"])
+    env.runner.stop_waiting.assert_not_called()
+    answer = env.answer(env.confirm_control(prepared, summary["revision"], op="cancel"))
+    assert answer["outcome"] == "applied"
+    env.runner.stop_waiting.assert_called_once_with("mac-job")
+    assert signalled(env) == []
+    assert env.status("mac-job") is env.status("pc-job") is JobStatus.RUNNING
+
+
+def test_a_cancel_for_a_job_that_was_sent_in_between_is_asked_again(env) -> None:
+    two_running(env)
+    prepared, ack = env.ask("cancel", "mac-job")
+    sent_to_the_mac(env)
+    revision = ack["receipt"]["action_summary"]["revision"]
+    answer = env.answer(env.confirm_control(prepared, revision, op="cancel"))
+    assert answer["reason_code"] == "summary_changed"
+    assert signalled(env) == [] and env.status("mac-job") is JobStatus.RUNNING
+    env.runner.stop_waiting.assert_not_called()
+
+
+@pytest.mark.parametrize("job_id", ["pc-job", "mac-job"])
+def test_a_cancel_for_a_job_that_has_just_finished_stops_nothing_and_says_so(env, job_id) -> None:
+    two_running(env)
+    prepared, ack = env.ask("cancel", job_id)
+    env.jobs.job_queue.mark_completed(job_id)
+    env.runner.current_job = env.jobs.job_queue.mark_running("next") if job_id == "pc-job" else None
+    revision = ack["receipt"]["action_summary"]["revision"]
+    answer = env.answer(env.confirm_control(prepared, revision, op="cancel"))
+    assert refused(answer)[1] == "choice_unavailable"
+    assert signalled(env) == []
+    other = "next" if job_id == "pc-job" else "pc-job"
+    assert env.status(other) is JobStatus.RUNNING
+
+
+def test_a_job_that_ends_while_the_window_is_reached_is_not_mistaken_for_the_next(env) -> None:
+    """Between the check on the sync thread and the call on the window's thread."""
+    two_running(env)
+    prepared, ack = env.ask("cancel", "pc-job")
+
+    def late(call) -> None:
+        env.jobs.job_queue.mark_completed("pc-job")
+        env.runner.current_job = env.jobs.job_queue.mark_running("next")
+        call()
+
+    env.app.dispatch = late
+    revision = ack["receipt"]["action_summary"]["revision"]
+    answer = env.answer(env.confirm_control(prepared, revision, op="cancel"))
+    assert refused(answer)[1] == "choice_unavailable"
+    assert signalled(env) == [] and env.status("next") is JobStatus.RUNNING
 
 
 # -- the old reader and the new one -----------------------------------------------------------------------------------

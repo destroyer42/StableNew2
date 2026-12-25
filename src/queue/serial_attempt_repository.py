@@ -386,6 +386,34 @@ def withdraw_unsent(repository: JobRepository, job_id: str) -> bool:
         return True
 
 
+def cancel_unsent(repository: JobRepository, job_id: str, reason: str) -> Job | None:
+    """Cancel a running Mac job that was never sent, in one transaction; ``None`` when it was sent or has ended.
+
+    A cancel and a send meet here: the send mark needs the ``PREPARED`` attempt this drops, and a new attempt needs a
+    RUNNING row. Whichever commits first decides, so a cancelled job can no longer be sent.
+    """
+    from src.queue.job_model import JobStatus
+
+    with repository.transaction() as connection:
+        row = _row(connection, job_id)
+        if row["status"] != "running":
+            return None
+        if has_serial_attempt(row["execution_metadata"]):
+            if _read(row).state != AttemptState.PREPARED:
+                return None
+            _strip(connection, row)
+        job = repository._row_to_job(_row(connection, job_id), connection)
+        committed, entry = repository._apply_transition(
+            connection,
+            job,
+            JobStatus.CANCELLED,
+            expected_status=JobStatus.RUNNING,
+            error_message=reason,
+        )
+    repository._emit(entry)
+    return committed
+
+
 def _strip(connection: sqlite3.Connection, row: sqlite3.Row) -> None:
     try:
         metadata = _metadata(row["execution_metadata"])

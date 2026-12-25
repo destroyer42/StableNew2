@@ -295,7 +295,9 @@ FARM-6 and MAC-HOLD-LEFT, not behaviour of today.
   and holds the slot over close and restart; only reads follow. The owner's
   confirmed release ends the attempt as `released` with a failed job, and a
   released attempt can never publish. Cancel removes a waiting Mac job; it cannot
-  recall a sent one.
+  recall a sent one. While each computer has a job (section 5.2) it also ends a
+  claimed one without a send mark, in one transaction the send mark cannot pass,
+  and for a sent one the PC stops looking; the job stays open.
 - *Not built*, cancel of a sent job: the cancel is stored first, then one
   interrupt goes to this attempt's prompt only. Until the Mac confirms, the job
   reads "cancel not confirmed" and holds the slot.
@@ -379,7 +381,7 @@ See the [MacBook handoff](work_packages/MACBOOK_handoff.md).
 ### 5.2 One slot per worker (default off)
 
 Owner approved, 24 December 2026: staged two-worker work, off by default. The
-code refuses to switch it on until Stop and close are safe with two running jobs.
+code refuses to switch it on until close and the watchdog are safe with two jobs.
 
 - A worker is a computer that renders; `local` is this PC. A slot is a worker's
   one place for a running job. Routes to the same computer share its slot.
@@ -392,7 +394,7 @@ code refuses to switch it on until Stop and close are safe with two running jobs
 - Holds for this PC's engines, models and graphics card act on `local` only.
   Pause, the update hold and the shutdown fence act on every slot. An open
   external attempt holds its own worker's slot.
-- Cancel names a job. Closing the application re-queues the `local` job and
+- Cancel names a job; the main Stop means the job of this PC. Closing the application re-queues the `local` job and
   leaves a dispatched attempt for reconciliation.
 - Automatic choice of a worker is not part of this decision.
 
