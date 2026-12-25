@@ -275,6 +275,13 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "use",
         }
     ),
+    "lora_labels": frozenset(
+        {
+            "act",
+            "lora",
+            "family",
+        }
+    ),
     "motion_scene_save": frozenset(
         {
             "name",
@@ -408,6 +415,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "lora_labels": frozenset(
+        {
+            "",
+        }
+    ),
     "motion_scene_save": frozenset(
         {
             "item",
@@ -513,6 +525,7 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|face_match"
     r"|face_models"
+    r"|lora_labels"
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
     r"|motion_scenes"

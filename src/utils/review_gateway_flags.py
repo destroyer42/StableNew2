@@ -80,6 +80,7 @@ FACE_MODELS: Final = "face_models"
 START_PICTURE: Final = "start_picture"
 CLIP_AGAIN_ENGINE: Final = "clip_again_engine"
 LANE_ITEM_NOTE: Final = "lane_item_note"
+LORA_LABELS: Final = "lora_labels"
 MODEL_PAGES: Final = "model_pages"
 MOTION_SCENE: Final = "motion_scene"
 PACK_FIT: Final = "pack_fit"
@@ -178,6 +179,7 @@ ALL_FLAGS: Final = frozenset(
         START_PICTURE,
         CLIP_AGAIN_ENGINE,
         LANE_ITEM_NOTE,
+        LORA_LABELS,
         MODEL_PAGES,
         MOTION_SCENE,
         PACK_FIT,

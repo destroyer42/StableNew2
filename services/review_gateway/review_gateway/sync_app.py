@@ -81,6 +81,7 @@ PAGE_LIMIT = 500
 #: ``character_set`` (CHAR-TRAIN-3B2): the ``character_set`` section, and the control's acts ``missing`` and ``export``.
 #: ``character_reference`` (CTW-2): the ``character_reference`` section and control.
 #: ``character_angles`` (CTW-3): the ``character_angles`` section and control.
+#: ``lora_labels`` (LORA-LABEL-IN-APP): the ``lora_labels`` section and control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.

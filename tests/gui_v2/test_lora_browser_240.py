@@ -84,6 +84,8 @@ def panel(monkeypatch):
         webui_root="unused",
         scanner=None,
         _browser=None,
+        _labels=None,
+        unlabelled_row=SimpleNamespace(show=lambda names: None),
         _keyword_dialog=None,
         _policy=None,
         _initial_scan=None,

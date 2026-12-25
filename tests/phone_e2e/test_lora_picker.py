@@ -163,3 +163,99 @@ def test_a_pictures_prompt_takes_a_picked_lora(phone, gateway) -> None:
         asked["action_request"]["params"]["settings"]["positive"]
         == f"{POSITIVE} <lora:Snow Style:0.8>"
     )
+
+
+NEW, OLD = "0" * 16, "1" * 16
+
+
+def publish_labels(gateway, *, labelled: bool = False, **state) -> None:
+    new = {"id": NEW, "name": "Snow Style", "family": "", "label": "No label yet", "missing": True}
+    new |= {"suggestion": "sdxl", "why": "its layers have that model's sizes"}
+    if labelled:
+        new |= {"family": "sdxl", "label": "SDXL (read from the file)", "missing": False}
+        new |= {"suggestion": "", "why": ""}
+    old = {"id": OLD, "name": LONG, "family": "flux1", "label": "FLUX.1 (looked up online)"}
+    old |= {"missing": False, "suggestion": "", "why": ""}
+    body = {"running": False, "text": "", "done": 0, "total": 0, **state}
+    body |= {"loras": [new, old], "not_listed": 0, "about": "Sends only each new file's hash."}
+    body["families"] = [{"id": "sdxl", "name": "SDXL"}, {"id": "flux1", "name": "FLUX.1"}]
+    put_section(gateway, "lora_labels", body)
+
+
+def asked_to(phone, gateway, act: str) -> dict:
+    def of_act():
+        return [one for one in controls(gateway, "queue") if act_of(one)["act"] == act]
+
+    return wait_for(of_act, what=f"the {act}", page=phone)[0]
+
+
+def act_of(record) -> dict:
+    return record["control_request"]["params"]
+
+
+def told(gateway, record, text: str) -> None:
+    gateway.acknowledge(record["record_id"], receipt={"result": {"lora_labels": {"text": text}}})
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_labels_are_looked_up_agreed_to_and_set_by_hand(phone, gateway, size) -> None:
+    gateway.publish("one")
+    publish_pack(gateway)
+    publish_loras(gateway)
+    publish_labels(gateway)
+    edit_row(phone, gateway)
+    phone.set_viewport_size(viewport(size))
+    hook(phone, "loralabels.title").click()
+    expect(hook(phone, "loralabels.lora")).to_have_count(2)
+    big_enough(phone)
+
+    hook(phone, "loralabels.run").click()
+    told(gateway, asked_to(phone, gateway, "look_up"), "Looking for new LoRAs")
+    expect(hook(phone, "loralabels.said")).to_have_text("Looking for new LoRAs")
+
+    # What the file looks made for is only offered; a press agrees to it.
+    hook(phone, "loralabels.lora").first.click()
+    expect(hook(phone, "loralabels.suggestion")).to_be_visible()
+    big_enough(phone)
+    assert fits_the_width(phone)
+    hook(phone, "loralabels.agree").click()
+    asked = asked_to(phone, gateway, "set")
+    assert act_of(asked) == {"step": "queue", "act": "set", "lora": NEW, "family": "sdxl"}
+    publish_labels(gateway, labelled=True)
+    told(gateway, asked, "Labelled for SDXL.")
+    expect(hook(phone, "loralabels.said")).to_have_text("Labelled for SDXL.")
+    expect(hook(phone, "loralabels.label").first).to_have_text("SDXL (read from the file)")
+
+    # A label is changed from the list, and the button waits for a choice.
+    hook(phone, "loralabels.lora").last.click()
+    hook(phone, "loralabels.family").select_option("")
+    expect(hook(phone, "loralabels.save")).to_be_disabled()
+    hook(phone, "loralabels.family").select_option("sdxl")
+    hook(phone, "loralabels.save").click()
+
+    def by_hand():
+        return [one for one in controls(gateway, "queue") if act_of(one).get("lora") == OLD]
+
+    [change] = wait_for(by_hand, what="the change by hand", page=phone)
+    assert act_of(change)["family"] == "sdxl"
+
+
+def test_a_running_look_up_shows_its_progress_and_a_stop(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_pack(gateway)
+    publish_loras(gateway)
+    publish_labels(gateway, running=True, text="Looking up new LoRAs.", done=1, total=3)
+    edit_row(phone, gateway)
+    hook(phone, "loralabels.title").click()
+    expect(hook(phone, "loralabels.status")).to_contain_text("1 of 3")
+    hook(phone, "loralabels.run").click()
+    asked_to(phone, gateway, "stop")
+
+
+def test_an_older_pc_shows_no_labels(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_pack(gateway)
+    publish_loras(gateway)
+    edit_row(phone, gateway)
+    expect(hook(phone, "lora.add")).to_be_visible()
+    expect(hook(phone, "loralabels.box")).to_be_hidden()
