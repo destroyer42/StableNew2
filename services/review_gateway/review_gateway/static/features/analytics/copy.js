@@ -2,6 +2,7 @@
 // are read only when the screen is opened, and replace the kept copy only when all of them are of that export.
 
 import { api } from "../../core/api.js";
+import { bus } from "../../core/bus.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 
@@ -13,9 +14,9 @@ export const head = () => section(NAME);
 export const askHead = () => refreshSection(NAME);
 export const kept = () => readSetting(KEPT, null) || held;
 
-export function forget() {
+bus.on("session:lost", () => {
   held = null;
-}
+});
 
 // The newest whole copy there is: {copy, at, lists: {name: rows}}, or null.
 export async function newest() {

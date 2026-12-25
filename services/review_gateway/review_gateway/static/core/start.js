@@ -8,7 +8,7 @@ import { section } from "./catalog.js";
 import { START_SECTIONS } from "./contract.js";
 import { addressOf, holdPage } from "./pages.js";
 import { beginStart, prime } from "./prime.js";
-import { heldScopes, setScopes } from "./session.js";
+import { heldScopes, holdSession, setScopes } from "./session.js";
 import { readSetting, writeSetting } from "./settings.js";
 
 export const LOST = "lost"; // what startUp resolves to when the gateway says this phone is not paired
@@ -37,7 +37,6 @@ export function useSaved() {
 
 function hold(data, saved) {
   const address = homeAddress();
-  if (data.session) prime("/api/session", data.session);
   if (data.status) prime("/api/status", data.status);
   if (data.catalog) prime("/api/catalog", data.catalog);
   if (data.controls) {
@@ -67,7 +66,7 @@ export function startUp(saved) {
     (data) => {
       const grants = heldScopes();
       hold(data, saved);
-      if (data.session) setScopes(data.session.scopes || []);
+      if (data.session) holdSession(data.session);
       return Boolean(
         saved &&
           (!data.sections?.unchanged ||

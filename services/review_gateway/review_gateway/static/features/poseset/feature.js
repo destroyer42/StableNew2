@@ -4,9 +4,9 @@
 // nothing is queued: the PC shows its summary first and draws only on Confirm. With no "pose_set" section (an older PC
 // or gateway) the row is not shown. Its own folder: the row sheet's unit editor is not touched.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 import { madeCount, openPicker } from "./picker.js";
 
 const NAME = "pose_set";
@@ -25,18 +25,11 @@ function row() {
   });
 }
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection(NAME);
-}
-
 export default {
   id: "poseset",
   order: 76, // after the engine sheet (74) and the Queue tab (75)
-  start({ bus, slots }) {
+  sections: ["pose_set"],
+  start({ slots }) {
     slots.contribute("more.rows", () => ({ group: "pc", row: row() }));
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

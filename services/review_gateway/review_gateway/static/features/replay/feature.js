@@ -4,9 +4,9 @@
 // the current one). Everything here waits for the PC's "replay" section: with none (an older PC, or the gateway's
 // feature off) nothing is offered. With the PC away the request waits on the phone, like the other actions.
 
-import { refreshSection, section } from "../../core/catalog.js";
+import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { canQueue, loadScopes } from "../../core/session.js";
+import { canQueue } from "../../core/session.js";
 
 const ACTION = "replay_job";
 const offered = () => canQueue() && Boolean(section("replay")?.body?.actions?.includes(ACTION));
@@ -18,19 +18,12 @@ const button = (bus, item, place) =>
       ])
     : null;
 
-async function sync() {
-  await loadScopes();
-  if (canQueue()) await refreshSection("replay");
-}
-
 export default {
   id: "replay",
   order: 46, // after Edit prompt (45): the same sheet
+  sections: ["replay"],
   serves: ["item.tools@rework"],
   start({ bus, slots }) {
     slots.contribute("item.tools", ({ item, place }) => button(bus, item, place));
-    slots.contribute("home.prepare", () => void sync());
-    bus.on("app:started", sync);
-    bus.on("app:refresh", sync);
   },
 };

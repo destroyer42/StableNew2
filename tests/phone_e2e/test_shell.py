@@ -249,8 +249,10 @@ def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
     pair(phone, gateway)
     phone.evaluate(
         f"""async () => {{ {LOAD}
-        const {{ register }} = await load("router.js");
+        const {{ register, route }} = await load("router.js");
         const {{ show, el }} = await load("dom.js");
+        location.hash = "#/queue"; // the queue's own screen comes with its tab; what is registered later replaces it
+        await route();
         const screen = (text) => (params) => show(text, true, el("p", {{ text: `${{text}} ${{params.id || ""}}` }}));
         register({{ pattern: "#/create/clip", tab: "create", render: screen("Clip") }});
         register({{ pattern: "#/create/pack/:id", tab: "create", render: screen("Pack") }});
