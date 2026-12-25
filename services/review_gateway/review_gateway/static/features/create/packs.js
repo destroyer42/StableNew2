@@ -377,6 +377,6 @@ function draw(pack, rows, state, away) {
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,
-    el("button", { type: "button", class: "primary wide", text: checkName(away), hook: "create.go", onclick: go }),
+    el("button", { type: "button", class: "primary wide", text: checkName(away), hook: "create.go", "data-top": "", onclick: go }),
   );
 }

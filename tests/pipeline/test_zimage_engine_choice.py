@@ -77,14 +77,20 @@ def test_with_comfyui_fixed_the_forge_name_runs_as_its_comfy_entry(
     assert (stage.steps, stage.cfg_scale) == (9, 1.0) and record.seed == 5
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES[-2:], ids=lambda p: p.profile_id)
-def test_automatic_still_picks_forge(engine: dict, profile: Any) -> None:
+def test_automatic_picks_comfyui_for_a_plain_picture_and_forge_for_the_rest(engine: dict) -> None:
     engine["image_backend_default"] = "automatic"
-    forge_name = profile.forge.transformer.filename
-    record = job(forge_name)
-    assert runs_on(record) == (forge_name, "forge_webui")
+    record = job()
+    require_image_admission(record)
+    assert runs_on(record) == (P.model_name, "comfyui")
     choice = record.provenance.metadata[ENGINE_CHOICE_KEY]
-    assert choice["reason"] == "Forge, because Z-Image is not proven on ComfyUI yet."
+    assert choice["model"] == {"chosen": FORGE_NAME, "runs": P.model_name}
+    with_lora = job(prompt=f"a lantern <lora:{PIN}:0.6>")
+    assert runs_on(with_lora) == (FORGE_NAME, "forge_webui")
+    assert "LoRA" in with_lora.provenance.metadata[ENGINE_CHOICE_KEY]["reason"]
+    full_precision = ZIMAGE_COMFY_PROFILES[-1].forge.transformer.filename
+    not_compared = job(full_precision)
+    assert runs_on(not_compared) == (full_precision, "forge_webui")
+    assert "file is not proven" in not_compared.provenance.metadata[ENGINE_CHOICE_KEY]["reason"]
 
 
 def test_forge_fixed_is_unchanged(engine: dict) -> None:
@@ -130,7 +136,7 @@ def test_forges_entry_named_for_comfyui_is_refused_before_the_queue(engine: dict
     ("setting", "model", "expected"),
     [
         ("webui", FORGE_NAME, (FORGE_NAME, "forge_webui")),
-        ("automatic", FORGE_NAME, (FORGE_NAME, "forge_webui")),
+        ("automatic", FORGE_NAME, (P.model_name, "comfyui")),
         ("comfyui", FORGE_NAME, (P.model_name, "comfyui")),
         ("automatic", P.model_name, (P.model_name, "comfyui")),
     ],
