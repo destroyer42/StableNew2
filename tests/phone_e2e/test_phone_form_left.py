@@ -6,10 +6,11 @@ CI-only (the browser is not installed locally).
 
 from __future__ import annotations
 
+import contextlib
 import re
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Error, expect
 
 from tests.phone_e2e.harness import hook, open_action, wait_for
 from tests.phone_e2e.test_clip_lab import latest, paired, publish_engines, summary
@@ -53,6 +54,9 @@ def send_and_close_unanswered(phone, gateway, *, arrives: bool) -> None:
     hook(phone, "flow.go").click()
     wait_for(lambda: held, what="the confirm on its way", page=phone)
     phone.goto("about:blank")
+    for route in held if not arrives else ():
+        with contextlib.suppress(Error):  # the closed page may have taken the request with it
+            route.abort()  # else ``unroute`` could still let it through to the gateway
     phone.unroute(SENDS)
 
 

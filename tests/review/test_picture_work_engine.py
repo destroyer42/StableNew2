@@ -112,7 +112,7 @@ def test_sdxl_keeps_forge(setting: str, stage: str, options: dict[str, Any] | No
     expected = "comfyui" if (stage, options) == ("adetailer", COMFY) else "forge_webui"
     assert picture_work_engine(SDXL, (stage,), options) == PictureWorkEngine(expected)
     assert picture_work_engine(SDXL, (stage,), options, recorded=False).engine == "forge_webui"
-    assert not PROVEN_ON_COMFYUI
+    assert not [row for row in PROVEN_ON_COMFYUI if row.family == "sdxl"]
 
 
 @pytest.mark.parametrize(("action", "category"), [(row[0], row[1]) for row in GUIDED[1:]])
