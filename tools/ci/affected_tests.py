@@ -8,6 +8,7 @@ Selected, from the committed, staged, unstaged and untracked changes:
 
 - changed test files, and every test file under a changed folder ``conftest.py``;
 - test files that import a changed module, directly or through a ``tests`` helper module or another test file;
+- the same for a module that such a file only names in a string (``patch("src.x.y.name")``, ``import_module``);
 - test files that import a name of a changed module from its package (``from src.video import Backend``);
 - test files that import the facade of a changed module (``workflow_catalog`` for ``workflow_catalog_wan_animate2``);
 - test files that name a changed file (a tool loaded by path, a schema, a pinned workflow or manifest);
@@ -28,6 +29,7 @@ import argparse
 import ast
 import functools
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -45,6 +47,7 @@ CI_PARITY_ENV = "STABLENEW_TESTS_CI_PARITY"  # read by tests/helpers/host_isolat
 DEFAULT_BASE = "origin/main"
 GATEWAY_STATIC = "services/review_gateway/review_gateway/static/"
 SOURCE_TREES = ("src", "tools", "tests", "services", "scripts")
+DOTTED_SOURCE = re.compile(rf"(?:{'|'.join(SOURCE_TREES)})(?:\.[A-Za-z_]\w*)+")
 #: Changes whose blast radius no import graph describes; only the whole census answers for them.
 WHOLE_SUITE_FILES = (
     "pyproject.toml",
@@ -252,6 +255,29 @@ def names_in(tree: ast.Module, module: str) -> set[str]:
     return found
 
 
+def dynamic_names(path: Path, *, strict: bool = False) -> set[str]:
+    """Modules a file reaches through a string, not an import: a ``patch`` target or an ``import_module`` name."""
+
+    try:
+        stat = path.stat()
+        return set(_dynamic_of(path, stat.st_mtime_ns, stat.st_size))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        if strict:
+            raise
+        return set()
+
+
+@functools.cache
+def _dynamic_of(path: Path, modified: int, size: int) -> frozenset[str]:
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if DOTTED_SOURCE.fullmatch(node.value):
+                # ``module`` or ``module.attribute``.
+                found.update((node.value, node.value.rpartition(".")[0]))
+    return frozenset(found)
+
+
 def facades(changed: str, *, root: Path = ROOT, strict: bool = False) -> set[str]:
     """Sibling modules that import ``changed`` and whose name it extends: the split-out module's public face."""
 
@@ -334,6 +360,7 @@ def select(
     helpers = [p.relative_to(root).as_posix() for p in (root / "tests").rglob("*.py")]
     imports = {
         relative: imported_names(root / relative, module_names(relative)[0], strict=strict)
+        | dynamic_names(root / relative, strict=strict)
         for relative in helpers
         if not relative.endswith("conftest.py")
     }
