@@ -47,7 +47,12 @@ export const chipRow = () => row;
 export function showChips(item, verdict, favorite, held, lists, lane = null, extra = {}) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
   const aside = { verdict: "delete", reasons: [], note: "", open: false };
-  const state = { verdict, reasons: [...(extra.reasons || [])], note: "", lane, why: false, aside };
+  // A Keep again carries why it was kept before (keepMembers): a chip adds to that, it does not replace it.
+  const kept = verdict === "keep" ? targets.filter((target) => target.kept).map((target) => target.key) : [];
+  const carried = readList(QUEUE_KEY).filter((entry) => kept.includes(entry.idempotency_key));
+  const reasons = [...new Set([...(extra.reasons || []), ...carried.flatMap((entry) => entry.reasons || [])])];
+  const note = carried.find((entry) => entry.note)?.note || "";
+  const state = { verdict, reasons, note, lane, why: false, aside };
   const compact = lists.body.lane_hold === true;
   const { offer = null, askWhy = true, suggest = [] } = extra;
   const media = mediaOf(item);

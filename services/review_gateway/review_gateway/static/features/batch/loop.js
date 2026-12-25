@@ -61,7 +61,7 @@ async function inTurn(work, step, progress) {
 const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: entry.item.sha256, action: entry.action, params, idempotency_key: idempotencyKey() });
 export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
 
-// ``job``: {name, heading(n), entries: [{item, action}], settings(action, entry), recipe?, finished(queued, not) with the pictures that were and were not queued, back?, deferrable?, mark?,
+// ``job``: {name, heading(n), entries: [{item, action}], settings(action, entry), recipe?, finished(queued, not) with the pictures that were queued or saved to send, and the others, back?, deferrable?, mark?,
 // batch? ({id, offset, count}: the reference of a step-through, shared by its fixes, so they are one Review batch),
 // review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
 // refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
@@ -110,17 +110,20 @@ export async function runFixes(job) {
   }
 
   async function confirm(found, alive) {
-    const params = { step: "confirm", prepared_record: found.recordId, summary_revision: found.summary.revision };
+    const payload = body(found, { step: "confirm", prepared_record: found.recordId, summary_revision: found.summary.revision });
     try {
-      const { answer } = await ask(body(found, params), alive);
+      const { answer } = await ask(payload, alive);
       if (!answer) return { ...found, gone: true };
       if (answer.state === "applied") bus.emit("flow:admitted", { items: [found.item], action: found.action });
       if (answer.state === "applied") return { ...found, jobs: (answer.receipt && answer.receipt.job_ids) || [] };
       if (answer.reason_code === "summary_changed") return { ...found, changed: true };
       return { ...found, failed: answer.state === "pending" ? t("flow.silent") : refuse(answer) };
     } catch (error) {
-      // Without an answer the request may still have arrived: said so, and not as "not sent".
-      return { ...found, failed: error.status ? notSent(error) : t("flow.maybe_sent") };
+      if (error.status) return { ...found, failed: notSent(error) };
+      // Without an answer it may or may not have arrived: it waits in the send list with its key, which the PC takes once.
+      changeList(QUEUE_KEY, (list) => [...list, payload]);
+      flush();
+      return { ...found, saved: true };
     }
   }
 
@@ -183,17 +186,21 @@ export async function runFixes(job) {
     // Once the following has ended nothing more is sent: what is left was not queued, and that can be said for sure.
     const all = await inTurn(ready, (found) => (follow() ? confirm(found, follow) : { ...found, failed: "Not sent" }), progress);
     const answers = all.filter((found) => !found.gone);
-    if (job.mark) for (const found of answers.filter((one) => one.jobs && REWORK.has(one.action))) markRework(found.item, true);
+    if (job.mark) for (const found of answers.filter((one) => (one.jobs || one.saved) && REWORK.has(one.action))) markRework(found.item, true);
     const queued = answers.filter((found) => found.jobs);
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
-    const not = [...answers.filter((found) => !found.jobs), ...failed];
+    const saved = answers.filter((found) => found.saved);
     const unknown = all.length - answers.length; // sent, and no answer was seen
     const watching = alive(); // ``finished`` ends the selection, which closes this sheet: the receipt follows it
     // ``late``: the sheet was closed a while ago, so the screen may be on something else by now.
-    job.finished(queued.map((found) => found.item), not.map((found) => found.item), !watching);
+    // What was sent, or saved to be sent, is done with; what was refused, unticked or left out is not, and keeps its mark.
+    const gone = [...queued, ...saved, ...all.filter((found) => found.gone)];
+    const done = new Set(gone.map((found) => key(found.item)));
+    job.finished(gone.map((found) => found.item), job.entries.map((entry) => entry.item).filter((item) => !done.has(key(item))), !watching);
     if (!watching) {
-      const rest = `${not.length ? `, ${not.length} not` : ""}${unknown ? `, ${unknown} not known: look in Queue` : ""}`;
+      const not = answers.length - queued.length - saved.length + failed.length;
+      const rest = `${not ? `, ${not} not` : ""}${saved.length ? `, ${saved.length} saved to send again` : ""}${unknown ? `, ${unknown} not known: look in Queue` : ""}`;
       return toast(`${job.name}: ${queued.length} queued${rest}`);
     }
     const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
@@ -209,6 +216,8 @@ export async function runFixes(job) {
       el("p", { text: `${plural(jobs, "job")} admitted on the PC. ${job.arrival || "When the results arrive, compare each and keep one."}` }),
       changed.length ? el("p", { class: "error", text: `The PC's summary changed for ${plural(changed.length, "item")}, so ${changed.length === 1 ? "it was" : "they were"} not queued:` }) : null,
       ...changed.map((found) => itemLine(found, job.review || receipt.check === false ? null : check(found))), // a reviewed batch asks again as a whole
+      saved.length ? el("p", { class: "error", text: t("flow.saved_again"), hook: "flow.saved-again" }) : null,
+      ...saved.map((found) => itemLine(found)),
       refused.length ? el("p", { class: "error", text: `${plural(refused.length, "item")} not queued:` }) : null,
       ...refused.map((found) => itemLine(found)),
       actions(
@@ -230,7 +239,7 @@ export async function runFixes(job) {
     closeSheet();
     const left = flows.length - fresh.length;
     toast(`Saved ${plural(fresh.length, ...(job.unit || ["fix", "fixes"]))}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);
-    job.finished(flows.map((flow) => flow.item), []);
+    job.finished(flows.map((flow) => flow.item), job.entries.slice(flows.length).map((entry) => entry.item));
   }
 
   const heading = job.heading(flows.length);

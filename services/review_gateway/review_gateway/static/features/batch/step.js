@@ -166,14 +166,15 @@ function reference(kind) {
   return { id: run.plan.id, offset: run.plan.offsets[kind.id], count: run.plan.count };
 }
 
-// ``done`` of a kind's sheet: its pictures are no longer marked, except those in ``not``, which were not queued.
+// ``done`` of a kind's sheet: the pictures it queued are no longer marked (all of them when it does not say); one
+// refused, unticked or left out keeps its mark.
 // The step screen is where it left off.
 // ``late``: the kind's sheet was closed before the answers came, so no sheet is closed and the screen is not ended.
 function queued(mine) {
   const mineRun = run;
-  return (_, not = [], late = false) => {
-    const left = new Set(not.map(key));
-    const gone = mine.filter((item) => !left.has(key(item)));
+  return (done = mine, _not, late = false) => {
+    const taken = new Set(done.map(key));
+    const gone = mine.filter((item) => taken.has(key(item)));
     if (run !== mineRun) return forget(gone); // the step screen was left meanwhile: only the saved marks
     for (const item of gone) run.marks.delete(key(item));
     saveMarks();

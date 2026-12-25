@@ -417,7 +417,7 @@ def test_a_queuing_sheet_that_is_closed_still_says_what_was_not_queued(phone, ga
     expect(phone.locator(".select-tools")).to_have_count(1)
 
 
-def test_a_confirm_whose_answer_is_lost_is_not_called_not_sent(phone, gateway) -> None:
+def test_a_confirm_whose_answer_is_lost_is_saved_and_sent_again(phone, gateway) -> None:
     to_summary(phone, gateway, 1)
     phone.route(
         "**/api/actions",
@@ -425,7 +425,10 @@ def test_a_confirm_whose_answer_is_lost_is_not_called_not_sent(phone, gateway) -
     )
     hook(phone, "flow.go").click()
 
-    line = phone.locator(".sheet .lane-item")
-    expect(line).to_have_count(1, timeout=15000)
-    expect(line).to_contain_text("may have been queued")
-    expect(phone.locator(".select-tools")).to_have_count(1)
+    expect(hook(phone, "flow.saved-again")).to_be_visible(timeout=15000)
+    expect(phone.locator(".sheet .lane-item")).to_have_count(1)
+    expect(phone.locator(".select-tools")).to_have_count(0)  # saved: not to be asked twice
+    phone.unroute("**/api/actions")
+    wait_for(
+        lambda: len(fixes(gateway, "confirm")) == 1, what="the confirm, sent again", page=phone
+    )

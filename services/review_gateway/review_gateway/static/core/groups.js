@@ -16,6 +16,8 @@ export const isStageGroup = (item) =>
 export const membersOf = (item) => (isStageGroup(item) ? item.group.members : [item]);
 export const finalOf = (item) => membersOf(item).at(-1);
 export const memberNeedsReview = (item) => TODO.includes(item.state);
+// A decision the PC did not take says nothing, also once the item has been sent for rework since (store markRework).
+export const wasRefused = (item) => ["refused", "rejected"].includes(item.state === "rework" ? item.before : item.state);
 
 // LANE-FREE: waiting in a lane, not decided (a refused or unsaved hold is to review again). A group with a held member
 // waits with it.

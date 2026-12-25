@@ -5,6 +5,7 @@
 
 import { section } from "./catalog.js";
 import { closeSheet, el, toast } from "./dom.js";
+import { wasRefused } from "./groups.js";
 import { openSheet } from "./kit/sheet.js";
 import { t } from "./labels.js";
 import { laneChips, laneText, mediaOf, membersFor, noteLeavingAlbum, reviewLists } from "./lists.js";
@@ -46,7 +47,7 @@ const laneMember = (id, action, album) => ({
 // Where the item stands: {verdict: "keep" | "delete" | "hold" | "", favorite, lane: a lane member or null}. This
 // phone's own record says it first; the PC's lanes section says what was done on the PC.
 export function standing(lists, item) {
-  const decision = item.state === "refused" || item.state === "rejected" ? null : item.decision;
+  const decision = wasRefused(item) ? null : item.decision;
   if (item.laneState && item.lane === DELETED && !decision) return { verdict: "delete", lane: null };
   if (item.laneState && !decision) {
     // An item of a lane screen.
@@ -68,7 +69,7 @@ export function standing(lists, item) {
 export function keepMembers(lists, item) {
   const { verdict, lane } = standing(lists, item);
   if (!lane) return {};
-  const kept = (verdict === "keep" && !["refused", "rejected"].includes(item.state) && item.decision) || {};
+  const kept = (verdict === "keep" && !wasRefused(item) && item.decision) || {};
   const said = verdict === "keep" ? membersFor(lists, { verdict, reasons: kept.reasons || item.reasons || [], note: kept.note || item.note || "" }) : {};
   return { ...(said.reasons ? { reasons: said.reasons } : {}), ...(said.note ? { note: said.note } : {}), lane, lists_revision: lists.revision };
 }
@@ -91,7 +92,7 @@ export function chooseLane(item, lane) {
   if (now.lane?.album) noteLeavingAlbum(now.lane, lane);
   let choice;
   if (now.verdict === "keep") {
-    const kept = (item.state === "refused" || item.state === "rejected" ? null : item.decision) || {};
+    const kept = (wasRefused(item) ? null : item.decision) || {};
     const reasons = kept.reasons || item.reasons || [];
     const members = membersFor(lists, { verdict: "keep", reasons, note: kept.note || "", lane });
     if (kept.pair) members.pair = kept.pair;
