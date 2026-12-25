@@ -157,6 +157,18 @@ def test_review_home_offers_the_clips_and_opens_them_on_the_clip_screen(phone, g
     expect(phone.locator(".triage .stage > img")).to_have_count(0)
 
 
+def test_a_stored_pictures_choice_opens_the_pictures_alone(phone, gateway) -> None:
+    gateway.publish("pic", colour=0)
+    phone.add_init_script("""localStorage.setItem("rg.review.filter", '"image"')""")
+    start(phone, gateway, SIZES[0])
+
+    expect(hook(phone, "inbox.review-filter").locator("[data-segment]")).to_have_count(3)
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(1)")
+    hook(phone, "inbox.review-all").click()
+    expect(phone.locator(".triage .stage > img")).to_be_visible()
+    expect(phone.locator(".triage .stage > video")).to_have_count(0)
+
+
 def test_an_older_pc_shows_a_clip_as_before(phone, gateway) -> None:
     start(phone, gateway, SIZES[0], lists=LISTS)  # lists that do not say clip_ratings
 
@@ -439,9 +451,10 @@ def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway)
 
     expect(hook(phone, "inbox.review-all")).to_have_count(1)  # one start button
     expect(hook(phone, "inbox.review-all")).to_contain_text("(4)")
+    phone.locator("[data-segment='image']").click()
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(1)")
     phone.locator("[data-segment='clip']").click()
     expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
-    expect(phone.locator("[data-segment='image']")).to_have_count(0)  # no pictures-only stream yet
     phone.reload()  # kept on this phone
     expect(phone.locator("[data-segment='clip']")).to_have_attribute("aria-pressed", "true")
     expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")

@@ -34,9 +34,21 @@ def label(rig, *pairs):
 def test_each_source_counts_what_is_left_and_an_item_without_one_is_other(world):
     listed = sections(world)
     assert list(listed) == ["pipeline", "learning", "other"]
-    assert listed["learning"] == {"id": "learning", "total": 1, "unreviewed": 1, "new": 1}
+    assert listed["learning"] == {
+        "id": "learning",
+        "total": 1,
+        "unreviewed": 1,
+        "new": 1,
+        "pictures": 1,
+    }
     world.decide(world.learning, "keep")
-    assert sections(world)["learning"] == {"id": "learning", "total": 1, "unreviewed": 0, "new": 0}
+    assert sections(world)["learning"] == {
+        "id": "learning",
+        "total": 1,
+        "unreviewed": 0,
+        "new": 0,
+        "pictures": 0,
+    }
 
 
 def test_new_counts_what_arrived_since_the_phone_looked(world):

@@ -58,7 +58,7 @@ def _scoped(scope: str) -> str:
 WITH reworked AS ({REWORKED}),
 scoped AS (
     SELECT item.library_id, item.sha256, item.run_id, item.batch_id, item.batch, item.created_at, item.ready_at,
-        item.stage_group_id, CAST(json_extract(item.stage_group, '$.order') AS INTEGER) AS stage_order,
+        item.kind, item.stage_group_id, CAST(json_extract(item.stage_group, '$.order') AS INTEGER) AS stage_order,
         {SOURCE} AS source,
         CASE WHEN outbox.record_id IS NULL THEN 'undecided' WHEN outbox.status = 'duplicate' THEN 'applied'
              ELSE outbox.status END AS decided,
@@ -212,35 +212,41 @@ def _after(cursor: str | None, parts: int) -> list[str] | None:
 def section_counts(
     db: sqlite3.Connection, seen: dict[str, str], *, grouped: bool
 ) -> dict[str, dict[str, int]]:
-    """By section: how many units it holds, how many are left to review and how many arrived since ``seen``.
+    """By section: how many units it holds, how many are left to review (``pictures``: of those, the ones the
+    pictures stream lists) and how many arrived since ``seen``.
 
     Its own query, without ``_units``' windows: a count needs no unit's place or held member, and only a stage
-    group needs folding. Index ``item_ready`` holds every item column it reads."""
+    group needs folding. Index ``item_ready_kind`` holds every item column it reads."""
 
     # A group with one member counts as that member does, so no row has to be counted to know its unit.
     alone = "stage_group_id IS NULL" if grouped else "1"
-    units = f"SELECT source, ready_at AS ready, NOT held AND open AS todo FROM member WHERE {alone}"
+    units = (
+        "SELECT source, ready_at AS ready, NOT held AND open AS todo, kind = 'image' AS picture"
+        f" FROM member WHERE {alone}"
+    )
     if grouped:
         # The section of a group is its latest stage's; ``order`` is 1 to 4.
         units += """
     UNION ALL
     SELECT substr(MAX(stage_order || library_id || char(1) || sha256 || char(2) || source),
             instr(MAX(stage_order || library_id || char(1) || sha256 || char(2) || source), char(2)) + 1),
-        MAX(ready_at), NOT MAX(held) AND MAX(open)
+        MAX(ready_at), NOT MAX(held) AND MAX(open), MAX(kind = 'image')
     FROM member WHERE stage_group_id IS NOT NULL GROUP BY stage_group_id"""
     rows = db.execute(
         f"""{_scoped("1")},
-stated AS (SELECT library_id, sha256, stage_group_id, stage_order, source, ready_at, verdict, {_STATE} FROM scoped),
+stated AS (SELECT library_id, sha256, kind, stage_group_id, stage_order, source, ready_at, verdict, {_STATE} FROM scoped),
 member AS (SELECT *, {_HELD} AS held, {_OPEN} AS open FROM stated),
 units AS (
     {units}
 )
 SELECT units.source AS id, COUNT(*) AS total, SUM(todo) AS unreviewed,
+    SUM(todo AND picture) AS pictures,
     SUM(CASE WHEN COALESCE(seen.value, '') = '' THEN todo ELSE units.ready > seen.value END) AS new
 FROM units LEFT JOIN json_each(:seen) AS seen ON seen.key = units.source GROUP BY units.source""",
         {"seen": json.dumps(seen)},
     ).fetchall()
-    return {row["id"]: {name: row[name] for name in ("total", "unreviewed", "new")} for row in rows}
+    names = ("total", "unreviewed", "new", "pictures")
+    return {row["id"]: {name: row[name] for name in names} for row in rows}
 
 
 _RUN_COUNTS = ("total", "undecided", "keep", "delete", "favorite")

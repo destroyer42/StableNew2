@@ -9,9 +9,14 @@ export const REASONS = LABELS.core.reason;
 export const SECTIONS = LABELS.core.section;
 
 export const isStream = (runId) => runId === "all" || runId.startsWith("all:");
+export const PICTURES_STREAM = "all:pictures"; // PHONE-UX-17A: every section's pictures
+// The review section a stream or run id is limited to: none for everything or for the pictures.
+export const streamSection = (runId) => (runId.startsWith("all:") && runId !== PICTURES_STREAM ? runId.slice(4) : "");
 
 export function runName(runId) {
-  if (isStream(runId)) return runId === "all" ? t("core.to_review") : t("core.to_review_in", { section: SECTIONS[runId.slice(4)] || SECTIONS.other });
+  if (runId === "all") return t("core.to_review");
+  if (runId === PICTURES_STREAM) return t("core.to_review_in", { section: t("core.pictures") });
+  if (isStream(runId)) return t("core.to_review_in", { section: SECTIONS[streamSection(runId)] || SECTIONS.other });
   if (runId.startsWith("batch:")) return groupName(runId) || t("core.batch");
   const match = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d{2}_(.*)$/.exec(runId);
   if (!match) return runId;

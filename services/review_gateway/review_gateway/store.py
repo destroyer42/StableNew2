@@ -72,6 +72,8 @@ NAMED_RUNS = 50
 #: PHONE-FAST: not a group but every item still to be reviewed, across all groups (no run folder name looks like it).
 #: ``all:<source>`` is the same within one review section.
 STREAM = "all"
+#: PHONE-UX-17A: the stream of pictures only, whatever their section. No section is called "pictures".
+PICTURES_STREAM = "all:pictures"
 #: PHONE-FAST review sections, in the order the phone lists them. An item without one counts as "other".
 SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "phone", "other")
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
@@ -1774,6 +1776,8 @@ def _scope(run_id: str) -> tuple[str, str]:
     batch_id = run_id.removeprefix(BATCH_GROUP)
     if run_id == STREAM:
         return ":scope = ''", ""
+    if run_id == PICTURES_STREAM:
+        return "item.kind = :scope", "image"
     if _is_stream(run_id):
         return f"{listing.SOURCE} = :scope", run_id.partition(":")[2]
     if batch_id != run_id:
@@ -1901,9 +1905,10 @@ def _migrate(db: sqlite3.Connection) -> None:
     # PHONE-UX-22: a section's review stream, and the queued reworks the lists count as reviewed.
     db.execute("CREATE INDEX IF NOT EXISTS item_source ON item (COALESCE(source, 'other'))")
     # Covers the section counts, so they read no item row and none of its display text.
+    db.execute("DROP INDEX IF EXISTS item_ready")  # before the counts read the kind
     db.execute(
-        "CREATE INDEX IF NOT EXISTS item_ready ON item"
-        " (stage_group_id, library_id, sha256, ready_at, latest_record_id, source, stage_group, purged_at)"
+        "CREATE INDEX IF NOT EXISTS item_ready_kind ON item"
+        " (stage_group_id, library_id, sha256, ready_at, latest_record_id, source, stage_group, purged_at, kind)"
         " WHERE ready_at IS NOT NULL AND purged_at IS NULL"
     )
     db.execute(

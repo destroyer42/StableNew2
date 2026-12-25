@@ -6,7 +6,7 @@ import { closeSheet, el, show, view } from "./dom.js";
 import { t } from "./labels.js";
 import { flush } from "./outbox.js";
 import { setTriage } from "./store.js";
-import { isStream } from "./text.js";
+import { isStream, streamSection } from "./text.js";
 
 let renderSerial = 0;
 const LOADING_MS = 600; // how long a screen may take before it says "Loading…" (a quick one never flashes it)
@@ -59,7 +59,7 @@ function restorePlace(name) {
 // Where "back" goes from a run or from reviewing it: the grid, else the section it was opened from, else home.
 export function leaving(runId, fromTriage = true) {
   if (fromTriage && !isStream(runId)) return `#/run/${encodeURIComponent(runId)}`;
-  const name = runId.startsWith("all:") ? runId.slice(4) : runId === "all" ? "" : section;
+  const name = isStream(runId) ? streamSection(runId) : section;
   return name ? `#/section/${name}` : "#/";
 }
 
