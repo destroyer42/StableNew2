@@ -887,8 +887,7 @@ resend, wait for the PC's answer, draw its summary (no job line when `queue_posi
 
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 5.3; Q8).
 
-**The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused` (with
-`pause_note`, who paused it and since when, for a gateway listing `queue_pause_note`; `src/queue/pause_note.py`), `held`
+**The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
 (`closing`, `gpu`, `backend`, `update` or empty), `running` (`stopping`, `started_at`, `stage`), the first 50 waiting
 jobs in claim order with `queued_total`, and the last 20 finished or failed. A job has id, label, detail (stages and
 checkpoint file name), phone-queued flag and, while waiting, priority. No path, no prompt text. Read every cycle
