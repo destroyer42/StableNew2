@@ -111,6 +111,30 @@ def test_a_section_over_the_limit_is_cut_to_fit_and_says_so():
     _valid(payload["body"], "section_body_settings")
 
 
+def test_no_further_source_is_built_once_the_worker_is_told_to_stop():
+    from threading import Event
+
+    stop, built = Event(), []
+
+    def first():
+        built.append("first")
+        stop.set()  # the app begins to close while this one is being built
+        return (Section("settings", {"sets": []}),)
+
+    def second():
+        built.append("second")
+        return (Section("packs", {"packs": []}),)
+
+    publisher, client = SectionPublisher((SectionSource(first), SectionSource(second))), Client()
+
+    publisher.step(client, 0.0, stop)
+
+    assert built == ["first"]
+    stop.clear()
+    publisher.step(client, 1.0, stop)  # the one left out is due at once at the next start
+    assert built == ["first", "second"]
+
+
 def test_a_section_is_sent_when_it_changes_and_again_after_a_while():
     body = {"sets": []}
     source = SectionSource(lambda: (Section("settings", dict(body)),), build_every=15)

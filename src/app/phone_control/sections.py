@@ -241,8 +241,13 @@ class SectionPublisher:
         self._built: dict[int, float] = {}
         self._sent: dict[str, tuple[str, bool, float]] = {}
 
-    def step(self, client: Any, now: float) -> None:
+    def step(self, client: Any, now: float, cancel: Any = None) -> None:
+        """``cancel`` (an ``Event``) is the sync worker's stop: no further source is built once it is set, and a
+        source left out is simply due again at the next start."""
+
         for index, source in enumerate(self._sources):
+            if cancel is not None and cancel.is_set():
+                return
             features = getattr(client, "features", ())
             if (source.feature and source.feature not in features) or (
                 source.without and source.without in features

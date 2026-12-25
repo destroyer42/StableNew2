@@ -1080,9 +1080,9 @@ class ReviewGatewaySync:
         if SECTIONS_FEATURE not in client.features:
             return
         if self._sections is not None:
-            self._sections.step(client, self._monotonic())
+            self._sections.step(client, self._monotonic(), self._stop)
         if self._lane_sections is not None and LANES_FEATURE in client.features:
-            self._lane_sections.step(client, self._monotonic())
+            self._lane_sections.step(client, self._monotonic(), self._stop)
 
     def _forget_catalog(self) -> None:
         for sections in (self._sections, self._lane_sections, self._motions):
