@@ -26,7 +26,6 @@
       "src/controller/webui_outage_coordinator.py",
       "src/gui/app_state_projection_sink.py",
       "src/gui/app_state_v2.py",
-      "src/gui/base_generation_panel_v2.py",
       "src/gui/batch_operations_panel_v2.py",
       "src/gui/batch_retry_dialog.py",
       "src/gui/controllers/learning_controller.py",
@@ -766,7 +765,7 @@
         "BLE001": 16,
         "C901": 1
       },
-      "src/pipeline/prompt_pack_job_builder.py": {
+      "src/pipeline/prompt_pack_source_cache.py": {
         "BLE001": 4
       },
       "src/pipeline/replay_engine.py": {

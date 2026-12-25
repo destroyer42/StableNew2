@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from src.app.phone_control import prompt_edit
+from src.app.phone_control import klein_engine, prompt_edit
 from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext
 from src.app.phone_control.validate import plain_words
@@ -15,8 +15,10 @@ from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
 from src.image_backends.comfy_qwen_edit import QWEN_EDIT_PROFILE
 from src.image_backends.forge_klein_lora import extract_lora_tags
 from src.image_backends.forge_klein_profile import KleinProfileError, latest_klein_profile
+from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.klein_edit_reprocess import check_klein_edit_source
+from src.review.klein_edit_engine import engine_line
 
 
 def _in_hint(reason: str) -> str:
@@ -50,7 +52,9 @@ def picture_edit(
 ) -> CompiledAction:
     """Review's edit named by ``mode``; a picture it cannot take is refused in one plain sentence."""
 
-    if requested:
+    if mode == prompt_edit.KLEIN_EDIT:
+        klein_engine.check(requested)
+    elif requested:
         raise ActionRefused("setting_unknown")
     if words.get("negative"):
         raise ActionRefused("setting_invalid")
@@ -65,13 +69,15 @@ def picture_edit(
     raw = words.get("positive") or ""
     if not isinstance(raw, str):
         raise ActionRefused("setting_invalid")
+    comfy = None  # a Klein edit on ComfyUI; ``None`` for Forge and for the other edits
     try:
         if qwen:
             source = comfy_qwen_edit.freeze_edit_source(QWEN_EDIT_PROFILE, path)
             comfy_qwen_edit.require_qwen_edit_files()
             width, height = source.width, source.height
         elif klein:
-            width, height = check_klein_edit_source(path, ["img2img"])
+            comfy = klein_engine.take(context, path, requested)
+            width, height = comfy.size if comfy else check_klein_edit_source(path, ["img2img"])
         else:
             source = comfy_ideogram46_edit.freeze_edit_source(IDEOGRAM46_EDIT_PROFILE, path)
             width, height = source.width, source.height
@@ -104,7 +110,7 @@ def picture_edit(
     }
     if cut:
         change["note"] = "clamped"
-    settings = {"mode": mode, "positive": instruction}
+    settings = {"mode": mode, "positive": instruction, **(comfy.settings if comfy else {})}
     compile_edit = (
         context.host.compile_gateway_qwen_edit
         if qwen
@@ -117,23 +123,21 @@ def picture_edit(
         digest,
         instruction=instruction,
         metadata=prompt_edit._recorded_as(settings, [prompt_edit._diff_line(change)]),
+        **(comfy.compile_options if comfy else {}),
     )
     [job] = draft.records
     if job.positive_prompt != instruction:
         prompt_edit.log.error("A phone picture edit did not reach the compiled job")
         raise ActionRefused("compile_failed")
-    note = comfy_qwen_edit.output_size_note(source) if qwen else ""
+    notes = [comfy_qwen_edit.output_size_note(source)] if qwen else []
     if klein:
-        fixed = latest_klein_profile()
-        note = (
-            f"Klein runs on Forge with fixed settings: {fixed.steps} steps, CFG {fixed.cfg_scale}."
-        )
+        notes = [*comfy.lines] if comfy else [engine_line(FORGE_IMAGE_BACKEND_ID)]
     editor_name = "Qwen" if qwen else "Klein" if klein else "Ideogram 4.6"
     return CompiledAction(
         tuple(draft.records),
         (
             f"{editor_name} changes this exact picture ({width}x{height}) as you say.",
-            *([note] if note else []),
+            *(note for note in notes if note),
             "The original stays as it is; the result is a new image in Reprocess.",
             f"Checkpoint {prompt_edit._model(job)}.",
         ),
@@ -144,6 +148,7 @@ def picture_edit(
             str(job.base_model or ""),
             digest,
             prompt_edit._fingerprint(job),
+            *(comfy.identity if comfy else ()),
         ),
         reprocess=True,
         kind="rework",

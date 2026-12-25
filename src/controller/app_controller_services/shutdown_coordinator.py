@@ -195,6 +195,10 @@ def close_repository_for_forced_exit(controller: Any) -> bool:
     logger.error("[shutdown] Closing the job repository before the forced exit")
     if hung:
         logger.error("[shutdown] Job %s never stopped: to be left interrupted", requeued_id)
+    # The Mac's job beside it was not sent, or its attempt stays open. Its row already says so, also for the next start.
+    if len(executing) > 1 and queue_workers(job_service):
+        for beside in {getattr(job, "job_id", None) for job in executing} - {requeued_id}:
+            logger.error("[shutdown] Job %s never stopped: its saved state stands", beside)
     problem = [f"the close did not finish within {FORCED_EXIT_CLOSE_SECONDS:.0f}s"]
 
     def close() -> None:

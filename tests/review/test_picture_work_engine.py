@@ -26,8 +26,10 @@ from src.pipeline.reprocess_builder import ReprocessEffectiveSettingsPreview, Re
 from src.review.correction_advice import (
     GuidedReprocess,
     ReviewResources,
+    detectors_for,
     recommend,
     resolve_target,
+    resources_for,
     unavailable_rework,
 )
 from src.review.findings import Action, Category
@@ -100,8 +102,37 @@ def test_a_comfyui_only_model_is_judged_on_comfyui_whatever_the_setting(
 @pytest.mark.parametrize("options", [None, COMFY, {"image": {"backend_id": "forge_webui"}}])
 @pytest.mark.parametrize("stage", WORK)
 def test_sdxl_keeps_forge(setting: str, stage: str, options: dict[str, Any] | None) -> None:
-    assert picture_work_engine(SDXL, (stage,), options) == PictureWorkEngine("forge_webui")
+    """Except the face and hand pass on a picture that ComfyUI made (owner, 2026-12-25)."""
+
+    expected = "comfyui" if (stage, options) == ("adetailer", COMFY) else "forge_webui"
+    assert picture_work_engine(SDXL, (stage,), options) == PictureWorkEngine(expected)
+    assert picture_work_engine(SDXL, (stage,), options, recorded=False).engine == "forge_webui"
     assert not PROVEN_ON_COMFYUI
+
+
+@pytest.mark.parametrize(("action", "category"), [(row[0], row[1]) for row in GUIDED[1:]])
+def test_a_guided_repair_of_a_comfyui_picture_stays_on_comfyui(
+    setting: str, picture: Path, action: Action, category: Category
+) -> None:
+    """Judged on the picture's own engine, though the connected WebUI (which lists the detectors) is Forge."""
+
+    baseline = {"model": SDXL, "prompt": "a cat", "config": {"backend_options": COMFY}}
+    source = inspect_source(picture, (1, 1)).source
+    detectors = ("face_other.pt", "mediapipe_face_full", "face_yolov8n.pt", "hand_yolov8n.pt")
+    resources = ReviewResources(frozenset({SDXL}), detectors, "forge_webui", True)
+    targets = {name: resolve_target(baseline, {}, name) for name in ("img2img", "adetailer")}
+    target = targets["adetailer"]
+    assert (target.backend, target.own_engine_pass) == ("comfyui", True)
+    assert targets["img2img"].backend == "forge_webui"
+    advice, *_others = recommend(finding(source, None, category), targets, resources)
+    assert advice.action is action and advice.eligible, advice.reason
+    usable = detectors_for(action, resources_for(target, resources))
+    assert usable[0] in {"face_yolov8n.pt", "hand_yolov8n.pt"}
+    assert not any(name.startswith("mediapipe") for name in usable)
+
+    # A picture without an engine of its own is not taken for one that ComfyUI made.
+    unmade = resolve_target({"model": SDXL, "config": {}}, {"backend_options": COMFY}, "adetailer")
+    assert (unmade.backend, unmade.own_engine_pass) == ("forge_webui", False)
 
 
 def test_an_engine_that_can_do_the_work_is_kept(setting: str) -> None:

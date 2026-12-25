@@ -94,6 +94,23 @@ def test_validate_svd_native_execution_config_rejects_motion_bucket_out_of_range
         validate_svd_native_execution_config({"inference": {"motion_bucket_id": 256}})
 
 
+@pytest.mark.parametrize(
+    ("config", "field"),
+    [
+        ({"inference": {"noise_aug_strength": -0.1}}, "inference.noise_aug_strength"),
+        (
+            {"postprocess": {"face_restore": {"fidelity_weight": -0.1}}},
+            "postprocess.face_restore.fidelity_weight",
+        ),
+    ],
+)
+def test_validate_svd_native_execution_config_rejects_a_fraction_below_zero(
+    config: dict, field: str
+) -> None:
+    with pytest.raises(ValueError, match=f"{field} must be >="):
+        validate_svd_native_execution_config(config)
+
+
 def test_extract_execution_config_reads_layered_payloads() -> None:
     layered = {
         "config_layers": {

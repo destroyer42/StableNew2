@@ -3,18 +3,13 @@
 import { recipesEditable, section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
+import { field, selectBox, tickBox } from "../../core/parts.js";
 
 export const NOTHING = ""; // "as the PC has it"
 // The oldest version of the clip sets these keys are from (the PC is at 2 since RECIPES-3 RC-4, which only added a
 // recipe key): a PC accepts a phone's older set, so every request keeps saying 1 and an older PC is not told more.
 export const SETTINGS_VERSION = 1;
 export const SHORT = [["2", "2 s"], ["3", "3 s"], ["5", "5 s"]]; // lengths offered without the PC's engine
-
-export const field = (label, ...parts) =>
-  el("div", { class: "setting" }, [el("span", { class: "setting-name", text: label }), ...parts]);
-
-export const selectBox = (label, options) =>
-  el("select", { "aria-label": label }, options.map(([value, text]) => el("option", { value, text })));
 
 // One line of plain text: the PC refuses control characters, so they never leave the phone.
 export const cleanLine = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
@@ -94,12 +89,6 @@ export function chipRow(label, changed) {
     set(value);
   };
   return { node, fill, value: () => chosen, set, add };
-}
-
-export function tickBox(text) {
-  const input = el("input", { type: "checkbox", "aria-label": text });
-  const node = el("label", { class: "setting clip-tick" }, [input, el("span", { text })]);
-  return { node, input };
 }
 
 // New, the same (``same``), or a number. Reads undefined for New, which is what the PC does anyway.

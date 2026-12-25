@@ -37,8 +37,8 @@ export function stageLabels(item) {
 // `left` and sets the others aside, "both" keeps every member, "neither" deletes every member.
 const ROLES = { final: ["chosen", "superseded"], this: ["chosen", "superseded"], both: ["both", "both"], neither: ["neither", "neither"] };
 
-// The decideUndoably choices ([item, verdict, favorite, tags, extra]) for a group decision, Keeps first. `keep` and
-// `drop` are the REVIEW-LANES members for the kept and the deleted members; the favourite goes on the chosen member
+// The decideUndoably choices ([item, verdict, favorite, tags, extra]) for a group decision, Keeps first. `keep` (or
+// `keep(member)`, for what each kept member carries by itself) and `drop` are the REVIEW-LANES members for the kept and the deleted members; the favourite goes on the chosen member
 // (the final when every member is kept).
 export function groupChoices(entry, how, { left = 0, favorite = false, keep = {}, drop = {} } = {}) {
   const members = membersOf(entry);
@@ -49,7 +49,7 @@ export function groupChoices(entry, how, { left = 0, favorite = false, keep = {}
     const kept = how === "both" || (how !== "neither" && member === chosen);
     const role = member === chosen ? mine : others;
     const tags = (member.decision?.tags || []).filter((tag) => kept || tag !== "needs_fix");
-    const extra = { ...(kept ? keep : drop), pair: { group: id, role } };
+    const extra = { ...(!kept ? drop : typeof keep === "function" ? keep(member) : keep), pair: { group: id, role } };
     return [member, kept ? "keep" : "delete", kept && favorite && member === chosen, tags, extra];
   });
   return [...choices.filter((choice) => choice[1] === "keep"), ...choices.filter((choice) => choice[1] === "delete")];

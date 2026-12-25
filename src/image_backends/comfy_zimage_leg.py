@@ -1,4 +1,7 @@
-"""COMFY-ZIMAGE-LEG: the Z-Image Turbo text-to-image leg of the Comfy image backend (a mixin of ``ComfyImageBackend``).
+"""COMFY-ZIMAGE-LEG: the Z-Image Turbo leg of the Comfy image backend (a mixin of ``ComfyImageBackend``).
+
+Text to image, and image to image on one existing picture. The face pass is the shared one (``comfy_face_pass_leg``) with
+Z-Image's engine (``comfy_zimage_face_pass``).
 
 The same fixed, fail-closed sequence, lease, runtime, dispatch and release as the Klein leg: validate, check the files and
 the LoRA pins by hash, lease the runtime, probe the nodes, one ComfyUI request for the picture. Never a fallback to Forge.
@@ -8,6 +11,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -16,6 +20,21 @@ from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
 from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_img2img import (
+    ADETAILER,
+    IMG2IMG,
+    InputPicture,
+    img2img_start_step,
+    inspect_input_picture,
+    stage_settings,
+    upload_input_picture,
+)
+from src.image_backends.comfy_seed_variation import (
+    record_seed_variation,
+    seed_variation_of,
+    seed_variation_problems,
+    with_seed_variation,
+)
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.comfy_zimage_graphs import (
     ZImageComfyGraph,
@@ -34,10 +53,42 @@ from src.image_backends.comfy_zimage_profile import (
     validate_zimage_comfy_config,
     zimage_comfy_loras,
     zimage_comfy_profile_for_model,
+    zimage_comfy_stage_words,
 )
+from src.image_backends.comfy_zimage_rework_graphs import (
+    build_zimage_rework_graph,
+    zimage_rework_graph,
+)
+from src.image_backends.forge_zimage_profile import zimage_img2img_problems, zimage_stage_is_masked
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 from src.utils.reused_model import MODEL_CHOICE_KEY, model_choice_of
 from src.video.comfy_healthcheck import read_system_stats
+
+
+def zimage_comfy_strength(profile: ZImageComfyProfile, settings: Mapping[str, Any]) -> float:
+    """The strength of an image-to-image stage; refuses, by Forge's own rule, what the stage cannot run."""
+
+    problems = zimage_img2img_problems(settings)
+    if settings.get("denoising_strength") is None:
+        problems.append("it states no strength (denoise)")
+    if zimage_stage_is_masked(settings):
+        problems.append("masked edits and outpainting need Forge")
+    if problems:
+        raise ZImageComfyProfileError(
+            f"{profile.display_name} cannot run this img2img stage: " + "; ".join(problems)
+        )
+    return float(settings["denoising_strength"])
+
+
+def zimage_comfy_picture(
+    profile: ZImageComfyProfile, path: Any, settings: Mapping[str, Any], width: Any, height: Any
+) -> InputPicture:
+    """The picture an image-to-image stage starts from. It must have the size the stage asks for, when it asks."""
+
+    size = (settings.get("width") or width, settings.get("height") or height)
+    picture = inspect_input_picture(path, size if all(size) else None)
+    resolve_zimage_comfy_plan(profile, width=picture.width, height=picture.height, seed=0)
+    return picture
 
 
 class ZImageComfyLegMixin:
@@ -56,39 +107,57 @@ class ZImageComfyLegMixin:
 
     def _validate_zimage_comfy_request(
         self, request: ImageExecutionRequest
-    ) -> tuple[ZImageComfyProfile, ZImageComfyPlan]:
+    ) -> tuple[ZImageComfyProfile, ZImageComfyPlan, InputPicture | None]:
         profile = self._require_zimage_comfy_profile(
             request.backend_options, request.selected_model
         )
-        if request.stage_name != "txt2img":
-            raise ZImageComfyProfileError(f"{profile.display_name} supports only txt2img")
-        if request.input_image_path is not None:
-            raise ZImageComfyProfileError(f"{profile.display_name} takes no input image")
+        is_img2img = request.stage_name == IMG2IMG and IMG2IMG in profile.modes
+        if request.stage_name != "txt2img" and not is_img2img:
+            raise ZImageComfyProfileError(
+                f"{profile.display_name} {zimage_comfy_stage_words(profile)}"
+            )
+        if (request.input_image_path is not None) != is_img2img:
+            raise ZImageComfyProfileError(
+                f"{profile.display_name} takes no input image for txt2img, and needs one for img2img"
+            )
+        config = stage_settings(request.stage_config) if is_img2img else request.stage_config
         validate_zimage_comfy_config(
             profile,
-            request.stage_config,
+            config,
             negative=request.negative_prompt,
             model_name=request.selected_model,
+            stages=request.stage_chain or (),
         )
+        picture = None
+        width, height = request.width, request.height
+        if is_img2img:
+            zimage_comfy_strength(profile, config)
+            picture = zimage_comfy_picture(profile, request.input_image_path, config, width, height)
+            width, height = picture.width, picture.height
         plan = resolve_zimage_comfy_plan(
             profile,
-            width=request.width,
-            height=request.height,
+            width=width,
+            height=height,
             seed=request.seed,
             images=request.image_count,
             rng=getattr(self, "_rng", None),
         )
-        return profile, plan
+        return profile, plan, picture
 
     def _zimage_comfy_lora_files(
         self, profile: ZImageComfyProfile, prompt: str
     ) -> list[dict[str, Any]]:
-        """The prompt's LoRA files where ComfyUI finds them, each checked against the profile's pinned hash."""
+        return self._zimage_comfy_tag_files(profile, zimage_comfy_loras(profile, prompt))
+
+    def _zimage_comfy_tag_files(
+        self, profile: ZImageComfyProfile, tags: Iterable[Any]
+    ) -> list[dict[str, Any]]:
+        """The LoRA files where ComfyUI finds them, each checked against the profile's pinned hash."""
 
         pins = {pin.logical_name: pin for pin in profile.loras}
         problems: list[str] = []
         files: list[dict[str, Any]] = []
-        for tag in zimage_comfy_loras(profile, prompt):
+        for tag in tags:
             try:
                 assets = self._sdxl_assets or SdxlAssetResolver()  # type: ignore[attr-defined]
                 found = assets.resolve("lora", tag.name).evidence()
@@ -104,7 +173,40 @@ class ZImageComfyLegMixin:
             )
         return files
 
+    @staticmethod
+    def _zimage_comfy_listed(
+        info: Any, files: Iterable[Mapping[str, Any]]
+    ) -> tuple[list[str], list[str]]:
+        """Each LoRA file as the running ComfyUI spells it, and a problem for each one it does not list."""
+
+        names: list[str] = []
+        problems: list[str] = []
+        for file in files:
+            spelling = (
+                listed_option(info, "LoraLoaderModelOnly", "lora_name", file["comfy_name"])
+                if isinstance(info, Mapping)
+                else None
+            )
+            if spelling is None:
+                problems.append(f"ComfyUI does not list the LoRA '{file['comfy_name']}'")
+            else:
+                names.append(spelling)
+        return names, problems
+
     def _execute_zimage_comfy(
+        self, pipeline: Any, request: ImageExecutionRequest
+    ) -> ImageExecutionResult | None:
+        face_pass = request.stage_name == ADETAILER
+        leg = self._execute_face_pass if face_pass else self._execute_zimage_picture  # type: ignore[attr-defined]
+        try:
+            return leg(pipeline, request)
+        except BaseException:
+            # As for SDXL and Klein: a failed stage never leaves the ComfyUI of the stage before it running.
+            self._job_hold = getattr(self, "_job_hold", False) or face_pass
+            self.end_job()  # type: ignore[attr-defined]
+            raise
+
+    def _execute_zimage_picture(
         self, pipeline: Any, request: ImageExecutionRequest
     ) -> ImageExecutionResult | None:
         from src.image_backends.comfy_image_backend import (
@@ -114,9 +216,15 @@ class ZImageComfyLegMixin:
             _raise_cancelled,
         )
 
-        profile, plan = self._validate_zimage_comfy_request(request)
+        profile, plan, picture = self._validate_zimage_comfy_request(request)
+        # As on Forge, a picture-to-picture stage has no variation seed.
+        variation = {} if picture else seed_variation_of(request, getattr(self, "_rng", None))
         loras = self._zimage_comfy_lora_files(profile, str(request.prompt or ""))
-        graph = graph_for_zimage_comfy_profile(profile, len(loras))
+        graph = (
+            graph_for_zimage_comfy_profile(profile, len(loras))
+            if picture is None
+            else zimage_rework_graph(profile, masked=False, loras=len(loras))
+        )
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         timings = JobTimings()
@@ -140,10 +248,26 @@ class ZImageComfyLegMixin:
             },
             "lease": transition.to_dict(),
             **({"loras": loras} if loras else {}),
+            **variation,
         }
+        if picture is not None:
+            strength = zimage_comfy_strength(profile, stage_settings(request.stage_config))
+            evidence["img2img"] = {
+                "input_image": picture.evidence(),
+                "denoising_strength": strength,
+                "start_step": img2img_start_step(profile.steps, strength),
+            }
         try:
             result = self._execute_zimage_comfy_on_runtime(
-                pipeline, request, profile, graph, plan, evidence, timings, warm_runtime=claim.warm
+                pipeline,
+                request,
+                profile,
+                graph,
+                plan,
+                evidence,
+                timings,
+                picture=picture,
+                warm_runtime=claim.warm,
             )
         except BaseException as exc:
             _name_memory_warning(exc, evidence, request)
@@ -161,6 +285,7 @@ class ZImageComfyLegMixin:
         evidence: dict[str, Any],
         timings: JobTimings,
         *,
+        picture: InputPicture | None = None,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.image_backends.comfy_image_backend import ComfyImageUnavailable, _safe_component
@@ -178,13 +303,10 @@ class ZImageComfyLegMixin:
             )
         evidence["object_info_reused"] = reused
         problems = list(probe_zimage_comfy_graph(profile, graph, info))
-        loras: list[tuple[str, float]] = []
-        for item in evidence.get("loras", ()):
-            spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
-            if spelling is None:
-                problems.append(f"ComfyUI does not list the LoRA '{item['comfy_name']}'")
-            else:
-                loras.append((spelling, float(item["weight"])))
+        problems += seed_variation_problems(evidence, info, self._process_manager)  # type: ignore[attr-defined]
+        files = evidence.get("loras", ())
+        names, missing = self._zimage_comfy_listed(info, files)
+        problems += missing
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
@@ -196,15 +318,25 @@ class ZImageComfyLegMixin:
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
-        prompt_graph = build_zimage_graph(
-            profile,
-            prompt=strip_lora_tags(request.prompt).strip(),
-            width=plan.width,
-            height=plan.height,
-            seed=plan.seed,
-            filename_prefix=f"stablenew/{job_part}/{name_part}",
-            loras=tuple(loras),
-        )
+        slots: dict[str, Any] = {
+            "prompt": strip_lora_tags(request.prompt).strip(),
+            "seed": plan.seed,
+            "filename_prefix": f"stablenew/{job_part}/{name_part}",
+            "loras": tuple(
+                (name, float(file["weight"])) for name, file in zip(names, files, strict=True)
+            ),
+        }
+        if picture is None:
+            prompt_graph = build_zimage_graph(
+                profile, width=plan.width, height=plan.height, **slots
+            )
+        else:
+            with timings.part("upload"):
+                stored = upload_input_picture(client, picture, self._temp_root)  # type: ignore[attr-defined]
+            prompt_graph = build_zimage_rework_graph(
+                profile, start_step=evidence["img2img"]["start_step"], picture=stored, **slots
+            )
+        prompt_graph = with_seed_variation(prompt_graph, evidence)
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
                 pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -252,6 +384,8 @@ class ZImageComfyLegMixin:
             "width": plan.width,
             "height": plan.height,
         }
+        if "img2img" in evidence:
+            recipe["denoising_strength"] = evidence["img2img"]["denoising_strength"]
         metadata: dict[str, Any] = {
             "name": target.stem,
             "stage": request.stage_name,
@@ -296,6 +430,7 @@ class ZImageComfyLegMixin:
         names = model_choice_of(request.context_metadata.get("provenance"))
         if names is not None:
             metadata[MODEL_CHOICE_KEY] = names
+        record_seed_variation(metadata, evidence)
         return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,
@@ -314,4 +449,4 @@ class ZImageComfyLegMixin:
         )
 
 
-__all__ = ["ZImageComfyLegMixin"]
+__all__ = ["ZImageComfyLegMixin", "zimage_comfy_picture", "zimage_comfy_strength"]

@@ -313,10 +313,10 @@ def run_txt2img_stage(
                     "hr_resize_y": txt2img_config.get("hr_resize_y", 0),
                 }
             )
+            # Keep the VAE and text encoders of the first pass. Forge answers a hires request without this with an error.
+            payload["hr_additional_modules"] = ["Use same choices"]
             if txt2img_config.get(HIRES_MODEL_KEY):
                 payload["hr_checkpoint_name"] = txt2img_config[HIRES_MODEL_KEY]
-                # Forge: keep the VAE / text encoders of the first pass.
-                payload["hr_additional_modules"] = ["Use same choices"]
             denoising_strength = txt2img_config.get("denoising_strength")
             if denoising_strength is not None:
                 payload["denoising_strength"] = denoising_strength

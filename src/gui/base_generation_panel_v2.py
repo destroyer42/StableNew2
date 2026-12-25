@@ -197,7 +197,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         if self._vae_combo is not None:
             self._vae_combo.bind("<<ComboboxSelected>>", self._on_vae_chosen, add="+")
         # PR-IMG-MODELS-150: explicit, read-only, background readiness check (nothing runs until the button is pressed).
-        self._model_readiness = ModelReadinessPresenter(self, self.body_frame, controller=self._controller)
+        self._model_readiness = ModelReadinessPresenter(
+            self, self.body_frame, controller=self._controller
+        )
 
     def _build_body(self, parent: ttk.Frame) -> None:
         self._configure_layout_columns(parent)
@@ -422,13 +424,15 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         )
         subseed_hint = ttk.Label(
             parent,
-            text="Blank or -1 = disabled.",
+            text="Blank or -1 = a new one.",
             style=MUTED_LABEL_STYLE,
         )
         subseed_hint.grid(row=row_idx + 1, column=2, sticky="ew", padx=(0, 8), pady=(0, 4))
         self._compact_hint_labels.append(subseed_hint)
         subseed_button = ttk.Button(parent, text="Rand", width=6, command=self._randomize_subseed)
         subseed_button.grid(row=row_idx + 1, column=3, sticky="w", pady=(0, 4))
+        row = (subseed_label, subseed_entry, subseed_hint, subseed_button)
+        self._setting_widgets["subseed"] = row
 
         subseed_strength_label = ttk.Label(parent, text="Subseed Strength", style=BODY_LABEL_STYLE)
         subseed_strength_label.grid(row=row_idx + 2, column=0, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -450,6 +454,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             subseed_strength_label,
             subseed_strength_entry,
         )
+        self._setting_widgets["subseed_strength"] = (subseed_strength_label, subseed_strength_entry)
 
     def show_settings_fit(self, fit: SettingsFit) -> None:
         """Hide the settings the chosen model does not use and say its fixed values in one line (PMF-2).
@@ -823,7 +828,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
 
     @staticmethod
     def _unavailable_model_message(model: str) -> str:
-        return f"Selected model unavailable: {model}. Refresh resources or select an available model."
+        return (
+            f"Selected model unavailable: {model}. Refresh resources or select an available model."
+        )
 
     def _names_from_adapter(
         self,
@@ -1129,7 +1136,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             if values.get("width") is not None or values.get("height") is not None:
                 self.resolution_preset_var.set(
                     self._preset_label_from_dimensions(
-                        self._safe_int(self.width_var.get(), 768), self._safe_int(self.height_var.get(), 768)
+                        self._safe_int(self.width_var.get(), 768),
+                        self._safe_int(self.height_var.get(), 768),
                     )
                 )
         finally:
@@ -1188,7 +1196,11 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             return "No VAE (model default)"
         matches = [display for display, internal in self._vae_name_map.items() if internal == value]
         if not matches:
-            matches = [display for display, internal in self._vae_name_map.items() if vae_names_match(internal, value)]
+            matches = [
+                display
+                for display, internal in self._vae_name_map.items()
+                if vae_names_match(internal, value)
+            ]
         return matches[0] if len(matches) == 1 else value
 
     @staticmethod

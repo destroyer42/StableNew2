@@ -11,6 +11,7 @@ from typing import Any
 from src.controller.review_batch_service import ReviewBatchPreview
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.reprocess_config import rework_notice_lines
+from src.review.klein_edit_engine import job_lines
 
 
 class ReviewBatchDialog(tk.Toplevel):
@@ -97,7 +98,7 @@ class ReviewBatchDialog(tk.Toplevel):
             sized = next((stage.extra for stage in job.stage_chain if stage.stage_type == "img2img"), None)
             if sized is not None:
                 settings = f"Size: {sized.get('width')}×{sized.get('height')}\n{settings}"
-            settings = "\n".join([*rework_notice_lines(job.extra_metadata), settings])
+            settings = "\n".join([*job_lines(job.extra_metadata), *rework_notice_lines(job.extra_metadata), settings])
             if self._is_current is not None:
                 def redact(value: Any) -> Any:
                     if isinstance(value, Mapping):

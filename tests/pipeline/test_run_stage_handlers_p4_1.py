@@ -169,13 +169,16 @@ def test_a_missing_output_is_kept_as_a_variant_but_does_not_feed_the_next_stage(
 def test_reprocess_jobs_free_vram_only_where_the_stage_always_did(
     spec, before, between, monkeypatch
 ) -> None:
-    monkeypatch.setattr("src.pipeline.run_stage_handlers.time.sleep", lambda _s: None)
+    pauses: list[float] = []
+    monkeypatch.setattr("src.pipeline.run_stage_handlers.time.sleep", pauses.append)
     client = Mock()
     runner = _FakeRunner()
     ctx = _ctx(runner, reprocess=True, client=client)
     # two images: "before image 2" frees once (with a settle), "between images" frees once after image 1.
     PerImageStageHandler(spec).run(ctx, STAGE, ["a.png", "b.png"])
     assert client.free_vram.call_count == before + between
+    # Only the free before an image waits for the WebUI to settle; the one between images does not.
+    assert pauses == [1.0] * before
     if before + between:
         client.free_vram.assert_called_with(unload_model=True)
 

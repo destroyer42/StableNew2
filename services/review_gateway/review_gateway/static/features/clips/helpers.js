@@ -4,7 +4,7 @@
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { byLabel } from "../../core/pickerorder.js";
-import { field, selectBox } from "./form.js";
+import { field, selectBox } from "../../core/parts.js";
 import { isHelperKey } from "../../core/applied.js";
 
 const AS_IT_WAS = "";

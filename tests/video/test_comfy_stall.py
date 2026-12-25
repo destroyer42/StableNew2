@@ -466,3 +466,13 @@ def test_a_clips_clocks_use_at_most_their_share_of_a_limit_of_ten_minutes_or_mor
     watches = [clip_stall_watch(limit, None) for limit in (120, 600, 900, 2400)]
     assert [watch.quiet_seconds for watch in watches] == [120, 480, 720, 900]
     assert [watch.sampling_stall_seconds for watch in watches] == [120, 480, 600, 600]
+
+
+def test_a_history_entry_without_a_status_yet_is_waited_on(clock) -> None:
+    class NoStatusYet(Comfy):
+        def get_history(self, prompt_id: str) -> dict[str, Any]:
+            return super().get_history(prompt_id) or {PROMPT: {"prompt": []}}
+
+    comfy = NoStatusYet(clock, queue=[(0, RUNNING)], done_at=100)
+
+    assert wait(comfy) == DONE[PROMPT]

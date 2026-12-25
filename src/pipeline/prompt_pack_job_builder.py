@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 import copy
-import json
 import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
 from src.conditioning.controlnet import SLOT_FIELD as CONTROLNET_SLOT_FIELD
 from src.conditioning.controlnet import FrozenControlNet
-from src.conditioning.controlnet import enabled as controlnet_units_enabled
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.contracts import PackJobEntry
-from src.generation_profiles.contract import RECIPE_FLOW_SHIFT
 from src.image_backends.comfy_zimage_profile import zimage_comfy_global_positive
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.forge_klein_profile import klein_selected
@@ -23,24 +20,19 @@ from src.image_backends.forge_zimage_profile import zimage_selected
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import (
     FamilyLookup,
-    ModelPolicyResult,
     compile_model_policy,
     normalize_profile_owned_values,
 )
 from src.pipeline import adetailer_character_lora, config_contract_v26
-from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
-from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
+from src.pipeline.adetailer_profiles import compile_adetailer
 from src.pipeline.batch_extras_fit import ExtrasFit
-from src.pipeline.card_settings import hires_request_settings, upscale_stage_extra
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
-    derive_backend_options,
     extract_adaptive_refinement_intent,
     extract_secondary_motion_intent,
 )
-from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
-from src.pipeline.engine_words import restore_negative, words_policy
+from src.pipeline.engine_words import build_for_engine, restore_negative, words_policy
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_negative_record import record_global_negative, with_global_negative
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
@@ -56,7 +48,6 @@ from src.pipeline.job_models_v2 import (
     PackUsageInfo,
     SourceDescriptor,
     SourceKind,
-    StageConfig,
     WorkloadKind,
 )
 from src.pipeline.klein_face_pass import pack_backend_options
@@ -72,10 +63,19 @@ from src.pipeline.njr_compiler import (
     PolicyState,
     compile_njr,
 )
-from src.pipeline.openpose_compile import CompiledConditioning, OpenPoseCompiler
+from src.pipeline.openpose_compile import OpenPoseCompiler
 from src.pipeline.pack_actor_groups import extract_actor_groups
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
+from src.pipeline.prompt_pack_builder_parts import (
+    _align_adetailer_enablement,
+    _mapping_dict,
+    _PreparedPrompt,
+)
+from src.pipeline.prompt_pack_conditioning import PromptPackConditioning
 from src.pipeline.prompt_pack_parser import PackRow
+from src.pipeline.prompt_pack_record_payload import PromptPackRecordPayload
+from src.pipeline.prompt_pack_source_cache import PromptPackSourceCache
+from src.pipeline.prompt_pack_stage_chain import PromptPackStageChain
 from src.pipeline.recipe_extras import RecipeExtrasLookup, add_to_entry, after_adaptation
 from src.pipeline.resolution_layer import (
     PackPromptIntent,
@@ -88,7 +88,6 @@ from src.pipeline.setting_sources import SourceCollector
 from src.prompting.pack_lora_selection import (
     SELECTION_METADATA_KEY,
     KleinLoraAssessment,
-    KleinLoraSelection,
     KleinSelectionError,
     SelectionChoice,
     applies,
@@ -106,109 +105,24 @@ from src.promptpacks.model_sections import (
     merge_settings,
     model_settings_for,
 )
-from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.randomizer import RandomizationPlanV2, RandomizationSeedMode
 from src.training.lora_manager import LoRAManager
 from src.training.style_lora_manager import StyleLoRAManager
 from src.utils.config import ConfigManager
 from src.utils.embedding_prompt_utils import render_embedding_invocation
-from src.utils.prompt_pack_utils import pack_json_path, path_fingerprint
 
 _logger = logging.getLogger(__name__)
 
-_TXT2IMG_INACTIVE_HIRES_KEYS = (
-    "hr_scale",
-    "hr_upscaler",
-    "denoising_strength",
-    "hr_second_pass_steps",
-    "hires_steps",
-    "hr_resize_x",
-    "hr_resize_y",
-)
 #: Version of the adaptation manifest frozen into ``NJRProvenance.metadata['prompt_adaptation']``.
 PROMPT_ADAPTATION_CONTRACT = "prompt_adaptation/1"
 
 
-@dataclass
-class _PreparedPrompt:
-    entry: PackJobEntry
-    matrix_index: int
-    matrix_count: int
-    source_config: dict[str, Any]
-    config: dict[str, Any]
-    stages: list[StageConfig]
-    metadata: dict[str, Any]
-    style: dict[str, Any] | None
-    intent: PackPromptIntent
-    #: The one model compile-policy evaluation of this prompt: ``config`` is its nested projection and every record's
-    #: flat payload is a projection of it too (P4-2G).
-    policy: ModelPolicyResult
-    revision: Any = None
-    selection: KleinLoraSelection | None = None
-    #: Transient (never frozen as text): stored global positive terms and whether the source enabled them, for a target
-    #: whose executor cannot apply them (exact Z-Image), and what the profile's own values replaced.
-    global_positive: str = ""
-    global_positive_enabled: bool = False
-    normalizations: tuple[dict[str, Any], ...] = ()
-    #: The slot's verified, frozen OpenPose conditioning (PR-IMG-CNET-210); ``None`` when the slot has none.
-    conditioning: CompiledConditioning | CompiledUnits | None = None
-    #: Content-free expansion evidence for this variant (``MatrixExpansionPlan.provenance``); ``None`` without a Matrix.
-    matrix_expansion: dict[str, Any] | None = None
-
-
-def _row_declares_conditioning(row: PackRow) -> bool:
-    """Whether a pack row carries enabled ControlNet conditioning (legacy OpenPose or ordered units)."""
-
-    legacy = row.conditioning
-    if legacy is not None and not (isinstance(legacy, Mapping) and legacy.get("enabled") is False):
-        return True
-    return row.controlnet_units is not None and controlnet_units_enabled(row.controlnet_units)
-
-
-def _mapping_dict(value: Any) -> dict[str, Any]:
-    if isinstance(value, Mapping):
-        return dict(value)
-    return {}
-
-
-def _txt2img_hires_enabled(config: dict[str, Any]) -> bool:
-    return bool(config.get("enable_hr") or config.get("hires_enabled"))
-
-
-def _effective_txt2img_stage_config(config: dict[str, Any]) -> dict[str, Any]:
-    effective = dict(config or {})
-    if not _txt2img_hires_enabled(effective):
-        for key in _TXT2IMG_INACTIVE_HIRES_KEYS:
-            effective.pop(key, None)
-    return effective
-
-
-def _align_adetailer_enablement(config: dict[str, Any], enabled: bool) -> None:
-    """Make the three ADetailer enablement representations agree with the compiled stage membership.
-
-    A new NJR freezes its config next to its stage chain; ``pipeline.adetailer_enabled``, ``adetailer.enabled`` and the
-    legacy ``adetailer.adetailer_enabled`` must not contradict that chain (a stale parameter section otherwise reads as
-    enabled downstream). Other ADetailer settings are inert while the stage is off and stay untouched; nothing is
-    invented when no representation exists and the stage is off.
-    """
-
-    pipeline = config.get("pipeline")
-    section = config.get("adetailer")
-    present = (isinstance(pipeline, dict) and "adetailer_enabled" in pipeline) or (
-        isinstance(section, dict) and ("enabled" in section or "adetailer_enabled" in section)
-    )
-    if not present and not enabled:
-        return
-    if not isinstance(pipeline, dict):
-        pipeline = config["pipeline"] = {}
-    if not isinstance(section, dict):
-        section = config["adetailer"] = {}
-    pipeline["adetailer_enabled"] = enabled
-    section["enabled"] = enabled
-    section["adetailer_enabled"] = enabled
-
-
-class PromptPackNormalizedJobBuilder:
+class PromptPackNormalizedJobBuilder(
+    PromptPackSourceCache,
+    PromptPackStageChain,
+    PromptPackRecordPayload,
+    PromptPackConditioning,
+):
     """Orchestrates prompt pack → job construction pipeline."""
 
     def __init__(
@@ -351,9 +265,8 @@ class PromptPackNormalizedJobBuilder:
             review.validate()
         # All evidence and operator decisions are complete before the first NJR exists.
         for prompt in prepared:
-            records.extend(
-                self._build_jobs_for_entry(prompt.entry, evidence=evidence, prepared=prompt)
-            )
+            model = self._selected_model_name(prompt.source_config)
+            records.extend(build_for_engine(self._build_jobs_for_entry, prompt, evidence, model))
 
         if assessments and hasattr(review, "validate"):
             review.validate()
@@ -493,7 +406,7 @@ class PromptPackNormalizedJobBuilder:
                 section.pop("prompt", None)
             executable_config.setdefault("pipeline", {})
         else:
-            # Qwen-Image, Ideogram 4 and non-SDXL on ComfyUI take one seed: a variation seed goes off with a notice.
+            # What a ComfyUI graph cannot draw of a variation seed goes off with a notice.
             swap_unsupported_values(executable_config, normalizations)
         # The one model compile-policy evaluation of this prompt (nested shape). Its flat projection, per record, is
         # applied in ``_build_jobs_for_entry``; the policy does not run again.
@@ -960,83 +873,6 @@ class PromptPackNormalizedJobBuilder:
             row_index = len(pack_rows) - 1
         return pack_rows[row_index]
 
-    def _freeze_conditioning(
-        self, prepared: list[_PreparedPrompt], evidence: CompileEvidence
-    ) -> None:
-        """Verify and freeze every slot's OpenPose conditioning before any NJR exists (one defect aborts the build)."""
-
-        build = None
-        for prompt in prepared:
-            row = self._selected_pack_row(prompt.entry)
-            raw = getattr(row, "conditioning", None) if row is not None else None
-            multi = getattr(row, "controlnet_units", None) if row is not None else None
-            if raw is not None and multi is not None:
-                raise ValueError(
-                    "Use either legacy OpenPose or ordered ControlNet units for a slot, not both."
-                )
-            if raw is None and multi is None:
-                continue
-            if build is None:
-                if self._openpose_compiler is None:
-                    self._openpose_compiler = OpenPoseCompiler()
-                # A session per build: library images read here are never reused by a later build.
-                build = self._openpose_compiler.begin()
-            model_name = self._selected_model_name(prompt.source_config)
-            backend_id = normalize_image_backend_options(
-                derive_backend_options(prompt.config), model_name=model_name
-            )["image"]["backend_id"]
-            label = (
-                f"PromptPack '{prompt.entry.pack_name or prompt.entry.pack_id}' row "
-                f"{(prompt.entry.pack_row_index or 0) + 1}"
-                + (f" / variant {prompt.matrix_index + 1}" if prompt.matrix_count > 1 else "")
-            )
-            if multi is not None:
-                prompt.conditioning = compile_units(
-                    build,
-                    multi,
-                    stage_names=tuple(stage.stage_type for stage in prompt.stages if stage.enabled),
-                    label=label,
-                    model_name=model_name,
-                    backend_id=str(backend_id),
-                    policy_for=evidence.policy_for,
-                )
-            else:
-                prompt.conditioning = build.compile_slot(
-                    raw,
-                    label=label,
-                    model_name=model_name,
-                    backend_id=str(backend_id),
-                    policy_for=evidence.policy_for,
-                )
-            if prompt.conditioning is not None:
-                self._attach_conditioning_advisories(prompt)
-
-    def _attach_conditioning_advisories(self, prompt: _PreparedPrompt) -> None:
-        """CN-UX: add the map-geometry and partial-slot warnings to the slot's pending Preview warnings (never a block)."""
-
-        conditioning = prompt.conditioning
-        txt2img = _mapping_dict(prompt.config.get("txt2img"))
-        size: tuple[int, int] | None = None
-        try:
-            size = (int(txt2img.get("width")), int(txt2img.get("height")))  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            size = None
-        pose_slots: tuple[tuple[int, ...], int] | None = None
-        if not isinstance(prompt.entry.row_override, PackRow):
-            rows = self._load_pack_rows(prompt.entry.pack_id)
-            pose_slots = (
-                tuple(
-                    index + 1 for index, row in enumerate(rows) if _row_declares_conditioning(row)
-                ),
-                len(rows),
-            )
-        warnings = conditioning_advisories(conditioning, target_size=size, pose_slots=pose_slots)
-        if warnings and conditioning is not None:
-            existing = list(conditioning.target.get(PENDING_WARNINGS_KEY) or ())
-            conditioning.target[PENDING_WARNINGS_KEY] = existing + [
-                item.as_dict() for item in warnings
-            ]
-
     @staticmethod
     def _selected_model_name(source_config: dict[str, Any]) -> str | None:
         """The checkpoint the work targets: the qualified Klein selection if any, else the txt2img model."""
@@ -1116,255 +952,6 @@ class PromptPackNormalizedJobBuilder:
             self._lora_manager = LoRAManager()
         return cast(list[dict[str, Any]], list(self._lora_manager.resolve_actors(actor_items)))
 
-    def _build_record_metadata(
-        self,
-        merged_config: dict[str, Any],
-        resolved_actors: list[dict[str, Any]],
-        resolved_style_lora: dict[str, Any] | None,
-    ) -> dict[str, Any]:
-        data = _mapping_dict(merged_config)
-        metadata = copy.deepcopy(_mapping_dict(data.get("metadata")))
-        plan_origin = _mapping_dict(data.get("plan_origin")) or _mapping_dict(
-            metadata.get("plan_origin")
-        )
-        story_plan = _mapping_dict(data.get("story_plan")) or _mapping_dict(
-            metadata.get("story_plan")
-        )
-
-        if resolved_actors:
-            metadata["actors"] = copy.deepcopy(resolved_actors)
-        if plan_origin:
-            if resolved_actors and not plan_origin.get("actors"):
-                plan_origin = dict(plan_origin)
-                plan_origin["actors"] = copy.deepcopy(resolved_actors)
-            metadata["plan_origin"] = copy.deepcopy(plan_origin)
-        if story_plan:
-            metadata["story_plan"] = copy.deepcopy(story_plan)
-        if resolved_style_lora:
-            metadata["style_lora"] = copy.deepcopy(resolved_style_lora)
-        return metadata
-
-    def _build_config_payload(
-        self,
-        entry: PackJobEntry,
-        merged_config: dict[str, Any],
-        prompt_resolution: Any,
-        stage_chain: list[StageConfig],
-        record_metadata: dict[str, Any],
-        resolved_style_lora: dict[str, Any] | None,
-    ) -> dict[str, Any]:
-        txt2img = _effective_txt2img_stage_config(merged_config.get("txt2img", {}))
-        pipeline_section = merged_config.get("pipeline", {})
-        payload: dict[str, Any] = {
-            "prompt": prompt_resolution.positive,
-            "negative_prompt": prompt_resolution.negative,
-            # The resolved execution policy belongs to the immutable job, not
-            # the editor or defaults consulted later by the executor.
-            "prompt_optimizer": copy.deepcopy(merged_config.get("prompt_optimizer", {})),
-            "model": txt2img.get("model"),
-            "sampler": txt2img.get("sampler_name") or txt2img.get("sampler"),
-            "scheduler": txt2img.get("scheduler"),
-            "steps": txt2img.get("steps"),
-            "cfg_scale": txt2img.get("cfg_scale"),
-            "width": txt2img.get("width"),
-            "height": txt2img.get("height"),
-            "seed": txt2img.get("seed"),
-            "clip_skip": txt2img.get("clip_skip"),
-            "vae": txt2img.get("vae"),
-            # Add hires fix settings from txt2img section
-            "enable_hr": txt2img.get("enable_hr"),
-            "hr_scale": txt2img.get("hr_scale"),
-            "hr_upscaler": txt2img.get("hr_upscaler"),
-            "hr_second_pass_steps": txt2img.get("hr_second_pass_steps"),
-            "denoising_strength": txt2img.get("denoising_strength"),
-            "hr_resize_x": txt2img.get("hr_resize_x"),
-            "hr_resize_y": txt2img.get("hr_resize_y"),
-            "hires_use_base_model": txt2img.get("hires_use_base_model"),
-            "hr_checkpoint_name": txt2img.get("hr_checkpoint_name"),
-            **hires_request_settings(txt2img),
-            # Add refiner settings only if use_refiner is True
-            "use_refiner": txt2img.get("use_refiner", False),
-            **(
-                {
-                    "refiner_checkpoint": txt2img.get("refiner_checkpoint"),
-                    "refiner_switch_at": txt2img.get("refiner_switch_at"),
-                }
-                if txt2img.get("use_refiner")
-                else {}
-            ),
-            # Add other txt2img settings
-            "subseed": txt2img.get("subseed"),
-            "subseed_strength": txt2img.get("subseed_strength"),
-            "seed_resize_from_h": txt2img.get("seed_resize_from_h"),
-            "seed_resize_from_w": txt2img.get("seed_resize_from_w"),
-            "restore_faces": txt2img.get("restore_faces"),
-            "tiling": txt2img.get("tiling"),
-            "do_not_save_samples": txt2img.get("do_not_save_samples"),
-            "do_not_save_grid": txt2img.get("do_not_save_grid"),
-            # Stage and section references
-            "stages": [stage.stage_type for stage in stage_chain if stage.enabled],
-            "pipeline": pipeline_section,
-            "global_positive_prompt": merged_config.get("global_positive_prompt", ""),
-            "global_negative_prompt": merged_config.get("global_negative_prompt", ""),
-            "global_prompt_policy_source": merged_config.get("global_prompt_policy_source"),
-            "randomization": merged_config.get("randomization"),
-            "hires_fix": merged_config.get("hires_fix"),
-            "refiner": merged_config.get("refiner"),
-            "adetailer": merged_config.get("adetailer"),
-            "upscale": merged_config.get("upscale"),
-            "animatediff": merged_config.get("animatediff"),
-            "video_workflow": merged_config.get("video_workflow"),
-            "aesthetic": merged_config.get("aesthetic"),
-            "style_lora": copy.deepcopy(resolved_style_lora)
-            if resolved_style_lora
-            else merged_config.get("style_lora"),
-            "metadata": copy.deepcopy(record_metadata),
-        }
-        actors = record_metadata.get("actors") or []
-        if actors:
-            payload["actors"] = copy.deepcopy(actors)
-        plan_origin = _mapping_dict(record_metadata.get("plan_origin"))
-        if plan_origin:
-            payload["plan_origin"] = copy.deepcopy(plan_origin)
-        story_plan = _mapping_dict(record_metadata.get("story_plan"))
-        if story_plan:
-            payload["story_plan"] = copy.deepcopy(story_plan)
-        payload["pack_name"] = entry.pack_name or entry.pack_id
-        payload["pack_path"] = (
-            str(self._resolve_pack_json_path(entry.pack_id))
-            if self._resolve_pack_json_path(entry.pack_id)
-            else None
-        )
-        payload["prompt_pack_id"] = entry.pack_id
-        payload["prompt_pack_row_index"] = entry.pack_row_index or 0
-        payload["matrix_slot_values"] = dict(entry.matrix_slot_values or {})
-        if not _txt2img_hires_enabled(merged_config.get("txt2img", {})):
-            for key in _TXT2IMG_INACTIVE_HIRES_KEYS:
-                payload.pop(key, None)
-        return payload
-
-    def _build_stage_chain(
-        self, merged_config: dict[str, Any], stage_flags: dict[str, bool]
-    ) -> list[StageConfig]:
-        stage_sections = {
-            "txt2img": merged_config.get("txt2img", {}),
-            "img2img": merged_config.get("img2img", {}),
-            "adetailer": merged_config.get("adetailer", {}),
-            "upscale": merged_config.get("upscale", {}),
-            "animatediff": merged_config.get("animatediff", {}),
-            "video_workflow": merged_config.get("video_workflow", {}),
-        }
-        chain: list[StageConfig] = []
-        for stage in (
-            "txt2img",
-            "img2img",
-            "adetailer",
-            "upscale",
-            "animatediff",
-            "video_workflow",
-        ):
-            data = stage_sections.get(stage, {}) or {}
-            enabled = bool(stage_flags.get(stage, stage == "txt2img"))
-            extra: dict[str, Any] = {}
-            if stage == "txt2img":
-                data = _effective_txt2img_stage_config(data)
-                extra.update(
-                    {
-                        "clip_skip": data.get("clip_skip"),
-                        "hr_upscaler": data.get("hr_upscaler"),
-                        "refiner_model": merged_config.get("refiner", {}).get("model_name"),
-                        "refiner_switch_at": data.get("refiner_switch_at"),
-                        "hires_steps": data.get("hires_steps"),
-                        RECIPE_FLOW_SHIFT: data.get(RECIPE_FLOW_SHIFT),
-                    }
-                )
-            if stage in {"img2img", "adetailer"}:
-                extra["denoising_strength"] = data.get("denoising_strength") or data.get(
-                    "adetailer_denoise"
-                )
-            if stage == "adetailer":
-                extra.update(
-                    {
-                        key: value
-                        for key, value in data.items()
-                        if key not in {"model", "vae"} and value not in (None, "", [])
-                    }
-                )
-                extra.update(
-                    {
-                        "prompt": data.get("adetailer_prompt"),
-                        "negative_prompt": data.get("adetailer_negative_prompt"),
-                    }
-                )
-            if stage == "upscale":
-                extra.update(upscale_stage_extra(data))
-            if stage == "animatediff":
-                # Inert placeholder settings only: they keep the persisted stage entry byte-compatible.
-                extra.update(
-                    {
-                        "motion_module": data.get("motion_module"),
-                        "fps": data.get("fps"),
-                        "video_length": data.get("video_length"),
-                        "loop_number": data.get("loop_number"),
-                        "closed_loop": data.get("closed_loop"),
-                        "batch_size": data.get("batch_size"),
-                        "stride": data.get("stride"),
-                        "overlap": data.get("overlap"),
-                        "format": data.get("format"),
-                    }
-                )
-            if stage == "video_workflow":
-                extra.update(
-                    {
-                        "workflow_id": data.get("workflow_id"),
-                        "workflow_version": data.get("workflow_version"),
-                        "backend_id": data.get("backend_id"),
-                        "end_anchor_path": data.get("end_anchor_path"),
-                        "mid_anchor_paths": data.get("mid_anchor_paths"),
-                        "motion_profile": data.get("motion_profile"),
-                    }
-                )
-            # BUGFIX: ADetailer stage should NOT have model/VAE fields set from config
-            # The 'model' in adetailer config refers to detector models (face_yolov8n.pt, mediapipe_face_full, etc.)
-            # which are NOT checkpoint models and should not trigger model switching
-            if stage == "adetailer":
-                stage_model = None
-                stage_vae = None
-                stage_scheduler = None
-            else:
-                stage_model = data.get("model")
-                stage_vae = data.get("vae")
-                stage_scheduler = data.get("scheduler")
-
-            stage_cfg = StageConfig(
-                stage_type=stage,
-                enabled=enabled,
-                steps=data.get("steps"),
-                cfg_scale=data.get("cfg_scale"),
-                denoising_strength=data.get("denoising_strength"),
-                sampler_name=data.get("sampler_name") or data.get("sampler"),
-                scheduler=stage_scheduler,
-                model=stage_model,
-                vae=stage_vae,
-                extra={k: v for k, v in extra.items() if v not in (None, "", [])},
-            )
-            if stage == "adetailer" and data.get("face_mode") in ("single", "multiple"):
-                # A compiled profile may explicitly supply empty text. Preserve it at dispatch.
-                prompt_keys = {name for names in FACE_PROMPT_FIELDS for name in names}
-                prompt_keys.update(("adetailer_hands_prompt", "adetailer_hands_negative_prompt"))
-                stage_cfg = replace(
-                    stage_cfg,
-                    extra={
-                        **stage_cfg.extra,
-                        **{key: data[key] for key in prompt_keys if key in data},
-                    },
-                )
-            chain.append(stage_cfg)
-        # Retired AnimateDiff execution: refuse an enabled stage before any NJR exists. The disabled placeholder
-        # every pack carries stays in the chain unchanged.
-        refuse_enabled_animatediff(chain)
-        return chain
-
     def _build_batch_settings(self, merged_config: dict[str, Any]) -> BatchSettings:
         pipeline_section = merged_config.get("pipeline", {})
         batch_size = int(pipeline_section.get("images_per_prompt", 1) or 1)
@@ -1398,101 +985,3 @@ class PromptPackNormalizedJobBuilder:
             sampler_choices=[],
             scheduler_choices=[],
         )
-
-    def _resolve_pack_json_path(self, pack_id: str) -> Path | None:
-        path = pack_json_path(pack_id, self._packs_dir)
-        return path if path.exists() else None
-
-    def _application_defaults_key(self) -> tuple[Any, ...]:
-        """Changes when the saved application defaults change, so a cached resolution never outlives them."""
-        key = getattr(self._config_manager, "application_defaults_key", None)
-        return tuple(key()) if callable(key) else ()
-
-    def _pack_source_fingerprint(self, pack_id: str) -> tuple[Any, ...]:
-        json_path = self._resolve_pack_json_path(pack_id)
-        return (path_fingerprint(json_path),)
-
-    @staticmethod
-    def _runtime_params_cache_key(runtime_params: dict[str, Any]) -> str:
-        try:
-            return json.dumps(runtime_params, sort_keys=True, default=str)
-        except Exception:
-            return repr(runtime_params)
-
-    def _load_pack_metadata_cached(self, pack_path: Path) -> dict[str, Any]:
-        cache_key = (path_fingerprint(pack_path),)
-        cached = self._pack_metadata_cache.get(cache_key)
-        if cached is not None:
-            return copy.deepcopy(cached)
-        try:
-            metadata = load_prompt_pack_document(pack_path)
-        except Exception as exc:
-            _logger.warning("Failed to load native PromptPack '%s': %s", pack_path, exc)
-            metadata = {}
-        self._pack_metadata_cache[cache_key] = copy.deepcopy(metadata)
-        return metadata
-
-    def _load_pack_rows(self, pack_id: str) -> list[PackRow]:
-        """Load structured prompt rows from the native JSON document."""
-        path = self._resolve_pack_json_path(pack_id)
-        if not path:
-            _logger.warning("Pack file not found for '%s'", pack_id)
-            return []
-        cache_key = (path_fingerprint(path),)
-        cached = self._pack_rows_cache.get(cache_key)
-        if cached is not None:
-            return list(cached)
-        try:
-            document = load_prompt_pack_document(path)
-        except Exception as exc:
-            _logger.warning("Failed to read prompt pack '%s': %s", pack_id, exc)
-            return []
-        rows = prompt_pack_rows(document)
-        self._pack_rows_cache[cache_key] = list(rows)
-        return rows
-
-    def _load_pack_config(self, pack_id: str) -> dict[str, Any] | None:
-        config_path = self._resolve_pack_json_path(pack_id)
-        cache_key = (pack_id, path_fingerprint(config_path))
-        if cache_key in self._pack_config_cache:
-            cached = self._pack_config_cache[cache_key]
-            return copy.deepcopy(cached) if isinstance(cached, dict) else cached
-        try:
-            if config_path is not None:
-                loaded = load_prompt_pack_document(config_path).get("preset_data", {})
-            else:
-                loaded = self._config_manager.load_pack_config(pack_id)
-            self._pack_config_cache[cache_key] = copy.deepcopy(loaded)
-            return cast(dict[str, Any] | None, loaded)
-        except Exception as exc:
-            _logger.error("Failed to load pack config for '%s': %s", pack_id, exc)
-            return None
-
-    def _normalize_stage_flags(
-        self,
-        pipeline_section: dict[str, Any],
-        overrides: dict[str, bool],
-        adetailer_section: Any = None,
-    ) -> dict[str, bool]:
-        # Get img2img value without default - calculate before dictionary construction
-        img2img_val = pipeline_section.get("img2img_enabled")
-        img2img_enabled = bool(img2img_val) if img2img_val is not None else False
-
-        defaults = {
-            "txt2img": bool(pipeline_section.get("txt2img_enabled", True)),
-            "img2img": img2img_enabled,
-            "adetailer": bool(pipeline_section.get("adetailer_enabled", False)),
-            "upscale": bool(pipeline_section.get("upscale_enabled", False)),
-            "animatediff": bool(pipeline_section.get("animatediff_enabled", False)),
-            "video_workflow": bool(pipeline_section.get("video_workflow_enabled", False)),
-        }
-        if isinstance(adetailer_section, dict) and any(
-            adetailer_section.get(key) is False for key in ("enabled", "adetailer_enabled")
-        ):
-            # Without the operator's own membership choice, an explicit disable in any representation wins.
-            defaults["adetailer"] = False
-        normalized = dict(defaults)
-        for key, value in overrides.items():
-            if key in normalized:
-                normalized[key] = bool(value)
-        return normalized

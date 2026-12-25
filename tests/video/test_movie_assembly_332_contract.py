@@ -85,6 +85,13 @@ def test_a_transition_longer_than_half_the_shortest_clip_is_refused() -> None:
         plan_timeline(spec)
 
 
+def test_even_a_one_frame_transition_needs_two_frames_of_every_item() -> None:
+    # 0.1 s at 10 fps is one frame: the shortest still cannot be faded into and out of.
+    spec = _spec((_clip("a.png", seconds=0.1), _clip("b.png")), fps=10, transition_seconds=0.1)
+    with pytest.raises(MovieAssemblySpecError, match="longer than half of the shortest item"):
+        plan_timeline(spec)
+
+
 def test_a_frame_sequence_is_one_frame_per_image() -> None:
     spec = _spec(
         tuple(_clip(f"{n}.png", seconds=0.0) for n in range(5)),

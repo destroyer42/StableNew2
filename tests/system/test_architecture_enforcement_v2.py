@@ -72,6 +72,11 @@ CONTROLLER_BACKEND_IMPORT_PATTERNS = (
 NJR_RUNTIME_MUTATION_TARGETS = (
     SRC_ROOT / "pipeline" / "job_builder_v2.py",
     SRC_ROOT / "pipeline" / "prompt_pack_job_builder.py",
+    SRC_ROOT / "pipeline" / "prompt_pack_builder_parts.py",
+    SRC_ROOT / "pipeline" / "prompt_pack_conditioning.py",
+    SRC_ROOT / "pipeline" / "prompt_pack_record_payload.py",
+    SRC_ROOT / "pipeline" / "prompt_pack_source_cache.py",
+    SRC_ROOT / "pipeline" / "prompt_pack_stage_chain.py",
     SRC_ROOT / "pipeline" / "reprocess_builder.py",
     SRC_ROOT / "pipeline" / "cli_njr_builder.py",
     SRC_ROOT / "pipeline" / "replay_engine.py",

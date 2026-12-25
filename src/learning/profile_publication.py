@@ -45,6 +45,7 @@ from src.learning.experiment_execution import freeze_snapshot, snapshot_digest
 from src.learning.learning_record import evidence_file_lock
 from src.learning.model_capabilities import compatible_context, policy_context, variable_name
 from src.learning.model_policy_service import selected_model
+from src.learning.rating_facts import RatingFacts
 from src.learning.recommendation_engine import (
     MIN_CONTROLLED_RATINGS,
     MIN_CONTROLLED_VARIANTS,
@@ -191,17 +192,27 @@ class _Sample:
     seeds: tuple[int, ...]
 
 
-def _sample(row: Mapping[str, Any], target: ResolvedModel) -> _Sample:
+def _sample(row: Mapping[str, Any], target: ResolvedModel, facts: RatingFacts) -> _Sample:
     meta = row["metadata"]
     frozen = meta["frozen_experiment"]
     # The legacy embedded body, or the stored body by hash (verified on read).
-    snapshot = resolve_experiment_snapshot(meta)
+    snapshot = facts.once(row, "snapshot", lambda: resolve_experiment_snapshot(meta))
     if snapshot is None:
         raise KeyError("snapshot")
-    from src.learning.evidence_proposals import validate_proposal_snapshot
+    from src.learning.evidence_proposals import (
+        proposal_identity,
+        require_proposal_model,
+        validate_proposal_snapshot,
+    )
     from src.learning.setting_evidence import require_rating_proof
 
-    validate_proposal_snapshot(snapshot, current=target.identity)
+    try:
+        proposed = facts.once(row, "proposal", lambda: proposal_identity(snapshot))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        # The reason given is the first one in the order of the whole check, which looks at the model midway.
+        validate_proposal_snapshot(snapshot, current=target.identity)
+        raise
+    require_proposal_model(proposed, target.identity)
     require_rating_proof(meta, snapshot)
     config = frozen["executed_config"]
     experiment = meta["experiment_id"]
@@ -223,7 +234,8 @@ def _sample(row: Mapping[str, Any], target: ResolvedModel) -> _Sample:
         or frozen.get("variable_validation_reason") != "valid"
     ):
         raise ProfileError("Ratings are saved but controlled execution evidence is unverified.")
-    if snapshot_digest(freeze_snapshot(snapshot)) != frozen["snapshot_sha256"]:
+    sealed = facts.once(row, "digest", lambda: snapshot_digest(freeze_snapshot(snapshot)))
+    if sealed != frozen["snapshot_sha256"]:
         raise ProfileError("Frozen snapshot digest does not verify.")
     seeds = frozen["actual_all_seeds"]
     if (
@@ -259,7 +271,9 @@ def _sample(row: Mapping[str, Any], target: ResolvedModel) -> _Sample:
             raise ProfileError(
                 "Executed fixed baseline settings contradict the frozen controlled context."
             )
-    identity = ModelIdentity.from_dict(snapshot["model_identity"])
+    identity = facts.once(
+        row, "identity", lambda: ModelIdentity.from_dict(snapshot["model_identity"])
+    )
     if not strong_match(identity, target.identity):
         raise ProfileError(
             "Frozen checkpoint identity or executable profile version conflicts with the target."
@@ -309,7 +323,13 @@ def _sample(row: Mapping[str, Any], target: ResolvedModel) -> _Sample:
         value,
         float(rating),
         frozen["snapshot_sha256"],
-        digest({"sample": sample_id, "variant": variant, "frozen": frozen, "rating": rating}),
+        facts.once(
+            row,
+            "proof",
+            lambda: digest(
+                {"sample": sample_id, "variant": variant, "frozen": frozen, "rating": rating}
+            ),
+        ),
         tuple(seeds),
     )
 
@@ -317,13 +337,15 @@ def _sample(row: Mapping[str, Any], target: ResolvedModel) -> _Sample:
 ControlledSample = _Sample
 
 
-def controlled_sample(row: Mapping[str, Any], target: ResolvedModel) -> ControlledSample:
+def controlled_sample(
+    row: Mapping[str, Any], target: ResolvedModel, facts: RatingFacts | None = None
+) -> ControlledSample:
     """The publication eligibility rule for one saved rating; raises when it is not controlled evidence.
 
     Read-only consumers (Learning evidence intelligence) use this so they cannot drift from what
-    publication itself accepts as controlled, attributed evidence.
+    publication itself accepts as controlled, attributed evidence. ``facts``: those of the log the row is from.
     """
-    return _sample(row, target)
+    return _sample(row, target, facts or RatingFacts())
 
 
 class ProfilePublicationService:
@@ -342,7 +364,11 @@ class ProfilePublicationService:
         *,
         experiment_id: str = "",
         catalogs: Mapping[str, Any] | None = None,
+        facts: RatingFacts | None = None,
     ) -> PublicationProposal:
+        """``facts``: those of the ``RatingLog`` the rows are from, when several models are evaluated over it."""
+
+        facts = facts or RatingFacts()
         target = self.resolver.resolve(model_name)
         blockers: list[str] = []
         if not target.verified_family or target.unverified_reason:
@@ -371,7 +397,7 @@ class ProfilePublicationService:
         rejected: list[str] = []
         for row in latest.values():
             try:
-                sample = _sample(row, target)
+                sample = _sample(row, target, facts)
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 reason = (
                     str(exc)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Callable
@@ -11,6 +12,21 @@ from typing import Any
 
 from src.app.face_match.failures import EXPECTED
 from src.video.video_eval_rating_task import file_digest
+
+_CHUNK = 1024 * 1024
+
+
+def stoppable_digest(path: Path, check: Callable[[], None]) -> str:
+    """The SHA-256 of ``path``. ``check`` runs before every megabyte and raises to give the file up."""
+
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while True:
+            check()
+            chunk = stream.read(_CHUNK)
+            if not chunk:
+                return digest.hexdigest()
+            digest.update(chunk)
 
 
 class FileDigests:
@@ -55,7 +71,15 @@ def _sent_done(folder: Path, task_id: str) -> bool:
     return isinstance(state, dict) and state.get("status") == "done"
 
 
-def read_sittings(folder: Path, digests: FileDigests, *, newest: int = 20) -> Sittings:
+def read_sittings(
+    folder: Path,
+    digests: FileDigests,
+    *,
+    newest: int = 20,
+    check: Callable[[], None] = lambda: None,
+) -> Sittings:
+    """``check`` runs before every sitting and raises to give the reading up."""
+
     from src.video.video_eval_rating_task import is_rated, load_rating_specs
 
     if not folder.is_dir():
@@ -63,6 +87,7 @@ def read_sittings(folder: Path, digests: FileDigests, *, newest: int = 20) -> Si
     held: set[str] = set()
     done: list[tuple[str, Any]] = []
     for _path, spec, _error in load_rating_specs(folder):
+        check()
         if spec is None:
             continue  # not a valid set: it is never shown to anyone to answer
         try:

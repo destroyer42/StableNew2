@@ -102,13 +102,19 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
     return made
 
 
-def _write(harness: Harness, *, loras: dict[str, float], text: str = "a castle on a hill") -> None:
+def _write(
+    harness: Harness,
+    *,
+    loras: dict[str, float],
+    text: str = "a castle on a hill",
+    embeddings: tuple[str, ...] = tuple(EMBEDDINGS),
+) -> None:
     path = harness.packs["castles"].path
     _write_native_pack(path, text=text, loras=[list(item) for item in loras.items()])
     document = json.loads(path.read_text("utf-8"))
     slot = document["pack_data"]["slots"][0]
     slot["negative"] = "blurry"
-    slot["negative_embeddings"] = [[name, 1.0] for name in EMBEDDINGS]
+    slot["negative_embeddings"] = [[name, 1.0] for name in embeddings]
     path.write_text(json.dumps(document), "utf-8")
 
 
@@ -185,24 +191,37 @@ def test_the_plan_and_the_batch_metadata_say_what_was_left_out(harness: Harness)
     assert {"kind": "LoRA", "name": "silent", "reason": fit.NOT_KNOWN} in [dict(n) for n in noted]
 
 
-def test_an_sdxl_only_batch_calls_the_compiler_exactly_as_before(harness: Harness):
+def test_an_sdxl_only_batch_leaves_out_what_is_made_for_another_family(harness: Harness):
     _write(harness, loras=ALL)
-    seen: list[dict[str, Any]] = []
+    plan = _plan(harness, SDXL, PONY)
+    for model in (SDXL, PONY):
+        loras, positive, _negative = _carried(plan, model)
+        assert loras == _in_text(positive) == {"xl_style", "pony_style", "silent"}
+    assert "old_style" in "\n".join(plan.summary_lines())
 
-    def compile_entries(entries: Any, **options: Any) -> Any:
-        seen.append(options)
-        return harness.builder.build_jobs(entries, **options)
 
-    request = batch.BatchRequest(name="fit", pack_ids=("castles",), models=(SDXL, PONY))
-    cells = batch.compile_cells(request, harness.base, harness.sources("castles"), compile_entries)
-    assert seen == [{}, {}]
-    for cell in cells:
-        assert cell.left_out == {}
-        assert {tag.name for tag in cell.records[0].lora_tags} == set(LORAS)
-    plan = batch.build_plan(request, cells)
+def test_an_sdxl_pack_that_fits_is_unchanged_and_says_nothing(harness: Harness):
+    _write(harness, loras={"xl_style": 0.5, "silent": 0.9}, embeddings=("xl_neg", "silent_neg"))
+    plan = _plan(harness, SDXL)
+    assert plan.cells[0].left_out == {}
     assert "left out" not in "\n".join(plan.summary_lines())
     for record in batch.stamp_batch(plan):
         assert "extras_left_out" not in record.extra_metadata["batch"]["cell"]
+
+
+@pytest.mark.parametrize("refuses", [False, True])
+def test_a_lora_that_is_not_on_the_pc_is_named_on_forge_and_left_to_comfyui_to_refuse(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch, refuses: bool
+):
+    monkeypatch.setattr(batch, "MissingLoras", lambda: {"xl_style"}.__contains__)
+    monkeypatch.setattr(batch, "engine_refuses_missing", lambda _model: refuses)
+    _write(harness, loras={"xl_style": 0.5, "silent": 0.9}, embeddings=())
+    for model in (SDXL, MYSTERY):
+        plan = _plan(harness, model)
+        carried = _carried(plan, model)[0]
+        assert carried == ({"xl_style", "silent"} if refuses else {"silent"})
+        found = plan.cells[0].left_out
+        assert found == ({} if refuses else {(fit.LORA, "xl_style"): fit.NOT_ON_PC})
 
 
 def test_an_sdxl_pack_compiles_the_same_for_sdxl_beside_another_family(harness: Harness):

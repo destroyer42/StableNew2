@@ -444,6 +444,23 @@ def _same_model(saved: ModelIdentity, other: ModelIdentity) -> bool:
     return bool(saved.sha256) and (other.sha256, other.family) == (saved.sha256, saved.family)
 
 
+_BYTES_CHANGED = "Qualification checkpoint bytes changed since Preview"
+
+
+def proposal_identity(snapshot: Mapping[str, Any]) -> ModelIdentity | None:
+    """The checkpoint a frozen proposal is about, once everything that holds for any model is valid; ``None`` without
+    a proposal."""
+
+    validate_proposal_snapshot(snapshot)
+    proposal = snapshot.get("evidence_proposal")
+    return ModelIdentity.from_dict(proposal["identity"]) if proposal else None
+
+
+def require_proposal_model(saved: ModelIdentity | None, current: ModelIdentity) -> None:
+    if saved is not None and not _same_model(saved, current):
+        raise ValueError(_BYTES_CHANGED)
+
+
 def validate_proposal_snapshot(
     snapshot: Mapping[str, Any], *, current: ModelIdentity | None = None
 ) -> None:
@@ -468,7 +485,7 @@ def validate_proposal_snapshot(
     if not _same_model(saved, frozen):
         raise ValueError("Qualification checkpoint identity changed or is unverified")
     if current is not None and not _same_model(saved, current):
-        raise ValueError("Qualification checkpoint bytes changed since Preview")
+        raise ValueError(_BYTES_CHANGED)
     if snapshot.get("variant_values") != proposal["values"]:
         raise ValueError(
             "Proposal alternatives changed; generate a new proposal or clone as an ordinary experiment"

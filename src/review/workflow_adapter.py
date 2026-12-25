@@ -12,6 +12,7 @@ from src.image_backends.comfy_ideogram46_edit import (
     IDEOGRAM46_EDIT_METADATA_KEY,
 )
 from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_EDIT_PROFILE
 from src.image_backends.comfy_qwen_edit import EDIT_LIMITS_TEXT as QWEN_LIMITS_TEXT
 from src.image_backends.comfy_qwen_edit import QWEN_EDIT_METADATA_KEY, QWEN_EDIT_PROFILE
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY, latest_klein_profile
@@ -372,13 +373,14 @@ class ReviewWorkflowAdapter:
     def with_klein_edit_request(
         source_metadata_by_image: dict[str, dict[str, Any]] | None,
         targets: list[Path],
+        request: bool | dict[str, Any] = True,
     ) -> dict[str, dict[str, Any]]:
-        """Mark each target as an explicit FLUX.2 Klein single-reference edit (never inferred)."""
+        """Mark each target as an explicit FLUX.2 Klein edit (never inferred); ``request`` is ``edit_request``'s."""
 
         marked: dict[str, dict[str, Any]] = {}
         for target in targets:
             existing = (source_metadata_by_image or {}).get(str(target)) or {}
-            marked[str(target)] = {**existing, KLEIN_EDIT_METADATA_KEY: True}
+            marked[str(target)] = {**existing, KLEIN_EDIT_METADATA_KEY: request}
         return marked
 
     @staticmethod
@@ -418,6 +420,12 @@ class ReviewWorkflowAdapter:
         """The same for a Qwen edit."""
 
         return ReviewWorkflowAdapter._assess_comfy_edit(QWEN_EDIT_PROFILE)
+
+    @staticmethod
+    def assess_klein_comfy_edit() -> OperationAssessment:
+        """The same for a Klein edit on ComfyUI."""
+
+        return ReviewWorkflowAdapter._assess_comfy_edit(KLEIN_COMFY_EDIT_PROFILE)
 
     @staticmethod
     def _assess_comfy_edit(profile: Any) -> OperationAssessment:

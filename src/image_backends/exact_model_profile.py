@@ -56,6 +56,7 @@ from src.image_backends.comfy_zimage_profile import (
     zimage_comfy_profile_for_model,
     zimage_comfy_profile_for_reference,
     zimage_comfy_prompt_problem,
+    zimage_comfy_stage_words,
     zimage_comfy_twin,
 )
 from src.image_backends.diffusers_ideogram4_profile import (
@@ -97,6 +98,7 @@ from src.image_backends.forge_klein_profile import (
 from src.image_backends.forge_klein_profile import (
     resolve_model_profile as resolve_klein,
 )
+from src.image_backends.forge_zimage_lora import spell_zimage_loras
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_IDS,
     ZImageProfile,
@@ -105,6 +107,7 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_njr,
     zimage_chain_allowed,
     zimage_chain_samples,
+    zimage_modes_admit_chain,
     zimage_needs_source_picture,
     zimage_profile_for_model,
     zimage_profile_for_reference,
@@ -289,6 +292,15 @@ def refuse_unproven_loras(njr: Any) -> None:
         raise error(refusal)
 
 
+def zimage_lora_profile(backend_options: Any) -> ZImageProfile | None:
+    """The Z-Image profile whose LoRA rules a job follows, on Forge or on ComfyUI (which runs the same LoRA pins)."""
+
+    profile = resolve_model_profile(backend_options)
+    if isinstance(profile, ZImageComfyProfile):
+        return profile.forge
+    return profile if isinstance(profile, ZImageProfile) else None
+
+
 def profile_prompt_refusal(
     profile: ExactModelProfile | None, text: str, lora_resolver: LoraResolver | None = None
 ) -> str | None:
@@ -315,7 +327,7 @@ def profile_prompt_refusal(
             else None
         )
     if isinstance(profile, ZImageComfyProfile):
-        return zimage_comfy_prompt_problem(profile, text)
+        return zimage_comfy_prompt_problem(profile, spell_zimage_loras(profile.forge, text))
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text, profile=profile)
@@ -324,6 +336,7 @@ def profile_prompt_refusal(
         return _typed_lora_refusal(profile, text, lora_resolver)
     if not isinstance(profile, ZImageProfile):
         return _typed_lora_refusal(profile, text, lora_resolver)
+    text = spell_zimage_loras(profile, text)  # as the compiler writes them
     try:
         validate_zimage_config({}, prompt=text, profile=profile)
     except ZImageProfileError as exc:
@@ -333,10 +346,11 @@ def profile_prompt_refusal(
 
 def _validate_zimage_comfy_intent(profile: ZImageComfyProfile, intent: Mapping[str, Any]) -> str:
     name = profile.display_name
-    if intent["backend_id"] != profile.backend_id or tuple(intent["stage_names"]) != profile.modes:
-        raise ZImageComfyProfileError(
-            f"{name} supports only txt2img on the '{profile.backend_id}' backend"
-        )
+    stages = tuple(intent["stage_names"])
+    if intent["backend_id"] != profile.backend_id:
+        raise ZImageComfyProfileError(f"{name} runs only on the '{profile.backend_id}' backend")
+    if not zimage_modes_admit_chain(profile.modes, stages):
+        raise ZImageComfyProfileError(f"{name} {zimage_comfy_stage_words(profile)}")
     if intent.get("unsupported_features"):
         raise ZImageComfyProfileError(
             f"{name} unsupported features: " + "; ".join(intent["unsupported_features"])
@@ -352,8 +366,9 @@ def _validate_zimage_comfy_intent(profile: ZImageComfyProfile, intent: Mapping[s
             },
         },
         negative=str(intent.get("negative_prompt") or ""),
+        stages=stages,
     )
-    return "txt2img"
+    return str(stages[0])
 
 
 def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:

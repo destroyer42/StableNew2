@@ -11,9 +11,10 @@ import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
+import { field, selectBox } from "../../core/parts.js";
 import { kindPicker } from "./continue_motion.js";
 import { endEngines, endPicker } from "./endpicture.js";
-import { chipRow, cleanLine, field, negativeNote, selectBox, SETTINGS_VERSION, SHORT } from "./form.js";
+import { chipRow, cleanLine, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 

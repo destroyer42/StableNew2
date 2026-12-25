@@ -8,6 +8,7 @@ block is stopped again when the block ends, however it ends.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -161,6 +162,21 @@ def _first(*values: Any) -> Any:
     return next((value for value in values if value is not None), None)
 
 
+_NOT_INSTALLED = re.compile(r"The embedding (.+?) is not installed")
+
+
+def _not_installed(node: Any) -> Iterator[str]:
+    """The names a job's notices give as not installed, anywhere in its result or records."""
+
+    if isinstance(node, str):
+        yield from _NOT_INSTALLED.findall(node)
+    elif isinstance(node, Mapping):
+        yield from _not_installed(list(node.values()))
+    elif isinstance(node, list | tuple):
+        for value in node:
+            yield from _not_installed(value)
+
+
 def facts_of(
     manifests: list[dict[str, Any]],
     masks: Mapping[str, list[str]],
@@ -190,6 +206,7 @@ def facts_of(
         "prompt": base.get("final_prompt"),
         "negative": base.get("final_negative_prompt"),
         "embeddings": comfy["embeddings"] if "embeddings" in comfy else textual.get("names"),
+        "missing_embeddings": sorted(set(_not_installed([dict(result or {}), *manifests]))),
         "comfy_loras": [[lora.get("requested"), lora.get("weight")] for lora in loras],
         "approximations": comfy.get("approximations") or [],
         "face_pass": {

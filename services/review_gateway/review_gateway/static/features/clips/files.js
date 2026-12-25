@@ -8,7 +8,7 @@ import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { uploadSpot } from "../../core/uploads.js";
-import { field } from "./form.js";
+import { field } from "../../core/parts.js";
 
 export const SUPPORTS = "clip_files";
 // The control, the library tag that offers an item for it, and its label.

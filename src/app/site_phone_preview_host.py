@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from copy import deepcopy
@@ -133,6 +134,11 @@ def _note_typed(
     trail.step(after, TYPED, stated=stated)
 
 
+#: How long a read on the UI thread may take, and how often the wait looks whether the app is closing.
+CAPTURE_TIMEOUT_SECONDS = 8.0
+CAPTURE_POLL_SECONDS = 0.1
+
+
 class PhonePreviewHost:
     def __init__(self, app: Any, repository: JobRepository, review_records: Path) -> None:
         self._app = app
@@ -152,12 +158,23 @@ class PhonePreviewHost:
             except Exception as exc:  # noqa: BLE001 - transfer native callback failures to the request thread
                 future.set_exception(exc)
 
+        # The app drops a dispatched callback once it is closing, so nothing would ever answer: say so at once, and
+        # stop waiting when the close begins during the wait (the sync thread must end before the shutdown deadline).
+        if self._app._is_shutting_down:
+            raise SiteOutputError("app_shutting_down")
         self._app._ui_dispatch(capture)
-        try:
-            return future.result(timeout=8)
-        except TimeoutError as exc:
-            future.cancel()
-            raise SiteOutputError("preview_unavailable") from exc
+        deadline = time.monotonic() + CAPTURE_TIMEOUT_SECONDS
+        while True:
+            try:
+                return future.result(timeout=CAPTURE_POLL_SECONDS)
+            except TimeoutError as exc:
+                if self._app._is_shutting_down and not future.done():
+                    future.cancel()
+                    # No cause: a caller reads an error with a cause as a compiler's reason, not as "closing".
+                    raise SiteOutputError("app_shutting_down") from None
+                if time.monotonic() >= deadline:
+                    future.cancel()
+                    raise SiteOutputError("preview_unavailable") from exc
 
     def packs(self) -> SitePackCatalog:
         app = self._app
@@ -581,11 +598,20 @@ class PhonePreviewHost:
         return self._one_edit(preview, path, digest)
 
     def compile_gateway_klein_edit(
-        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+        self,
+        path: Path,
+        digest: str,
+        *,
+        instruction: str,
+        metadata: Mapping[str, Any],
+        engine: str = "",
+        second: Path | None = None,
     ) -> PhonePreviewInput:
         """PHONE-KLEIN-EDIT: Review's Klein edit of exactly the image at ``path``, by ``instruction``."""
 
-        preview = prepare_klein_edit(self._app, path, instruction, metadata=metadata)
+        preview = prepare_klein_edit(
+            self._app, path, instruction, metadata=metadata, engine=engine, second=second
+        )
         return self._one_edit(preview, path, digest)
 
     @staticmethod

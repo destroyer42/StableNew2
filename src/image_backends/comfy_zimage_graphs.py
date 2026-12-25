@@ -139,6 +139,8 @@ def template_sha256(profile: ZImageComfyProfile, loras: int = 0) -> str:
     )
 
 
+#: Version 2 added stages (``comfy_zimage_rework_graphs``); the text-to-image graph is version 1's.
+_VERSIONS = (1, 2)
 # Pinned as literals, not hashed at import: importing this module must not call sha256 (the asset registry's no-rehash
 # tests count every sha256 call in the process). A test recomputes them. By profile, for 0, 1 and 2 LoRAs.
 _TEMPLATE_SHA256: dict[str, tuple[str, str, str]] = {
@@ -159,7 +161,7 @@ def graph_for_zimage_comfy_profile(profile: ZImageComfyProfile, loras: int = 0) 
     """The frozen graph a job with this many LoRAs really sends."""
 
     hashes = _TEMPLATE_SHA256.get(profile.profile_id)
-    if hashes is None or profile.version != 1 or not 0 <= loras < len(hashes):
+    if hashes is None or profile.version not in _VERSIONS or not 0 <= loras < len(hashes):
         raise ZImageComfyProfileError(
             f"No frozen graph for {profile.display_name} v{profile.version} with {loras} LoRAs"
         )

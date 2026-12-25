@@ -15,6 +15,9 @@ The pick (``pick``) is fixed for a day and its candidates:
    then whose sampler and scheduler with that model has the fewest. A pick counts as a rating for the next place, so one
    rare model does not take them all.
 4. Equal candidates are ordered by a hash of the day and the picture.
+5. In each place a picture whose prompt is known goes first: without it nobody can say how well it was followed.
+
+Each item shows the prompt that was sent (``context``), without LoRA tags, on the phone and the PC.
 
 Nothing is picked while a job runs, while the switch is off, on a day that has had its pick, or while the last sitting
 is unanswered. No Tk, network or GPU; every call reads files, so callers use a worker thread.
@@ -36,13 +39,14 @@ from typing import Any
 
 from src.learning.learning_record import current_rating_revisions
 from src.learning.record_store import read_records
+from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 from src.review import review_scores
 from src.review.archive import archived_location
 from src.review.review_evidence import (
     DISPOSITION_SOURCE,
     disposition_favorite,
     file_sha256,
-    image_settings,
+    image_settings_and_prompt,
     normalize_digest,
 )
 from src.review.review_lanes import IMAGE_SUFFIXES
@@ -70,6 +74,13 @@ INDEX_FOLDER = "review_scores"
 ORIGIN = "daily_ten"
 #: Files hashed and read at most per pick, for recent pictures; a quarter of it for each other group.
 _READ_LIMIT = 80
+#: The rating format takes 2,000 characters.
+_PROMPT_LIMIT = 1900
+_PROMPT_MATCH = "prompt_match"
+_NO_PROMPT = 'This picture has no recorded prompt. Leave "Prompt match" empty.'
+_LORA_TAG = compile_tag(LORA_OR_LYCO)
+#: The rating format refuses text that names a folder of this PC.
+_PATH_WORD = re.compile(r"\S*(?:[A-Za-z]:[\\/]|\\\\)\S*")
 _INSTRUCTIONS = (
     "Score each picture from 1 (poor) to 5 (great). Overall is needed for a picture to count; the others and the note "
     "are optional. You can submit with some left out. No picture is changed."
@@ -87,6 +98,7 @@ class Candidate:
     model: str = ""
     sampler: str = ""
     scheduler: str = ""
+    prompt: str = ""
 
     @property
     def setting(self) -> Setting:
@@ -98,6 +110,7 @@ class DayItem:
     item_id: str
     path: Path | None
     rated: bool
+    asked: str = ""
 
 
 @dataclass(frozen=True)
@@ -118,13 +131,22 @@ def model_key(model: str) -> str:
     return re.sub(r"\.(safetensors|ckpt|gguf|pt)$", "", name, flags=re.IGNORECASE).casefold()
 
 
+def asked_text(prompt: str) -> str:
+    """What the rater reads beside a picture: its prompt, cut at a word when it is too long."""
+
+    text = " ".join(_PATH_WORD.sub(" ", _LORA_TAG.sub(" ", prompt)).split())
+    if len(text) > _PROMPT_LIMIT:
+        text = f"{text[:_PROMPT_LIMIT].rsplit(' ', 1)[0]} ..."
+    return f"Prompt: {text}" if text else _NO_PROMPT
+
+
 def pick(
     candidates: Iterable[Candidate],
     rated: Mapping[Setting, int],
     day: str,
     count: int = COUNT,
 ) -> list[Candidate]:
-    """The day's pictures (rules 2 to 4 above). ``rated`` counts ratings by ``Candidate.setting``. Pure."""
+    """The day's pictures (rules 2 to 5 above). ``rated`` counts ratings by ``Candidate.setting``. Pure."""
 
     def order(candidate: Candidate) -> str:
         return hashlib.sha256(f"{day}/{candidate.digest}".encode()).hexdigest()
@@ -138,7 +160,9 @@ def pick(
 
     def take(pool: Sequence[Candidate]) -> None:
         # ``min`` keeps the first of equals, which is the hash order.
-        best = min(pool, key=lambda c: (by_model[c.setting[0]], by_setting[c.setting]))
+        best = min(
+            pool, key=lambda c: (not c.prompt, by_model[c.setting[0]], by_setting[c.setting])
+        )
         del left[best.digest]
         by_model[best.setting[0]] += 1
         by_setting[best.setting] += 1
@@ -291,11 +315,17 @@ class DailyTen:
             if spec is None:
                 return DayView(enabled)
             rated = review_scores.rated_items(spec)
+            asked = {item["item_id"]: str(item.get("context") or "") for item in spec.items}
             return DayView(
                 enabled,
                 spec.task_id,
                 tuple(
-                    DayItem(item.item_id, review_scores.locate(item), item.item_id in rated)
+                    DayItem(
+                        item.item_id,
+                        review_scores.locate(item),
+                        item.item_id in rated,
+                        asked[item.item_id],
+                    )
                     for item in review_scores.sitting_items(spec)
                 ),
                 tuple((str(c["criterion_id"]), str(c["label"])) for c in spec.criteria),
@@ -392,7 +422,7 @@ class DailyTen:
                     continue
                 if digest != candidate.digest and (candidate.digest or digest in decided):
                     continue  # other bytes than were decided on, or a decided one listed as recent
-                settings = image_settings(path)
+                settings, prompt = image_settings_and_prompt(path)
                 if not settings.get("model"):
                     continue  # no model recorded: a rating of it would teach nothing
                 found[digest] = replace(
@@ -402,6 +432,7 @@ class DailyTen:
                     model=str(settings["model"]),
                     sampler=str(settings.get("sampler") or ""),
                     scheduler=str(settings.get("scheduler") or ""),
+                    prompt=prompt,
                 )
         return list(found.values()), evidence.rated
 
@@ -412,6 +443,8 @@ class DailyTen:
             review_scores.SittingItem(f"i{number:02d}", "c1", c.path, c.digest, "")
             for number, c in enumerate(chosen, start=1)
         ]
+        asked = [asked_text(c.prompt) for c in chosen]
+        known = any(text != _NO_PROMPT for text in asked)
         root = self._root()
         document = {
             **review_scores.index_document(task_id, units, None),
@@ -436,15 +469,17 @@ class DailyTen:
                     "required": criterion.id == review_scores.OVERALL,
                 }
                 for criterion in load_review_lists().rate_criteria
+                if known or criterion.id != _PROMPT_MATCH
             ],
             "items": [
                 {
                     "item_id": unit.item_id,
+                    "context": text,
                     "clips": [
                         {"clip_id": unit.clip_id, "label": "Picture", "path": str(unit.path)}
                     ],
                 }
-                for unit in units
+                for unit, text in zip(units, asked, strict=True)
             ],
             "result": {
                 "adapter": review_scores.ADAPTER,
@@ -461,6 +496,7 @@ __all__ = [
     "DailyTen",
     "DayItem",
     "DayView",
+    "asked_text",
     "model_key",
     "pick",
 ]

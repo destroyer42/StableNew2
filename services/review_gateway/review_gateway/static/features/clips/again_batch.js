@@ -5,7 +5,8 @@
 import { recipesEditable } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
-import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
+import { field, selectBox } from "../../core/parts.js";
+import { chipRow, cleanLine, engines, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, seedControl, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
 import { againBatchEngine, negativeLine, takesOn } from "./again_engine.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";

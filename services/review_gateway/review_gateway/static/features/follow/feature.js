@@ -32,7 +32,7 @@ const modes = ({ item }) =>
 export default {
   id: "follow",
   order: 73, // after Movements (71) and Recipes (72): it adds a button to the first
-  sections: ["follow_engine", "motions", "character_starts"],
+  sections: ["follow_engine", "motions", "settings", "character_starts"],
   serves: ["item.tools@clip", "item.tools@continue"],
   routes: [{ pattern: "#/follow", tab: "create", render: (params, view) => showFollow(view), refresh: () => false, back: returnTo }],
   start({ bus, slots }) {

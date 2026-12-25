@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, label, open_action, pair, ready, wait_for
 
 POSITIVE = "a lighthouse, golden hour, <b>x</b>"
 NEGATIVE = "blurry"
@@ -137,14 +137,14 @@ def pc_there(gateway) -> None:
     gateway.outbox_page()
 
 
-def open_review(phone, gateway, *, edit: bool = False) -> None:
-    gateway.publish("one")
-    gateway.publish("two", colour=1)
+def open_review(phone, gateway, *, edit: bool = False) -> list[dict[str, str]]:
+    items = [gateway.publish("one"), gateway.publish("two", colour=1)]
     publish_sections(gateway, edit=edit)
     pc_there(gateway)
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
+    return items
 
 
 def test_editing_the_prompt_shows_the_diff_and_queues_it(phone, gateway) -> None:
@@ -506,3 +506,90 @@ def test_a_phone_without_the_queue_grant_is_offered_no_editor(phone, gateway) ->
     ready(phone)
 
     expect(phone.get_by_role("button", name="Edit prompt")).to_have_count(0)
+
+
+def made_with(*, reason: str = "") -> dict:
+    """The PC's "Made with" (``src/app/phone_control/klein_engine.py``): a choice, or a fixed Forge with the reason."""
+
+    entry = {"key": "engine", "label": "Made with"}
+    if reason:
+        return {**entry, "kind": "fixed", "default": "Forge", "help": reason}
+    choices = [("forge_webui", "Forge"), ("comfyui", "ComfyUI")]
+    return {
+        **entry,
+        "kind": "choice",
+        "default": "forge_webui",
+        "choices": [{"id": name, "label": text, "warnings": []} for name, text in choices],
+    }
+
+
+def open_klein(phone, gateway, engine: dict | None) -> list[dict[str, str]]:
+    """The Klein editor, whose form has ``engine``; ``None`` is a PC from before "Made with"."""
+
+    items = open_review(phone, gateway)
+    open_action(phone, "Edit prompt")
+    form = descriptors("klein_edit", values={"positive": "", "negative": ""}, modes=("klein_edit",))
+    form["settings"] += [engine] if engine else []
+    gateway.acknowledge(
+        unanswered(gateway, "prepare")["record_id"],
+        receipt={"action_summary": summary(gateway, "a" * 64), "settings": form},
+    )
+    phone.locator("[data-prompt=positive]").fill("make the coat blue")
+    return items
+
+
+def test_a_klein_edit_with_comfyui_takes_a_second_picture(phone, gateway) -> None:
+    items = open_klein(phone, gateway, made_with())
+    engine = hook(phone, "prompt.made-with")
+    expect(engine).to_have_value("forge_webui")
+    expect(engine.locator("option")).to_have_text(["Forge", "ComfyUI"])
+    expect(hook(phone, "prompt.second")).to_be_hidden()
+
+    engine.select_option("comfyui")
+    expect(hook(phone, "prompt.second-note")).to_have_text(label("prompt.second_none"))
+    hook(phone, "prompt.second-open").click()
+    hook(phone, "prompt.second-pick").first.click()
+    expect(hook(phone, "prompt.second-chosen")).to_be_visible()
+    hook(phone, "flow.check").click()
+
+    checked = unanswered(gateway, "prepare", phone)
+    settings = checked["action_request"]["params"]["settings"]
+    picked = {(item["library_id"], item["sha256"]) for item in items}
+    assert (settings.pop("second_library_id"), settings.pop("second_sha256")) in picked
+    assert settings == {"positive": "make the coat blue", "mode": "klein_edit", "engine": "comfyui"}
+
+    # Back is the form as it was; without the picture, and then with Forge, nothing of it is sent.
+    gateway.acknowledge(
+        checked["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "setting_invalid"},
+    )
+    hook(phone, "flow.back").click()
+    expect(hook(phone, "prompt.second-chosen")).to_be_visible()
+    hook(phone, "prompt.second-remove").click()
+    expect(hook(phone, "prompt.second-chosen")).to_have_count(0)
+    engine.select_option("forge_webui")
+    expect(hook(phone, "prompt.second")).to_be_hidden()
+    hook(phone, "flow.check").click()
+    plain = unanswered(gateway, "prepare", phone)
+    assert plain["action_request"]["params"]["settings"] == {
+        "positive": "make the coat blue",
+        "mode": "klein_edit",
+    }
+
+
+def test_the_reason_is_shown_when_comfyui_cannot_make_a_klein_edit(phone, gateway) -> None:
+    reason = "ComfyUI cannot be chosen: ComfyUI is not set up on the PC."
+    open_klein(phone, gateway, made_with(reason=reason))
+
+    expect(hook(phone, "prompt.made-with-fixed")).to_contain_text("Made with: Forge")
+    expect(hook(phone, "prompt.made-with-fixed")).to_contain_text(reason)
+    expect(hook(phone, "prompt.made-with")).to_have_count(0)
+
+
+def test_a_pc_from_before_made_with_shows_nothing_of_it(phone, gateway) -> None:
+    open_klein(phone, gateway, None)
+
+    expect(hook(phone, "prompt.made-with")).to_have_count(0)
+    expect(hook(phone, "prompt.second")).to_have_count(0)

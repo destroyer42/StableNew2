@@ -58,6 +58,8 @@ def test_a_pairwise_folder_registers_with_its_prompts_and_sources(
         "ck-ab",
         "--title",
         "CK A/B",
+        "--on-purpose",
+        "none",
     ]
 
     assert main(args) == 0
@@ -119,6 +121,8 @@ def test_a_score_folder_registers_against_its_runs_ratings_and_pick(tmp_path: Pa
             "stage1",
             "--title",
             "Stage 1",
+            "--on-purpose",
+            "none",
             "--pick",
             "x8=8 steps",
             "--pick",
@@ -209,27 +213,38 @@ def test_a_refused_registration_exits_with_its_reason(tmp_path: Path, capsys) ->
     assert "task_id" in capsys.readouterr().err
 
 
-def test_registering_warns_about_what_the_rater_cannot_see(
+def test_a_set_without_its_prompts_or_what_is_on_purpose_is_refused(
     pairwise_folder: Path, tmp_path: Path, capsys
 ) -> None:
     (pairwise_folder / "HOW_TO_RATE.txt").write_text("Rate each pair.\n", encoding="utf-8")
     folder = tmp_path / "registry"
     args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
 
-    assert main([*args, "--task-id", "ck-bare"]) == 0
+    assert main([*args, "--task-id", "ck-bare"]) == 1
     said = capsys.readouterr().err
-    assert "warning: 2 item(s) show no prompt: p01, p02" in said
-    assert "on purpose" in said
+    assert "2 item(s) show no prompt (p01, p02)" in said and "--on-purpose none" in said
+    assert load_rating_specs(folder) == []
 
-    assert main(["--folder", str(folder), "withdraw", "ck-bare"]) == 0
-    assert main([*args, "--task-id", "ck-said", "--on-purpose", "a placeholder look"]) == 0
-    said = capsys.readouterr().err
-    assert "no prompt" in said and "--on-purpose" not in said
-    assert "On purpose in every picture: a placeholder look" in _only(folder).data["instructions"]
+    assert main([*args, "--task-id", "ck-bare", "--on-purpose", "a placeholder look"]) == 1
+    assert "--no-prompt" in capsys.readouterr().err
+    assert load_rating_specs(folder) == []
 
 
-def test_a_complete_set_and_a_question_give_no_warning(
-    pairwise_folder: Path, tmp_path: Path, capsys
+def test_a_set_with_no_prompt_to_show_says_why(pairwise_folder: Path, tmp_path: Path) -> None:
+    (pairwise_folder / "HOW_TO_RATE.txt").write_text("Rate each pair.\n", encoding="utf-8")
+    folder = tmp_path / "registry"
+    args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
+
+    said = ["--no-prompt", "these clips were uploaded", "--on-purpose", "none"]
+    assert main([*args, "--task-id", "ck-clips", *said]) == 0
+
+    instructions = _only(folder).data["instructions"]
+    assert "There is no prompt to show: these clips were uploaded" in instructions
+    assert "Nothing was put in every picture on purpose." in instructions
+
+
+def test_a_complete_set_and_a_question_are_registered(
+    pairwise_folder: Path, tmp_path: Path
 ) -> None:
     folder = tmp_path / "registry"
     args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
@@ -237,4 +252,16 @@ def test_a_complete_set_and_a_question_give_no_warning(
     question = ["choice", "--task-id", "owner-q1", "--title", "t", "--question", "q"]
     options = ["--option", "a=A", "--option", "b=B"]
     assert main(["--folder", str(folder), *question, *options]) == 0
-    assert "warning" not in capsys.readouterr().err
+
+
+def test_a_set_already_prepared_still_opens(
+    pairwise_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "registry"
+    args = ["--folder", str(folder), "pairs", str(pairwise_folder), "--title", "CK A/B"]
+    # Prepared before the rule: no line says what is on purpose.
+    with monkeypatch.context() as before:
+        before.setattr("tools.review_gateway_rating.require_context", lambda *_args: None)
+        assert main([*args, "--task-id", "ck-old", "--prepared"]) == 0
+
+    assert main([*args, "--task-id", "ck-old"]) == 0

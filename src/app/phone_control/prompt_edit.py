@@ -1,7 +1,8 @@
 """PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone.
 
 Five modes. **Klein edit** (PHONE-KLEIN-EDIT), **Edit** (IMG-IDEOGRAM46-EDIT) and **Qwen edit** (QWEN-EDIT-APP) are
-Review's Klein, Ideogram 4.6 and Qwen edits of this exact picture: ``positive`` is then the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
+Review's Klein, Ideogram 4.6 and Qwen edits of this exact picture: ``positive`` is then the instruction, and nothing else
+is set (Klein also takes its engine and a second picture: ``klein_engine``). The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
 recorded recipe with the same seed (``HistoryVariationDraft`` and ``compile_history_variation``). **Rework** is Review's
 img2img re-work of this exact picture with the prompt replaced. A mode left unnamed is the first of these two the
 picture allows. Settings on ``prompt_tweak`` and ``more_like_this`` stay refused (``setting_unknown``).
@@ -25,7 +26,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import picture_loras
+from src.app.phone_control import klein_engine, picture_loras
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
@@ -238,6 +239,8 @@ def _descriptor_set(
     ]
     if mode in EDITS:
         shown[1]["label"] = "What to change"
+        if mode == KLEIN_EDIT:
+            shown.append(klein_engine.engine_setting())
     elif mode == "rework":
         rework = descriptors(_REWORK, samplers=samplers, defaults=values, locked=locked)
         assert rework is not None

@@ -5,7 +5,8 @@ import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 import { firstStartPage, startGrid } from "../../core/startpictures.js";
-import { engines, field } from "./form.js";
+import { field } from "../../core/parts.js";
+import { engines } from "./form.js";
 
 export const SUPPORTS = "end_picture";
 export const endsOnPicture = (engine) => Boolean(engine?.supports?.includes(SUPPORTS));

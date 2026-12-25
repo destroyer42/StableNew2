@@ -1,12 +1,13 @@
 """The owner's prompt packs on ComfyUI against Forge. Every command takes ``--dry``, which starts and writes nothing.
 
-    python -m tools.qualification.comfy_packs plan --root DIR [--face-pass pack|off]
+    python -m tools.qualification.comfy_packs plan --root DIR [--face-pass pack|off] [--prompts [FILE]]
     python -m tools.qualification.comfy_packs run --root DIR --dry
     python -m tools.qualification.comfy_packs run --root DIR --part 1 --forge-profile forge.json --run --plan-digest D
     python -m tools.qualification.comfy_packs collect --root DIR
-    python -m tools.qualification.comfy_packs sitting --root DIR --part 1 --key-dir KEYS
+    python -m tools.qualification.comfy_packs sitting --root DIR --part 1 --key-dir KEYS [--pairs N]
     python -m tools.qualification.comfy_packs verdict --root DIR --key-dir KEYS
 
+``--prompts`` gives every pair plain positive words (the kept file, or FILE) in place of the pack's own.
 ``--root`` and ``--key-dir`` must be outside the repository: they hold pack names, prompts, pictures and the key. A file
 named ``stop`` in ``--root`` ends a run after the current job.
 """
@@ -28,7 +29,7 @@ from tools.qualification.comfy_facepass.__main__ import (
     _load,
     _outside,
 )
-from tools.qualification.comfy_packs import checks, sitting
+from tools.qualification.comfy_packs import checks, plain, sitting
 from tools.qualification.comfy_packs import plan as plan_mod
 from tools.qualification.comfy_packs import run as run_mod
 from tools.qualification.comfy_packs import verdict as verdict_mod
@@ -45,9 +46,19 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--face-pass", choices=plan_mod.FACE_PASS, default="pack")
     p.add_argument("--part", type=int)
     p.add_argument(
+        "--prompts",
+        type=Path,
+        nargs="?",
+        const=plain.KEPT_PROMPTS,
+        help="plan: plain positive words, one per line, in place of the packs' own",
+    )
+    p.add_argument(
         "--forge-profile", type=Path, help="command, working_dir, env_overrides, endpoint"
     )
     p.add_argument("--key-dir", type=Path)
+    p.add_argument(
+        "--pairs", type=int, help="sitting: build sets from a fixed choice of so many pairs"
+    )
     p.add_argument("--plan-digest", default="")
     p.add_argument("--run", action="store_true", help="required by run: it uses the GPU")
     p.add_argument("--dry", action="store_true")
@@ -66,8 +77,9 @@ def _print_parts(plan: dict) -> None:
 def _plan(args: argparse.Namespace, source: plan_mod.PackSource | None = None) -> None:
     if (args.root / "plan.json").exists():
         raise plan_mod.PlanRefused(f"{args.root} has a plan; a plan is frozen")
+    prompts = plain.read_prompts(args.prompts) if args.prompts else None
     source = source or plan_mod.LivePacks(args.root.resolve() / "output")
-    plan = plan_mod.build_plan(source, face_pass=args.face_pass)
+    plan = plan_mod.build_plan(source, face_pass=args.face_pass, prompts=prompts)
     if not args.dry:
         args.root.mkdir(parents=True, exist_ok=True)
         atomic_write_json(args.root / "plan.json", plan, indent=1)
@@ -75,6 +87,8 @@ def _plan(args: argparse.Namespace, source: plan_mod.PackSource | None = None) -
         print(f"left out: {item['pack']}: {item['reason']}")
     print(f"{len(plan['pairs'])} packs in the plan, {len(plan['left_out'])} left out")
     _print_parts(plan)
+    total = round(sum(part["minutes"] for part in plan["parts"]), 1)
+    print(f"{len(plan['pairs'])} pairs, about {total} GPU minutes in all (calculated)")
     print("dry: nothing written" if args.dry else f"digest {plan_mod.plan_digest(plan)}")
 
 
@@ -132,6 +146,8 @@ def _sitting(args: argparse.Namespace) -> None:
     if args.dry:
         members = plan_mod.part_of(plan, args.part)["pairs"]
         good = sum(pair["ok"] and pair["pair"] in members for pair in checked["pairs"])
+        if args.pairs is not None:
+            good = max(0, min(good, args.pairs))
         print(f"dry: would build sets of {sitting.set_sizes(good)} pairs")
         return
     made = sitting.build_sets(
@@ -141,6 +157,7 @@ def _sitting(args: argparse.Namespace) -> None:
         args.part,
         _set_folder(args, args.part),
         _key_file(args, args.part),
+        args.pairs,
     )
     print(json.dumps(made, indent=1))
 
@@ -151,11 +168,13 @@ def _verdict(args: argparse.Namespace) -> None:
     plan = _load(args.root)
     checked = checks.collect(plan, run_mod.load_results(args.root, plan))
     answers = []
+    not_rated: set[str] = set()
     for part in plan["parts"]:
         key_file = _key_file(args, part["part"])
         if key_file.is_file():
             answers += sitting.read_answers(plan, _set_folder(args, part["part"]), key_file)
-    found = verdict_mod.verdict(plan, checked, answers)
+            not_rated |= sitting.not_chosen(key_file)
+    found = verdict_mod.verdict(plan, checked, answers, frozenset(not_rated))
     if not args.dry:
         atomic_write_json(args.root / "verdict.json", found, indent=1)
     print("\n".join(verdict_mod.in_words(found)))

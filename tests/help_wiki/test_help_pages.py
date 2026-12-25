@@ -18,7 +18,7 @@ from src.pipeline.adetailer_profiles import suggested_profile
 from src.video.finishing_controls import NUMBER_KNOBS
 
 DEFLICKER = Path("video/deflicker.md")
-FINISHING_JS = build.STATIC_HELP.parent / "features/clips/finishing.js"
+FINISHING_JS = build.STATIC_HELP.parent / "core/finishing.js"
 STRENGTH = "facts: finishing.deflicker_strength"
 BODY = "## What to expect"
 

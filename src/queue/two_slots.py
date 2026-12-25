@@ -26,8 +26,9 @@ SETTING = "two_worker_slots"
 LOCAL = "local"
 MAC = "mac"
 
-#: The guard. While this has a text the setting cannot be on, whatever the database says. FARM-2C-3 empties it.
-NOT_READY = "It cannot be turned on yet. Closing the app and noticing a stuck job are not finished for two computers."
+#: The guard, open since FARM-2C-3. With a text here the setting cannot be on, whatever the database says. That is the way
+#: to take the setting back without touching a database.
+NOT_READY = ""
 
 
 class TwoSlotsRefused(RuntimeError):

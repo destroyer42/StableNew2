@@ -28,8 +28,12 @@ from src.image_backends.forge_klein_lora import (
     resolver_for_rule,
     unavailable_decision,
 )
-from src.image_backends.forge_zimage_lora import zimage_lora_decisions, zimage_lora_problems
-from src.image_backends.forge_zimage_profile import zimage_profile_for_reference
+from src.image_backends.forge_zimage_lora import (
+    spell_zimage_lora_name,
+    zimage_lora_decisions,
+    zimage_lora_problems,
+)
+from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_profile_for_reference
 from src.image_backends.ideogram4_lora import IDEOGRAM4_RULE
 from src.image_backends.model_policy import (
     LORA_POLICY_FLUX1_NAMED,
@@ -177,6 +181,18 @@ def assess_lora_selection(
     return LoraAssessment(count, lora.limit, lora.supported, False)
 
 
+def _spelled_tags(
+    profile: ZImageProfile, selected: Sequence[tuple[str, float]]
+) -> tuple[tuple[LoraTag, ...], dict[str, str]]:
+    """The selection with the exact LoRA names the compiler writes, and each of those names as it was given."""
+
+    tags = tuple(
+        LoraTag(spell_zimage_lora_name(profile, str(name)), float(weight))
+        for name, weight in selected
+    )
+    return tags, {tag.name: str(name) for tag, (name, _weight) in zip(tags, selected, strict=True)}
+
+
 def _assess_zimage_pinned(
     policy: ModelPolicy, selected: Sequence[tuple[str, float]]
 ) -> LoraAssessment:
@@ -190,7 +206,7 @@ def _assess_zimage_pinned(
         profile is not None
     )  # only a published Z-Image profile policy carries this compatibility policy
     pinned = {asset.logical_name for asset in profile.loras}
-    tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
+    tags, given = _spelled_tags(profile, selected)
     problems = zimage_lora_problems(profile, tags)
     unpinned = [tag.name for tag in tags if tag.name not in pinned]
     return LoraAssessment(
@@ -201,14 +217,15 @@ def _assess_zimage_pinned(
         over_limit=len(tags) > profile.max_loras,
         not_verified=len(unpinned),
         annotations={
-            tag.name: "not a pinned Z-Image LoRA"
+            given[tag.name]: "not a pinned Z-Image LoRA"
             if tag.name in unpinned
             else "pinned for this Z-Image profile"
             for tag in tags
         },
         # A name outside the pins can never run on this profile: the same definitive negative as "incompatible".
         statuses={
-            tag.name: "incompatible" if tag.name in unpinned else "compatible" for tag in tags
+            given[tag.name]: "incompatible" if tag.name in unpinned else "compatible"
+            for tag in tags
         },
         problems=tuple(problems),
         blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems)
@@ -226,7 +243,7 @@ def _assess_zimage_named(
     assert (
         profile is not None
     )  # only a published Z-Image profile policy carries this compatibility policy
-    tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
+    tags, given = _spelled_tags(profile, selected)
     decisions = zimage_lora_decisions(profile, tags, resolver)
     problems = zimage_lora_problems(profile, tags) + lora_fit_problems(decisions, ZIMAGE_TURBO_RULE)
     label = ZIMAGE_TURBO_RULE.label
@@ -238,13 +255,13 @@ def _assess_zimage_named(
         over_limit=len(tags) > profile.max_loras,
         not_verified=sum(1 for decision in decisions if not decision.runnable),
         annotations={
-            decision.name: f"verified for {label}"
+            given[decision.name]: f"verified for {label}"
             if decision.runnable
             else f"not verified for {label} ({decision.status.value}): {decision.reason}"
             for decision in decisions
         },
-        statuses={decision.name: decision.status.value for decision in decisions},
-        sources={item.name: item.evidence_source for item in decisions},
+        statuses={given[decision.name]: decision.status.value for decision in decisions},
+        sources={given[item.name]: item.evidence_source for item in decisions},
         not_located=_not_located(decisions),
         problems=tuple(problems),
         blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems)

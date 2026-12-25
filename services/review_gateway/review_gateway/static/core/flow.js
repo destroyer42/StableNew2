@@ -128,8 +128,11 @@ export async function checkWithPc({
       const answer = await waitFor(recordId, followed ? () => true : alive);
       if (answer) answered(recordId, answer, body.step, alive());
     } catch (error) {
-      tell({ reason: notSent(error) });
+      // A confirm whose answer was lost may have arrived: it is not offered again as a second request.
+      const unsure = !error.status && body.step === "confirm";
+      tell({ reason: unsure ? t("flow.maybe_sent") : notSent(error) });
       if (!alive()) return;
+      if (unsure) return say(title, at, t("flow.maybe_sent"));
       if (!error.status && body.step === "prepare") return lost() || wait(t(later ? "flow.unreachable" : "flow.gone"));
       say(title, at, notSent(error), [goBack()]);
     }

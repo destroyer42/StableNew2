@@ -15,6 +15,7 @@ from src.learning.daily_ten import (
     KEEP,
     RECENT,
     Candidate,
+    asked_text,
     model_key,
     pick,
 )
@@ -231,3 +232,66 @@ def test_the_registered_set_is_partial_and_asks_the_learning_categories(rig: Rig
     ids = [criterion["criterion_id"] for criterion in spec.criteria]
     assert ids == [name for name, _label in rig.daily.view().criteria]
     assert [c["criterion_id"] for c in spec.criteria if c["required"]] == ["overall"]
+
+
+def _asked(rig: Rig) -> list[str]:
+    rig.daily.step(busy=False)
+    return [item.asked for item in rig.daily.view().items]
+
+
+def test_each_picture_says_what_was_asked(rig: Rig) -> None:
+    rig.add(1, prompt="a lighthouse at dusk <lora:secret_style:0.8>")
+    assert _asked(rig) == ["Prompt: a lighthouse at dusk"]
+    [(_path, spec, _error)] = load_rating_specs(rig.folder)
+    assert spec is not None
+    assert [item["context"] for item in spec.items] == ["Prompt: a lighthouse at dusk"]
+
+
+def test_a_picture_with_a_face_pass_shows_its_own_prompt_not_the_words_for_the_face(
+    rig: Rig,
+) -> None:
+    rig.add(1, prompt="a street market in the rain", face_words="detailed face")
+    assert _asked(rig) == ["Prompt: a street market in the rain"]
+
+
+def test_face_words_alone_are_not_shown_as_the_prompt(rig: Rig) -> None:
+    rig.add(1, prompt="", face_words="detailed face")
+    [text] = _asked(rig)
+    assert "no recorded prompt" in text and "detailed face" not in text
+
+
+def test_a_long_prompt_is_cut_at_a_word_and_a_folder_of_this_pc_is_left_out() -> None:
+    text = asked_text("teapot " * 600)
+    assert len(text) <= 2000 and text.endswith("teapot ...")
+    assert asked_text("a cup C:/Users/me/cup.png on a table") == "Prompt: a cup on a table"
+
+
+def test_known_prompts_are_picked_first() -> None:
+    known = [Candidate(Path("p"), RECENT, f"k{n}", "common", prompt="a cup") for n in range(8)]
+    unknown = [Candidate(Path("p"), RECENT, f"u{n}", "rare") for n in range(8)]
+    found = pick([*unknown, *known], {}, "2026-12-25")
+    assert sum(bool(candidate.prompt) for candidate in found) == 8 and len(found) == COUNT
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_prompt_match_is_asked_only_when_a_prompt_is_known(rig: Rig, known: bool) -> None:
+    rig.add(2, prompt="")
+    if known:
+        rig.add(1)
+    texts = _asked(rig)
+    assert sum("no recorded prompt" in text for text in texts) == 2
+    assert ("prompt_match" in dict(rig.daily.view().criteria)) is known
+
+
+def test_a_set_made_before_prompts_were_kept_still_opens(rig: Rig) -> None:
+    rig.add(2)
+    task_id = rig.daily.step(busy=False)
+    path = rig.folder / f"{task_id}.json"
+    document = json.loads(path.read_bytes())
+    for item in document["items"]:
+        del item["context"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+    view = rig.again().view()
+    assert [item.asked for item in view.items] == ["", ""]
+    rig.again().rate(task_id, view.items[0].item_id, {"overall": 4})
+    assert rig.again().view().items[0].rated

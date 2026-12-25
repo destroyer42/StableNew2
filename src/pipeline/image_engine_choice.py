@@ -12,7 +12,9 @@ With the engine fixed to ComfyUI, a new picture still naming Forge's Klein is re
 files, or refused in plain words (``on_fixed_engine``).
 
 Under every setting, ``followup_engine`` moves a stage on an existing picture (upscale, face pass, image to image) off an
-engine that cannot run it, unless the operator named that engine for the new job.
+engine that cannot run it, unless the operator named that engine for the new job. The SDXL face and hand pass on a
+picture whose own record names ComfyUI stays there (owner, 2026-12-25); when ComfyUI would refuse that pass, it goes
+to Forge and the reason is saved (``refused_recorded_pass``).
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
 from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name, klein_comfy_twin
 from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
-from src.image_backends.comfy_zimage_profile import zimage_comfy_twin
+from src.image_backends.comfy_zimage_profile import runs_zimage_comfy_rework, zimage_comfy_twin
 from src.image_backends.forge_klein_profile import model_profile_for_model as klein_reference
 from src.image_backends.forge_zimage_profile import zimage_profile_for_model
 from src.image_backends.image_backend_types import (
@@ -491,12 +493,56 @@ def _missing_stages(engine: str, stages: Collection[str]) -> list[str]:
     return [stage for stage in stages if stage not in supported]
 
 
+def is_sdxl_comfy_pass(
+    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str]
+) -> bool:
+    """The face and hand pass alone, on an existing picture, with an SDXL checkpoint on ComfyUI."""
+
+    return tuple(stages) == (ADETAILER,) and runs_sdxl_img2img(backend_options, model, stages)
+
+
+def refused_recorded_pass(
+    record: NormalizedJobRecord, stages: Collection[str]
+) -> EngineChoice | None:
+    """The WebUI engine for a pass that ``recorded`` kept on ComfyUI but its own check refuses; else ``None``."""
+
+    if not is_sdxl_comfy_pass(record.workload.backend_options, record.base_model, stages):
+        return None
+    refusal = _comfy_refusal(record) or _detector_refusal(record)
+    if refusal is None:
+        return None
+    home = configured_webui_image_backend_id()
+    return EngineChoice(
+        home,
+        f"{_ENGINE_WORDS.get(home, home)}, because ComfyUI cannot take this pass: {refusal.rstrip('.')}.",
+    )
+
+
+def _detector_refusal(record: NormalizedJobRecord) -> str | None:
+    from src.image_backends.comfy_face_pass import FacePassError, require_detector_files
+    from src.image_backends.comfy_sdxl_img2img import stage_settings
+
+    try:
+        for stage in record.stages:
+            if stage.enabled and stage.stage_type == ADETAILER:
+                require_detector_files(stage_settings(stage.to_dict()))
+    except FacePassError as exc:
+        return str(exc)
+    return None
+
+
 def followup_engine(
-    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str], *, named: bool
+    backend_options: Mapping[str, Any],
+    model: str | None,
+    stages: Collection[str],
+    *,
+    named: bool,
+    recorded: bool = False,
 ) -> EngineChoice | None:
     """The engine for ``stages`` on an existing picture; ``None`` when the options' own engine can run them.
 
-    ``named`` says the operator chose the engine for this new job: it is never replaced. Raises
+    ``named`` says the operator chose the engine for this new job: it is never replaced. ``recorded`` says the engine
+    is the one the picture's own record names, not the one in Settings. Raises
     ``OperationNotSupportedError`` (nothing is queued) for that, and for a model that no engine can run the stage with.
     """
 
@@ -506,12 +552,11 @@ def followup_engine(
     missing = _missing_stages(engine, stages)
     if not missing or runs_comfy_edit(backend_options, stages):
         return None
-    if (
-        named
-        and tuple(stages) == (ADETAILER,)
-        and runs_sdxl_img2img(backend_options, model, stages)
-    ):
-        # Only when the operator chose ComfyUI for this job; the job's own admission checks its settings.
+    if runs_zimage_comfy_rework(backend_options, stages):
+        # The model is ComfyUI's own entry, which someone chose by hand, and its profile has these stages.
+        return None
+    if (named or recorded) and is_sdxl_comfy_pass(backend_options, model, stages):
+        # ComfyUI was chosen for this job, or made the picture; the job's own admission checks its settings.
         return None
     words = {
         **_ENGINE_WORDS,
@@ -546,14 +591,18 @@ def followup_engine(
 
 
 def followup_engine_id(
-    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str]
+    backend_options: Mapping[str, Any],
+    model: str | None,
+    stages: Collection[str],
+    *,
+    recorded: bool = False,
 ) -> str:
     """The engine id a follow-up with these options will be compiled for (for the checks made before compiling).
 
     Never raises for a stage no engine can run: it returns the options' engine, and the compile refuses.
     """
 
-    return _picture_work(backend_options, model, stages).engine
+    return _picture_work(backend_options, model, stages, recorded=recorded).engine
 
 
 class PictureWorkEngine(NamedTuple):
@@ -564,11 +613,15 @@ class PictureWorkEngine(NamedTuple):
 
 
 def _picture_work(
-    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str]
+    backend_options: Mapping[str, Any],
+    model: str | None,
+    stages: Collection[str],
+    *,
+    recorded: bool,
 ) -> PictureWorkEngine:
     engine = resolve_image_backend_id(backend_options)
     try:
-        choice = followup_engine(backend_options, model, stages, named=False)
+        choice = followup_engine(backend_options, model, stages, named=False, recorded=recorded)
     except OperationNotSupportedError as exc:
         return PictureWorkEngine(engine, exc.assessment)
     return PictureWorkEngine(engine if choice is None else choice.engine)
@@ -580,21 +633,25 @@ def picture_work_engine(
     backend_options: Mapping[str, Any] | None = None,
     *,
     configured: str | None = None,
+    recorded: bool | None = None,
 ) -> PictureWorkEngine:
     """What the compile will do with ``stages`` on an existing picture of ``model``, asked before a job exists.
 
     The one question Review's readiness line, guided corrections, masked edits and the phone's Rework ask. The options
     (the picture's own, when it recorded any) are completed as the compile completes them, so a model that runs only on
     ComfyUI is judged there and not on the engine in Settings; then ``followup_engine`` decides. ``configured`` is that
-    Settings engine when the caller has already read it.
+    Settings engine when the caller has already read it. ``recorded`` says whether the picture's own record names an
+    engine; a caller that already completed the options must pass it, else the options themselves tell.
     """
 
+    if recorded is None:
+        recorded = names_image_engine(backend_options)
     options = normalize_image_backend_options(
         backend_options,
         backend_id=(required_backend_for_model(model) or configured) if configured else None,
         model_name=model,
     )
-    return _picture_work(options, model, stages)
+    return _picture_work(options, model, stages, recorded=recorded)
 
 
 __all__ = [
@@ -609,9 +666,11 @@ __all__ = [
     "followup_engine",
     "followup_engine_id",
     "image_engine_is_automatic",
+    "is_sdxl_comfy_pass",
     "names_image_engine",
     "on_fixed_engine",
     "picture_work_engine",
     "recorded_engine_choice",
+    "refused_recorded_pass",
     "reuse_for_new_picture",
 ]

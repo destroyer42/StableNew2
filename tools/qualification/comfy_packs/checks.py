@@ -102,36 +102,92 @@ def _loras(pair: Mapping[str, Any], rows: Mapping[str, Any]) -> Problems:
     return found
 
 
+_PREFIXED = re.compile(r"(?<!\w)<?embedding:\s*([^\s,()<>:]+)", re.IGNORECASE)
+
+
+def _missing(rows: Mapping[str, Any]) -> set[str]:
+    """The job's embeddings that are not installed: ComfyUI leaves them out, Forge reads ordinary words."""
+
+    return {_stem(n) for row in rows.values() for n in row["facts"].get("missing_embeddings") or []}
+
+
+def _without(text: Any, names: set[str]) -> str:
+    """``text`` without these embeddings, in whichever way it writes them."""
+
+    found = str(text or "")
+    for name in names:
+        word = rf"(?:<\s*)?(?:embedding:\s*)?{re.escape(name)}(?:\.(?:pt|safetensors))?(?:\s*>)?"
+        pattern = rf"\(\s*{word}\s*:\s*[\d.]+\s*\)|(?<!\w){word}(?!\w)"
+        found = re.sub(pattern, " ", found, flags=re.IGNORECASE)
+    return found
+
+
+def _named(rows: Mapping[str, Any], field: str) -> set[str]:
+    """The installed embeddings written with the prefix in one kind of words, on either engine."""
+
+    texts = [row["facts"][field] or "" for row in rows.values()]
+    return {_stem(name) for text in texts for name in _PREFIXED.findall(text)} - _missing(rows)
+
+
+def _negative_only(rows: Mapping[str, Any]) -> set[str]:
+    """Forge's picture information lists the positive words' embeddings only."""
+
+    return _named(rows, "negative") - _named(rows, "prompt")
+
+
 def _embeddings(pair: Mapping[str, Any], rows: Mapping[str, Any]) -> Problems:
     if ["txt2img", "embedding"] not in pair["features"]:
         return []
-    names = {e: {_stem(n) for n in rows[e]["facts"]["embeddings"] or []} for e in ENGINES}
+    missing = _missing(rows)
+    names = {e: {_stem(n) for n in rows[e]["facts"]["embeddings"] or []} - missing for e in ENGINES}
+    positive, negative = _named(rows, "prompt"), _named(rows, "negative")
+    if missing and not (positive or negative or names[FORGE] or names[COMFY]):
+        return []
+    unreadable = _negative_only(rows)
     found: Problems = [
         (engine, f"{NAMES[engine]} reports no embedding, and the job has one")
         for engine in ENGINES
-        if not names[engine]
+        if not names[engine] and not (engine == FORGE and negative and not positive)
     ]
     if not found:
         for engine, other in ((FORGE, COMFY), (COMFY, FORGE)):
-            if missing := sorted(names[other] - names[engine]):
-                text = f"{NAMES[engine]} did not use the embedding {', '.join(missing)}"
+            absent = names[other] - names[engine] - (unreadable if engine == FORGE else set())
+            if absent:
+                text = f"{NAMES[engine]} did not use the embedding {', '.join(sorted(absent))}"
                 found.append((engine, f"{text}, and {NAMES[other]} did"))
     return found
 
 
+def notes(rows: Mapping[str, Any]) -> list[str]:
+    """What is worth saying about a pair and is no fault of an engine."""
+
+    return [
+        f"embedding {name}: not installed, left out by ComfyUI, plain words on Forge"
+        for name in sorted(_missing(rows))
+    ] + [
+        f"the negative embedding {name} cannot be read from Forge's picture"
+        for name in sorted(_negative_only(rows))
+    ]
+
+
 def _words(pair: Mapping[str, Any], rows: Mapping[str, Any]) -> Problems:
     found: Problems = []
+    missing = _missing(rows)
     facts = {engine: rows[engine]["facts"] for engine in ENGINES}
-    if plain_words(facts[FORGE]["prompt"]) != plain_words(facts[COMFY]["prompt"]):
+
+    def words(text: Any) -> list[str]:
+        return plain_words(_without(text, missing))
+
+    if words(facts[FORGE]["prompt"]) != words(facts[COMFY]["prompt"]):
         found.append(("both", "the two engines were sent different prompt words"))
     if pair["family"] == KLEIN:
         # Forge's Klein takes no negative words, in the app too; only ComfyUI's side can be checked.
-        wanted = plain_words(pair["negative"][COMFY])
-        if wanted and not plain_words(facts[COMFY]["negative"]):
+        wanted = words(pair["negative"][COMFY])
+        if wanted and not words(facts[COMFY]["negative"]):
             found.append((COMFY, "the negative words did not reach ComfyUI"))
         return found
-    planned = any(plain_words(pair["negative"][engine]) for engine in ENGINES)
-    sent = {engine: plain_words(facts[engine]["negative"]) for engine in ENGINES}
+    planned = any(words(pair["negative"][engine]) for engine in ENGINES)
+    sent = {engine: words(facts[engine]["negative"]) for engine in ENGINES}
     empty = [engine for engine in ENGINES if planned and not sent[engine]]
     for engine in empty:
         found.append((engine, f"the negative words did not reach {NAMES[engine]}"))
@@ -201,6 +257,7 @@ def check_pair(
             )
         entry["redrawn"] = redrawn(pair, rows) if uses_face_pass(pair) else {}
         entry["approximations"] = rows[COMFY]["facts"]["approximations"]
+        entry["notes"] = notes(rows)
     for engine, row in rows.items():
         entry[engine] = {
             "seconds": row["seconds"],
@@ -268,7 +325,9 @@ def in_words(found: Mapping[str, Any]) -> list[str]:
     ]
     for pair in found["pairs"]:
         if not pair["waiting"]:
-            lines.extend(f"{pair['pair']} {pair['pack']}: {p['problem']}" for p in pair["problems"])
+            said = [p["problem"] for p in pair["problems"]]
+            said += [f"note: {note}" for note in pair.get("notes", [])]
+            lines.extend(f"{pair['pair']} {pair['pack']}: {text}" for text in said)
     for name, times in found["times"].items():
         lines.append(
             f"{name}: {times['jobs']} jobs, middle {times['middle_seconds']} s "
@@ -285,6 +344,7 @@ __all__ = [
     "collect",
     "forge_loras",
     "in_words",
+    "notes",
     "plain_words",
     "redrawn",
     "rows_by_pair",

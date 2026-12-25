@@ -17,11 +17,15 @@ settings:
     name: Line up
     what: "Fit moves and sizes the movement to match the person in your picture. Not lined up uses it as recorded."
     when: "Fit is the usual choice. When the PC cannot line it up, it runs without and says why."
+  - id: motion.finishing
+    name: Finishing
+    what: "Smoothing, Upscale and Deflicker for the clip that follows the movement, as in the PC's Finish fold. All but plain smoothing are off unless you turn them on."
+    when: "Each pass adds time and is for single clips, not for a whole-movement one. The PC says why when it cannot run one."
   - id: motion.frame
     name: Start frame
     what: "Which frame of a clip the movement starts from: its last one, or the one on screen when you check."
 where: "Phone: Follow a movement, and Continue on a clip."
 related: [video.workflow]
 covers: ["screen:#/follow"]
-checked: "2026-12-24"
+checked: "2026-12-25"
 ---

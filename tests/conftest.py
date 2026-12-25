@@ -223,6 +223,15 @@ def _no_video_hold_recheck_outlives_its_test():
 
 
 @pytest.fixture(autouse=True)
+def _no_lora_folder_of_this_machine(monkeypatch):
+    """Whether a LoRA's file is on the PC must not depend on the machine: a test that asks gives its own folders."""
+
+    from src.pipeline import lora_presence
+
+    monkeypatch.setattr(lora_presence, "lora_folders", lambda: ())
+
+
+@pytest.fixture(autouse=True)
 def _isolate_process_global_runtime_state():
     """Give each test a clean process-global thread registry and watchdog slot.
 

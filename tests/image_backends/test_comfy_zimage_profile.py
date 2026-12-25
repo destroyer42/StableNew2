@@ -48,6 +48,7 @@ pytestmark = pytest.mark.usefixtures("isolated_cwd")
 
 P = ZIMAGE_COMFY_FP8_V1
 PIN, SECOND = P.loras[:2]
+LATEST = ZIMAGE_COMFY_PROFILES[-2:]
 PROMPT = "A paper lantern floating on a lake."
 
 
@@ -101,7 +102,7 @@ def njr(**changes: Any) -> SimpleNamespace:
 # -- recipe and identity ----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: p.profile_id)
+@pytest.mark.parametrize("profile", LATEST, ids=lambda p: p.profile_id)
 def test_the_profile_is_forges_files_recipe_and_pins(profile: Any) -> None:
     forge = profile.forge
     assert (profile.steps, profile.cfg_scale, profile.shift) == (9, 1.0, 9.0)
@@ -115,7 +116,7 @@ def test_the_profile_is_forges_files_recipe_and_pins(profile: Any) -> None:
     assert zimage_comfy_twin("other.safetensors", forge.reference()) is None
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: p.profile_id)
+@pytest.mark.parametrize("profile", LATEST, ids=lambda p: p.profile_id)
 def test_identity_routing_and_policy(profile: Any) -> None:
     name = profile.model_name
     assert zimage_comfy_profile_for_model(name.upper()) is profile
@@ -128,7 +129,7 @@ def test_identity_routing_and_policy(profile: Any) -> None:
     assert model_backend_routing.required_backend_for_model(forge_name) is None
     policy = resolve_model_policy(name)
     assert policy.required_backend == "comfyui" and policy.profile_ref == profile.reference()
-    assert policy.stages == ("txt2img",) and policy.feature("lora").limit == 2
+    assert policy.stages == ("txt2img", "adetailer") and policy.feature("lora").limit == 2
     assert resolve_model_policy(forge_name).required_backend != "comfyui"
 
 
@@ -146,7 +147,7 @@ def test_it_is_offered_only_when_its_files_are_in_place(monkeypatch, tmp_path: P
     assert model_backend_routing._zimage_comfy_offers() == ()
     monkeypatch.setattr(
         "src.image_backends.comfy_zimage_graphs.check_zimage_comfy_installation",
-        lambda profile, *, folders: ComfyInstallationStatus(profile is P, ()),
+        lambda profile, *, folders: ComfyInstallationStatus(profile is LATEST[0], ()),
     )
     assert model_backend_routing._zimage_comfy_offers() == ((P.display_name, P.model_name),)
 
@@ -194,7 +195,9 @@ def test_loras_chain_between_the_loader_and_the_shift() -> None:
         build_zimage_graph(P, loras=(("a", 1.0),) * 3, **build)
 
 
-@pytest.mark.parametrize("profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: p.profile_id)
+@pytest.mark.parametrize(
+    "profile", ZIMAGE_COMFY_PROFILES, ids=lambda p: f"{p.profile_id}-{p.version}"
+)
 @pytest.mark.parametrize("loras", [0, 1, 2])
 def test_the_pinned_hash_matches_the_built_graph(profile: Any, loras: int) -> None:
     assert graph_for_zimage_comfy_profile(profile, loras).template_sha256 == template_sha256(
@@ -204,7 +207,7 @@ def test_the_pinned_hash_matches_the_built_graph(profile: Any, loras: int) -> No
 
 def test_a_changed_version_has_no_frozen_graph() -> None:
     with pytest.raises(ZImageComfyProfileError, match="No frozen graph"):
-        graph_for_zimage_comfy_profile(replace(P, version=2))
+        graph_for_zimage_comfy_profile(replace(P, version=3))
 
 
 # -- refusals ---------------------------------------------------------------------------------------------------------
@@ -222,7 +225,8 @@ def test_a_changed_version_has_no_frozen_graph() -> None:
         ({"width": 1000, "height": 1024}, "cannot make 1000x1024"),
         ({"width": 4096, "height": 4096}, "cannot make"),
         ({"model": "juggernaut.safetensors"}, "cannot run the checkpoint"),
-        ({"subseed_strength": 0.4}, "seed"),
+        ({"subseed_strength": 1.4}, "outside 0 to 1"),
+        ({"seed_resize_from_h": 512}, "seed_resize_from_h is unsupported"),
     ],
 )
 def test_settings_outside_the_recipe_are_refused(config: dict[str, Any], words: str) -> None:

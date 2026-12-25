@@ -950,7 +950,9 @@ def load_digest(
         publication = favorite = actions = None
         try:
             if publication_service is not None and key in controlled:
-                publication = publication_service.evaluate(rating_log.rows, name, catalogs=catalogs)
+                publication = publication_service.evaluate(
+                    rating_log.rows, name, catalogs=catalogs, facts=rating_log.facts
+                )
                 favorite = favorites.get(publication.model.key)
             if next_actions_for is not None:
                 with part("planner"):

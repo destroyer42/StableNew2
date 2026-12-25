@@ -136,6 +136,25 @@ def test_a_mac_lost_after_begin_gives_the_job_back(stack, monkeypatch) -> None: 
     assert not s.service.job_queue._serial_attempt_ids
 
 
+@pytest.mark.parametrize("two_slots", [True, False])
+def test_a_close_between_begin_and_send_gives_the_job_back(stack, monkeypatch, two_slots) -> None:  # noqa: F811
+    """With two slots the job goes back. With one it ends as before: a plain failure that says nothing was sent."""
+    s, real, calls = stack, stack.mac.observe, []
+
+    def closes_at_the_second(**kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            s.service.job_queue._two_slots = two_slots
+            s.service.job_queue.request_dispatch_fence()
+        return real(**kwargs)
+
+    monkeypatch.setattr(s.mac, "observe", closes_at_the_second)
+    run(s)
+    assert len(calls) == 2 and not s.mac.sent
+    assert row(s.service).status == (JobStatus.QUEUED if two_slots else JobStatus.FAILED)
+    assert not owns_serial_attempt(s.mac.repo, JOB) or not two_slots
+
+
 def test_a_send_without_an_answer_is_held_and_never_goes_back(stack, monkeypatch) -> None:  # noqa: F811
     s = stack
     real = s.mac.submit

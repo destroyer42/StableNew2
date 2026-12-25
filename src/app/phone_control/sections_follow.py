@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from src.app.phone_control import follow_finishing
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import Section
 from src.utils import review_gateway_flags as gateway_flags
@@ -140,6 +141,7 @@ def follow_set(engine: FollowEngine) -> dict[str, Any]:
                 help="Works out the movement part of each step once and reuses it: faster, but needs about 32 GB of free RAM.",
             )
         )
+    settings += follow_finishing.entries(engine.spec)
     return setting_set(ACTION, settings, version=SETTINGS_VERSION, action=ACTION)
 
 

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.controller.runtime_state import CancelToken
 from src.queue.job_model import Job, JobStatus
+from src.queue.mac_return import worker_left
 from src.queue.two_slots import LOCAL, MAC
 from src.utils import LogContext, log_with_ctx
 
@@ -202,11 +203,13 @@ class MacThread:
         runner._take(slot, job)
         try:
             if slot.cancel.is_set():
+                worker_left(runner.job_queue, job)  # a close keeps the job's place
                 runner._settle_cancel(job, slot=slot)
-            else:
+            elif job.status is JobStatus.RUNNING:  # a cancel may have ended it before it got here
                 runner._serial_work(job, slot=slot)
         finally:
             slot.drop(job)
+            worker_left(runner.job_queue, job)
 
 
 def slot_field(name: str) -> Any:

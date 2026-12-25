@@ -80,10 +80,12 @@ def apply_to_face_pass(
 
     if not keep_character_lora(config):
         return config, face_prompt
+    from src.image_backends.comfy_zimage_profile import ZImageComfyProfile
     from src.image_backends.exact_model_profile import resolve_model_profile
     from src.image_backends.forge_zimage_profile import ZImageProfile
 
-    if isinstance(resolve_model_profile(config.get("backend_options")), ZImageProfile):
+    profile = resolve_model_profile(config.get("backend_options"))
+    if isinstance(profile, ZImageProfile | ZImageComfyProfile):
         return config, face_prompt
     face_prompt = with_character_lora(face_prompt, config.get(MAIN_PROMPT_KEY) or main_prompt)
     if config.get("adetailer_denoise") in (None, ""):

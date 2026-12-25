@@ -2,7 +2,7 @@
 // The names, strength bounds and licence note are the "engines" section's ltx_lora; the PC checks every value again.
 
 import { el } from "../../core/dom.js";
-import { field, selectBox } from "./form.js";
+import { field, selectBox } from "../../core/parts.js";
 
 const NONE = "none";
 const named = (value) => typeof value === "string" && value !== "" && value !== NONE;

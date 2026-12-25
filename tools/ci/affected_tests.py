@@ -134,6 +134,7 @@ COVERED_BY = {
         "tests/review_gateway_service/test_phone_contract_source.py",
     ),
     "comfy_nodes/": (
+        "tests/image_backends/test_comfy_seed_variation.py",
         "tests/image_backends/test_comfy_sdxl_variation_seed.py",
         "tests/system/test_managed_comfy_runtime.py",
         "tests/tools/test_cont5_identity.py",

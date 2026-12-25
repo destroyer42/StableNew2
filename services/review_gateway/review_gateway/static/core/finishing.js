@@ -3,9 +3,9 @@
 // these lists equal to ``src/video/finishing_controls.py``. Only a changed choice is sent, so a clip that does not touch
 // them is asked for exactly as before.
 
-import { el } from "../../core/dom.js";
-import { withInfo } from "../../core/helpinfo.js";
-import { field, selectBox, tickBox } from "./form.js";
+import { el } from "./dom.js";
+import { field, selectBox, tickBox } from "./parts.js";
+import { withInfo } from "./helpinfo.js";
 
 export const SMOOTH_METHODS = [["rife", "RIFE"], ["film", "FILM (experimental)"]];
 export const SMOOTH_FACTORS = [["auto", "Automatic"], ["2", "×2"], ["4", "×4"]];
@@ -30,7 +30,9 @@ const KNOB_HELP = {
 // from it is sent, "Off" included; without it they start at, and are compared with, the defaults.
 // ``each``: many clips made again, each with finishing of its own. The label of "no change" is then every box's first
 // choice, Deflicker is a choice of three, and a pass's own boxes open only when that pass is chosen.
-export function finishingControls(own = null, { each = "" } = {}) {
+// ``chosen`` (Follow a movement): choices made earlier on this phone. The boxes start at them and are still compared
+// with the defaults, so they are sent again.
+export function finishingControls(own = null, { each = "", chosen = {} } = {}) {
   const base = {
     smooth_method: SMOOTH_METHODS[0][0],
     smooth_factor: SMOOTH_FACTORS[0][0],
@@ -73,6 +75,11 @@ export function finishingControls(own = null, { each = "" } = {}) {
     withInfo(field("Deflicker direction", direction), "video.deflicker.direction"),
     ...knobs.map(([key, label, input]) => withInfo(field(label, input), KNOB_HELP[key])),
   ];
+  const boxes = { smooth_method: method, smooth_factor: factor, upscale, deflicker_direction: direction, ...Object.fromEntries(knobs.map(([key, , input]) => [key, input])) };
+  for (const [key, value] of Object.entries(chosen)) {
+    if (key === "deflicker") flicker.checked = value;
+    else if (boxes[key]) boxes[key].value = String(value);
+  }
   // Only what differs from ``base``; "off" smoothing makes the method and factor moot, so they are not sent then.
   const settings = (smoothing) => {
     const found = {};
