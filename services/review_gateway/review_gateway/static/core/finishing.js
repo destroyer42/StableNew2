@@ -76,10 +76,15 @@ export function finishingControls(own = null, { each = "", chosen = {} } = {}) {
     ...knobs.map(([key, label, input]) => withInfo(field(label, input), KNOB_HELP[key])),
   ];
   const boxes = { smooth_method: method, smooth_factor: factor, upscale, deflicker_direction: direction, ...Object.fromEntries(knobs.map(([key, , input]) => [key, input])) };
-  for (const [key, value] of Object.entries(chosen)) {
-    if (key === "deflicker") flicker.checked = value;
-    else if (boxes[key]) boxes[key].value = String(value);
-  }
+  // Sets the boxes ``wanted`` names, and gives back the keys that were its own.
+  const restore = (wanted) =>
+    Object.keys(wanted).filter((key) => {
+      if (key === "deflicker") flicker.checked = wanted[key];
+      else if (boxes[key]) boxes[key].value = String(wanted[key]);
+      else return false;
+      return true;
+    });
+  restore(chosen);
   // Only what differs from ``base``; "off" smoothing makes the method and factor moot, so they are not sent then.
   const settings = (smoothing) => {
     const found = {};
@@ -109,5 +114,5 @@ export function finishingControls(own = null, { each = "", chosen = {} } = {}) {
     direction.disabled = !deflickerOn();
     for (const [key, , input] of knobs) input.disabled = key === "upscale_detail" ? upscale.value !== "relayvsr" : !deflickerOn();
   };
-  return { nodes, settings, needsFrames, open };
+  return { nodes, settings, needsFrames, open, restore };
 }

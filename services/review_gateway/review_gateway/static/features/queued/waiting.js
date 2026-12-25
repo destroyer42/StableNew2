@@ -1,12 +1,14 @@
 // RG-160: the waiting list (#/requests), and the warning before deleting what has a request waiting.
 
 import { api } from "../../core/api.js";
-import { actionLabel, refusalText, settingsFor } from "../../core/catalog.js";
+import { bus } from "../../core/bus.js";
+import { actionLabel, refusalText, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { changeLine, describeSettings } from "../../core/controls.js";
 import { QUEUE_KEY, changeList, without } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
+import { findItem, key } from "../../core/store.js";
 import { badge, catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
 import { sheetFor } from "./request.js";
 
@@ -89,8 +91,21 @@ function row(entry, text, buttons, warnings = []) {
 const button = (text, onclick, hook) => el("button", { type: "button", text, onclick, hook });
 
 // A request built by a form of its own (a clip's variants, its settings version, the AI's help): the sheet opened by
-// "Try again" cannot rebuild those, so it would ask for something else than was refused.
+// "Try again" cannot rebuild those, so it would ask for something else than was refused. PHONE-TRY-AGAIN-FORM: a clip's
+// own form is opened instead, filled with what was asked, where the PC still offers its engines.
 const fromForm = (entry) => Boolean(entry.variants || entry.assist || entry.settings_version);
+const CLIP_FORMS = new Set(["make_video", "continue_clip", "rerun_clip"]);
+const reopens = (entry) => CLIP_FORMS.has(entry.action) && Boolean(section("engines")?.body?.engines?.length);
+
+function tryAgain(entry) {
+  dismiss(entry.record_id);
+  badge();
+  const kind = entry.action === "continue_clip" || entry.action === "rerun_clip" ? "video" : "image";
+  const item = { library_id: entry.library_id, sha256: entry.sha256, kind };
+  if (!fromForm(entry)) return sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
+  // The item as a list on screen holds it says more about the clip (its engine, its helpers).
+  bus.emit("clip:reopen", { item: findItem(key(item))[0] || item, action: entry.action, asked: entry });
+}
 
 function entryRow(entry) {
   const forget = () => {
@@ -102,13 +117,8 @@ function entryRow(entry) {
     entry.state === "pending"
       ? [button("Cancel request", () => cancel(entry.record_id))]
       : [
-          entry.state === "refused" && usable() && !entry.control && !fromForm(entry)
-            ? button("Try again", () => {
-                dismiss(entry.record_id);
-                badge();
-                const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };
-                sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
-              }, "queued.retry")
+          entry.state === "refused" && usable() && !entry.control && (!fromForm(entry) || reopens(entry))
+            ? button("Try again", () => tryAgain(entry), "queued.retry")
             : null,
           button("Dismiss", forget, "queued.dismiss"),
         ];

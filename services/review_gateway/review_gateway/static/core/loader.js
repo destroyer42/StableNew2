@@ -22,6 +22,7 @@ const WAKING = new Set([
   "item:restored",
   "item:tools",
   "item:suggest",
+  "clip:reopen",
   "tags:wanted",
   "grid:wanted",
   "rework:closed",

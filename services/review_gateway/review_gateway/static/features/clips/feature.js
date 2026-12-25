@@ -75,7 +75,9 @@ export default {
   // Make clips and Continue on a selection open the sheet for many: no single item, so none of its tools.
   via: { "select.actions": ["form.tools@batch", "clip.engine"] },
   routes: [{ pattern: "#/create/clip", tab: "create", render: (params, view) => showClipLab(view), back: () => "#/create" }],
-  start({ slots: hooks }) {
+  start({ bus, slots: hooks }) {
+    // PHONE-TRY-AGAIN-FORM: Waiting requests' "Try again" on a clip request a form built.
+    bus.on("clip:reopen", ({ item, action, asked }) => openClipSheet(item, action, asked));
     hooks.contribute("create.cards", card);
     hooks.contribute("action.open", takeAction);
     hooks.contribute("item.tools", ({ item, place }) => again(item, place));

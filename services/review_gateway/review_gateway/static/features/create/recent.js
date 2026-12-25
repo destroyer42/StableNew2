@@ -6,10 +6,11 @@
 // sending, and, if the PC queues nothing, with why.
 
 import { api } from "../../core/api.js";
+import { sendRequest } from "../../core/ask.js";
 import { actionLabel, refreshSection } from "../../core/catalog.js";
 import { bus } from "../../core/bus.js";
-import { el, show } from "../../core/dom.js";
-import { notQueued } from "../../core/flow.js";
+import { el, show, toast } from "../../core/dom.js";
+import { notQueued, notSent } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
@@ -55,12 +56,51 @@ function note(entry) {
 export const notePack = (pack, params) =>
   note({ kind: "pack", id: pack.id, digest: pack.digest, label: pack.label, params });
 
+// PHONE-REQUEST-LOOKUP: the keys this page has sent and not yet heard of. Their requests are on the way, not lost.
+const onTheWay = new Set();
+
 // ``more``: {sending, record} while the PC has not answered, {reason} when it queued nothing; none once admitted.
+// {request} is what was sent, kept until the gateway has given its number.
 export function noteAction(item, action, more = {}) {
   if (!ACTIONS.has(action)) return;
   const { library_id, sha256 } = item;
   const kind = item.kind || (CLIP_ACTIONS.has(action) ? "video" : "image");
+  if (more.sending && more.request) onTheWay.add(more.request.idempotency_key);
   note({ kind: "item", action, item: { library_id, sha256, kind }, ...more });
+}
+
+// Writes what is now known of every entry of one request (a batch has one per picture).
+function known(sent, more) {
+  writeSetting(STORE, listed().map((entry) => {
+    if (entry.request?.idempotency_key !== sent) return entry;
+    const { sending, record, request, reason, lost, ...kept } = entry;
+    return { ...kept, ...(more.record ? {} : { request }), ...more };
+  }));
+}
+
+// A request whose number the phone never got (the app was closed first): asked for by its key. A gateway without the
+// lookup refuses the question, and the entry stays as it was.
+async function lookUp() {
+  const keys = new Set(listed().map((entry) => entry.request?.idempotency_key).filter(Boolean));
+  await Promise.all(
+    [...keys].map(async (sent) => {
+      if (onTheWay.has(sent) && listed().some((entry) => entry.sending && entry.request?.idempotency_key === sent)) return;
+      const answer = await api(`/api/actions?idempotency_key=${encodeURIComponent(sent)}`).catch(() => null);
+      if (!answer || !("found" in answer)) return;
+      known(sent, answer.found ? { sending: true, record: answer.found.record_id } : { lost: true });
+    }),
+  );
+}
+
+// The same request with the same key: one that arrived after all is answered with its number, not queued twice.
+async function sendAgain(request, view) {
+  try {
+    const { record_id: record } = await sendRequest(request);
+    known(request.idempotency_key, { sending: true, record, at: new Date().toISOString() });
+  } catch (error) {
+    toast(notSent(error));
+  }
+  if (view.alive()) await showRecent(view);
 }
 
 // The answers nobody waited for (the app was closed, or the PC took too long): read once, the entry keeps its place.
@@ -81,7 +121,8 @@ async function settle() {
 }
 
 // What an entry says of a request the PC has not admitted.
-function standing({ sending, reason, at }) {
+function standing({ sending, reason, lost, at }) {
+  if (lost) return el("p", { class: "error", hook: "create.recent-state", text: t("create.recent.lost") });
   if (reason) return el("p", { class: "error", hook: "create.recent-state", text: reason });
   if (!sending) return null;
   const silent = Date.now() - Date.parse(at) > SILENT_AFTER_MS;
@@ -114,12 +155,17 @@ function packRow(entry) {
   return row(entry, entry.label, t("create.recent.rows", { n: entry.params.rows.length }), [again(run, gone)], null, gone);
 }
 
-function itemRow(entry) {
+function itemRow(entry, view) {
   const { item, action } = entry;
   const run = () => bus.emit("item:suggest", { item, action, open: true });
   const picture = el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" });
   const what = t(item.kind === "video" ? "create.recent.clip" : "create.recent.picture");
-  return row(entry, actionLabel(action), what, [again(run, false)], picture, false);
+  const resend = (event) => {
+    event.currentTarget.disabled = true;
+    sendAgain(entry.request, view);
+  };
+  const retry = entry.lost && el("button", { type: "button", text: t("create.recent.retry"), hook: "create.recent-retry", onclick: resend });
+  return row(entry, actionLabel(action), what, [retry || null, again(run, false)], picture, false);
 }
 
 const row = (entry, title, line, buttons, picture, gone) =>
@@ -141,9 +187,10 @@ export async function showRecent(view) {
   if (!canQueue()) return show(heading, true, el("p", { class: "muted", text: t("create.needs_queue") }));
   if (listed().some((entry) => entry.kind === "pack")) await refreshSection("packs");
   if (!view.alive()) return;
+  await lookUp();
   await settle();
   if (!view.alive()) return;
   const entries = listed();
   if (!entries.length) return show(heading, true, el("p", { class: "muted", text: t("create.recent.none") }));
-  show(heading, true, el("ul", { class: "recent-list", "aria-label": heading }, entries.map((entry) => (entry.kind === "pack" ? packRow(entry) : itemRow(entry)))));
+  show(heading, true, el("ul", { class: "recent-list", "aria-label": heading }, entries.map((entry) => (entry.kind === "pack" ? packRow(entry) : itemRow(entry, view)))));
 }

@@ -375,6 +375,13 @@ def build_phone_app(
 
     async def item_actions(request: Request) -> Response:
         device = await queue_session(request)
+        # PHONE-REQUEST-LOOKUP: a phone closed before the answer came asks by the key it sent the request with.
+        key = request.query_params.get("idempotency_key")
+        if key is not None:
+            if not 0 < len(key) <= 128:
+                raise GatewayError(422, "invalid_request")
+            found = await run_in_threadpool(store.action_by_key, device.device_id, key)
+            return JSONResponse({"found": found})
         library_id = request.query_params.get("library_id", "")
         sha256 = request.query_params.get("sha256", "")
         if not (0 < len(library_id) <= 64 and is_digest(sha256)):

@@ -1093,6 +1093,17 @@ class Store:
             ).fetchone()
         return _action_view(row) if row is not None else None
 
+    def action_by_key(self, device_id: str, idempotency_key: str) -> dict[str, Any] | None:
+        """This device's action or control request sent with ``idempotency_key``; ``None`` when none arrived."""
+
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT record, status, acknowledgement, delivered_at, cancelled_at FROM outbox"
+                f" WHERE device_id = ? AND idempotency_key = ? AND kind IN {deferred.REQUEST_KINDS}",
+                (device_id, idempotency_key),
+            ).fetchone()
+        return _action_view(row) if row is not None else None
+
     def item_actions(self, device_id: str, target: dict[str, str]) -> list[dict[str, Any]]:
         """This device's recent action requests for one item, newest first."""
 

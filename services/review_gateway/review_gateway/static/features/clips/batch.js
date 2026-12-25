@@ -3,8 +3,7 @@
 // sends "confirm" naming that summary. With the PC away, "Queue for later" saves one "queue" step in the
 // outbox instead. Nothing is queued until the PC's receipt says so; its receipt is shown as it is.
 
-import { idempotencyKey } from "../../core/api.js";
-import { sendRequest, summaryView } from "../../core/ask.js";
+import { summaryView } from "../../core/ask.js";
 import { refusalText, warningBlock } from "../../core/catalog.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { closeSheet, el } from "../../core/dom.js";
@@ -97,7 +96,7 @@ export function askBatch(items, params, back, ended = () => {}) {
     params,
     admitted: { items, action: "make_video" },
     probe: true,
-    send: (body) => sendRequest({ control: CONTROL, target, params: body, idempotency_key: idempotencyKey() }),
+    request: { control: CONTROL, target },
     later: () => {
       queueForLater({ control: CONTROL, target }, params);
       ended();

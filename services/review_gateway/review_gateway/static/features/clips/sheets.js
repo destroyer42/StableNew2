@@ -1,6 +1,7 @@
 // The three clip sheets (PHONE-CONTROL W5): Make a clip, Continue a clip and Again with changes. The engines, their
 // lengths and presets are the PC's "engines" section; the PC checks every value again.
 
+import { bus } from "../../core/bus.js";
 import { recipesEditable, section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
@@ -287,14 +288,22 @@ function makeSheet(item, batch = null, done = () => {}) {
     const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, queued), context: { batch: many, lines } };
     return frame(null, "clip_batch", `Make ${many} clips`, fields, read, suggested, hooks);
   }
-  frame(item, "make_video", "Make a clip", fields, read, suggested, { values: held, apply });
+  // What a recipe does not hold, but a refused request may ask for.
+  const restore = (wanted, report) => finishing.restore(wanted).forEach((key) => report.fill(key, ""));
+  frame(item, "make_video", "Make a clip", fields, read, suggested, { values: held, apply, restore, tries });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: (item) => againSheet(item, frame), continue_clip: (item) => continueSheet(item, frame) };
 
-// AWE-11: a form that was changed and closed comes back as it was left (frame.js), with "Start over".
-export function openClipSheet(item, action) {
+// AWE-11: a form that was changed and closed comes back as it was left (frame.js), with "Start over". ``asked``: a
+// refused request, whose settings the new form starts with (PHONE-TRY-AGAIN-FORM).
+export function openClipSheet(item, action, asked) {
   const id = draftId(item, action);
+  if (asked) {
+    dropDraft(id);
+    SHEETS[action](item);
+    return bus.emit("form:apply", { target: action, asked });
+  }
   const again = heldDraft(id);
   const fresh = () => (dropDraft(id), SHEETS[action](item));
   return again ? again(fresh) : SHEETS[action](item);

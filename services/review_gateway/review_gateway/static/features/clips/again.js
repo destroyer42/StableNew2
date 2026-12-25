@@ -149,5 +149,5 @@ export function againSheet(item, frame) {
     },
     prompt: (value) => (prompt.value = value),
   };
-  frame(item, "rerun_clip", "Again with changes", fields, read, suggested, { values: held, apply, shown: () => engine?.start() });
+  frame(item, "rerun_clip", "Again with changes", fields, read, suggested, { values: held, apply, tries, shown: () => engine?.start() });
 }

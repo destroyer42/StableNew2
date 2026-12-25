@@ -113,6 +113,7 @@ function offline(item, from = {}) {
     resolved: null,
     words: { ...base, ...(from.words || {}) },
     values: from.values || {},
+    chosen: from.chosen || {},
     parked: from.parked || {},
     reopened: Boolean(from.reopened),
   });
@@ -133,8 +134,8 @@ function changes(state) {
 // does not cost it. The draft is the editor's state; a form nothing was changed in leaves none.
 const draftOf = (item) => draftId(item, ACTION);
 function keep(state) {
-  const parked = Object.values(state.parked || {}).some((words) => Object.keys(words).length);
-  if (parked || Object.keys(changes(state)).some((name) => name !== "mode")) keepDraft(draftOf(state.item), state);
+  const aside = [...Object.values(state.parked || {}), ...Object.values(state.chosen || {})];
+  if (aside.some((held) => Object.keys(held).length) || Object.keys(changes(state)).some((name) => name !== "mode")) keepDraft(draftOf(state.item), state);
   else dropDraft(draftOf(state.item));
 }
 
@@ -219,18 +220,24 @@ function editor(state) {
     else if (Object.keys(settings).length) (dropDraft(draftOf(state.item)), queueLater(state.item, settings));
     else error.textContent = "Change the prompt or a setting first.";
   };
-  // The other mode has its own settings, and may start from another recorded prompt: edited words are kept.
+  // The other mode has its own settings, and may start from another recorded prompt: edited words are kept, and each
+  // mode's settings are set aside until it is chosen again (``state.chosen``).
   const switchTo = (mode) => {
     const edited = Object.keys(NAMES).filter((name) => state.words[name] !== state.base[name]);
     const mine = Object.fromEntries(edited.map((name) => [name, state.words[name]]));
     const parked = { ...state.parked, [kindOf(state.mode)]: mine };
     // Across the two kinds the words do not go along; those typed under the other kind earlier come back.
     const words = crosses(state.mode, mode) ? parked[kindOf(mode)] || {} : mine;
-    if (state.away) return offline(state.item, { mode, words: crosses(state.mode, mode) ? words : state.words, parked });
+    if (adjust) state.values = adjust.read();
+    const chosen = { ...state.chosen, [state.mode]: state.values };
+    const mineThere = { values: chosen[mode] || {}, chosen, klein: state.klein };
+    if (state.away) {
+      return offline(state.item, { mode, words: crosses(state.mode, mode) ? words : state.words, parked, ...mineThere });
+    }
     ask(state, { settings: { mode } }, "Asking the PC…", (answer) => {
       const next = answered(state.item, answer);
       if (!next) return refused(state, answer);
-      editor({ ...next, words: { ...next.words, ...words }, parked });
+      editor({ ...next, words: { ...next.words, ...words }, parked, ...mineThere });
     });
   };
   const edit = EDITS.has(state.mode);
@@ -264,6 +271,8 @@ function editor(state) {
 const send = (item, params) =>
   sendRequest({ library_id: item.library_id, sha256: item.sha256, action: ACTION, params, idempotency_key: idempotencyKey() });
 
+const asLeft = ({ words, values, mode, parked, chosen, klein }) => ({ words, values, mode, parked, chosen, klein });
+
 // The prompt as the PC has it, for the editor: ``done`` gets the PC's answer. With no answer the editor for the PC
 // being away is offered; nothing is set up yet that could wait.
 async function ask(state, params, waiting, done) {
@@ -275,7 +284,7 @@ async function ask(state, params, waiting, done) {
       if (!alive()) return;
       const leave = async () => {
         await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null); // a prepare admits nothing
-        offline(state.item, { words: state.words, values: state.values, mode: state.mode, parked: state.parked, klein: state.klein });
+        offline(state.item, asLeft(state));
       };
       node.querySelector(".sheet-actions").append(button("Edit it for later", leave, true));
     }, OFFER_AFTER_MS);
@@ -285,7 +294,7 @@ async function ask(state, params, waiting, done) {
     done(answer);
   } catch (error) {
     if (!alive()) return;
-    if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode, parked: state.parked, klein: state.klein });
+    if (!error.status) return offline(state.item, asLeft(state));
     say("Edit prompt", notSent(error), ...backTo(state));
   }
 }
@@ -341,13 +350,13 @@ export async function openEditor(item) {
 // The form as it was left. A draft made with the PC away and opened with it back is put on the PC's fresh answer
 // (only what was changed); one made with the PC there and opened with it away goes on the away editor.
 function reopen(item, held, away) {
-  const { words, values, mode, parked, klein } = held;
-  if (away && !held.away) return offline(item, { words, values, mode, parked, klein, reopened: true });
+  const { words, values, mode, parked, chosen, klein } = held;
+  if (away && !held.away) return offline(item, { ...asLeft(held), reopened: true });
   if (away || !held.away) return editor({ ...held, reopened: true });
   const mine = Object.fromEntries(Object.keys(NAMES).filter((name) => words[name] !== held.base[name]).map((name) => [name, words[name]]));
   ask(held, { settings: { mode } }, "Asking the PC for the prompt…", (answer) => {
     const next = answered(item, answer);
     if (!next) return refused(held, answer);
-    editor({ ...next, words: { ...next.words, ...mine }, values, parked, klein, reopened: true });
+    editor({ ...next, words: { ...next.words, ...mine }, values, parked, chosen, klein, reopened: true });
   });
 }

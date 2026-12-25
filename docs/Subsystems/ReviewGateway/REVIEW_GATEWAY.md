@@ -519,6 +519,7 @@ requests per phone (`too_many_pending`) protects the outbox and next sync from a
 | `POST /api/actions` | Body `{library_id, sha256, action, params, idempotency_key}`. Answers `{record_id, state}`, or 404 `unknown_item` or 422 `not_an_image`. |
 | `GET /api/actions/{record_id}` | The phone's own request and the PC's answer (`state`, `reason_code`, `receipt`). |
 | `GET /api/actions?library_id=&sha256=` | The phone's last 20 requests for one item. |
+| `GET /api/actions?idempotency_key=` | `{found}`: this phone's request sent with that key, or null. |
 
 **Phone (slice 2).** The action row adds Another model, Aspect ratio, Add words and Make video (words required for Add
 words, optional for the video; the two pickers first show the PC's list); on the review screen they sit on the Rework and
@@ -1429,15 +1430,15 @@ page. Later pages never wait; at most four reads are held, one more is answered 
 gateway never connects to the PC. Code: `wakeups.py` (generation-numbered signal after each commit; a reader takes the
 number before looking, so nothing is missed), `store.outbox_undelivered`, `sync_app.outbox`.
 
-**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (≤ 20) holds a pending request's read until answered
-or cancelled; at most 32 held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later.
-A held read that returns is followed at once.
+**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (≤ 20) holds a pending read until answered
+or cancelled; at most 32 held. An older gateway ignores `wait`; `core/ask.js` then asks again in a second.
+A returned held read is followed at once.
 
-**A reader of its own on the PC.** `ReviewGatewaySync.start` runs a second worker, "Review gateway outbox"
-(`read_outbox`), that settles owed acknowledgements and reads, applies and answers the outbox; the sync worker then reads
-no records. One lock (`_apply_lock`) keeps a single worker applying, in page order, once, through `RecordApplier`. Against
+**A reader of its own on the PC.** `ReviewGatewaySync.start` runs worker "Review gateway outbox"
+(`read_outbox`), which settles owed acks and handles the outbox; the sync worker then reads
+no records. `_apply_lock` keeps one worker applying, once, in page order, via `RecordApplier`. Against
 `outbox_wait` the read asks 25 s (5 s while a record waits for the PC) and the next follows at once; an empty reply within
-a second did not wait, so the next read is a second later. Against an older gateway it polls every 5 s, every second for a
+a second did not wait; the next is a second later. An older gateway is polled every 5 s, every second for a
 minute after an answered phone action. A stop cuts a held read (`PinnedHttpsTransport.abort`). The full cycle reads the
 outbox only when no reader runs (hermetic tests' `run_cycle`). Either side may deploy first.
 

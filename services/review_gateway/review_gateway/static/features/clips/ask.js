@@ -1,7 +1,5 @@
 // Asking the PC for a clip, through the one request flow (core/flow.js): the check, then Queue.
 
-import { idempotencyKey } from "../../core/api.js";
-import { sendRequest } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { draftId, dropDraft } from "../../core/drafts.js";
@@ -34,8 +32,7 @@ export function askClip(item, action, params, back) {
     title: label,
     params,
     admitted: { items: [item], action },
-    send: (body) =>
-      sendRequest({ library_id: item.library_id, sha256: item.sha256, action, params: body, idempotency_key: idempotencyKey() }),
+    request,
     back: () => back(),
     refused: (answer) => back(refusal(answer)),
     later: CANNOT_WAIT.has(action) ? undefined : () => (dropDraft(draftId(item, action)), leaveWaiting(item, request, params)),

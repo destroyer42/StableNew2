@@ -19,7 +19,7 @@ export function helperVariants(helpers, catalog) {
   const which = () => {
     const options = [["none", "None"], ...catalog.helpers.map((helper) => [helper.id, helper.label])];
     const boxes = options.map(([value, text]) => [value, tickBox(text)]);
-    boxes.forEach(([value, box]) => hooked(box.input, `clips.vary-pick-${value}`));
+    boxes.forEach(([value, box]) => (hooked(box.input, `clips.vary-pick-${value}`), (box.input.value = value)));
     return {
       nodes: [
         note("Each helper runs at its own default strengths. A second helper stays on every clip."),
