@@ -11,7 +11,6 @@ import shutil
 import tempfile
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -28,13 +27,12 @@ from src.image_backends.comfy_face_pass import (
     run_passes,
     stage_texts,
 )
-from src.image_backends.comfy_image_graphs import (
-    SDXL_I2I_MASKED,
-    SDXL_T2I,
-    SdxlGraphSlots,
-    canonical_sha256,
-    sdxl_clip_layer,
+from src.image_backends.comfy_face_pass_sdxl import (
+    FacePassEngine,
+    SdxlFacePass,
+    sdxl_warm_key,
 )
+from src.image_backends.comfy_image_graphs import canonical_sha256
 from src.image_backends.comfy_sdxl_img2img import (
     ADETAILER,
     inspect_input_picture,
@@ -52,14 +50,6 @@ if TYPE_CHECKING:
     from src.pipeline.stages.adetailer_request import PassArguments, PassPrompts
 
 
-@dataclass(slots=True)
-class _Files:
-    checkpoint: Any
-    vae: Any
-    #: Per LoRA name.
-    loras: dict[str, Any]
-
-
 class _RedrawSession:
     """ComfyUI for one face pass: opened at the first mask, then one prompt per mask."""
 
@@ -69,19 +59,16 @@ class _RedrawSession:
         pipeline: Any,
         request: Any,
         plans: Sequence[PassPlan],
-        files: _Files,
-        clip_skip: int,
+        engine: FacePassEngine,
         folder: Path,
     ) -> None:
         self._backend = backend
         self._pipeline = pipeline
         self._request = request
         self._plans = plans
-        self._files = files
-        self._clip_skip = clip_skip
+        self._engine = engine
         self._folder = folder
         self._client: Any = None
-        self._slots: dict[str, dict[str, Any]] = {}
         self.claim: Any = None
         self.evidence: dict[str, Any] = {}
 
@@ -92,56 +79,24 @@ class _RedrawSession:
     def _open(self) -> None:
         from src.image_backends import comfy_warm_reuse
         from src.image_backends.comfy_image_backend import ComfyImageUnavailable
-        from src.image_backends.comfy_image_readiness import (
-            evaluate_floors,
-            listed_option,
-            probe_sdxl_graph,
-        )
-        from src.image_backends.comfy_sdxl_profile import SDXL_RUN_PROFILE as profile
+        from src.image_backends.comfy_image_readiness import evaluate_floors
         from src.video.comfy_healthcheck import read_system_stats
         from src.video.comfy_workflow_backend import _actual_runtime_identity
 
-        backend, files = self._backend, self._files
-        self.claim, transition = backend._claim_and_prepare(sdxl_warm_key(backend.backend_id))
+        backend, engine, profile = self._backend, self._engine, self._engine.profile
+        self.claim, transition = backend._claim_and_prepare(engine.warm_key)
         self.evidence["lease"] = transition.to_dict()
         warm = self.claim.warm
         self._client = backend._client(
             backend._ensure_owned_runtime(profile.display_name, warm=warm)
         )
-        used = [files.checkpoint, *files.loras.values(), files.vae]
         info, self.evidence["object_info_reused"] = comfy_warm_reuse.object_info(
             self._client,
             warm=warm,
             pid=backend._owned_running_pid(),
-            paths=[file.path for file in used if file is not None],
+            paths=engine.file_paths(),
         )
-        problems: list[str] = []
-
-        def listed(node_class: str, input_name: str, file: Any) -> str:
-            name = str(file.comfy_name)
-            found = (
-                listed_option(info, node_class, input_name, name)
-                if isinstance(info, Mapping)
-                else None
-            )
-            if found is None:
-                problems.append(f"ComfyUI does not list '{name}' for {node_class}.{input_name}")
-            return found or name
-
-        shared = {
-            "checkpoint": listed("CheckpointLoaderSimple", "ckpt_name", files.checkpoint),
-            "vae": listed("VAELoader", "vae_name", files.vae) if files.vae is not None else "",
-        }
-        for plan in self._plans:
-            self._slots[plan.label] = {
-                **shared,
-                "loras": tuple(
-                    (listed("LoraLoader", "lora_name", files.loras[item.name]), item.weight)
-                    for item in plan.loras
-                ),
-            }
-            probe = SDXL_I2I_MASKED.build(self._graph_slots(plan, 0, (1024, 1024), "image", "mask"))
-            problems.extend(probe_sdxl_graph(probe, SDXL_I2I_MASKED.required_node_classes, info))
+        problems = engine.bind(info, self._plans)
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} face pass cannot run on this ComfyUI: "
@@ -155,31 +110,6 @@ class _RedrawSession:
             self._pipeline, self._request, self.evidence["floors"]["warnings"]
         )
         self.evidence["actual_runtime"] = _actual_runtime_identity(stats)
-
-    def _graph_slots(
-        self, plan: PassPlan, seed: int, size: tuple[int, int], image: str, mask: str
-    ) -> SdxlGraphSlots:
-        from src.image_backends.comfy_image_backend import _safe_component
-
-        job = _safe_component(self._request.job_id, "job")
-        name = _safe_component(self._request.image_name, ADETAILER)
-        return SdxlGraphSlots(
-            **self._slots[plan.label],
-            positive=plan.positive,
-            negative=plan.negative,
-            seed=seed,
-            steps=plan.steps,
-            cfg=plan.cfg,
-            sampler=plan.sampling.sampler,
-            scheduler=plan.sampling.scheduler,
-            width=size[0],
-            height=size[1],
-            clip_skip=self._clip_skip,
-            filename_prefix=f"stablenew/{job}/{name}",
-            input_image=image,
-            start_step=plan.start_step,
-            mask_image=mask,
-        )
 
     def _upload(self, picture: Image.Image, name: str) -> str:
         path = self._folder / name
@@ -195,19 +125,19 @@ class _RedrawSession:
             _raise_cancelled,
             _safe_component,
         )
-        from src.image_backends.comfy_sdxl_profile import SDXL_RUN_PROFILE as profile
 
         if not self.opened:
             self._open()
         stem = f"{job.plan.label}_{job.index}"
-        graph = SDXL_I2I_MASKED.build(
-            self._graph_slots(
-                job.plan,
-                job.seed,
-                job.image.size,
-                self._upload(job.image, f"{stem}_crop.png"),
-                self._upload(job.mask.convert("RGB"), f"{stem}_mask.png"),
-            )
+        job_part = _safe_component(self._request.job_id, "job")
+        name = _safe_component(self._request.image_name, ADETAILER)
+        graph = self._engine.build(
+            job.plan,
+            seed=job.seed,
+            size=job.image.size,
+            prefix=f"stablenew/{job_part}/{name}",
+            crop=self._upload(job.image, f"{stem}_crop.png"),
+            mask=self._upload(job.mask.convert("RGB"), f"{stem}_mask.png"),
         )
         prompt_id = str(uuid.uuid4())
         if _cancelled(self._request.cancel_token):
@@ -220,13 +150,13 @@ class _RedrawSession:
             {
                 "prompt": graph,
                 "prompt_id": prompt_id,
-                "client_id": f"stablenew-{_safe_component(self._request.job_id, 'job')}",
+                "client_id": f"stablenew-{job_part}",
                 "extra_data": {
                     "backend_id": self._backend.backend_id,
-                    **SDXL_I2I_MASKED.reference(),
+                    **self._engine.graph_for(job.plan).reference(),
                 },
             },
-            profile,
+            self._engine.profile,
         )
         output = self._backend._fetch_output(self._client, entry, self._folder)
         try:
@@ -243,12 +173,6 @@ class _RedrawSession:
                 f"{job.image.width}x{job.image.height} was requested",
             )
         return redrawn, {"prompt_id": returned, "submitted_graph_sha256": canonical_sha256(graph)}
-
-
-def sdxl_warm_key(backend_id: str) -> tuple[str, ...]:
-    """The warm hold's key for every SDXL graph: they share one loaded checkpoint."""
-
-    return (backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
 
 
 def _detector_calls(
@@ -335,8 +259,6 @@ class FacePassLegMixin:
             _name_memory_warning,
             _raise_cancelled,
         )
-        from src.image_backends.comfy_sdxl_assets import SdxlAssetResolver
-        from src.image_backends.comfy_sdxl_profile import require_sdxl_checkpoint
         from src.image_backends.webui_family_backend import WebUIFamilyImageBackend
         from src.pipeline.face_pass_detector import DetectorUnavailable, load_detector
         from src.pipeline.face_pass_regions import FacePassRegionError
@@ -349,7 +271,7 @@ class FacePassLegMixin:
         check_cancelled("Cancelled before the face pass started")
         if request.input_image_path is None:
             raise FacePassError("The face pass needs a picture from the stage before it")
-        require_sdxl_checkpoint(request.selected_model, self._family_lookup)
+        engine = self._face_pass_engine(request)
         source = Path(request.input_image_path)
         config = WebUIFamilyImageBackend._stage_executor_config(request)
         config["adetailer_enabled"] = True
@@ -372,23 +294,8 @@ class FacePassLegMixin:
                     dispatched=False, skipped_reason=reason,
                 ),
             )  # fmt: skip
-        found = (request.context_metadata or {}).get("provenance")
-        names = found if isinstance(found, Mapping) else {}
-        plans = plan_passes(
-            prompts,
-            passes,
-            model=request.selected_model,
-            lora_resolver=self._lora_resolver,
-            embedding_names=names.get("positive_embeddings") or (),
-            negative_embedding_names=names.get("negative_embeddings") or (),
-        )
-        base = _base_settings(request)
-        vae_name = _vae_name(request, base)
-        lora_names = list(dict.fromkeys(item.name for plan in plans for item in plan.loras))
-        checkpoint, loras, vae = (self._sdxl_assets or SdxlAssetResolver()).resolve_all(
-            str(request.selected_model).strip(), lora_names, vae_name
-        )
-        files = _Files(checkpoint, vae, dict(zip(lora_names, loras, strict=True)))
+        plans = plan_passes(prompts, passes, rules=engine.rules)
+        engine.resolve_files(plans)
         requested_seed = prompts.config.get("seed")
         seed = (
             requested_seed
@@ -396,7 +303,7 @@ class FacePassLegMixin:
             else (self._rng or random.SystemRandom()).randrange(2**32)
         )
         folder = Path(tempfile.mkdtemp(prefix="stablenew-comfy-facepass-", dir=self._temp_root))
-        session = _RedrawSession(self, pipeline, request, plans, files, _clip_skip(base), folder)
+        session = _RedrawSession(self, pipeline, request, plans, engine, folder)
         detectors: dict[str, dict[str, Any]] = {}
         try:
             run = run_passes(
@@ -406,28 +313,22 @@ class FacePassLegMixin:
                 detect=_detector_calls(self._face_detector_loader or load_detector, detectors),
                 redraw=session.redraw,
                 check_cancelled=check_cancelled,
+                latent_factor=engine.latent_factor,
+                black_advice=engine.black_advice,
             )
             check_cancelled("Cancelled before the face pass was saved")
             outcome = verify_and_composite(
                 original=original, response=run.evidence, passes=passes.requested
             )
             for record, plan in zip(run.passes, plans, strict=True):
-                record["loras"] = [
-                    {**files.loras[item.name].evidence(), "weight": item.weight}
-                    for item in plan.loras
-                ]
+                record.update(engine.pass_record(plan))
             block = {
                 "companion_version": COMPANION_VERSION,
-                "graph": SDXL_I2I_MASKED.reference(),
+                "graph": engine.graph_for().reference(),
                 "detectors": detectors,
                 "onnxruntime": _onnxruntime_version(),
                 "character_lora_rule": _character_rule(prompts.config),
-                "clip_skip": _clip_skip(base),
-                "clip_layer": sdxl_clip_layer(_clip_skip(base)),
-                "assets": {
-                    "checkpoint": checkpoint.evidence(),
-                    "vae": vae.evidence() if vae is not None else None,
-                },
+                **engine.record(),
                 "passes": run.passes,
                 **session.evidence,
             }
@@ -444,7 +345,7 @@ class FacePassLegMixin:
             composite = folder / "composite.png"
             outcome.image.save(composite, format="PNG")
             result = self._publish_face_pass(
-                request, source, composite, original, outcome, prompts, seed, vae_name,
+                request, source, composite, original, outcome, prompts, seed, engine,
                 {
                     "comfy_facepass": block,
                     "adetailer_localized": outcome.record,
@@ -466,9 +367,16 @@ class FacePassLegMixin:
             raise
         finally:
             shutil.rmtree(folder, ignore_errors=True)
-        return self._hold_after_success(
-            result, session.claim, sdxl_warm_key(self.backend_id), request
-        )
+        return self._hold_after_success(result, session.claim, engine.warm_key, request)
+
+    def _face_pass_engine(self: Any, request: Any) -> FacePassEngine:
+        from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
+
+        if is_klein_comfy_selection(request.backend_options, request.selected_model):
+            from src.image_backends.comfy_klein_face_pass import KleinFacePass
+
+            return KleinFacePass(self, request)
+        return SdxlFacePass(self, request)
 
     def _face_pass_unchanged(
         self: Any,
@@ -509,10 +417,9 @@ class FacePassLegMixin:
         outcome: Any,
         prompts: PassPrompts,
         seed: int,
-        vae_name: str,
+        engine: FacePassEngine,
         records: Mapping[str, Any],
     ) -> Any:
-        from src.image_backends.comfy_sdxl_profile import SDXL_RUN_PROFILE
         from src.pipeline.stage_artifact_writer import extract_stage_history
 
         target, manifest, run_dir, base_name = self._prepare_target(
@@ -529,7 +436,7 @@ class FacePassLegMixin:
             "job_id": request.job_id,
             "image_backend_id": self.backend_id,
             "model": request.selected_model,
-            "vae": vae_name,
+            "vae": engine.vae_name,
             "original_prompt": request.prompt,
             "final_prompt": prompts.positive,
             "original_negative_prompt": prompts.base_negative,
@@ -543,18 +450,15 @@ class FacePassLegMixin:
             "all_seeds": [seed],
             "stage_history": extract_stage_history(source),
             EXECUTION_MODE_KEY: LOCALIZED_ONLY,
+            **engine.metadata(),
             **records,
             "config": {
                 "model": request.selected_model,
-                "vae": vae_name,
+                "vae": engine.vae_name,
                 "seed": seed,
                 "width": original.width,
                 "height": original.height,
-                "sampler_name": config.get("adetailer_sampler", "DPM++ 2M Karras"),
-                "scheduler": config.get("scheduler"),
-                "steps": config.get("adetailer_steps", 14),
-                "cfg_scale": config.get("adetailer_cfg", 5.5),
-                "denoising_strength": config.get("adetailer_denoise", 0.32),
+                **engine.run_config(config),
             },
             "expected_images": 1,
             "returned_images": 1,
@@ -567,8 +471,8 @@ class FacePassLegMixin:
                 {
                     "backend_id": self.backend_id,
                     "executor": "comfy_image_backend",
-                    "model_profile": SDXL_RUN_PROFILE.reference(),
-                    "graph": SDXL_I2I_MASKED.reference(),
+                    "model_profile": engine.profile.reference(),
+                    "graph": engine.graph_for().reference(),
                 },
             )  # fmt: skip
             with Image.open(target) as written:
@@ -585,31 +489,6 @@ def _character_rule(config: Mapping[str, Any]) -> bool:
     from src.pipeline.adetailer_character_lora import keep_character_lora
 
     return keep_character_lora(config)
-
-
-def _base_settings(request: Any) -> list[Mapping[str, Any]]:
-    """Where the picture's CLIP skip and VAE are set: the job's txt2img stage first, then the job itself."""
-
-    job = request.execution_config or {}
-    stage = job.get("txt2img")
-    return [part for part in (stage, job) if isinstance(part, Mapping)]
-
-
-def _clip_skip(sources: Sequence[Mapping[str, Any]]) -> int:
-    from src.image_backends.comfy_sdxl_profile import MAX_CLIP_SKIP
-
-    value = next((part["clip_skip"] for part in sources if part.get("clip_skip") is not None), 1)
-    if type(value) is not int or not 1 <= value <= MAX_CLIP_SKIP:
-        raise FacePassError(f"CLIP skip {value!r} is outside 1..{MAX_CLIP_SKIP}")
-    return value
-
-
-def _vae_name(request: Any, sources: Sequence[Mapping[str, Any]]) -> str:
-    from src.image_backends.comfy_sdxl_profile import _NO_VAE
-
-    value = request.selected_vae or next((part["vae"] for part in sources if part.get("vae")), "")
-    text = str(value or "").strip()
-    return "" if text.lower() in _NO_VAE else text
 
 
 __all__ = ["FacePassLegMixin", "sdxl_warm_key"]

@@ -212,6 +212,10 @@
    "id": "faces.adetailer.character_lora",
    "text": "Adds the picture's character LoRA tag(s) to the face pass prompt, with the same weight, so the face pass keeps the character's face; the face denoise is 0.3 unless you set your own. Off by default. It has no effect on Z-Image checkpoints, whose face prompt cannot carry LoRA tags."
   },
+  "klein_face_pass": {
+   "id": "faces.adetailer.klein_face_pass",
+   "text": "Lets FLUX.2 Klein redraw faces and hands itself. It works on ComfyUI only. Off\nby default.\n\nNot yet compared. Klein uses its own sampler, steps and CFG, not the ones here.\nWithout it, a Klein job with the face pass on is refused.\n\nF1: more"
+  },
   "detector_model": {
    "id": "faces.adetailer.detector_model",
    "text": "Chooses the detector used to find faces or hands before inpaint cleanup. Face and hand passes list only detectors of their own kind. A saved choice that is not installed is kept and flagged, never replaced."

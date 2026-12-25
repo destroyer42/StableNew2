@@ -57,6 +57,7 @@ from src.pipeline.job_models_v2 import (
     StageConfig,
     WorkloadKind,
 )
+from src.pipeline.klein_face_pass import pack_backend_options
 from src.pipeline.matrix_expansion_plan import (
     SEVERITY_WARNING,
     MatrixExpansionPlan,
@@ -792,7 +793,7 @@ class PromptPackNormalizedJobBuilder:
                         ),
                         intent_config=canonicalize_intent_config(intent_payload),
                         backend_options=normalize_image_backend_options(
-                            derive_backend_options(record_config),
+                            pack_backend_options(record_config),
                             model_name=str(_mapping_dict(record_config).get("model") or "") or None,
                             compiled_options=record_config.get("backend_options"),
                         ),

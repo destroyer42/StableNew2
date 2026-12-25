@@ -30,6 +30,11 @@ from src.image_backends.comfy_ideogram46_edit import (
     verify_edit_source,
 )
 from src.image_backends.comfy_klein_edit import runs_klein_edit
+from src.image_backends.comfy_klein_profile import (
+    KLEIN_COMFY_FACE_PASS_PROFILE,
+    KLEIN_FACE_PASS_LABEL,
+    runs_klein_face_pass,
+)
 from src.image_backends.comfy_qwen_edit import (
     QwenEditProfile,
     require_qwen_edit_files,
@@ -45,7 +50,7 @@ from src.image_backends.comfy_sdxl_img2img import (
     stage_settings,
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.model_policy import FAMILY_FLUX2_KLEIN, resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
 
 logger = logging.getLogger(__name__)
@@ -76,6 +81,7 @@ def require_image_plan(
     if not (
         runs_comfy_edit(options, image_stages)
         or runs_sdxl_img2img(options, getattr(njr, "base_model", None), image_stages)
+        or runs_klein_face_pass(options, image_stages)
     ):
         registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
@@ -88,10 +94,22 @@ def require_image_plan(
         policy = resolve_model_policy(
             model, family_lookup=model_policy.RegistryFamilyLookup() if comfy else None
         )
+        if runs_klein_face_pass(options, image_stages):
+            if policy.policy_id != KLEIN_COMFY_FACE_PASS_PROFILE.profile_id:
+                raise ValueError(
+                    f"The face pass of a FLUX.2 Klein job redraws with Klein itself, not with {policy.display_name}. "
+                    "Set the face pass to use the picture's own checkpoint."
+                )
+            policy = model_policy.policy_for_profile(KLEIN_COMFY_FACE_PASS_PROFILE)
         if "adetailer" not in policy.stages or backend_id not in policy.allowed_backends:
             raise ValueError(
                 f"ADetailer cannot run with {policy.display_name} on {backend_id}. "
-                "Create a fresh job with a supported checkpoint."
+                + (
+                    "FLUX.2 Klein has a face pass only on ComfyUI: choose the ComfyUI version of this model and switch "
+                    f"on '{KLEIN_FACE_PASS_LABEL}', or switch the face pass off."
+                    if policy.family == FAMILY_FLUX2_KLEIN
+                    else "Create a fresh job with a supported checkpoint."
+                )
             )
     return backend_id
 
@@ -125,6 +143,7 @@ def require_image_admission(record: Any) -> None:
         return
     _require_fixed_recipe(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_sdxl_img2img(record, stage_names, PipelineRunner._stage_config_for_njr)
+    _require_klein_face_pass(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_backend_intent(record, registry.get(backend_id), stage_names)
 
 
@@ -215,6 +234,31 @@ def _require_sdxl_img2img(
                 settings.get(key) or getattr(record, key, None) for key in ("width", "height")
             )
         inspect_input_picture(path, size)
+
+
+def _require_klein_face_pass(
+    record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
+) -> None:
+    """Queue twin of the Klein face pass checks: settings, LoRA, detector and model files, an existing input picture."""
+
+    from src.image_backends.comfy_face_pass import require_detector_files
+    from src.image_backends.comfy_klein_face_pass import validate_klein_face_pass_njr
+    from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
+    from src.image_backends.comfy_klein_profile import (
+        frozen_klein_comfy_profile,
+        validate_klein_comfy_njr,
+    )
+
+    options = thaw_json(getattr(record, "backend_options", None) or {})
+    profile = frozen_klein_comfy_profile(options)
+    if profile is None or not runs_klein_face_pass(options, stage_names):
+        return
+    validate_klein_comfy_njr(record, list(stage_names))
+    validate_klein_face_pass_njr(profile, record)
+    require_detector_files(stage_settings(stage_config(record, ADETAILER)))
+    require_klein_comfy_files(profile)
+    for path in getattr(record, "input_image_paths", None) or ():
+        inspect_input_picture(path, None)
 
 
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:
