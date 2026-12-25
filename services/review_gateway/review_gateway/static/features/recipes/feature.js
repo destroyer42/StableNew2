@@ -4,15 +4,20 @@
 
 import { route } from "../../core/router.js";
 import { t } from "../../core/labels.js";
-import { canQueue, loadScopes } from "../../core/session.js";
-import { allRecipes, editable, isRecipeList, sync } from "./book.js";
+import { canQueue } from "../../core/session.js";
+import { allRecipes, editable, isRecipeList } from "./book.js";
 import { moreRow, showCopy, showList, showNew, showRecipe } from "./list.js";
 import { formTools, infoRecipe } from "./tools.js";
+
+// A recipe opened before its added text and LoRAs were on this phone: its page has no such part yet.
+const lacksExtras = (name) =>
+  name === "recipe_extras" && /^#\/recipes\/[^/]+$/.test(location.hash) && !document.querySelector(".recipe-extras textarea");
 
 // More › Recipes is drawn again when the PC's recipes change (a save or delete there lists the PC's answer once the
 // PC sends it), unless that would lose what the owner is doing: an editor, a question to the PC, an unsaved order.
 function changed(name) {
-  if (!isRecipeList(name) || !location.hash.startsWith("#/recipes")) return;
+  if (!isRecipeList(name) && !lacksExtras(name)) return;
+  if (!location.hash.startsWith("#/recipes")) return;
   if (document.querySelector(".recipe-editor, .recipe-ask > *, .recipe-order-save:not([hidden])")) return;
   route();
 }
@@ -29,14 +34,10 @@ function createCard() {
   };
 }
 
-async function refresh() {
-  await loadScopes();
-  if (canQueue()) await sync();
-}
-
 export default {
   id: "recipes",
   order: 72,
+  sections: ["recipes/*", "recipe_forms", "recipe_extras"],
   serves: ["form.tools@item", "form.tools@batch", "form.tools@pack"],
   routes: [
     // Opened from More or from Create: the tab and the list's Back stay with the one it was opened from.
@@ -51,10 +52,6 @@ export default {
     slots.contribute("create.cards", createCard);
     slots.contribute("form.tools", formTools);
     slots.contribute("info.recipe", infoRecipe); // MORE-INFO-2
-    // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.
-    slots.contribute("home.prepare", () => void refresh());
-    bus.on("app:started", refresh);
-    bus.on("app:refresh", refresh);
     bus.on("catalog:changed", changed);
   },
 };

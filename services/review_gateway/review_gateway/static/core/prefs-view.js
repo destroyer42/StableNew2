@@ -1,6 +1,5 @@
 // PHONE-UX-19B: the Settings screen's blocks for this phone: text size, clips, data, storage and pairing.
 
-import { api } from "./api.js";
 import { el, toast } from "./dom.js";
 import { row } from "./kit/row.js";
 import { segmented } from "./kit/segmented.js";
@@ -10,6 +9,7 @@ import {
   autoplays, dataSaver, leftHanded, picksKeepers, setAutoplay, setDataSaver, setLeftHanded, setPicksKeepers, setTextStep,
   setUndoSeconds, setVibrates, textStep, TEXT_STEPS, undoSeconds, UNDO_STEPS, vibrates,
 } from "./prefs.js";
+import { readSession } from "./session.js";
 
 const heading = (key) => el("h2", { class: "section-title", text: t(key) });
 const muted = (text, hook) => el("p", { class: "muted", text, hook });
@@ -81,11 +81,12 @@ export function storageBlock(found) {
 }
 
 const MAY = ["review", "queue", "admin"];
+const SESSION_MS = 20000; // the PC may turn a grant on or off, so an older answer is asked for again
 
 // Filled in when the gateway answers; the screen does not wait for it.
 export function deviceBlock() {
   const facts = el("div", { hook: "settings.device" });
-  api("/api/session").then(
+  readSession(SESSION_MS).then(
     ({ label, device_id: id, scopes }) => {
       const may = MAY.filter((scope) => scopes.includes(scope)).map((scope) => t(`settings.may_${scope}`));
       facts.replaceChildren(

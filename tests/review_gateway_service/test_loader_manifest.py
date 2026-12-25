@@ -19,7 +19,9 @@ from review_gateway.static_files import (
 #: slot or topic in the feature's ``feature.js``.
 ON_SCREEN_ONLY = {
     ("features/actions/actions.js", "form:apply"): "fills the words box it has just drawn",
+    ("features/analytics/copy.js", "session:lost"): "drops the copy this file has read",
     ("features/clips/sheets.js", "form:apply"): "fills the open clip sheet",
+    ("features/models/data.js", "session:lost"): "drops the copy this file has read",
     ("features/prompt/prompt.js", "form:apply"): "fills the open prompt editor",
     ("features/recipes/tools.js", "form:applied"): "writes the answer on the open recipe sheet",
     ("features/triage/chips.js", "decision:held"): "draws the chip row on a triage screen",
