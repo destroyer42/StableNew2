@@ -40,9 +40,10 @@ def test_a_cold_open_asks_only_for_the_features_of_the_screen(phone, gateway) ->
     opened = scripts(phone, "/#/settings")
 
     assert {"inbox", "lanes"} <= opened, "the tab bar's features are there at start"
-    # the core reads the PC's lists for the features that name them, so neither they nor the item screen's code load
+    # the core reads the PC's lists for the features that name them, so neither they nor the item screen's code load;
+    # Settings is a screen of More, so the features with a row there (characters, recipes) do
     assert not opened & {"triage", "compare", "timing", "clipgroup", "clipreview"}
-    assert not opened & {"ailook", "characters", "clips", "movements", "recipes", "replay", "say"}
+    assert not opened & {"ailook", "batch", "clips", "movements", "replay", "say"}
 
 
 def test_the_first_screen_asks_only_for_the_features_it_draws(phone, gateway) -> None:
