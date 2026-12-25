@@ -7,6 +7,7 @@ from collections.abc import Callable
 from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
+from src.gui.two_slots_row import TwoSlotsRow
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import (
     BackgroundWorkRunner,
@@ -195,6 +196,7 @@ class MacPicturePanel(MacPilotPanel):
 def open_mac_pilot_window(master: tk.Misc, desk: MacPilotDesk) -> tk.Toplevel:
     window = tk.Toplevel(master)
     window.title("Mac pilot")
+    TwoSlotsRow(window, desk.service).pack(fill=tk.X)
     if desk.picture is None:
         MacPilotPanel(window, desk).pack(fill=tk.BOTH, expand=True)
         return window

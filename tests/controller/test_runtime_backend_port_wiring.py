@@ -96,6 +96,17 @@ def test_pipeline_controller_uses_runtime_ports_for_runner_creation(monkeypatch,
     assert runner["api_client"] == {"base_url": expected_endpoint}
 
 
+def test_a_route_that_asks_for_its_own_runner_never_gets_the_shared_one() -> None:
+    """FARM-2B-3: a job on the PC and one on the Mac can be at work together, and a runner keeps state of its job."""
+    controller = PipelineController(runtime_ports=_RuntimePortsStub())
+    controller._pipeline_runner = object()
+
+    assert controller._create_runtime_pipeline_runner() is controller._pipeline_runner
+    own = controller._create_runtime_pipeline_runner(own=True)
+    assert own is not controller._pipeline_runner
+    assert own is not controller._create_runtime_pipeline_runner(own=True)
+
+
 def test_app_controller_uses_runtime_ports_for_client_and_runner(monkeypatch) -> None:
     runtime_ports = _RuntimePortsStub()
     monkeypatch.setattr(

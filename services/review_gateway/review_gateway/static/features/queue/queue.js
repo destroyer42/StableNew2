@@ -17,6 +17,7 @@ import { showWanted } from "../../core/unsent.js";
 import { heldJobs, holdCancel, isHeld } from "./hold.js";
 import { moveButton } from "./moves.js";
 import { run } from "./ops.js";
+import { twoSlots } from "./twoslots.js";
 
 const LOOK_MS = 5000;
 const PAGE = 20; // waiting jobs a page; the section holds the first 50
@@ -332,6 +333,7 @@ function queueNodes(kept, line, rows) {
     ...runningRows(queue),
     macHold(queue.mac_hold),
     pause,
+    twoSlots(queue.two_slots, button),
     ...rows,
     ...waiting(queue),
     ...inboxBatches(queue),

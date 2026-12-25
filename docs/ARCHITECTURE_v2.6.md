@@ -236,7 +236,7 @@ records. Its canonical MVP backend is SQLite.
 - The GUI observes application-level projections; it does not read persistence
   files directly.
 - Repository transactions own lifecycle transitions and durable results.
-- Queue workers operate in the StableNew process for MVP.
+- Queue workers operate in the StableNew process: one slot, or two with the setting in section 5.2.
 - Application shutdown fences queue admission first: `JobQueue.fence_dispatch()` is checked under the lock that makes a
   claim atomic with its durable transition, so no QUEUED job can newly acquire RUNNING ownership afterwards. The fence is
   process-lifetime (never persisted); pending jobs stay durably QUEUED and resume under the startup auto-run policy.
@@ -274,11 +274,11 @@ counts. The video pilot and the picture route may both be registered
 (`JobQueue.serial_routes`, a lookup and no scheduler); each needs its own switch
 and approval, and registering contacts nothing. The job's choice picks the route
 for the send, the stored attempt picks it for every read. Windows stays sole
-owner of queue, SQLite, History and final media, with one serial slot: **one job
-in total**, on either worker. No automatic choice, second slot or new machine.
-The database refuses a second running row for one worker (both Mac routes are one
-worker; an unreadable row counts for both). The queue is what keeps it to one in
-total: it claims nothing beside an open attempt.
+owner of queue, SQLite, History and final media, with **one job per worker, and
+one in total** unless section 5.2 is switched on. No automatic choice or new
+machine. The database refuses a second running row for one worker (both Mac
+routes are one worker; an unreadable row counts for both). One in total is the
+queue's rule.
 
 A Mac job never falls back to this PC. Off, unapproved or unsuitable: refused at
 Queue with the reason. Route off or approval changed after Queue or a restart:
@@ -318,7 +318,7 @@ execution metadata. Its immutable identity binds job, attempt, target alias,
 NJR fingerprint, prepared-input and request digests. A revision fence guards
 writes in the repository transaction. Dispatch intent is durable before any
 submission; unknown outcomes never return to dispatch. Acknowledgement
-pins the prompt ID. Pending attempts retain the single slot across close and
+pins the prompt ID. Pending attempts retain their worker's slot across close and
 restart; generic lifecycle writes cannot requeue, cancel or publish them.
 Recovery preserves their RUNNING row before ordinary interrupted-job recovery.
 Receipt reads use the same authorized target and acknowledgement, never submit.
@@ -376,6 +376,26 @@ drift or disconnect hold the attempt. Windows RAM, CUDA and nominal Mac
 capacity cannot substitute. No real pins or limits ship here.
 See the [MacBook handoff](work_packages/MACBOOK_handoff.md).
 
+### 5.2 One slot per worker (default off)
+
+Owner approved, 24 December 2026: staged two-worker work, off by default. The
+code refuses to switch it on until Stop and close are safe with two running jobs.
+
+- A worker is a computer that renders; `local` is this PC. A slot is a worker's
+  one place for a running job. Routes to the same computer share its slot.
+- `JobService`, `JobQueue`, the repository and History stay single. A slot is a
+  thread of the one runner, not a queue.
+- `claim_next_job` is the only claim path: at most one RUNNING row per worker,
+  and one in total while the setting is off.
+- A slot takes the first eligible job frozen for its worker, in stored order. No
+  job is moved to another worker.
+- Holds for this PC's engines, models and graphics card act on `local` only.
+  Pause, the update hold and the shutdown fence act on every slot. An open
+  external attempt holds its own worker's slot.
+- Cancel names a job. Closing the application re-queues the `local` job and
+  leaves a dispatched attempt for reconciliation.
+- Automatic choice of a worker is not part of this decision.
+
 ## 6. Runner and stage execution
 
 `PipelineRunner.run_njr(...)` validates the envelope, creates a run plan, and
@@ -395,8 +415,9 @@ Backend/runtime adapters may contain backend-specific payloads, model controls,
 process/lifecycle logic, progress integrations, and result translation. Those
 backend details must not become the public StableNew runner contract.
 
-A child runtime host, daemon, distributed scheduler, or multi-node executor is
-post-MVP work and requires a new architecture decision.
+Section 5.2 is the only approved form of work on a second machine. A child
+runtime host, daemon, distributed scheduler, further worker or automatic
+placement requires a new architecture decision.
 
 ## 7. Image execution and PromptPack
 

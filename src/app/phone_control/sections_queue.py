@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import mac_hold
+from src.app.phone_control import mac_hold, two_slots
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
@@ -62,6 +62,8 @@ ORDER_FEATURE = gateway_flags.QUEUE_ORDER
 MAC_HOLD_FEATURE = gateway_flags.QUEUE_MAC_HOLD
 #: FARM-2A-4: the gateway part that takes ``running_jobs``, every running job with its worker, beside ``running``.
 RUNNING_JOBS_FEATURE = gateway_flags.QUEUE_RUNNING_JOBS
+#: FARM-2B-3: the gateway part that takes ``two_slots`` and the ``two_slots_on`` and ``two_slots_off`` queue ops.
+TWO_SLOTS_FEATURE = gateway_flags.QUEUE_TWO_SLOTS
 #: The most rows ``running_jobs`` may hold (the schema's limit).
 RUNNING_SHOWN = 8
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
@@ -285,6 +287,7 @@ def queue_section(
     stray: bool = False,
     mac: bool = False,
     workers: bool = False,
+    slots: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
@@ -296,7 +299,8 @@ def queue_section(
     ``decide``: the gateway takes a batch's ``can_approve`` and ``can_cancel``.
     ``stray``: the gateway takes the leftover engine named beside a memory hold.
     ``mac`` (FARM-6A): the gateway shows the open Mac job and offers Check again and the release.
-    ``workers`` (FARM-2A-4): the gateway takes ``running_jobs``, every running job with the computer it runs on."""
+    ``workers`` (FARM-2A-4): the gateway takes ``running_jobs``, every running job with the computer it runs on.
+    ``slots`` (FARM-2B-3): the gateway shows the setting for one job on each computer, and why it cannot be on."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -355,6 +359,8 @@ def queue_section(
             for job, stopping in rows
             if _JOB_ID.fullmatch(job.job_id)
         ][:RUNNING_SHOWN]
+    if slots:
+        body["two_slots"] = two_slots.state_of(queue)
     if batch:
         body["batch_cancel"] = True
     if order:
@@ -406,6 +412,7 @@ class QueueSectionSource:
         stray: bool = False,
         mac: bool = False,
         workers: bool = False,
+        slots: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
@@ -417,6 +424,7 @@ class QueueSectionSource:
         self._stray = stray
         self._mac = mac
         self._workers = workers
+        self._slots = slots
         self._clock = clock
         self._built: datetime | None = None
 
@@ -446,6 +454,7 @@ class QueueSectionSource:
             stray=self._stray,
             mac=self._mac,
             workers=self._workers,
+            slots=self._slots,
         )
         if section is None:
             return ()
@@ -463,6 +472,7 @@ __all__ = [
     "RUNNING_JOBS_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "STRAY_FEATURE",
+    "TWO_SLOTS_FEATURE",
     "VIDEO_HOLD_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",
