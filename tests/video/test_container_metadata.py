@@ -333,6 +333,7 @@ def test_tags_too_long_for_a_command_line_go_whole_through_a_file_that_is_remove
     monkeypatch.setattr(
         container_metadata, "resolve_ffmpeg_executable", lambda: tmp_path / "ffmpeg.exe"
     )
+    monkeypatch.setattr(container_metadata, "_COMMAND_LINE_IS_LIMITED", True)
 
     def _fake_run(cmd, **_kwargs):
         if "ffmetadata" in cmd:
