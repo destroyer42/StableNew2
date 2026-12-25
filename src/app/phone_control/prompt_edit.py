@@ -1,7 +1,7 @@
 """PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone.
 
-Four modes. **Edit** (IMG-IDEOGRAM46-EDIT) and **Qwen edit** (QWEN-EDIT-APP) are Review's Ideogram 4.6 and Qwen edits of
-this exact picture: ``positive`` is then the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
+Five modes. **Klein edit** (PHONE-KLEIN-EDIT), **Edit** (IMG-IDEOGRAM46-EDIT) and **Qwen edit** (QWEN-EDIT-APP) are
+Review's Klein, Ideogram 4.6 and Qwen edits of this exact picture: ``positive`` is then the instruction, and nothing else is set. The other two (owner decision Q1): **Regenerate**, the default when the recipe allows it, is a fresh picture from the
 recorded recipe with the same seed (``HistoryVariationDraft`` and ``compile_history_variation``). **Rework** is Review's
 img2img re-work of this exact picture with the prompt replaced. A mode left unnamed is the first of these two the
 picture allows. Settings on ``prompt_tweak`` and ``more_like_this`` stay refused (``setting_unknown``).
@@ -62,6 +62,7 @@ from src.app.site_media_files import SiteOutputError, open_scoped
 from src.image_backends.comfy_ideogram46_edit import EDIT_LIMITS_TEXT
 from src.image_backends.comfy_qwen_edit import EDIT_LIMITS_TEXT as QWEN_LIMITS_TEXT
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.klein_edit_reprocess import KLEIN_EDIT_LIMITS_TEXT
 from src.pipeline.phone_settings_provenance import (
     PHONE_BATCH_KEY,
     PHONE_SETTINGS_CHANGES_KEY,
@@ -83,12 +84,14 @@ SETTINGS_VERSION = 1
 LIMITS = {"positive": ranges.MAX_PROMPT, "negative": ranges.MAX_NEGATIVE_PROMPT}
 _LABELS = {"positive": "Prompt", "negative": "Negative prompt"}
 EDIT = "edit"
+KLEIN_EDIT = "klein_edit"
 QWEN_EDIT = "qwen_edit"
-#: The modes that change this exact picture by an instruction.
-EDITS = (EDIT, QWEN_EDIT)
+#: The modes that change this exact picture by an instruction, in the order Review lists them.
+EDITS = (KLEIN_EDIT, EDIT, QWEN_EDIT)
 MODES = {
     "regenerate": "Regenerate",
     "rework": "Rework this picture",
+    KLEIN_EDIT: "Edit with Klein",
     EDIT: "Edit with Ideogram 4.6",
     QWEN_EDIT: "Edit with Qwen",
 }
@@ -100,6 +103,7 @@ _ESCAPE = re.compile(r"\\([()\[\]{}])")
 _HINTS = {
     "regenerate": "A fresh picture from the same recipe. Keep the seed to see what only your words changed.",
     "rework": "Not enough change? Raise Denoise. Lost the face or pose? Lower Denoise or raise Steps.",
+    KLEIN_EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {KLEIN_EDIT_LIMITS_TEXT}.",
     EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {EDIT_LIMITS_TEXT}.",
     QWEN_EDIT: f"Say what to change, such as: make the bicycle red. The picture needs {QWEN_LIMITS_TEXT}.",
 }

@@ -84,7 +84,7 @@ class SingleEditChoice:
         attach_tooltip(
             klein_check,
             "Edit exactly one selected image with FLUX.2 Klein 4B FP8 (img2img only, fixed Euler/Beta/"
-            "4 steps/CFG 1.0; the 768x1024 and 1024x1024 sizes are qualified). Requires the Forge "
+            "4 steps/CFG 1.0; sizes in steps of 16; 768x1024 and 1024x1024 are tested). Requires the Forge "
             "backend. Describe the desired edit in the prompt box; it replaces the prompt.",
         )
         self.klein_check = klein_check

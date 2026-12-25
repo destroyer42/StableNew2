@@ -1135,7 +1135,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -1202,7 +1202,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -1324,7 +1324,7 @@
     "model_comparison": {
      "adapted_negative_prompt": "",
      "adapted_positive_prompt": "red dress in forest\n\nsoft window light",
-     "arm_sha256": "30144bbd8c7d84d513651827b9c97cf41d2290da4e1709a53cf071539835b1c6",
+     "arm_sha256": "97bf88ff9532a889f046e311579eeb2db73d533b9d40abc03e28f4e6cabcc72e",
      "candidate_index": 1,
      "causal_one_variable": false,
      "checkpoint_evidence": {},
@@ -1335,7 +1335,7 @@
        "backend_id": "forge_webui",
        "model_profile": {
         "id": "flux2_klein_4b_fp8",
-        "version": 2
+        "version": 3
        }
       }
      },
@@ -1346,7 +1346,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -1453,16 +1453,7 @@
          "value": null
         },
         "geometry": {
-         "allowed": [
-          [
-           768,
-           1024
-          ],
-          [
-           1024,
-           1024
-          ]
-         ],
+         "allowed": [],
          "mode": "configurable",
          "value": null
         },
@@ -1576,7 +1567,7 @@
       "policy_id": "flux2_klein_4b_fp8",
       "profile_ref": {
        "id": "flux2_klein_4b_fp8",
-       "version": 2
+       "version": 3
       },
       "selected_model": "flux-2-klein-4b-fp8.safetensors",
       "stage": "txt2img"
@@ -1635,7 +1626,7 @@
       "policy_id": "flux2_klein_4b_fp8",
       "profile_ref": {
        "id": "flux2_klein_4b_fp8",
-       "version": 2
+       "version": 3
       },
       "prompt_dialect": "natural_language",
       "reason": "",
@@ -1704,7 +1695,7 @@
      "policy_id": "flux2_klein_4b_fp8",
      "profile_ref": {
       "id": "flux2_klein_4b_fp8",
-      "version": 2
+      "version": 3
      },
      "prompt_dialect": "natural_language",
      "reason": "",
@@ -1762,7 +1753,7 @@
      "backend_id": "forge_webui",
      "model_profile": {
       "id": "flux2_klein_4b_fp8",
-      "version": 2
+      "version": 3
      }
     }
    },
@@ -1773,7 +1764,7 @@
       "backend_id": "forge_webui",
       "model_profile": {
        "id": "flux2_klein_4b_fp8",
-       "version": 2
+       "version": 3
       }
      }
     },
@@ -1843,7 +1834,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -1910,7 +1901,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -2032,7 +2023,7 @@
     "model_comparison": {
      "adapted_negative_prompt": "",
      "adapted_positive_prompt": "red dress in forest\n\nsoft window light",
-     "arm_sha256": "30144bbd8c7d84d513651827b9c97cf41d2290da4e1709a53cf071539835b1c6",
+     "arm_sha256": "97bf88ff9532a889f046e311579eeb2db73d533b9d40abc03e28f4e6cabcc72e",
      "candidate_index": 1,
      "causal_one_variable": false,
      "checkpoint_evidence": {},
@@ -2043,7 +2034,7 @@
        "backend_id": "forge_webui",
        "model_profile": {
         "id": "flux2_klein_4b_fp8",
-        "version": 2
+        "version": 3
        }
       }
      },
@@ -2054,7 +2045,7 @@
         "backend_id": "forge_webui",
         "model_profile": {
          "id": "flux2_klein_4b_fp8",
-         "version": 2
+         "version": 3
         }
        }
       },
@@ -2161,16 +2152,7 @@
          "value": null
         },
         "geometry": {
-         "allowed": [
-          [
-           768,
-           1024
-          ],
-          [
-           1024,
-           1024
-          ]
-         ],
+         "allowed": [],
          "mode": "configurable",
          "value": null
         },
@@ -2284,7 +2266,7 @@
       "policy_id": "flux2_klein_4b_fp8",
       "profile_ref": {
        "id": "flux2_klein_4b_fp8",
-       "version": 2
+       "version": 3
       },
       "selected_model": "flux-2-klein-4b-fp8.safetensors",
       "stage": "txt2img"
@@ -2343,7 +2325,7 @@
       "policy_id": "flux2_klein_4b_fp8",
       "profile_ref": {
        "id": "flux2_klein_4b_fp8",
-       "version": 2
+       "version": 3
       },
       "prompt_dialect": "natural_language",
       "reason": "",
@@ -2412,7 +2394,7 @@
      "policy_id": "flux2_klein_4b_fp8",
      "profile_ref": {
       "id": "flux2_klein_4b_fp8",
-      "version": 2
+      "version": 3
      },
      "prompt_dialect": "natural_language",
      "reason": "",

@@ -98,7 +98,7 @@ def test_the_banner_follows_the_selected_model_policy(tab: PromptTabFrame) -> No
     assert tab.target_banner_var.get() == f"Prompt Target: SDXL — {SDXL}"
 
     tab.on_model_projection(_projection(KLEIN))
-    assert tab.target_banner_var.get() == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v2"
+    assert tab.target_banner_var.get() == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v3"
 
     tab.on_model_projection(_projection(MYSTERY))
     assert tab.target_banner_var.get().startswith(f"Prompt Target: Unclassified — {MYSTERY} — evidence conflicting")
@@ -360,7 +360,7 @@ def test_the_base_generation_selection_drives_the_prompt_tab_and_never_switches_
         panel.model_var.set(SDXL)
         assert frame.target_banner_var.get() == f"Prompt Target: SDXL — {SDXL}"
         panel.model_var.set(KLEIN)
-        assert frame.target_banner_var.get() == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v2"
+        assert frame.target_banner_var.get() == "Prompt Target: FLUX.2 Klein 4B FP8 — profile v3"
         panel.model_var.set(SDXL)
         assert frame.target_banner_var.get() == f"Prompt Target: SDXL — {SDXL}"
         assert backend.return_value == "a1111_webui"  # only ever read

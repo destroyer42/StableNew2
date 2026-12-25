@@ -2,7 +2,7 @@
 
 Klein is not a backend. It is one bounded, StableNew-owned, *versioned* profile that makes the
 semantics qualified by PR-IMG-115 explicit and replayable: exact asset identities, the distilled
-sampler/scheduler/steps/CFG, the two supported modes and the two qualified geometries. The NJR
+sampler/scheduler/steps/CFG, the two supported modes and the picture sizes. The NJR
 persists only ``backend_options.image.model_profile = {"id", "version"}``; this module resolves that
 reference to immutable expectations. A published version never changes; a future change is a new
 version. There is deliberately no generic model-profile registry here (PR-IMG-130 owns that).
@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
+from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 KLEIN_PROFILE_ID = "flux2_klein_4b_fp8"
 KLEIN_PROFILE_VERSION = 1
@@ -74,7 +75,7 @@ class KleinProfile:
     scheduler: str
     steps: int
     cfg_scale: float
-    #: Qualified (width, height) pairs; nothing else is accepted.
+    #: Qualified (width, height) pairs; the first is the default.
     geometries: tuple[tuple[int, int], ...]
     modes: tuple[str, ...]
     #: img2img semantics proven by PR-IMG-115 Case C: the init image is the Klein reference and the
@@ -84,6 +85,8 @@ class KleinProfile:
     #: LoRAs the profile admits for text-to-image work. Version 1 (PR-IMG-116) admits none and keeps meaning
     #: exactly that; version 2 (PR-IMG-117) admits exactly one explicitly Klein-4B-compatible adapter.
     max_loras: int = 0
+    #: Sizes beyond ``geometries``; ``None`` admits only those (versions 1 and 2).
+    size_range: SizeRange | None = None
 
     @property
     def modules(self) -> tuple[KleinAsset, KleinAsset]:
@@ -151,14 +154,24 @@ KLEIN_PROFILE_V1 = KleinProfile(
 #: terms, the optimizer and every other feature stay unsupported). Version 1 is never edited or upgraded.
 KLEIN_PROFILE_V2 = replace(KLEIN_PROFILE_V1, version=2, max_loras=1)
 
+#: What the maker says FLUX.2 takes (https://help.bfl.ai/articles/8531149640-what-are-the-resolution-limits, read
+#: 2026-12-24): multiples of 16, at least 64x64, at most 4 megapixels (such as 2048x2048), any shape, 2 megapixels or less
+#: recommended. The Klein 4B model card names no limit of its own. ``max_side`` is ours: at 4 megapixels it is a 4:1 strip.
+#: ComfyUI's EmptyFlux2LatentImage steps by 16, and Forge Neo's FLUX.2 VAE halves four times, which is the same grid.
+KLEIN_SIZE_RANGE = SizeRange(stride=16, min_side=64, max_side=4096, max_pixels=2048 * 2048)
+#: Version 3: version 2 plus any size in ``KLEIN_SIZE_RANGE``. The two qualified sizes stay the listed ones (the first is
+#: the default); a larger size runs with a Preview warning. Versions 1 and 2 keep their two sizes.
+KLEIN_PROFILE_V3 = replace(KLEIN_PROFILE_V2, version=3, size_range=KLEIN_SIZE_RANGE)
+
 _PROFILES: dict[tuple[str, int], KleinProfile] = {
     (KLEIN_PROFILE_ID, 1): KLEIN_PROFILE_V1,
     (KLEIN_PROFILE_ID, 2): KLEIN_PROFILE_V2,
+    (KLEIN_PROFILE_ID, 3): KLEIN_PROFILE_V3,
 }
 
-#: The version newly constructed work is stamped with. It moves to a newer published version only after that
-#: version's physical qualification succeeds; persisted work keeps the version it froze.
-_LATEST_PROFILE = KLEIN_PROFILE_V2
+#: The version newly constructed work is stamped with; persisted work keeps the version it froze. A version that changes
+#: how a picture is made waits for its physical qualification. Version 3 changes nothing at the qualified sizes.
+_LATEST_PROFILE = KLEIN_PROFILE_V3
 
 
 def latest_klein_profile() -> KleinProfile:
@@ -281,9 +294,8 @@ def validate_klein_intent(
         problems.append(f"steps {steps} conflicts with fixed {profile.steps}")
     if cfg_scale is None or float(cfg_scale) != profile.cfg_scale:
         problems.append(f"CFG {cfg_scale} conflicts with fixed {profile.cfg_scale}")
-    if (width, height) not in profile.geometries:
-        allowed = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        problems.append(f"geometry {width}x{height} is not qualified (supported: {allowed})")
+    if not size_allowed(profile.geometries, profile.size_range, width, height):
+        problems.append(size_refusal(profile.geometries, profile.size_range, width, height))
     if str(negative_prompt or "").strip():
         problems.append("a negative prompt is not supported (its semantics were not qualified)")
     problems.extend(f"{feature} is not supported" for feature in unsupported_features)
@@ -401,7 +413,10 @@ def apply_klein_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
         if flat in config:
             config[flat] = value
     optimizer = config.get("prompt_optimizer")
-    config["prompt_optimizer"] = {**(optimizer if isinstance(optimizer, Mapping) else {}), "enabled": False}
+    config["prompt_optimizer"] = {
+        **(optimizer if isinstance(optimizer, Mapping) else {}),
+        "enabled": False,
+    }
     pipeline = dict(config.get("pipeline") or {})
     pipeline["apply_global_positive_txt2img"] = False
     for key in (

@@ -141,6 +141,7 @@ COVERED_BY = {
         "tests/video/test_comfy_request_guard.py",
         "tests/video/test_face_detail.py",
         "tests/video/test_owned_comfy_nodes.py",
+        "tests/video/test_video_05a_svi_pro.py",
         "tests/video/test_video_06a_long_clip_versions.py",
         "tests/video/test_video_10a_time_to_move.py",
     ),

@@ -390,7 +390,7 @@ def test_the_manifest_is_frozen_content_free_ordered_and_survives_serialization(
     data = manifest(record)
 
     assert data["ruleset_version"] == pa.ADAPTATION_RULESET_VERSION and data["mode"] == "compile"
-    assert data["policy_id"] == "flux2_klein_4b_fp8" and data["profile_ref"] == {"id": "flux2_klein_4b_fp8", "version": 2}
+    assert data["policy_id"] == "flux2_klein_4b_fp8" and data["profile_ref"] == {"id": "flux2_klein_4b_fp8", "version": 3}
     assert data["evidence"] == "exact_profile" and data["prompt_dialect"] == "natural_language"
     assert [op["code"] for op in data["operations"]][:2] == [pa.OP_WEIGHTED_FLATTENED, pa.OP_BREAK_NORMALIZED]
     blob = json.dumps(data)

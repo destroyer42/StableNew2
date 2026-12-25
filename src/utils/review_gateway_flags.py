@@ -84,6 +84,7 @@ LORA_LABELS: Final = "lora_labels"
 MODEL_PAGES: Final = "model_pages"
 MOTION_SCENE: Final = "motion_scene"
 PACK_FIT: Final = "pack_fit"
+PACK_SIZE_OFFER: Final = "pack_size_offer"
 PACK_SETTINGS: Final = "pack_settings"
 PACK_WORDS: Final = "pack_words"
 PAINT_PART: Final = "paint_part"
@@ -95,6 +96,7 @@ QUEUE_INBOX_DECIDE: Final = "queue_inbox_decide"
 QUEUE_STRAY_STOP: Final = "queue_stray_stop"
 QUEUE_MAC_HOLD: Final = "queue_mac_hold"
 QUEUE_RUNNING_JOBS: Final = "queue_running_jobs"
+RATING_HISTORY: Final = "rating_history"
 RATING_OUTLOOK: Final = "rating_outlook"
 RATING_PARTIAL: Final = "rating_partial"
 RATING_THUMBS: Final = "rating_thumbs"
@@ -183,6 +185,7 @@ ALL_FLAGS: Final = frozenset(
         MODEL_PAGES,
         MOTION_SCENE,
         PACK_FIT,
+        PACK_SIZE_OFFER,
         PACK_SETTINGS,
         PACK_WORDS,
         PAINT_PART,
@@ -194,6 +197,7 @@ ALL_FLAGS: Final = frozenset(
         QUEUE_STRAY_STOP,
         QUEUE_MAC_HOLD,
         QUEUE_RUNNING_JOBS,
+        RATING_HISTORY,
         RATING_OUTLOOK,
         RATING_PARTIAL,
         RATING_THUMBS,

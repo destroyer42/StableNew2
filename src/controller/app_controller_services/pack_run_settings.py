@@ -118,7 +118,7 @@ def capture_run_context(app: Any) -> RunContext:
     return RunContext(recipes, dict(values) if isinstance(values, Mapping) else None)
 
 
-def _same_model(left: str, right: str) -> bool:
+def same_model(left: str, right: str) -> bool:
     def stem(name: str) -> str:
         name = PureWindowsPath(name.split(" [", 1)[0].strip()).name
         return re.sub(r"[.](safetensors|ckpt|sft|gguf|pt|pth)$", "", name, flags=re.I).lower()
@@ -185,13 +185,13 @@ def decide_run_settings(
     chosen = str(dict(overrides).get("model") or on_cards)
     saved = str((pack_config.get("txt2img") or {}).get("model") or "")
     document = _document(Path(pack_path))
-    other = bool(on_cards) and not _same_model(chosen, on_cards)
+    other = bool(on_cards) and not same_model(chosen, on_cards)
     not_set = () if other else _untouched(cards, context.values_at_choice)
 
     if document.get(SETTINGS_FIELD) and (model := chosen or saved):
         if own := model_settings_for(document, _policy_family(model)):
             return RunSettings(pack_values=own, not_set=not_set, other_model=other)
-    if not chosen or _same_model(chosen, saved):
+    if not chosen or same_model(chosen, saved):
         return RunSettings()
     recipe = resolve_recipes(context.recipes, [chosen])[chosen]
     facts = model_facts(context.recipes, chosen, recipe)
@@ -230,5 +230,6 @@ __all__ = [
     "decide_run_settings",
     "pack_family_settings",
     "run_extras_fit",
+    "same_model",
     "with_values",
 ]

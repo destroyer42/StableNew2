@@ -9,6 +9,7 @@ import pytest
 
 from src.app.phone_control import pack_fit
 from src.app.phone_control.sections_packs import read_pack
+from src.controller.app_controller_services.pack_run_size import PackRunSize
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_CFG,
@@ -26,6 +27,7 @@ from src.image_backends.model_policy import resolve_model_policy
 from src.utils.prompt_packs import PromptPackInfo
 from tests.app.test_phone_control_packs import write_pack
 from tests.controller.test_site_phone_admission import native  # noqa: F401 - fixture
+from tests.helpers.review_gateway_fakes import validate_def
 
 NEGATIVE = "crowds of people"
 ROWS = [{"text": "a paper lantern on a lake", "negative": NEGATIVE}]
@@ -166,3 +168,38 @@ def test_a_pack_job_from_the_phone_is_queued_for_comfy(native, tmp_path) -> None
     _, receipt = native.call("submit", {"preview_id": preview["preview_id"], "confirmed": True})
     assert receipt["state"] == "admitted", receipt
     assert_queued_for_comfy(native, receipt["job_ids"][0])
+
+
+def sized(folder, width: int, height: int):
+    return pack_of(folder, ROWS, {"txt2img": {**SETTINGS, "width": width, "height": height}})
+
+
+@pytest.mark.parametrize("size", [(576, 1024), (768, 1280), (512, 512), (768, 1024)])
+def test_the_sizes_of_the_owners_packs_run_as_they_are(tmp_path, size) -> None:
+    fit = phone_fit(sized(tmp_path, *size))
+    assert fit["mark"] != "cannot_run", fit
+    assert "size_offer" not in fit
+
+
+def test_a_size_outside_the_limits_is_refused_with_an_offer(tmp_path) -> None:
+    fit = phone_fit(sized(tmp_path, 570, 1000))
+    assert fit["mark"] == "cannot_run"
+    assert fit["size_offer"] == {"asked": [570, 1000], "use": [576, 1008]}
+    listed = {"id": "0" * 16, "digest": "d" * 64, "fits": {"klein": fit}}
+    validate_def(
+        {"models": [{"id": "klein", "label": "Klein"}], "packs": [listed]}, "section_body_pack_fit"
+    )
+
+
+def test_the_size_chosen_on_the_pc_is_the_one_the_job_gets(native, tmp_path) -> None:  # noqa: F811
+    pack = sized(tmp_path, 570, 1000)
+    written = pack.info.path.read_bytes()
+    native.app.packs = [PromptPackInfo("lanterns", pack.info.path)]
+    native.app.app_state.pack_run_sizes["lanterns"] = PackRunSize(
+        KLEIN_COMFY_MODEL_NAME, (570, 1000), (576, 1008)
+    )
+    native.app.on_pipeline_add_packs_to_job(["lanterns"])
+    entries = native.app.app_state.job_draft.packs
+    (record,) = native.app.pipeline_controller._get_prompt_pack_builder().build_jobs(entries)
+    assert (record.width, record.height) == (576, 1008)
+    assert pack.info.path.read_bytes() == written  # the pack keeps its own size

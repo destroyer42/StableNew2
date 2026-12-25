@@ -56,6 +56,7 @@ LABEL_CHARS = 60
 VARIATIONS_FEATURE = gateway_flags.PACK_VARIATIONS
 #: PMF-1: the gateway feature for the ``pack_fit`` section (an older gateway would refuse the section's name).
 FIT_FEATURE = gateway_flags.PACK_FIT
+SIZE_OFFER_FEATURE = gateway_flags.PACK_SIZE_OFFER
 MAX_SHOWN_SLOTS = 12
 MAX_SHOWN_VALUES = 64
 SHOWN_NAME_CHARS = 64
@@ -427,12 +428,15 @@ def build_sections(context: ControlContext, slots: bool = False) -> list[Section
     return [packs_section(listed), *found]
 
 
-def fit_section(context: ControlContext) -> Section:
-    """PMF-1: the ``pack_fit`` section, each pack's mark for each model family the PC has."""
+def fit_section(context: ControlContext, sizes: bool = False) -> Section:
+    """PMF-1: the ``pack_fit`` section, each pack's mark for each model family the PC has. ``sizes``: with the size
+    offers, which an older gateway's schema refuses."""
 
-    from src.app.phone_control.pack_fit import fit_body
+    from src.app.phone_control.pack_fit import fit_body, without_size_offers
 
     body, truncated = fit_body(context, visible_packs(context))
+    if not sizes:
+        body = without_size_offers(body)
     return Section("pack_fit", body, truncated)
 
 
@@ -440,7 +444,7 @@ def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
     """Read once a minute: the pack files are small and only sent again when they change. One source for a gateway
     that takes variations and one for an older one, whose schema holds no slots."""
 
-    older, newer, fit = Changed(), Changed(), Changed()
+    older, newer, fit, sized = Changed(), Changed(), Changed(), Changed()
     return (
         SectionSource(
             older.watch(lambda: build_sections(context)),
@@ -459,6 +463,13 @@ def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
             build_every=60.0,
             due=fit,
             feature=FIT_FEATURE,
+            without=SIZE_OFFER_FEATURE,
+        ),
+        SectionSource(
+            sized.watch(lambda: [fit_section(context, sizes=True)]),
+            build_every=60.0,
+            due=sized,
+            feature=SIZE_OFFER_FEATURE,
         ),
     )
 

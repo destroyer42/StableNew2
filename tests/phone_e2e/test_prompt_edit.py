@@ -18,6 +18,7 @@ def descriptors(mode: str, *, values: dict | None = None, modes=("regenerate", "
     labels = {
         "regenerate": "Regenerate",
         "rework": "Rework this picture",
+        "klein_edit": "Edit with Klein",
         "edit": "Edit with Ideogram 4.6",
         "qwen_edit": "Edit with Qwen",
     }
@@ -42,7 +43,7 @@ def descriptors(mode: str, *, values: dict | None = None, modes=("regenerate", "
                 "step": 0.05,
             }
         )
-    elif mode != "edit":
+    elif mode == "regenerate":
         entries += [
             {"key": "steps", "label": "Steps", "kind": "integer", "min": 1, "max": 150},
             {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
@@ -101,8 +102,8 @@ def prepared(gateway, record, mode: str = "regenerate", **values) -> None:
     )
 
 
-EDIT_FORMS = [("prompt_edit_edit", "edit"), ("prompt_edit_qwen_edit", "qwen_edit")]
-EDIT_MODES = pytest.mark.parametrize("mode", ["edit", "qwen_edit"])
+EDIT_FORMS = [(f"prompt_edit_{mode}", mode) for mode in ("klein_edit", "edit", "qwen_edit")]
+EDIT_MODES = pytest.mark.parametrize("mode", ["klein_edit", "edit", "qwen_edit"])
 
 
 def publish_sections(gateway, *, edit: bool = False) -> None:
@@ -338,7 +339,7 @@ def test_a_picture_whose_prompt_the_phone_never_read_can_still_be_edited_away(
 def test_a_picture_edit_takes_an_instruction_and_nothing_else(phone, gateway, mode) -> None:
     open_review(phone, gateway)
     open_action(phone, "Edit prompt")
-    modes = ("regenerate", "rework", "edit", "qwen_edit")
+    modes = ("regenerate", "rework", "klein_edit", "edit", "qwen_edit")
     first = unanswered(gateway, "prepare")
     gateway.acknowledge(
         first["record_id"],
@@ -368,6 +369,8 @@ def test_a_picture_edit_takes_an_instruction_and_nothing_else(phone, gateway, mo
     box = phone.locator("[data-prompt=positive]")
     expect(box).to_have_value("")  # the edited prompt is not an instruction
     expect(hook(phone, "prompt.hint")).to_have_text("Sides from 256 to 1536 pixels.")
+    help_id = {"klein_edit": "klein", "edit": "ideogram", "qwen_edit": "qwen"}[mode]
+    expect(phone.locator(f"[data-help='image.edit.{help_id}']")).to_have_count(1)
     expect(phone.locator(".prompt-field")).to_have_text(["What to change"])
     expect(phone.locator("[data-prompt=negative]")).to_have_count(0)
     hook(phone, "flow.check").click()
