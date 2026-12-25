@@ -39,6 +39,7 @@ def test_two_slot_fault_rounds(tmp_path: Path, ready: None, part: int) -> None: 
         play(tmp_path / str(seed), seed)
 
 
-@pytest.mark.skipif("TWO_SLOT_SEED" not in os.environ, reason="only to repeat one round")
-def test_one_round(tmp_path: Path, ready: None) -> None:  # noqa: F811
-    play(tmp_path / "round", int(os.environ["TWO_SLOT_SEED"]))
+if "TWO_SLOT_SEED" in os.environ:  # only to repeat one round
+
+    def test_one_round(tmp_path: Path, ready: None) -> None:  # noqa: F811
+        play(tmp_path / "round", int(os.environ["TWO_SLOT_SEED"]))
