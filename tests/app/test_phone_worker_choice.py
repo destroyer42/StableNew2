@@ -110,6 +110,8 @@ def stored(job) -> tuple[dict, dict]:
     """The stored job without its own id, and the part of its provenance that says where it runs."""
     text = json.dumps(job._normalized_record.to_dict(), default=str)
     rest = json.loads(text.replace(job.job_id, "ID"))
+    # Admission stamps the app's version on every phone job; the PC's record here never went through the compiler.
+    rest["provenance"].pop("app_version", None)
     metadata = rest["provenance"].pop("metadata")
     return rest, {key: metadata[key] for key in (CHOICE_KEY, CONSENT_KEY)}
 
