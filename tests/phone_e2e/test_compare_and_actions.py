@@ -153,7 +153,8 @@ def test_a_refused_keep_still_shows_as_refused_once_sent_for_rework(phone, gatew
         confirmed["record_id"], receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway)}
     )
     expect(phone.locator(".sheet h2")).to_have_text("Fix face: queued")
-    phone.keyboard.press("Escape")
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
+    expect(hook(phone, "triage.previous")).to_be_enabled()  # review moved on to the second item
     ready(phone)
     hook(phone, "triage.previous").click()
     ready(phone)
