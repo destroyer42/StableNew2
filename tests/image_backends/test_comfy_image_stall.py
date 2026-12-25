@@ -184,7 +184,7 @@ def test_a_picture_behind_another_programs_prompt_says_so_and_leaves_the_queue()
 
     assert "another program's prompt" in message and 450 <= comfy.now <= 465
     assert f"delete {PROMPT}" in comfy.calls and f"interrupt {PROMPT}" not in comfy.calls
-    words = "Test model: waiting for another program's job in ComfyUI ("
+    words = "waiting for another program's job in ComfyUI ("
     assert shown and all(status["stage_detail"].startswith(words) for status in shown)
     assert len(shown) < 60  # every ten seconds, not at every poll
     assert shown[-1]["job_id"] == "job-1" and shown[-1]["current_stage"] == "txt2img"

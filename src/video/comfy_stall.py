@@ -286,23 +286,20 @@ def clip_stall_watch(
 
 
 def picture_stall_watch(
-    full_limit_seconds: float, pipeline: Any, job_id: str | None, name: str
+    full_limit_seconds: float, pipeline: Any, job_id: str | None
 ) -> PromptStallWatch:
-    """The watch for a picture; a wait behind another program shows on the job's status line."""
+    """The watch for a picture; a wait behind another program shows on the job's status line, as for a clip."""
 
-    emit = getattr(pipeline, "_emit_status_update", None)
+    from types import SimpleNamespace
 
-    def say_behind(seconds: float) -> None:
-        if not callable(emit) or not job_id:
-            return
-        detail = f"{name}: {_BEHIND.label} ({int(seconds)}s)"
-        try:
-            emit({"job_id": job_id, "current_stage": "txt2img", "stage_detail": detail})
-        except Exception:  # noqa: BLE001 - observability must never abort the wait
-            logger.debug("Could not show the wait behind another program", exc_info=True)
+    from src.video.comfy_workflow_backend import ComfyWorkflowVideoBackend  # it imports this module
 
+    job: Any = SimpleNamespace(job_id=job_id, stage_name="txt2img")
+    report = ComfyWorkflowVideoBackend._liveness_reporter(pipeline, job)  # never raises when called
     return PromptStallWatch(
-        full_limit_seconds, most_of_limit=PICTURE_MOST_OF_LIMIT, say_behind=say_behind
+        full_limit_seconds,
+        most_of_limit=PICTURE_MOST_OF_LIMIT,
+        say_behind=None if report is None else lambda seconds: report(seconds, _BEHIND),
     )
 
 

@@ -1102,7 +1102,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         started = self._clock()
         limit = profile.resources.history_timeout_seconds
         deadline = started + limit
-        stall = picture_stall_watch(limit, pipeline, request.job_id, profile.display_name)
+        stall = picture_stall_watch(limit, pipeline, request.job_id)
 
         def fail_if_stuck(reason: str | None) -> None:
             if reason is not None:
