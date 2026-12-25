@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from src.assets.presence import prefer_present
 from src.learning.embedding_experiment import (
     STATUS_AMBIGUOUS,
     STATUS_COMPATIBLE,
@@ -158,21 +159,22 @@ def registry_resolver(family: str, registry: Any | None = None) -> AssetResolver
         if reg.webui_root is None:
             return EmbeddingAsset(name, STATUS_MISSING, reason="no local WebUI root is configured")
         snapshot = reg.cached_snapshot()
-        records = find_embedding_records(snapshot, name)
-        locations = [
-            location
-            for record in records
+        matches = [
+            (location, record)
+            for record in find_embedding_records(snapshot, name)
             for location in record.locations
             if location.kind is AssetKind.EMBEDDING
             and str(location.display_name).strip().casefold() == str(name).strip().casefold()
         ]
-        if not locations:
+        # The row of a file that was moved or deleted says nothing about a present one.
+        matches = prefer_present(matches, lambda item: (item[0].path,))
+        if not matches:
             return EmbeddingAsset(name, STATUS_MISSING, reason="not in the local asset registry")
-        if len(locations) > 1:
+        if len(matches) > 1:
             return EmbeddingAsset(
                 name, STATUS_AMBIGUOUS, reason="several files share this invocation name"
             )
-        location, record = locations[0], records[0]
+        location, record = matches[0]
         suffix = Path(location.path).suffix.lower()
         fresh = reg.verified_sha256(Path(location.path))
         if fresh is None or fresh != record.sha256:
