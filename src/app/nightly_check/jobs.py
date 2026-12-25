@@ -88,7 +88,7 @@ def image_record(
     negative: str = "",
     sampling: Mapping[str, Any] | None = None,
     face_pass: bool = False,
-    comfy: bool = False,
+    engine: str = "",
 ) -> Any:
     from src.app.batch_inbox.recipe_carried import FACE_PASS_SECTION
     from src.pipeline.cli_njr_builder import build_cli_njr
@@ -114,8 +114,8 @@ def image_record(
     }
     if face_pass:
         config["adetailer"] = dict(FACE_PASS_SECTION)
-    if comfy:
-        config["backend_options"] = {"image": {"backend_id": "comfyui"}}
+    if engine:  # named, so that "Automatic" cannot move the job off the engine it is here to prove
+        config["backend_options"] = {"image": {"backend_id": engine}}
     return build_cli_njr(
         prompt=prompt, config=config, batch_size=1, run_name=job_id, output_dir=str(out)
     )
@@ -154,7 +154,7 @@ def six_jobs(
                 negative=NEGATIVE,
                 sampling=_SDXL,
                 face_pass=True,
-                comfy=True,
+                engine="comfyui",
             )
 
         return build
@@ -162,7 +162,12 @@ def six_jobs(
     size = (1024, 1024)
     comfy = "SDXL on ComfyUI"
     return [
-        Step("forge", "SDXL on Forge", plain("sdxl_forge_model", sampling=_SDXL), size),
+        Step(
+            "forge",
+            "SDXL on Forge",
+            plain("sdxl_forge_model", sampling=_SDXL, engine="forge_webui"),
+            size,
+        ),
         Step("comfy", comfy, sdxl_comfy(True, True), size),
         Step(
             "comfy-no-lora",
@@ -180,13 +185,13 @@ def six_jobs(
             variant_of="comfy",
             part="embedding",
         ),
-        Step("klein", "Klein", plain("klein_model", negative=NEGATIVE), size),
+        Step("klein", "Klein", plain("klein_model", negative=NEGATIVE, engine="comfyui"), size),
         Step("zimage", "Z-Image", plain("zimage_model", prompt=SDXL_PROMPT, face_pass=True), size),
         Step("wan", "Wan clip", clip_record),
         Step(
             "forge-off",
             "ComfyUI with Forge off",
-            plain("sdxl_comfy_model", sampling=_SDXL, comfy=True),
+            plain("sdxl_comfy_model", sampling=_SDXL, engine="comfyui"),
             size,
             forge_off=True,
         ),

@@ -311,3 +311,25 @@ def test_the_checks_files_are_outside_the_output_root(tmp_path, monkeypatch) -> 
         SimpleNamespace(job_service=Queue()), folder=tmp_path / "state"
     )
     assert not check.output_root.is_relative_to(root.resolve())
+
+
+def test_each_job_names_the_engine_it_is_there_to_prove(tmp_path, monkeypatch) -> None:
+    """ "Automatic" would move SDXL to ComfyUI, and the Forge job would then prove nothing about Forge."""
+
+    monkeypatch.setattr(jobs, "image_record", lambda job_id, out, **options: options)
+    installed = jobs.Installed(
+        lambda: ["dream_xl", "klein-4b", "z_image"], lambda: ["detail"], lambda: ["style-xl"]
+    )
+    steps = jobs.six_jobs({}, installed, tmp_path, lambda job_id: None)
+    engines = {
+        item.key: item.build(item.key).get("engine", "") for item in steps if item.key != "wan"
+    }
+    assert engines == {
+        "forge": "forge_webui",
+        "comfy": "comfyui",
+        "comfy-no-lora": "comfyui",
+        "comfy-no-embedding": "comfyui",
+        "klein": "comfyui",
+        "zimage": "",
+        "forge-off": "comfyui",
+    }
