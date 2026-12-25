@@ -10,15 +10,31 @@ A set file may say two things that are read here and taken out before the set is
 * an item's ``"inputs": {"pose": "poses/1.png", "source": ...}``: every picture that went into making it. Each is
   shown as the item's ``reference`` or as one of its clips. Several go into one ``reference`` made by ``compose``.
 
-Two pictures of one item must differ visibly (see ``difference``), or the maker says why with ``--near-identical``.
+Two pictures or clips of one item must differ visibly (see ``difference``), or the maker says why with
+``--near-identical``.
+
+A new set also needs two written things (``require_written``), unless an app feature makes it by itself (``app_made``):
+
+* a pass rule, ``"win: what counts as a win; need: how many wins are needed; tie: what a tie means"``;
+* a pilot note, ``"opened: ITEM, ITEM; seen: what was seen"``: two finished items opened before the rest were made.
+
+A maker passes them as arguments, or writes ``{"pass_rule": ..., "pilot_note": ...}`` to ``<root>/<task_id>.rules.json``.
+They are kept in ``<rating folder>/rules/<task_id>.json`` for the session that scores the set, never in the set.
 """
 
 from __future__ import annotations
 
+import filecmp
+import json
+import re
+import subprocess
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from src.pipeline.video import resolve_ffmpeg_executable
+from src.utils.atomic_io import atomic_write_bytes
 from src.video.rating_prepared import prepared_sets
 from src.video.video_eval_rating_task import RatingSpecError, register_rating_task, validate_spec
 
@@ -29,6 +45,17 @@ FIXED = "fixed"
 VISIBLE_DIFFERENCE = 6.0
 _SQUARE = 32
 _PICTURES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
+_CLIPS = frozenset({".mp4", ".webm", ".mov", ".mkv", ".gif"})
+#: A clip is compared at two frames a second, at most this many, no wider than this.
+_CLIP_FRAMES = 120
+_CLIP_WIDTH = 480
+_PASS_RULE = ("win", "need", "tie")
+_PILOT_NOTE = ("opened", "seen")
+_HOW = {
+    "pass_rule": 'a pass rule, --pass-rule "win: what counts as a win; need: how many wins; tie: what a tie means"',
+    "pilot_note": 'a pilot note, --pilot-note "opened: ITEM, ITEM; seen: what you saw" '
+    "(open two finished items before the rest are made)",
+}
 
 
 def take_declarations(data: dict[str, Any], set_type: str = "") -> tuple[str, dict[str, Any]]:
@@ -93,14 +120,31 @@ def side_by_side(paths: list[Path]) -> Any:
     return out
 
 
-def difference(one: Path, other: Path) -> float | None:
-    """The mean difference (0-255) in the most different 32-pixel square; ``None`` if either is not a picture."""
+def _clip_frames(path: Path) -> list[Any] | None:
+    """Frames from the whole length of a clip, or ``None`` when it cannot be read (no FFmpeg, not a real clip)."""
 
+    ffmpeg = resolve_ffmpeg_executable()
+    if ffmpeg is None:
+        return None
+    with tempfile.TemporaryDirectory() as out:
+        command = [str(ffmpeg), "-v", "error", "-i", str(path), "-an", "-vf"]
+        command += [f"fps=2,scale='min(iw,{_CLIP_WIDTH})':-2", "-frames:v", str(_CLIP_FRAMES)]
+        try:
+            subprocess.run(
+                [*command, str(Path(out) / "%04d.png")],
+                check=True,
+                capture_output=True,
+                timeout=120,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        frames = [_pixels(frame) for frame in sorted(Path(out).glob("*.png"))]
+    return [frame for frame in frames if frame is not None] or None
+
+
+def _picture_difference(first: Any, second: Any) -> float:
     import numpy as np
 
-    first, second = _pixels(one), _pixels(other)
-    if first is None or second is None:
-        return None
     if first.size != second.size:
         return 255.0
     gap = np.abs(np.asarray(first, np.int16) - np.asarray(second, np.int16)).mean(axis=2)
@@ -111,6 +155,25 @@ def difference(one: Path, other: Path) -> float | None:
             for left in range(0, gap.shape[1], _SQUARE)
         )
     )
+
+
+def difference(one: Path, other: Path) -> float | None:
+    """The mean difference (0-255) in the most different 32-pixel square of two pictures, or of two clips at their
+    most different moment; ``None`` if it cannot be told."""
+
+    first, second = _pixels(one), _pixels(other)
+    if first is not None and second is not None:
+        return _picture_difference(first, second)
+    if not all(p.suffix.casefold() in _CLIPS and p.is_file() for p in (one, other)):
+        return None
+    if filecmp.cmp(one, other, shallow=False):
+        return 0.0
+    frames, others = _clip_frames(one), _clip_frames(other)
+    if frames is None or others is None:
+        return None
+    if abs(len(frames) - len(others)) > 1:
+        return 255.0
+    return max(map(_picture_difference, frames, others))
 
 
 def _require_inputs(item: dict[str, Any], used: dict[str, str], root: Path) -> None:
@@ -199,6 +262,55 @@ def require_context(data: dict[str, Any], no_prompt: str) -> None:
         raise RatingSpecError("; ".join(missing))
 
 
+def _parts(text: str, names: tuple[str, ...]) -> dict[str, str]:
+    """``"a: x; b: y"`` as ``{"a": "x", "b": "y"}``; only a named label ends a part, so a part may hold ``;``."""
+
+    pieces = re.split(rf"(?:^|;)\s*({'|'.join(names)})\s*:", text.strip(), flags=re.IGNORECASE)
+    return {
+        label.lower(): value.strip(" ;\n")
+        for label, value in zip(pieces[1::2], pieces[2::2], strict=True)
+    }
+
+
+def require_written(data: Mapping[str, Any], pass_rule: str, pilot_note: str) -> dict[str, str]:
+    """The pass rule and pilot note of a new set, from the arguments or its rules file; refused when short."""
+
+    path = Path(data["root"]) / f"{data['task_id']}.rules.json"
+    declared: Any = {}
+    if path.is_file():
+        try:
+            declared = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            declared = None
+        if not isinstance(declared, dict):
+            raise RatingSpecError(f"{path.name} is not a JSON object with pass_rule and pilot_note")
+    written = {
+        "pass_rule": str(pass_rule or declared.get("pass_rule") or "").strip(),
+        "pilot_note": str(pilot_note or declared.get("pilot_note") or "").strip(),
+    }
+    missing = [f"add {_HOW[name]}" for name, text in written.items() if not text]
+    if written["pass_rule"]:
+        rule = _parts(written["pass_rule"], _PASS_RULE)
+        short = [name for name in _PASS_RULE if not rule.get(name)]
+        if short:
+            missing.append(
+                f"the pass rule has no '{', '.join(short)}' part: add {_HOW['pass_rule']}"
+            )
+    if written["pilot_note"]:
+        note = _parts(written["pilot_note"], _PILOT_NOTE)
+        opened = {name.strip() for name in note.get("opened", "").split(",") if name.strip()}
+        if len(opened) != 2 or not note.get("seen"):
+            missing.append(
+                "the pilot note names two different items and says what was seen: "
+                f"add {_HOW['pilot_note']}"
+            )
+    if missing:
+        raise RatingSpecError(
+            f"{'; '.join(missing)}. Both can also go in {path.name} in the set's root folder"
+        )
+    return written
+
+
 def register_checked(
     data: dict[str, Any],
     folder: str | Path,
@@ -209,21 +321,34 @@ def register_checked(
     on_purpose: str = "",
     no_prompt: str = "",
     near_identical: str = "",
+    pass_rule: str = "",
+    pilot_note: str = "",
+    app_made: bool = False,
 ) -> Path:
     """Check ``data`` against every rule here, then register it. ``data`` gets the lines and loses the declarations."""
 
     set_type, inputs = take_declarations(data, set_type)
     _say_on_purpose(data, on_purpose)
+    written: dict[str, str] = {}
     # A set already prepared was checked when it was prepared and must still open.
     if data.get("task_id") not in {one.task_id for one in prepared_sets(folder)}:
         require_context(data, no_prompt)
-        validate_spec(dict(data))
+        spec = validate_spec(dict(data))
+        # So is one already registered; a question without pictures or clips has nothing to open first.
+        new = not (Path(folder) / f"{spec.task_id}.json").is_file()
+        if new and not app_made and any(item.get("clips") for item in data["items"]):
+            written = require_written(data, pass_rule, pilot_note)
         require_rules(data, set_type, inputs, near_identical)
-    return register_rating_task(data, folder, prepared=prepared, order=order)
+    path = register_rating_task(data, folder, prepared=prepared, order=order)
+    if written:
+        kept = Path(folder) / "rules" / path.name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_bytes(kept, json.dumps(written, indent=1).encode("utf-8"))
+    return path
 
 
 def alike_items(data: Mapping[str, Any]) -> dict[str, float]:
-    """``{item_id: difference}`` of the items whose two pictures show no visible difference."""
+    """``{item_id: difference}`` of the items whose two pictures or clips show no visible difference."""
 
     root = Path(data["root"])
     alike = {}
@@ -252,7 +377,7 @@ def require_rules(
         return
     if not near_identical.strip():
         raise RatingSpecError(
-            f"no visible difference between the two pictures of {', '.join(alike[:5])} "
+            f"no visible difference between the two pictures or clips of {', '.join(alike[:5])} "
             f"({len(alike)} item(s), under {VISIBLE_DIFFERENCE:g}/255): leave them out, or say why "
             'with --near-identical "WHY"'
         )
@@ -268,6 +393,7 @@ __all__ = [
     "register_checked",
     "require_context",
     "require_rules",
+    "require_written",
     "side_by_side",
     "take_declarations",
 ]

@@ -289,7 +289,9 @@ class FakeSession:
         }
         clip = self.tmp / "clips" / f"{job.key}.mp4"
         clip.parent.mkdir(exist_ok=True)
-        clip.write_bytes(job.key.split("__")[0].encode() + (b"-on" if job.arm.cache else b""))
+        # A blend sitting pairs two settings: their clips differ, or the set is refused as identical.
+        made = job.key if "blend" in job.key else job.key.split("__")[0]
+        clip.write_bytes(made.encode() + (b"-on" if job.arm.cache else b""))
         record["video"] = {"path": str(clip), "sha256": plan_mod.file_sha256(clip)}
         record.update(self.fail.get(job.key, {}))
         return record

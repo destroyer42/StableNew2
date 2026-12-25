@@ -52,6 +52,14 @@ def _lines(path: Path) -> list[dict[str, Any]]:
 # -- fixtures: one blind folder per adapter -----------------------------------------------------------------------
 
 
+WRITTEN = (
+    "--pass-rule",
+    "win: A; need: most; tie: neither",
+    "--pilot-note",
+    "opened: one, two; seen: both fine",
+)
+
+
 def _pairs(tmp_path: Path, *, swap: bool = False) -> tuple[Path, RatingSpec]:
     """Two pairs; ``swap`` flips which arm is clip A in the second pair."""
 
@@ -82,6 +90,7 @@ def _pairs(tmp_path: Path, *, swap: bool = False) -> tuple[Path, RatingSpec]:
                 "none",
                 "--no-prompt",
                 "made-up clips",
+                *WRITTEN,
             ]
         )
         == 0
@@ -169,6 +178,7 @@ def _scores(tmp_path: Path, *, bound: str | None = None) -> tuple[Path, RatingSp
                 "none",
                 "--no-prompt",
                 "made-up clips",
+                *WRITTEN,
             ]
         )
         == 0
