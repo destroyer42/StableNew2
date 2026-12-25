@@ -1536,8 +1536,8 @@ picture's.
 **One authority.** No new store. A lane without a decision is verdict `hold` on the ordinary decision record, with a
 `lane` and nothing that judges the item (no favourite, tags, reasons, note, pair or clip ratings: `invalid_record` at
 gateway 422 and PC). The PC writes one disposition row `review_disposition: hold` with the lane. It is not a Keep or
-Delete: no Immich upload, no Learning signal, no rating, file untouched. A later Keep, Delete or Favourite supersedes it.
-The lane index records it as held; a held item stays *waiting* (or *started* once a job runs from it) until decided.
+Delete: no Immich upload, Learning signal or rating, file untouched. A later Keep, Delete or Favourite supersedes it.
+A held item stays *waiting* (or *started* once a job runs from it) until decided.
 
 | Item | Choosing a lane sends | Effect |
 |---|---|---|
@@ -1549,6 +1549,7 @@ The lane index records it as held; a held item stays *waiting* (or *started* onc
 - A `hold` on a decided item is refused `already_decided` (gateway 409; the PC checks its own evidence).
 - Keep or Favourite leaves an item in its lane. In Rework the Immich upload waits until it leaves; Gallery sends it now.
 - A Favourite stays one when moved (`lanes` says `favorite: true`, only to a gateway listing `lane_hold`).
+- A later Keep leaves the star; only **Remove ★** (its button) or a Delete takes it off.
 - Delete takes it out of its lane. Each lane tap is its own record, so Undo takes back the last.
 
 **The phone** (only while the lists say `lane_hold`). Triage: the first thin line under the picture is the lanes of the item
@@ -1556,11 +1557,11 @@ on screen, its tools button (such as Fix ▸) first; the second is the decision 
 reasons, rescue, ×); picture size unchanged. A held item says "In *lane* · not decided"; run grids mark and count it ("N in
 lanes") and leave it out of **Delete this run**; batch Keep leaves lanes. Lanes view: a held item shows its lane's action,
 Delete, Favourite, Keep (no Mark done) and lane chips. **Lane ▾** on compare (result or group final) and per clip variant.
-A stage group takes the lane for its final and is not to review while the final is held; once the final is decided, the
+A stage group takes the lane for its final and is not to review while that is held; once it is decided, the
 others are to review again.
 
 **Desktop.** The Lanes list says "not decided"; moving keeps a held item undecided unless a decision has since arrived.
-Prompt ideas and decision rates do not count a hold as a verdict.
+Prompt ideas and decision rates do not count a hold.
 
 **Gateway.** A held item is not to review, is counted `held` in a run (only above zero), queues no upload and ages on the
 undecided retention clock (0: kept for ever).
@@ -1569,8 +1570,8 @@ undecided retention clock (0: kept for ever).
 `favorite`. The PC sends these only to a gateway with health feature `lane_hold`, and the phone shows free chips only then.
 Either side may deploy first.
 
-**Limits.** After the Undo window a held item cannot return to the to-review stream (move or decide it). A decided item's
-pressed chip follows this phone's own record first, so a desktop move can show late. Desktop Review Undo after deciding a
+**Limits.** After the Undo window a held item cannot return to the to-review stream. A decided item's
+pressed chip follows this phone's own record first, so a desktop move can show late. Desktop Undo after deciding a
 held item clears its lane with the decision. The staging seed publishes `lane_hold` and two held items.
 
 ### The Deleted lane (DELETE-OWN-LANE, first half)

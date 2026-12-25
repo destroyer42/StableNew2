@@ -13,10 +13,11 @@ import { forgetRatings, ratingChip, ratingsOf } from "../../core/clipchips.js";
 import { categoriesFor, derivesReason, hasSource, wireOf } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
+import { t } from "../../core/labels.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { laneOffered, laneText, membersFor, pickAlbum, reviewLists } from "../../core/lists.js";
 import { mediaElement, soundButtonFor } from "../../core/media.js";
-import { decideUndoably } from "../../core/outbox.js";
+import { UNSTAR, decideUndoably, starAfter, starred } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { currentTriage } from "../../core/store.js";
@@ -80,6 +81,7 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
     if (review) members = { ...members, clip_review: review };
     const given = { ...ratings };
     forgetRatings(item);
+    const kept = starAfter(item, verdict, favorite);
     const [held] = decideUndoably([[item, verdict, favorite, [], members]], BY);
     // A bad rating already says why a clip was deleted; with none the reasons are offered, and can be ignored. Either
     // way a Delete can be undone into "Make again" (the existing rescue), when the PC has that lane.
@@ -92,7 +94,7 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
     // A disposition that cannot run says why: the clip is kept in its lane all the same.
     const closed = lane && SHEETS.has(lane.id) && !slots.render("item.tools", { item, place: lane.id }).length;
     const unable = closed ? whyNot(true) || "this clip cannot be opened from here" : frame ? whyNot(false) : "";
-    const done = favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted";
+    const done = favorite === UNSTAR ? t("triage.done_unfavorite") : kept ? t("triage.done_favorite") : verdict === "keep" ? "Kept" : "Deleted";
     const where = lane ? ` · ${laneText(lists, lane, "clip")}` : frame ? " · Frame" : "";
     toast(`${done}${where}${unable ? `. Nothing to open: ${unable}` : ""}`);
     advance();
@@ -100,9 +102,10 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
     if (frame && !unable) frameSheet({ item, time: at });
   }
 
+  const star = starred(item);
   const choices = [
     hooked("triage.delete", button("Delete", "Delete", () => decide("delete", false), "delete")),
-    hooked("triage.favorite", button("★ Favorite", "Favorite", () => decide("keep", true), "favorite")),
+    hooked("triage.favorite", button(t(star ? "triage.unfavorite_button" : "triage.favorite_button"), t(star ? "triage.unfavorite" : "triage.favorite"), () => decide("keep", star ? UNSTAR : true), "favorite")),
     hooked("clipreview.keep", button("Keep", "Keep", () => decide("keep", false), "keep")),
   ];
   const allow = () => {

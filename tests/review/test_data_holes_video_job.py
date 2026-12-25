@@ -224,9 +224,38 @@ def test_a_clip_of_a_stopped_job_is_that_jobs_only_in_its_own_run_folder_and_by_
     elsewhere = _clip(tmp_path / "copies", f"wan_{JOB}.mp4")
     assert clip_decision_job(elsewhere, repository=repository) == ""
     assert clip_decision_job(_clip(run, "unnamed.mp4"), repository=repository) == ""
-    assert (
-        clip_source_job(run / f"wan_{JOB}.mp4", repository=repository) == ""
-    )  # backfill: as it was
+    assert clip_source_job(run / f"wan_{JOB}.mp4", repository=repository) == ""
+
+
+def test_the_backfill_links_a_stopped_jobs_clips_once(tmp_path, capsys):
+    (tmp_path / "state").mkdir()
+    repository = JobRepository(tmp_path / "state" / "jobs.sqlite3")
+    records = tmp_path / "data" / "learning" / "learning_records.jsonl"
+    records.parent.mkdir(parents=True)
+    writer = LearningRecordWriter(records)
+    _stopped_job(repository, JOB, tmp_path / "run")
+    _stopped_job(repository, OTHER, tmp_path / "second", JobStatus.CANCELLED)
+    repository.close()
+    kept = _clip(tmp_path / "run", f"wan_{JOB}.mp4")
+    archived = _clip(tmp_path / "second", f"wan_{OTHER}.mp4")
+    elsewhere = _clip(tmp_path / "copies", f"copy_{JOB}.mp4")
+    for path, verdict in ((kept, "retain"), (archived, "discard"), (elsewhere, "retain")):
+        _decide(writer, path, verdict, job_of_clip=lambda _p: "")
+    archived.unlink()  # the Delete moved it
+    before = records.read_bytes()
+
+    assert backfill(["--app-root", str(tmp_path)]) == 0
+    said = capsys.readouterr().out
+    assert "Provable now: 2." in said and f"Left unknown ({UNPROVEN}): 1." in said
+    assert records.read_bytes() == before
+
+    assert backfill(["--app-root", str(tmp_path), "--apply"]) == 0
+    once = records.read_bytes()
+    assert once.startswith(before) and "Appended 2 link rows." in capsys.readouterr().out
+    assert sorted(d.job_id for d in read_current_decisions(records)) == ["", JOB, OTHER]
+
+    assert backfill(["--app-root", str(tmp_path), "--apply"]) == 0
+    assert records.read_bytes() == once
 
 
 def test_the_pc_lane_move_records_a_stopped_jobs_id(tmp_path):

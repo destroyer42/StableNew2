@@ -14,7 +14,7 @@ import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { membersFor, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
-import { decideUndoably, queueDecision } from "../../core/outbox.js";
+import { UNSTAR, decideUndoably, queueDecision, starAfter, starred } from "../../core/outbox.js";
 import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, firstPage, isLast, key, needsReview, nextOfRun, reviewTotal, runCounts, setTriage } from "../../core/store.js";
@@ -110,10 +110,11 @@ export function renderItem() {
   const tags = reviewLists() ? null : tagRow();
   const action = (className, text, label, onclick, hook) =>
     el("button", { type: "button", class: className, text, "aria-label": label, onclick, hook });
+  const star = starred(item);
   const lanes = !tags && holdLists() ? el("div", { class: "laneline" }) : null;
   const choices = [
     action("delete", t("triage.delete"), t("triage.delete"), () => decide("delete", false), "triage.delete"),
-    action("favorite", t("triage.favorite_button"), t("triage.favorite"), () => decide("keep", true), "triage.favorite"),
+    action("favorite", t(star ? "triage.unfavorite_button" : "triage.favorite_button"), t(star ? "triage.unfavorite" : "triage.favorite"), () => decide("keep", star ? UNSTAR : true), "triage.favorite"),
     action("keep", t("triage.keep"), t("triage.keep"), () => decide("keep", false), "triage.keep"),
   ];
   const current = triage;
@@ -155,7 +156,7 @@ export function step(direction) {
   renderItem();
 }
 
-// ``reasons``: a Delete by one of the reasons beside the lanes (DELETE-OWN-LANE).
+// ``reasons``: a Delete by one of the reasons beside the lanes (DELETE-OWN-LANE). ``favorite``: true, false (a star stays) or UNSTAR.
 function decide(verdict, favorite, confirmed = false, reasons = []) {
   const triage = currentTriage();
   if (!triage || Date.now() < triage.lockedUntil) return;
@@ -175,10 +176,11 @@ function decide(verdict, favorite, confirmed = false, reasons = []) {
   const rated = ["keep", "delete"].includes(item.decision?.verdict);
   const suggest = lists && verdict === "delete" && !rated ? slots.ask("delete.suggest", { item }).flat() : [];
   const members = reasons.length ? membersFor(lists, { verdict, reasons }) : stays;
+  const star = starAfter(item, verdict, favorite);
   const [held] = decideUndoably([[item, verdict, favorite, tags, members]], "triage");
-  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest, reasons });
+  if (lists) showChips(item, verdict, star, held, lists, stays.lane, { suggest, reasons });
   buzz();
-  const done = t(favorite ? "triage.done_favorite" : verdict === "keep" ? "triage.done_keep" : "triage.done_delete");
+  const done = t(favorite === UNSTAR ? "triage.done_unfavorite" : star ? "triage.done_favorite" : verdict === "keep" ? "triage.done_keep" : "triage.done_delete");
   const waits = stays.lane ? waitsText(hold, stays.lane) : "";
   toast(waits ? `${done} · ${waits}` : done);
   advance();

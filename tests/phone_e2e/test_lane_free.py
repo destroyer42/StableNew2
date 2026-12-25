@@ -16,7 +16,17 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, hook, pair, ready, release_held, swipe, wait_for
+from tests.phone_e2e.harness import (
+    RUN,
+    decisions,
+    hook,
+    label,
+    pair,
+    ready,
+    release_held,
+    swipe,
+    wait_for,
+)
 from tests.phone_e2e.sizes import PHONE, SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes
@@ -357,6 +367,49 @@ def test_a_favorite_on_a_kept_item_keeps_why_it_was_kept(phone, gateway) -> None
 
     again = last_for(gateway, first, favorite=True)["decision"]
     assert again["reasons"] == [why], "the Keep before it said why; this one must not drop that"
+
+
+def newest_in(gateway, library_id: str, lane_id: str, after: str = "") -> dict[str, Any] | None:
+    """The newest decision sent for the item when it names the lane and is not the record ``after``."""
+
+    mine = [r for r in decisions(gateway.outbox()) if r["target"]["library_id"] == library_id]
+    if not mine or mine[-1]["record_id"] == after or said(mine[-1])[3] != lane_id:
+        return None
+    return mine[-1]
+
+
+def test_a_favorite_keeps_its_star_until_it_is_taken_off(phone, gateway) -> None:
+    review(phone, gateway, 2)
+    first = on_screen(phone)
+    favorite = hook(phone, "triage.favorite")
+    favorite.click()
+    ready(phone)
+    release_held(phone)
+    last_for(gateway, first, favorite=True)
+
+    # A lane, then Keep to move on: neither says anything about the star.
+    hook(phone, "triage.previous").click()
+    ready(phone)
+    lane_chip(phone, "Later").click()
+    expect(lane_chip(phone, "Later")).to_have_attribute("aria-pressed", "true")
+    release_held(phone)
+    moved = wait_for(lambda: newest_in(gateway, first, "inbox"), what="the lane")
+    assert said(moved) == (first, "keep", True, "inbox")
+    hook(phone, "triage.keep").click()
+    ready(phone)
+    release_held(phone)
+    kept = wait_for(
+        lambda: newest_in(gateway, first, "inbox", after=moved["record_id"]), what="the Keep"
+    )
+    assert said(kept) == (first, "keep", True, "inbox")
+
+    # The button of a favourite takes the star off, and says so.
+    hook(phone, "triage.previous").click()
+    ready(phone)
+    expect(favorite).to_have_text(label("triage.unfavorite_button"))
+    favorite.click()
+    release_held(phone)
+    assert said(last_for(gateway, first, favorite=False)) == (first, "keep", False, "inbox")
 
 
 def test_the_original_kept_in_a_compare_stays_in_its_lane(phone, gateway) -> None:
