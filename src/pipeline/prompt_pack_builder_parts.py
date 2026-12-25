@@ -50,7 +50,7 @@ def note_recipe_values(
     words = "global_positive_prompt"
     switch = (asked.get("pipeline") or {}).get("apply_global_positive_txt2img")
     if not composed and switch and asked.get(words) and kept.get(words) == "":
-        changes.append({"setting": words, "from": "set", "to": "", "cleared": True})
+        changes.append({"setting": "global_positive_left_out", "cleared": True})
 
 
 @dataclass
