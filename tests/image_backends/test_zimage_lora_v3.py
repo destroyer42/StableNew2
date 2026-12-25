@@ -143,7 +143,9 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
         (f"<lora:{FIRST}:0.8:0.8>", "adapter/embedding tokens"),
         (f"<lora:{FIRST}:-0.8>", "strength -0.8 is outside 0.4 to 1"),
         (f"<lyco:{FIRST}:0.8>", "adapter/embedding tokens"),
-        (f"<LoRA:{FIRST}:0.8>", "adapter/embedding tokens"),
+        (f"<LoRA:{FIRST}:0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
+        (f"< lora: {FIRST} :0.8>", f"LoRA '{FIRST}' must be written exactly as <lora:{FIRST}:0.8>"),
+        (f"<lora: {FIRST}:0.8>", f"LoRA '{FIRST}' must be written without spaces"),
         (f"{tag()} embedding:token", "adapter/embedding tokens"),
     ],
 )

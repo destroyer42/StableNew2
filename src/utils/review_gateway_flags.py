@@ -108,6 +108,7 @@ RECIPE_EXTRAS: Final = "recipe_extras"
 SETTING_SOURCES: Final = "setting_sources"
 STEP_CHOICES: Final = "step_choices"
 USE_PICTURE: Final = "use_picture"
+WORKER_CHOICE: Final = "worker_choice"
 
 #: Every flag above.
 ALL_FLAGS: Final = frozenset(
@@ -213,5 +214,6 @@ ALL_FLAGS: Final = frozenset(
         SETTING_SOURCES,
         STEP_CHOICES,
         USE_PICTURE,
+        WORKER_CHOICE,
     }
 )

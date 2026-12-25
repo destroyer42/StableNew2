@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.controller.runtime_state import CancellationError
+from src.pipeline.global_prompt_policy import img2img_global_negative_switch
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason
 from src.pipeline.runtime_admission import PipelineStageError, attach_runtime_warning
 from src.pipeline.stage_artifact_writer import unique_image_path
@@ -25,6 +26,15 @@ if TYPE_CHECKING:
 
 # The executor's logger name: log records and their filters stay as they were.
 logger = logging.getLogger("src.pipeline.executor")
+
+
+def _variation(config: dict[str, Any]) -> dict[str, Any]:
+    """The variation seed fields, or nothing: without a strength a variation seed does nothing."""
+
+    strength = config.get("subseed_strength")
+    if not strength:
+        return {}
+    return {"subseed": config.get("subseed", -1), "subseed_strength": strength}
 
 
 def run_img2img_stage(
@@ -119,9 +129,7 @@ def run_img2img_stage(
         patched_negative_prompt = patch_application.negative.patched
 
         # Optionally apply global negative safety terms based on stage flag
-        apply_global = (
-            (full_config or {}).get("pipeline", {}).get("apply_global_negative_img2img", True)
-        )
+        apply_global = img2img_global_negative_switch(full_config or config)
         global_terms, _ = self._global_prompt_terms(full_config or config, "global_negative_prompt")
         _, enhanced_negative, global_applied, global_terms = self._merge_stage_negative(
             patched_negative_prompt, apply_global, global_terms
@@ -157,6 +165,7 @@ def run_img2img_stage(
             "batch_size": 1,
             "n_iter": 1,
         }
+        payload.update(_variation(config))
 
         mask_image_path = config.get("mask_image_path") or config.get("mask_path")
         if mask_image_path:

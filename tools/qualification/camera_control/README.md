@@ -25,5 +25,6 @@ A pilot harness, not product work: it changes no default and adds no camera butt
 ## Use
 
 See the module docstring of `__main__.py`. Pause and close the app before `run`; run `--canary` first and read the
-estimate. The pass rule in `score` is CAM-343's: a move passes when right on both pictures, at least as right as words,
+estimate. `score` reads each wording of a move on its own under `wordings`; scoring an earlier sitting again adds it.
+The pass rule in `score` is CAM-343's: a move passes when right on both pictures, at least as right as words,
 and at most 0.5 below words overall; a tool passes when two of the four moves do.

@@ -445,8 +445,8 @@ def _add_policy(model: _Model) -> None:
             choices = ", ".join(_choice(option) for option in control.allowed)
             model.add("limits", Fact(f"{setting} must be one of {choices}", **shared))
     if policy.refusal:
-        model.add("works", Fact(policy.refusal, **shared, claims={"runs": "no"}))
-        model.add("limits", Fact(policy.refusal, **shared))
+        # N1: the old refusal sentence is no longer true, since Queue runs such a model with a warning.
+        model.add("works", Fact("Not tested here; it can be tried (Queue warns first)", **shared))
     elif policy.note:
         model.add("notes", Fact(policy.note, **shared))
 

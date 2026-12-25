@@ -1502,7 +1502,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 state[MOTION_INTENT_FIELD]["basis"]["prompt"] = (
                     "The prompt box was empty: the default was sent."
                 )
-        phrase = self.motion_intent_panel.phrase_var.get().strip()
+        phrase = read(self.motion_intent_panel.phrase_var.get())
         if for_submission and self._task in (TASK_ANIMATE, TASK_CONTINUE):
             # V1-1 (D3, D5): the visible motion phrase is part of the submitted prompt; the preset and the basis of
             # each choice travel as provenance only.

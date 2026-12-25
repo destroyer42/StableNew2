@@ -37,17 +37,12 @@ def _words(img2img: bool) -> dict[str, Any]:
 
 
 #: Entry -> the job settings that say "off" and "on".
-SWITCHED: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
-    "aesthetic": (
-        {"aesthetic": {"enabled": False}},
-        {"aesthetic": {"enabled": True, "mode": "prompt", "text": "dramatic lighting"}},
-    ),
-    "global_negative_img2img": (_words(True), _words(False)),
-    "variation_img2img": (
-        {"subseed": 99, "subseed_strength": 0.0},
-        {"subseed": 99, "subseed_strength": 0.4},
-    ),
-}
+_AESTHETIC: tuple[dict[str, Any], dict[str, Any]] = (
+    {"aesthetic": {"enabled": False}},
+    {"aesthetic": {"enabled": True, "mode": "prompt", "text": "dramatic lighting"}},
+)
+SWITCHED = {"aesthetic": _AESTHETIC, "aesthetic_img2img": _AESTHETIC}
+VARIATION = ({"subseed": 99, "subseed_strength": 0.0}, {"subseed": 99, "subseed_strength": 0.4})
 
 
 def _sent(
@@ -120,17 +115,23 @@ def test_the_engine_is_sent_the_same_request_with_the_setting_on_and_off(
     first = _sent(item.stage, off, tmp_path, monkeypatch)
 
     assert first["prompt"] == "a castle" and first["steps"] == 20
-    assert ("GLOBAL BAD" in first["negative_prompt"]) == ("global_negative_prompt" in off)
     assert _sent(item.stage, on, tmp_path, monkeypatch) == first
 
 
+@pytest.mark.parametrize(
+    ("stage", "settings"),
+    [
+        ("txt2img", VARIATION),
+        ("img2img", VARIATION),
+        ("img2img", (_words(True), _words(False))),
+    ],
+    ids=["variation", "variation_img2img", "global_negative_img2img"],
+)
 def test_the_comparison_sees_a_setting_the_engine_does_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    stage, settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    off, on = SWITCHED["variation_img2img"]
-    assert _sent("txt2img", on, tmp_path, monkeypatch) != _sent(
-        "txt2img", off, tmp_path, monkeypatch
-    )
+    off, on = settings
+    assert _sent(stage, on, tmp_path, monkeypatch) != _sent(stage, off, tmp_path, monkeypatch)
 
 
 def _record(engine: str, stage: str, config: dict[str, Any], enabled: bool = True) -> Any:
@@ -142,9 +143,12 @@ def _record(engine: str, stage: str, config: dict[str, Any], enabled: bool = Tru
 
 
 def test_a_setting_is_marked_only_for_the_engine_and_stage_that_ignore_it() -> None:
-    _off, on = SWITCHED["variation_img2img"]
+    _off, on = SWITCHED["aesthetic_img2img"]
 
-    assert unread_settings(_record("a1111_webui", "img2img", on)) == ("variation_img2img",)
-    assert unread_settings(_record("a1111_webui", "txt2img", on)) == ()
+    assert unread_settings(_record("a1111_webui", "img2img", on)) == ("aesthetic_img2img",)
+    assert unread_settings(_record("a1111_webui", "txt2img", on)) == ("aesthetic",)
+    assert unread_settings(_record("a1111_webui", "upscale", on)) == ()
+    assert unread_settings(_record("a1111_webui", "img2img", VARIATION[1])) == ()
+    assert unread_settings(_record("a1111_webui", "img2img", _words(False))) == ()
     assert unread_settings(_record("a1111_webui", "img2img", on, enabled=False)) == ()
     assert unread_settings(_record("comfyui", "img2img", on)) == ()

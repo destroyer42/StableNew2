@@ -12,7 +12,7 @@ import pytest
 
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.pipeline.njr_core_v26 import thaw_json
-from src.video.motion_intent import MOTION_INTENT_FIELD
+from src.video.motion_intent import MOTION_INTENT_FIELD, compose_prompt
 from src.video.motion_presets import preset_by_id
 from src.video.workflow_tasks import FIELD_LENGTH, TASKS
 from tests.helpers.make_video_313 import RECOMMENDED_ID, TI2V_ID, make_app, make_image, make_window
@@ -229,3 +229,16 @@ def test_pasted_sdxl_syntax_is_not_sent_to_the_video_model(env):
     # The box, and the form that is saved with the window, keep what was typed.
     assert tab.get_video_workflow_state()["prompt"] == pasted
     assert tab.prompt_text.get("1.0", "end").strip() == pasted
+
+
+def test_pasted_sdxl_syntax_in_the_motion_words_is_not_sent(env):
+    tab = env.tab
+    tab.prompt_text.delete("1.0", "end")
+    tab.prompt_text.insert("1.0", "a quiet street")
+    tab.motion_intent_panel.phrase_var.set("(she turns:1.3) <lora:style:0.8>")
+    drive(tab).refresh_composed()
+    sent = compose_prompt("a quiet street", "she turns")
+    assert tab.motion_intent_panel.composed_var.get() == f"Sends: {sent}"
+    state = tab.get_video_workflow_state(for_submission=True)
+    assert state["prompt"] == sent
+    assert state[MOTION_INTENT_FIELD]["motion_phrase"] == "she turns"

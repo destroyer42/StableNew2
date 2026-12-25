@@ -133,7 +133,11 @@ def register_sitting(spec_path: Path, rating_folder: Path | None = None) -> Path
 
 
 def score(sitting_dir: Path, keys_dir: Path) -> dict[str, Any]:
-    """Per arm and move: answered, ``yes`` counts and mean overall; then CAM-343's verdict for each camera tool."""
+    """Per arm and move: answered, ``yes`` counts and mean overall; then CAM-343's verdict for each camera tool.
+
+    ``wordings`` reads each of a move's three wordings on its own; ``cells`` still holds them together. It comes from the
+    sitting's key and answers, so scoring an earlier sitting again adds it.
+    """
 
     key = json.loads((keys_dir / "key.json").read_text(encoding="utf-8"))["key"]
     answers_file = sitting_dir / "answers" / f"{TASK_ID}.json"
@@ -143,24 +147,32 @@ def score(sitting_dir: Path, keys_dir: Path) -> dict[str, Any]:
         else []
     )
     cells: dict[str, dict[str, Any]] = {}
+    wordings: dict[str, dict[str, Any]] = {}
     for answer in answers:
         values, entry = answer.get("values", {}), key[answer["item_id"]]
         if not all(values.get(ident) for ident, _, _ in CRITERIA) or entry["speed"] != 1.0:
             continue
-        cell = cells.setdefault(
-            f"{entry['arm']}:{entry['move']}",
-            {"answered": 0, "asked_yes": 0, "person_yes": 0, "overall": 0.0},
-        )
-        cell["answered"] += 1
-        cell["asked_yes"] += values["asked"] == "yes"
-        cell["person_yes"] += values["person"] == "yes"
-        cell["overall"] += float(values["overall"])
-    for cell in cells.values():
+        name = f"{entry['arm']}:{entry['move']}"
+        _count(cells, name, values)
+        if wording := entry.get("wording", 0):
+            _count(wordings, f"{name}:{wording}", values)
+            text = plan_mod.WORDINGS[entry["move"]][wording - 1]
+            wordings[f"{name}:{wording}"]["text"] = text
+    for cell in (*cells.values(), *wordings.values()):
         cell["overall"] = round(cell["overall"] / cell["answered"], 2)
     return {
         "cells": cells,
+        "wordings": dict(sorted(wordings.items())),
         "tools": {arm: _verdict(cells, arm) for arm in (plan_mod.ARM_FUN, plan_mod.ARM_UNI3C)},
     }
+
+
+def _count(cells: dict[str, dict[str, Any]], name: str, values: Mapping[str, Any]) -> None:
+    cell = cells.setdefault(name, {"answered": 0, "asked_yes": 0, "person_yes": 0, "overall": 0.0})
+    cell["answered"] += 1
+    cell["asked_yes"] += values["asked"] == "yes"
+    cell["person_yes"] += values["person"] == "yes"
+    cell["overall"] += float(values["overall"])
 
 
 def _verdict(cells: Mapping[str, Mapping[str, Any]], arm: str) -> dict[str, Any]:

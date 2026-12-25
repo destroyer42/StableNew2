@@ -165,13 +165,16 @@ def test_forge_path_leaves_other_checkpoints_and_unregistered_ones_alone(resolve
     backend.sdxl_family_lookup = Mock(
         return_value=CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SD1, ())
     )
-    backend._validate_request(
-        _request(_tags(("sd15_old", 5.0)))
-    )  # an SD1.5 checkpoint: not this rule
+    # A weight and a LoRA the SDXL rule refuses: a refusal raises.
+    prompt = _tags(("sd15_old", 5.0))
+    assert backend._enforce_sdxl_loras(prompt, "old.safetensors") is None  # SD1.5: not this rule
+    backend.sdxl_family_lookup.assert_called()
     backend.sdxl_family_lookup = Mock(return_value=None)
-    backend._enforce_sdxl_loras(
-        _tags(("sd15_old", 5.0)), "a.safetensors"
-    )  # family unknown: runs as today
+    assert backend._enforce_sdxl_loras(prompt, "a.safetensors") is None  # unknown: runs as today
+    backend.sdxl_family_lookup.assert_called()
+    backend.sdxl_family_lookup = SDXL_LOOKUP
+    with pytest.raises(SdxlLoraError):  # the same prompt on an SDXL checkpoint
+        backend._enforce_sdxl_loras(prompt, "juggernaut.safetensors")
 
 
 def _plan(prompt: str, resolver, model: str = "juggernaut.safetensors"):

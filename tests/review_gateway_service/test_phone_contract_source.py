@@ -58,7 +58,9 @@ def copied(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def declare(root: Path, feature: dict, name: str = "wave_flag") -> None:
+def declare(root: Path, feature: dict, name: str = "zz_wave_flag") -> None:
+    """Add one source file; the names of a new file go last in file-name order, so this one sorts after them all."""
+
     path = root / tool.SOURCE / "features" / f"{name}.json"
     path.write_text(json.dumps(feature), encoding="utf-8")
 

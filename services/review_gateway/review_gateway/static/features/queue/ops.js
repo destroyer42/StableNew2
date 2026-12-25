@@ -8,6 +8,8 @@
 // number of jobs) is always shown first.
 // FARM-6A: a Mac job's release is always shown first. ``then`` is the op of its second question (the PC cannot read the
 // job's record): the first sheet leads to it and confirms nothing itself.
+// FARM-PHONE-WORKER-CHOICE: ``mac`` ({unreadable}) is a job on the Mac. Its Cancel cannot stop it, so that sheet offers what
+// this phone can do instead: Check again, and the release.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -86,8 +88,8 @@ const refusal = (answer, table = null) =>
   (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-// run: {op, then, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
-export async function run({ op, then, job, batch, alive, asking, settled }) {
+// run: {op, then, mac, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
+export async function run({ op, then, mac, job, batch, alive, asking, settled }) {
   const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
   const deciding = Object.hasOwn(REFUSED_DECIDE, op);
   const releasing = op.startsWith("mac_release");
@@ -148,11 +150,28 @@ export async function run({ op, then, job, batch, alive, asking, settled }) {
         return confirm(recordId, summary, stops);
       },
     });
+    const instead = (text, next, hook, second) =>
+      el("button", {
+        type: "button",
+        text,
+        hook,
+        onclick: () => {
+          closeSheet();
+          asking();
+          return run({ op: next, then: second, job, alive, asking, settled });
+        },
+      });
+    const onMac = mac && op === "cancel" && stops;
     sheet(
       ...summaryView(summary),
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: stops ? "Keep it running" : "Back", onclick: closeSheet, hook: deciding ? "queue.batch-back" : undefined }),
-        go,
+        ...(onMac
+          ? [
+              instead("Check again", "mac_check", "queue.mac-cancel-check"),
+              instead("I checked the Mac: release this job", "mac_release", "queue.mac-cancel-release", mac.unreadable ? "mac_release_unreadable" : undefined),
+            ]
+          : [go]),
       ]),
     );
     settled(); // the owner may close the sheet, which does nothing on the PC
