@@ -1,4 +1,4 @@
-"""Write a fresh Z-Image job's LoRA names the way Forge finds them, as the SDXL match already allows.
+"""Write a fresh job's LoRA names the way its engine finds them. Only Z-Image needs it today.
 
 ``<LoRA: my_file :0.8>`` used to refuse the job: Forge takes a LoRA only by its exact file name in a plain tag and leaves
 any other spelling out of the picture without a word. Work being compiled gets the exact name in its prompt and in its
@@ -15,7 +15,7 @@ from src.image_backends.forge_zimage_lora import spell_zimage_lora_name, spell_z
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, WorkloadKind
 
 
-def zimage_lora_name_parts(record: NormalizedJobRecord) -> dict[str, Any]:
+def exact_lora_name_parts(record: NormalizedJobRecord) -> dict[str, Any]:
     """The parts of ``record`` that change when its LoRA names are written exactly; empty for any other job.
 
     The compiler puts them into the record: it alone assembles one.
@@ -49,4 +49,4 @@ def zimage_lora_name_parts(record: NormalizedJobRecord) -> dict[str, Any]:
     }
 
 
-__all__ = ["zimage_lora_name_parts"]
+__all__ = ["exact_lora_name_parts"]

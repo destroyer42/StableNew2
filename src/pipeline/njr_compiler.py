@@ -44,6 +44,7 @@ from src.pipeline.adetailer_localized import (
 )
 from src.pipeline.adetailer_profiles import compile_adetailer
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
+from src.pipeline.exact_lora_names import exact_lora_name_parts
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.few_step_face_pass import FOLLOW_METADATA_KEY, follow_few_step_base
 from src.pipeline.image_engine_choice import (
@@ -72,7 +73,6 @@ from src.pipeline.njr_core_v26 import Workload, thaw_json
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.retired_execution import require_no_retired_execution
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, apply_sampling_lock
-from src.pipeline.zimage_lora_names import zimage_lora_name_parts
 from src.utils.app_version import app_version
 
 
@@ -562,7 +562,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
     else:
-        record = replace(record, **zimage_lora_name_parts(record))
+        record = replace(record, **exact_lora_name_parts(record))
     record = _with_sampling_lock(record, draft.requested_config)
     record = _with_few_step_face_pass(record)
     if draft.engine_unnamed:
