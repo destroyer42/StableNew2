@@ -170,6 +170,7 @@ _SECTION_OF_FOLDER = {
     "movie_clips": "video",
     "svd": "video",
     "animatediff": "video",
+    "phone_uploads": "phone",  # ``phone_control.file_upload.FOLDER``
 }
 
 
@@ -182,6 +183,15 @@ def source_of(rel_path: str, kind: str) -> str:
     section = _SECTION_OF_FOLDER.get(folder, "other")
     if kind == "video" and section != "learning":
         return "video"
+    return section
+
+
+def _section_for(rel_path: str, kind: str, features: frozenset[str]) -> str:
+    """``source_of`` in words this gateway knows: one without the phone's section keeps those under "other"."""
+
+    section = source_of(rel_path, kind)
+    if section == "phone" and gateway_flags.ITEM_SOURCE_PHONE not in features:
+        return "other"
     return section
 
 
@@ -556,7 +566,10 @@ class GatewayPublisher:
             earlier = earlier_members(facts, self.root, self._ledger.published)
             if earlier and gateway_flags.ITEM_SOURCE in client.features:
                 client.label_items(
-                    [(library_id, source_of(rel, "video")) for library_id, rel, _body in earlier],
+                    [
+                        (library_id, _section_for(rel, "video", client.features))
+                        for library_id, rel, _body in earlier
+                    ],
                     clip_groups={library_id: body for library_id, _rel, body in earlier},
                 )
         except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
@@ -878,30 +891,45 @@ class GatewayPublisher:
             self._ledger.set_meta({_SWEEP_CURSOR: str(cursor)})
 
     def label_published(self, client: GatewayClient, cancel: Event) -> None:
-        """Once per ledger: tell the gateway the sections of items published before it kept them. Resumes like
-        ``withdraw_unpublishable``."""
+        """Once per ledger: tell the gateway the sections of items published before it kept them, and once more the
+        ones a phone sent, when it has a section for those. Resumes like ``withdraw_unpublishable``."""
 
-        if gateway_flags.ITEM_SOURCE not in client.features:
+        features = client.features
+        if gateway_flags.ITEM_SOURCE not in features:
             return
-        if self._ledger.get_meta("sections_labelled") == "done":
+        self._label_sections(client, cancel, "sections_labelled", "sections_label_cursor", "")
+        if gateway_flags.ITEM_SOURCE_PHONE in features:
+            self._label_sections(
+                client, cancel, "phone_section_labelled", "phone_section_label_cursor", "phone"
+            )
+
+    def _label_sections(
+        self, client: GatewayClient, cancel: Event, done: str, at: str, only: str
+    ) -> None:
+        if self._ledger.get_meta(done) == "done":
             return
-        cursor = int(self._ledger.get_meta("sections_label_cursor") or 0)
+        cursor = int(self._ledger.get_meta(at) or 0)
         for _ in range(WITHDRAW_PAGES):
             if cancel.is_set():
                 return
             rows = self._ledger.published_after(cursor, WITHDRAW_PAGE)
             if not rows:
-                self._ledger.set_meta({"sections_labelled": "done"})
+                self._ledger.set_meta({done: "done"})
                 return
             named = [
-                (str(row["library_id"]), source_of(str(row["rel_path"]), str(row["kind"])))
+                (
+                    str(row["library_id"]),
+                    _section_for(str(row["rel_path"]), str(row["kind"]), client.features),
+                )
                 for row in rows
             ]
-            if not client.label_items(named):
+            if only:
+                named = [entry for entry in named if entry[1] == only]
+            if named and not client.label_items(named):
                 log.info("Review gateway did not accept the sections of earlier items")
                 return
             cursor = int(rows[-1]["rowid"])
-            self._ledger.set_meta({"sections_label_cursor": str(cursor)})
+            self._ledger.set_meta({at: str(cursor)})
 
     def label_stage_groups(self, client: GatewayClient, cancel: Event) -> None:
         """REVIEW-LANES: once per ledger, tell the gateway the stage groups of images published before manifests
@@ -936,7 +964,7 @@ class GatewayPublisher:
                     continue
                 library_id = str(row["library_id"])
                 self._ledger.set_stage_member(library_id, facts.member)
-                named.append((library_id, source_of(rel_path, kind)))
+                named.append((library_id, _section_for(rel_path, kind, features)))
                 groups[library_id] = facts.member.manifest()
             if named and not client.label_items(named, groups):
                 log.info("Review gateway did not accept the stage groups of earlier items")
@@ -1303,7 +1331,7 @@ class GatewayPublisher:
                 parent=ItemRef(*parent)
                 if parent and gateway_flags.ITEM_PARENT in client.features
                 else None,
-                source=source_of(item.path, item.kind)
+                source=_section_for(item.path, item.kind, client.features)
                 if gateway_flags.ITEM_SOURCE in client.features
                 else "",
                 made_from=made_from,

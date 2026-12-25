@@ -1027,6 +1027,12 @@ class ReviewGatewaySync:
             and receipt.get("detail") in CLIP_REFUSALS
         ):
             receipt = {**receipt, "detail": "provenance_unverified"}
+        result = (receipt or {}).get("result") or {}
+        if (
+            result.get("code") == "video_hdr"
+            and gateway_flags.UPLOAD_REFUSAL_HDR not in self._gateway_features
+        ):
+            receipt = {**receipt, "result": {**result, "code": "video_unsupported"}}
         if receipt and QUEUE_BATCH_FEATURE not in self._gateway_features:
             receipt = _without_batch_id(receipt)
         if receipt and ASSIST_READY_FEATURE not in self._gateway_features:

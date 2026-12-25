@@ -95,6 +95,52 @@ def test_metadata_is_gone_and_orientation_is_applied(tmp_path: Path) -> None:
     assert SECRET.encode() not in clean.path.read_bytes()
 
 
+def display_p3_profile() -> bytes:
+    """A minimal Display P3 matrix profile (ICC v2, D50-adapted colorants, gamma 2.2)."""
+
+    def xyz(x: float, y: float, z: float) -> bytes:
+        return b"XYZ " + bytes(4) + struct.pack(">3i", *(round(v * 65536) for v in (x, y, z)))
+
+    curve = b"curv" + bytes(4) + struct.pack(">IH", 1, round(2.2 * 256))
+    name = b"Display P3\0"
+    description = b"desc" + bytes(4) + struct.pack(">I", len(name)) + name + bytes(78)
+    tags = [
+        (b"desc", description),
+        (b"cprt", b"text" + bytes(4) + b"none\0"),
+        (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
+        (b"rXYZ", xyz(0.51512, 0.24120, -0.00105)),
+        (b"gXYZ", xyz(0.29198, 0.69225, 0.04189)),
+        (b"bXYZ", xyz(0.15710, 0.06657, 0.78407)),
+        (b"rTRC", curve),
+        (b"gTRC", curve),
+        (b"bTRC", curve),
+    ]
+    offset, table, body = 128 + 4 + 12 * len(tags), b"", b""
+    for tag, value in tags:
+        table += tag + struct.pack(">II", offset + len(body), len(value))
+        body += value + bytes(-len(value) % 4)
+    header = bytearray(128)
+    header[0:4] = struct.pack(">I", offset + len(body))
+    header[8:12] = struct.pack(">I", 0x02100000)
+    header[12:24] = b"mntrRGB XYZ "
+    header[36:40] = b"acsp"
+    header[68:80] = struct.pack(">3i", round(0.9642 * 65536), 65536, round(0.8249 * 65536))
+    return bytes(header) + struct.pack(">I", len(tags)) + table + body
+
+
+@pytest.mark.parametrize(("kind", "media_type"), [("PNG", "image/png"), ("JPEG", "image/jpeg")])
+def test_a_display_p3_picture_becomes_srgb(kind: str, media_type: str, tmp_path: Path) -> None:
+    out = io.BytesIO()
+    image = Image.new("RGB", (320, 256), (200, 80, 60))
+    image.save(out, kind, icc_profile=display_p3_profile(), quality=100)
+    clean = start(out.getvalue(), tmp_path / "a.png", media_type)
+    with Image.open(clean.path) as new:
+        red, green, blue = new.getpixel((100, 100))
+        assert "icc_profile" not in new.info
+    # The same colour in sRGB numbers is about (218, 67, 47); dropping the profile would leave (200, 80, 60).
+    assert red > 210 and green < 74 and blue < 55
+
+
 def test_bytes_after_the_picture_are_dropped(tmp_path: Path) -> None:
     clean = start(
         picture("JPEG") + picture("JPEG") + SECRET.encode(), tmp_path / "a.png", "image/jpeg"
@@ -449,6 +495,16 @@ def test_video_bombs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(media, "VIDEO_RESULT_BYTES", 20_000)
     noisy = make(tmp_path, *moving("640x480"), *X264)
     assert refusal(noisy, "mask_video", "video/mp4", tmp_path / "a") == "result_too_large"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("transfer", ["smpte2084", "arib-std-b67"])
+def test_an_hdr_clip_is_refused(transfer: str, tmp_path: Path) -> None:
+    # The tags go on the frames: given as output options alone, ProRes writes "unknown".
+    tags = f"setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc"
+    steps = ("-vf", f"{tags},format=yuv422p10le", "-c:v", "prores_ks")
+    data = make(tmp_path, *moving(), *steps, name="a.mov")
+    assert refusal(data, "drag_video", "video/quicktime", tmp_path / "a") == "video_hdr"
 
 
 @needs_ffmpeg

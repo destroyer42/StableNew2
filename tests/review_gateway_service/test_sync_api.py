@@ -319,6 +319,8 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "pack_words",
             "paint_part",
             "pc_runs",
+            "item_source_phone",
+            "upload_refusal_hdr",
             "phone_upload",
             "picture_loras",
             "push_switch",

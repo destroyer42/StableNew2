@@ -90,6 +90,8 @@ PACK_WORDS: Final = "pack_words"
 PAINT_PART: Final = "paint_part"
 PC_RUNS: Final = "pc_runs"
 PHONE_UPLOAD: Final = "phone_upload"
+ITEM_SOURCE_PHONE: Final = "item_source_phone"
+UPLOAD_REFUSAL_HDR: Final = "upload_refusal_hdr"
 PICTURE_LORAS: Final = "picture_loras"
 PUSH_SWITCH: Final = "push_switch"
 QUEUE_INBOX_DECIDE: Final = "queue_inbox_decide"
@@ -190,6 +192,8 @@ ALL_FLAGS: Final = frozenset(
         PAINT_PART,
         PC_RUNS,
         PHONE_UPLOAD,
+        ITEM_SOURCE_PHONE,
+        UPLOAD_REFUSAL_HDR,
         PICTURE_LORAS,
         PUSH_SWITCH,
         QUEUE_INBOX_DECIDE,

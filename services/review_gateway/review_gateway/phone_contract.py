@@ -250,6 +250,8 @@ FEATURES = (
     "paint_part",
     "pc_runs",
     "phone_upload",
+    "item_source_phone",
+    "upload_refusal_hdr",
     "picture_loras",
     "push_switch",
     "queue_inbox_decide",

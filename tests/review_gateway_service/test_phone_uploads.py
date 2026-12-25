@@ -537,6 +537,25 @@ def test_the_pc_reads_only_finished_uploads(up) -> None:
     assert up.sync.get("/sync/v1/uploads/not-an-id").status_code == 404
 
 
+def test_a_file_removed_after_the_lookup_is_a_plain_404(up, monkeypatch) -> None:
+    """A cancel can remove the file between finding it and answering (UPLOAD-CANCEL-FLAKE)."""
+
+    from review_gateway.upload_store import UploadStore
+
+    upload_id, _done = complete(up)
+    found = UploadStore.for_pc
+
+    def cancelled_meanwhile(store, asked):
+        path = found(store, asked)
+        path.unlink()
+        return path
+
+    monkeypatch.setattr(UploadStore, "for_pc", cancelled_meanwhile)
+    answer = up.sync.get(f"/sync/v1/uploads/{upload_id}")
+    assert answer.status_code == 404
+    assert answer.json()["error"] == "not_found"
+
+
 def test_nothing_from_the_phone_reaches_a_log(up, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     declare(up, png(), name="holiday.png")
