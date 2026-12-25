@@ -8,6 +8,7 @@ import { motionTools } from "./motion.js";
 export default {
   id: "motion",
   order: 83, // after Recipes (72), before AI help (87)
+  serves: ["form.tools@item", "form.tools@batch"],
   start({ slots }) {
     const tools = (context) => (canQueue() ? motionTools(context) : null);
     slots.contribute("form.tools", tools);

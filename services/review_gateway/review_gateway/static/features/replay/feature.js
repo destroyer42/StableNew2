@@ -26,6 +26,7 @@ async function sync() {
 export default {
   id: "replay",
   order: 46, // after Edit prompt (45): the same sheet
+  serves: ["item.tools@rework"],
   start({ bus, slots }) {
     slots.contribute("item.tools", ({ item, place }) => button(bus, item, place));
     slots.contribute("home.prepare", () => void sync());

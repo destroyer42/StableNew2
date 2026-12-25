@@ -9,6 +9,7 @@ import { renderStageGroup } from "./stage.js";
 export default {
   id: "compare",
   order: 30,
+  shows: ["item.tools@whole"],
   start({ slots }) {
     slots.contribute("item.view", (context) => {
       if (isStageGroup(context.item)) {

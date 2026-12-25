@@ -74,6 +74,10 @@ const card = () => ({
 export default {
   id: "clips",
   order: 65,
+  serves: ["item.tools@continue", "item.tools@again", "item.tools@whole"],
+  shows: ["item.tools@whole", "form.tools@item", "form.tools@batch"],
+  // Make clips and Continue on a selection open the sheet for many: no single item, so none of its tools.
+  via: { "select.actions": ["form.tools@batch", "clip.engine"] },
   routes: [{ pattern: "#/create/clip", tab: "create", render: (params, view) => showClipLab(view), back: () => "#/create" }],
   start({ bus, slots: hooks }) {
     hooks.contribute("create.cards", card);

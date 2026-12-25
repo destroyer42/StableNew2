@@ -7,6 +7,7 @@ import { assistTools } from "./assist.js";
 export default {
   id: "assist",
   order: 87, // after the other form.tools contributors (Recipes comes first under a form)
+  serves: ["form.tools@item"],
   start({ slots }) {
     slots.contribute("form.tools", (context) => (canQueue() ? assistTools(context) : null));
   },

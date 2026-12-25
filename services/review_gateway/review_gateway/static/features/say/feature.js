@@ -12,6 +12,7 @@ async function sync() {
 export default {
   id: "say",
   order: 88,
+  serves: ["item.tools@rework", "item.tools@clip", "item.tools@continue", "item.tools@again", "item.tools@storyboard", "form.tools@item"],
   start({ bus, slots: hooks }) {
     hooks.contribute("item.tools", sayButton);
     hooks.contribute("form.tools", fillForm);
