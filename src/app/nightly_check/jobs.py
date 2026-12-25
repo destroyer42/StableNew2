@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from typing import Any
@@ -116,8 +116,9 @@ def image_record(
         config["adetailer"] = dict(FACE_PASS_SECTION)
     if comfy:
         config["backend_options"] = {"image": {"backend_id": "comfyui"}}
-    record = build_cli_njr(prompt=prompt, config=config, batch_size=1, run_name=job_id)
-    return replace(record, output_plan=replace(record.output_plan, base_output_dir=str(out)))
+    return build_cli_njr(
+        prompt=prompt, config=config, batch_size=1, run_name=job_id, output_dir=str(out)
+    )
 
 
 def six_jobs(
@@ -198,6 +199,7 @@ def wan_clip_record(job_id: str, builder: Any, out: Path, names: Mapping[str, st
     from PIL import Image, ImageDraw
 
     from src.app.batch_inbox.planning import video_form
+    from src.pipeline.njr_compiler import NjrDerivation, derive_njr
     from src.video import wan_helper_loras as helpers
 
     offered = list(helpers.all_helpers())
@@ -234,4 +236,4 @@ def wan_clip_record(job_id: str, builder: Any, out: Path, names: Mapping[str, st
         built = builder.build_job(short, builder.freeze_inputs(source, short))
     except ValueError:  # this workflow version has its own fixed lengths
         built = builder.build_job(form, builder.freeze_inputs(source, form))
-    return replace(built.njr, job_id=job_id)
+    return derive_njr(built.njr, NjrDerivation(job_id=job_id))

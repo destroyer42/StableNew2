@@ -89,6 +89,7 @@ def build_cli_njr(
     config: dict[str, object],
     batch_size: int,
     run_name: str | None = None,
+    output_dir: str | None = None,
 ) -> NormalizedJobRecord:
     full_config, adetailer_decision = compile_adetailer(
         apply_model_compile_policy(deepcopy(config)), prompt
@@ -142,7 +143,7 @@ def build_cli_njr(
             ),
         ),
         stages=tuple(stage_chain),
-        output_plan=OutputPlan(),
+        output_plan=OutputPlan(base_output_dir=output_dir) if output_dir else OutputPlan(),
         provenance=NJRProvenance(
             seed=int(txt2img.get("seed", -1) or -1),
             metadata={

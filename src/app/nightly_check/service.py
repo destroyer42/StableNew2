@@ -63,6 +63,7 @@ class NightlyCheck:
         self.enabled = enabled
         self._forge_off = forge_off
         self._restore_forge: Callable[[], None] | None = None
+        self._forge_off_job = ""  # the job this process switched Forge off for
         self._clock = clock
         self._lock = threading.Lock()
 
@@ -110,6 +111,15 @@ class NightlyCheck:
         try:
             if self._jobs.history_store.get_setting("queue_paused", False):
                 return False
+        except _QUEUE_ERRORS:
+            logger.warning("The nightly check could not read the queue", exc_info=True)
+            return False
+        return self._idle()
+
+    def _idle(self) -> bool:
+        """Whether nothing waits or runs."""
+
+        try:
             queue = self._jobs.queue
             if queue.is_dispatch_fenced():
                 return False
@@ -148,6 +158,9 @@ class NightlyCheck:
                     self._finish(state, run, steps, stop)
                 return
             self._judge(run, steps[index], job_id, entry)
+            if steps[index].forge_off and self._forge_off and self._forge_off_job != job_id:
+                # A restart starts Forge again, so a job that waited through one proves nothing.
+                self._note(run, steps[index], "the app restarted, so Forge off was not proven")
             run["job"], run["next"] = "", index + 1
             self._bring_forge_back()
             self._save(state)
@@ -164,7 +177,10 @@ class NightlyCheck:
         try:
             record = step.build(job_id)
             if step.forge_off and self._forge_off is not None:
+                if not self._free():
+                    return  # a job arrived while ours was made; it keeps its Forge
                 self._restore_forge = self._forge_off()
+                self._forge_off_job = job_id
             run["job"] = job_id
             self._save(state)  # before admission: a restart looks the job up, never queues it twice
             self._jobs.submit_njrs([record], SubmissionPolicy(priority=JobPriority.LOW))
@@ -190,7 +206,8 @@ class NightlyCheck:
 
     def _bring_forge_back(self) -> None:
         restore, self._restore_forge = self._restore_forge, None
-        if restore is not None:
+        # With work in the queue Forge is left off: the queue's handoff starts it for a job that needs it.
+        if restore is not None and self._idle():
             try:
                 restore()
             except _JOB_ERRORS:

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from src.app.nightly_check.jobs import Installed, Step, six_jobs, wan_clip_record
+from src.app.nightly_check.jobs import Installed, Missing, Step, six_jobs, wan_clip_record
 from src.app.nightly_check.service import SETTING_KEY, NightlyCheck
 
 logger = logging.getLogger(__name__)
@@ -134,18 +134,31 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
         outputs_of=outputs_of,
         version=version,
         enabled=enabled,
-        forge_off=_forge_off,
+        forge_off=forge_off,
     )
 
 
-def _forge_off() -> Callable[[], None]:
-    """Stop the managed Forge if it runs, and return what starts it again."""
+def forge_off(manager: Any | None = None) -> Callable[[], None]:
+    """Stop the managed Forge if it runs, and return what starts it again.
 
-    from src.api.webui_process_manager import get_global_webui_process_manager
+    A planned stop through the process manager, the one the app makes itself for a ComfyUI job: the status reads
+    "stopped", nothing restarts or holds, and the queue's runtime handoff starts Forge for a job that needs it. A
+    Forge that handoff could not start again (not ours, or autostart off) is left running and the job is not run.
+    """
 
-    manager = get_global_webui_process_manager()
+    if manager is None:
+        from src.api.webui_process_manager import get_global_webui_process_manager
+
+        manager = get_global_webui_process_manager()
     if manager is None or not manager.is_running():
         return lambda: None
+    if not manager.owns_process:
+        raise Missing("Forge was not started by the app, so it was left on")
+    if not getattr(manager, "autostart_enabled", False):
+        raise Missing("Forge is set not to start by itself, so it was left on")
+    facts = getattr(manager, "display_facts", None)
+    if facts is not None:
+        facts.note_planned_stop("nightly_check")
     manager.stop_webui()
 
     def restore() -> None:

@@ -9,9 +9,18 @@ from typing import Any
 
 import pytest
 
-from src.app.nightly_check import jobs
+from src.api.webui_display_facts import WebUIDisplayFacts
+from src.app.nightly_check import compose, jobs
 from src.app.nightly_check.service import NightlyCheck
+from src.controller.webui_outage_coordinator import WebUIHealth
 from src.queue.job_model import JobStatus
+from tests.queue.test_comfy_forge_coldstart_handoff import (
+    Stack,
+    World,
+    all_completed,
+    forge,
+    wait_for,
+)
 
 NIGHT = datetime(2030, 1, 10, 2, 0)
 
@@ -46,6 +55,7 @@ class Night:
         self.now = NIGHT
         self.version = "a"
         self.on = True
+        self.outputs: list[str] = []
         self.steps = list(steps) or [step("one")]
 
     def check(self) -> NightlyCheck:
@@ -56,7 +66,7 @@ class Night:
             self.tmp_path / "out",
             job_service=self.queue,
             steps=lambda: self.steps,
-            outputs_of=lambda job_id: [],
+            outputs_of=lambda job_id: self.outputs,
             version=lambda: self.version,
             enabled=lambda: self.on,
             clock=lambda: self.now,
@@ -194,3 +204,110 @@ def test_a_black_picture_and_a_part_that_changes_nothing_are_caught(tmp_path) ->
     assert checks.picture_problem(shaded, (64, 64)) == "the picture has no StableNew tags"
     assert checks.same_picture(shaded, shaded)
     assert not checks.same_picture(shaded, black)
+
+
+class Forge:
+    """A process manager's side of a deliberate stop."""
+
+    owns_process = True
+    autostart_enabled = True
+
+    def __init__(self) -> None:
+        self.display_facts = WebUIDisplayFacts()
+        self.running = True
+        self.starts = 0
+
+    def is_running(self) -> bool:
+        return self.running
+
+    def stop_webui(self) -> bool:
+        self.running = False
+        self.display_facts.ended(stopping=True, exit_code=0)
+        return True
+
+    def start(self) -> None:
+        self.running = True
+        self.starts += 1
+
+    def restart_webui(self, **_kwargs: Any) -> bool:
+        raise AssertionError("a deliberate stop is not an outage")
+
+
+def test_forge_is_stopped_as_planned_and_started_again() -> None:
+    manager = Forge()
+    restore = compose.forge_off(manager)
+    assert not manager.running
+    assert manager.display_facts.last_stop_reason == "nightly_check"
+    assert manager.display_facts.last_crash_note is None
+    restore()
+    assert manager.starts == 1
+
+
+@pytest.mark.parametrize("flag", ["owns_process", "autostart_enabled"])
+def test_a_forge_the_queue_could_not_start_again_is_left_on(flag) -> None:
+    manager = Forge()
+    setattr(manager, flag, False)
+    with pytest.raises(jobs.Missing, match="left on"):
+        compose.forge_off(manager)
+    assert manager.running
+
+
+def test_a_forge_job_that_arrives_while_forge_is_off_starts_it_without_an_outage(tmp_path) -> None:
+    world = World(forge_up=True)
+    stack = Stack(tmp_path, world)
+    try:
+        compose.forge_off(stack.manager)
+        assert not world.webui_up
+        assert not stack.queue.is_webui_held()
+        stack.submit(forge("F1"))
+        stack.start()
+        wait_for(lambda: all_completed(stack, "F1"))
+        assert world.launches == 1
+        assert world.posts == ["F1"]
+        assert not stack.queue.is_webui_held()
+        assert stack.coordinator.snapshot()["status"] == WebUIHealth.HEALTHY.value
+    finally:
+        stack.close()
+
+
+def test_forge_is_left_off_while_another_job_waits(tmp_path) -> None:
+    night = Night(tmp_path, jobs.Step("off", "Off", step("off").build, forge_off=True))
+    restored: list[bool] = []
+    check = night.check()
+    check._forge_off = lambda: lambda: restored.append(True)
+    check.tick()
+    check.tick()
+    night.queue.finish_last()
+    night.queue.waiting = [object()]
+    check.tick()
+    assert restored == []
+
+
+def test_a_forge_off_job_that_waited_through_a_restart_is_not_reported_as_proven(
+    tmp_path, monkeypatch
+) -> None:
+    night = Night(tmp_path, jobs.Step("off", "Off", step("off").build, forge_off=True))
+    first = night.check()
+    first._forge_off = lambda: lambda: None
+    first.tick()
+    first.tick()
+    night.queue.finish_last()
+    (tmp_path / "clip.mp4").write_bytes(b"clip")
+    night.outputs = [str(tmp_path / "clip.mp4")]
+    monkeypatch.setattr("src.app.nightly_check.checks.clip_problem", lambda path: "")
+    again = night.check()
+    again._forge_off = first._forge_off
+    again.tick()
+    again.tick()
+    assert again.line()[1] == ["Off: the app restarted, so Forge off was not proven"]
+
+
+def test_the_checks_files_are_outside_the_output_root(tmp_path, monkeypatch) -> None:
+    """So the Output index, and with it Review, the daily ten and To Rate, never sees them."""
+
+    root = tmp_path / "output"
+    monkeypatch.setattr("src.review.archive.configured_output_root", lambda manager: root)
+    check = compose.build_nightly_check(
+        SimpleNamespace(job_service=Queue()), folder=tmp_path / "state"
+    )
+    assert not check.output_root.is_relative_to(root.resolve())
