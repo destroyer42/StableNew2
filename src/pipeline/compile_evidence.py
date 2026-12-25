@@ -64,6 +64,8 @@ class CompileEvidence:
         self.lora_evidence = LoraEvidenceContext(lora_resolver or RegistryLoraResolver(registry, cache_only=True))
         self._policies: dict[str, ModelPolicy] = {}
         self.policy_lookups = 0
+        #: Set by ``engine_words.build_for_engine`` while a prompt is compiled with ComfyUI's word rules under Automatic.
+        self.words_for_comfy = False
         self.model_identities: dict[str, dict[str, Any]] = {}
 
     def prepare_lora_selection(self, *, cancelled: Any = None) -> None:

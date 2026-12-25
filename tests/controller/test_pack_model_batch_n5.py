@@ -209,10 +209,10 @@ def test_the_stamp_changes_provenance_only(harness: Harness):
 
 
 def test_a_cell_that_cannot_compile_is_listed_and_the_rest_still_queue(harness: Harness):
-    def compile_entries(entries):  # type: ignore[no-untyped-def]
+    def compile_entries(entries, **options):  # type: ignore[no-untyped-def]
         if entries[0].config_snapshot["txt2img"]["model"] == MODELS[1]:
             raise ValueError("This checkpoint needs a LoRA selection review; use the Pipeline tab.")
-        return harness.builder.build_jobs(entries)
+        return harness.builder.build_jobs(entries, **options)
 
     plan = harness.plan(_request(), compile_entries)
 

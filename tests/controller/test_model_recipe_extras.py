@@ -59,7 +59,7 @@ def _saved(tmp_path: Path, extras: RecipeExtras | None = EXTRAS) -> Any:
 def _entries(harness: Harness, model: str) -> list[Any]:
     captured: list[Any] = []
     request = batch.BatchRequest("x", ("castles",), (model,))
-    harness.plan(request, lambda entries: captured.extend(entries) or [])
+    harness.plan(request, lambda entries, **_fit: captured.extend(entries) or [])
     assert captured
     return captured
 
@@ -258,7 +258,9 @@ def test_a_batch_adds_them_whichever_settings_it_uses(
     request = batch.BatchRequest(
         "b", ("castles",), (SDXL_MODEL,), use_recipes=use_recipes, use_recipe_extras=extras
     )
-    plan = harness.plan(request, lambda entries: harness.builder.build_jobs(entries, **options))
+    plan = harness.plan(
+        request, lambda entries, **fit: harness.builder.build_jobs(entries, **options, **fit)
+    )
     (record,) = plan.cells[0].records
     assert ("detail" in dict(_loras(record))) is extras
     text = "\n".join(plan.summary_lines())
@@ -276,7 +278,7 @@ def test_a_missing_lora_is_refused_before_queueing(tmp_path: Path):
         _compile(harness, lookup=lookup)
     plan = harness.plan(
         batch.BatchRequest("b", ("castles",), (SDXL_MODEL,)),
-        lambda entries: harness.builder.build_jobs(entries, recipe_extras=lookup),
+        lambda entries, **fit: harness.builder.build_jobs(entries, recipe_extras=lookup, **fit),
     )
     assert "was not found" in plan.cells[0].problem
 
@@ -344,3 +346,28 @@ def test_add_to_job_leaves_out_what_the_model_cannot_use_and_preview_says_so(
     assert _loras(filtered) == []
     assert "<lora:" not in filtered.positive_prompt
     assert "made_up_style" in job_notice(filtered)
+
+
+def test_add_to_job_names_a_lora_that_is_not_on_the_pc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """LORA-FITS-LEFT: Forge would skip it without a word."""
+
+    from src.controller.app_controller_services import pack_run_settings
+    from src.pipeline.batch_extras_fit import NOT_ON_PC
+
+    monkeypatch.setattr(pack_run_settings, "MissingLoras", lambda: {"gone_style"}.__contains__)
+    monkeypatch.setattr(pack_run_settings, "engine_refuses_missing", lambda *_args: False)
+    harness = Harness(tmp_path)
+    _write_native_pack(
+        harness.packs["castles"].path,
+        text="a castle on a hill",
+        loras=[["gone_style", 0.8], ["made_up_style", 0.5]],
+    )
+    pipeline = object.__new__(PipelineController)
+    pipeline._get_prompt_pack_builder = lambda: harness.builder
+    pipeline._app_controller = _app(lambda enabled=None: None)
+
+    (record,) = pipeline._build_njrs_from_pack_bundle(_entries(harness, SDXL_MODEL))
+    assert dict(_loras(record)) == {"made_up_style": 0.5}
+    assert "gone_style" in job_notice(record) and NOT_ON_PC in job_notice(record)

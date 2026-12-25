@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
@@ -31,7 +31,8 @@ from src.controller.app_controller_services.pack_model_batch_settings import (
 )
 from src.image_backends.model_policy import FAMILY_UNKNOWN
 from src.image_backends.seed_variation_settings import reset_seed_variation
-from src.pipeline.batch_extras_fit import ExtrasFit, needs_extras_fit
+from src.pipeline.batch_extras_fit import ExtrasFit
+from src.pipeline.lora_presence import MissingLoras, engine_refuses_missing
 from src.promptpacks.model_sections import (
     SETTINGS_FIELD,
     merge_settings,
@@ -148,19 +149,29 @@ def run_extras_fit(context: RunContext, model: str) -> ExtrasFit | None:
     if not model:
         return None
     family, flux_variant = _fit_family(context, model)
-    if not needs_extras_fit([family]):
+    return ExtrasFit(
+        family,
+        flux_variant,
+        missing=MissingLoras(),
+        engine_refuses_missing=engine_refuses_missing(model),
+    )
+
+
+def rework_extras_fit(
+    context: RunContext, recorded: str, model: str, stages: Collection[str]
+) -> ExtrasFit | None:
+    """``stages`` on a picture made with ``recorded``, now with ``model``. The same checkpoint already took what the
+    picture recorded, so only a LoRA whose file has gone since is left out."""
+
+    if not model:
         return None
-    return ExtrasFit(family, flux_variant)
-
-
-def switched_extras_fit(context: RunContext, recorded: str, model: str) -> ExtrasFit | None:
-    """One job moved from the ``recorded`` checkpoint to ``model``: a batch that holds both models."""
-
-    if not model or same_model(recorded, model):
-        return None
-    family, flux_variant = _fit_family(context, model)
-    old = _fit_family(context, recorded)[0] if recorded else family
-    return ExtrasFit(family, flux_variant) if needs_extras_fit([old, family]) else None
+    family, flux_variant = ("", "") if same_model(recorded, model) else _fit_family(context, model)
+    return ExtrasFit(
+        family,
+        flux_variant,
+        missing=MissingLoras(),
+        engine_refuses_missing=engine_refuses_missing(model, stages),
+    )
 
 
 def _fit_family(context: RunContext, model: str) -> tuple[str, str]:
@@ -243,6 +254,7 @@ __all__ = [
     "capture_run_context",
     "decide_run_settings",
     "pack_family_settings",
+    "rework_extras_fit",
     "run_extras_fit",
     "same_model",
     "with_values",
