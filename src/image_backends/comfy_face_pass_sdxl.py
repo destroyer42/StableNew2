@@ -74,7 +74,6 @@ class FacePassEngine(Protocol):
     latent_factor: int
     #: The run profile (its display name, floors and time limit) and the record's reference to it.
     profile: Any
-    graph: Any
     warm_key: tuple[str, ...]
     vae_name: str
     #: What to do about a black redraw.
@@ -90,7 +89,10 @@ class FacePassEngine(Protocol):
         self, plan: Any, *, seed: int, size: tuple[int, int], prefix: str, crop: str, mask: str
     ) -> dict[str, dict[str, Any]]: ...
 
-    def loras(self, plan: Any) -> list[dict[str, Any]]: ...
+    def graph_for(self, plan: Any = None) -> Any:
+        """The frozen graph this pass sends; without a pass, the one the record names."""
+
+    def pass_record(self, plan: Any) -> dict[str, Any]: ...
 
     def record(self) -> dict[str, Any]: ...
 
@@ -194,7 +196,6 @@ def sdxl_warm_key(backend_id: str) -> tuple[str, ...]:
 
 class SdxlFacePass:
     latent_factor = 8
-    graph = SDXL_I2I_MASKED
     black_advice = (
         "The checkpoint may be damaged; choose Forge as the image engine for this picture."
     )
@@ -270,13 +271,13 @@ class SdxlFacePass:
             probe = self.build(
                 plan, seed=0, size=(1024, 1024), prefix="probe", crop="image", mask="mask"
             )
-            problems.extend(probe_sdxl_graph(probe, self.graph.required_node_classes, info))
+            problems.extend(probe_sdxl_graph(probe, SDXL_I2I_MASKED.required_node_classes, info))
         return problems
 
     def build(
         self, plan: Any, *, seed: int, size: tuple[int, int], prefix: str, crop: str, mask: str
     ) -> dict[str, dict[str, Any]]:
-        return self.graph.build(
+        return SDXL_I2I_MASKED.build(
             SdxlGraphSlots(
                 **self._slots[plan.label],
                 positive=plan.positive,
@@ -296,8 +297,15 @@ class SdxlFacePass:
             )
         )
 
-    def loras(self, plan: Any) -> list[dict[str, Any]]:
-        return [{**self._loras[item.name].evidence(), "weight": item.weight} for item in plan.loras]
+    def graph_for(self, plan: Any = None) -> Any:
+        return SDXL_I2I_MASKED
+
+    def pass_record(self, plan: Any) -> dict[str, Any]:
+        return {
+            "loras": [
+                {**self._loras[item.name].evidence(), "weight": item.weight} for item in plan.loras
+            ]
+        }
 
     def record(self) -> dict[str, Any]:
         return {

@@ -153,7 +153,7 @@ class _RedrawSession:
                 "client_id": f"stablenew-{job_part}",
                 "extra_data": {
                     "backend_id": self._backend.backend_id,
-                    **self._engine.graph.reference(),
+                    **self._engine.graph_for(job.plan).reference(),
                 },
             },
             self._engine.profile,
@@ -321,10 +321,10 @@ class FacePassLegMixin:
                 original=original, response=run.evidence, passes=passes.requested
             )
             for record, plan in zip(run.passes, plans, strict=True):
-                record["loras"] = engine.loras(plan)
+                record.update(engine.pass_record(plan))
             block = {
                 "companion_version": COMPANION_VERSION,
-                "graph": engine.graph.reference(),
+                "graph": engine.graph_for().reference(),
                 "detectors": detectors,
                 "onnxruntime": _onnxruntime_version(),
                 "character_lora_rule": _character_rule(prompts.config),
@@ -472,7 +472,7 @@ class FacePassLegMixin:
                     "backend_id": self.backend_id,
                     "executor": "comfy_image_backend",
                     "model_profile": engine.profile.reference(),
-                    "graph": engine.graph.reference(),
+                    "graph": engine.graph_for().reference(),
                 },
             )  # fmt: skip
             with Image.open(target) as written:
