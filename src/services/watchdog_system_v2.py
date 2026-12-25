@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 from src.queue.serial_attempt import pc_jobs
 from src.services.comfy_restart_watch import ComfyRestartWatch
+from src.services.mac_slot_watch import MacSlotWatch
 from src.services.queue_idle_report import QueueIdleReporter
 from src.utils.contention_lock import held_locks
 from src.utils.logger import LogContext, log_with_ctx
@@ -130,6 +131,7 @@ class SystemWatchdogV2:
         self._runner_stall_episode_active = False
         self._queue_idle = QueueIdleReporter()
         self._comfy_restarts = ComfyRestartWatch()
+        self._mac_slot = MacSlotWatch()
         self._observed_runner_job_id: str | None = None
         self._last_runtime_progress_signature: tuple[object, ...] | None = None
         self._last_runtime_progress_ts: float | None = None
@@ -202,6 +204,7 @@ class SystemWatchdogV2:
             getattr(self.app, "job_service", None),
             getattr(getattr(self.app, "pipeline_controller", None), "_job_controller", None),
         )
+        self._mac_slot.observe(now, getattr(self.app, "job_service", None))
         if not getattr(self.app, "_is_shutting_down", False):
             self._comfy_restarts.observe(self._execution_owner()[0])
         heartbeat_ts = getattr(self.app, "last_ui_heartbeat_ts", None)
@@ -524,6 +527,13 @@ class SystemWatchdogV2:
         jobs = self._running_in(getattr(service, "runner", None)) + self._running_in(service)
         return bool(jobs) and not pc_jobs(jobs)
 
+    def _is_elsewhere(self, row: object | None) -> bool:
+        service = getattr(self.app, "job_service", None)
+        jobs = self._running_in(getattr(service, "runner", None)) + self._running_in(service)
+        here = {getattr(job, "job_id", None) for job in pc_jobs(jobs)}
+        there = {getattr(job, "job_id", None) for job in jobs} - here
+        return row is not None and getattr(row, "job_id", None) in there
+
     def _execution_owner(self) -> tuple[str | None, object | None]:
         """The job the runner executes on this PC. A Mac job is never the owner."""
 
@@ -720,6 +730,8 @@ class SystemWatchdogV2:
         runtime_status = self._latest_runtime_status()
         runtime_job_id = getattr(runtime_status, "job_id", None)
         running_job = getattr(getattr(self.app, "app_state", None), "running_job", None)
+        if self._is_elsewhere(running_job):
+            running_job = None  # the panel's one row can be the other computer's
         if owner_job_id:
             matches_owner = str(runtime_job_id or "") == owner_job_id
             return {

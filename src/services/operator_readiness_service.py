@@ -385,7 +385,7 @@ class OperatorReadinessService:
         return _action_record(
             "gpu_device",
             "GPU device",
-            "GPU device loss was confirmed; GPU jobs stay queued until the GPU has recovered and you confirm it.",
+            "GPU device loss was confirmed on this PC; its GPU jobs stay queued until the GPU has recovered and you confirm it.",
             tuple(reasons),
             tuple(str(step) for step in gpu.get("recovery_steps") or ()),
             "GpuLossCoordinator",
