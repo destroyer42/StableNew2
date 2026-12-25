@@ -2044,11 +2044,11 @@ Page (`features/clipreview/`, `core/clipratings.js`) plus a small PC/gateway add
 | Undo | 8 s strip; decision and ratings are one record. |
 | Offline / refused | Ordinary outbox. A refused clip is still to review with the reason and its chips; a gateway-refused one is in **N not saved** with ratings, **Try again** resends the same record. |
 | Source image | Manifest `info.source_image: true` (`OutputDescriber`, `src/review/output_info.py`), gateway feature **`clip_source`**. Older clips lack the flag until republished, so Same person is absent. |
-| Rated on the PC | Section and feature **`clip_rated`** (`phone_control/clip_rated.py`): the later answer wins on both sides. Untapped chips follow it and send nothing; emptied ones send `{"v":1}`: rating gone, group kept. |
+| Rated on the PC | Section and feature **`clip_rated`**: the later answer wins on both sides. Untapped chips follow it and send nothing; emptied ones send `{"v":1}`: rating gone, group kept. |
 
 **Deploy** gateway before PC. **Tests:** `test_clip_review_pages_js.py`, `test_clip_source.py`,
 `test_review_gateway_clip_source.py`, `test_output_info.py`, `phone_e2e/test_clip_review.py`. Source image is not shown
-under More (not published); playback and swipe feel on a phone untried (hosted Chromium cannot play clips).
+under More (not published); playback and swipe feel on a phone untried.
 
 ## 47. Clip dispositions: Again and Frame (CLIP-REVIEW CR-4)
 
