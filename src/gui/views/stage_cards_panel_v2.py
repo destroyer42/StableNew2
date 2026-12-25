@@ -11,6 +11,7 @@ from src.gui.stage_cards_v2.adetailer_stage_card_v2 import ADetailerStageCardV2
 from src.gui.stage_cards_v2.advanced_img2img_stage_card_v2 import AdvancedImg2ImgStageCardV2
 from src.gui.stage_cards_v2.advanced_txt2img_stage_card_v2 import AdvancedTxt2ImgStageCardV2
 from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscaleStageCardV2
+from src.gui.stage_cards_v2.txt2img_second_pass import show_hires_rows
 from src.gui.theme_v2 import SECONDARY_BUTTON_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import get_stage_card_min_width
 from src.gui.zone_map_v2 import get_pipeline_stage_order
@@ -300,6 +301,9 @@ class StageCardsPanel(ttk.Frame):
             adetailer.show_model_switches(
                 character_lora="face_lora" not in hidden, klein_face=KLEIN_FACE_PASS not in hidden
             )
+        txt2img = getattr(self, "txt2img_card", None)
+        if txt2img is not None:  # the rule that hides the phone's hires model
+            show_hires_rows(txt2img, not settings_fit(policy, ["hr_second_pass_model"]).hidden)
         unused = [stage for stage in hidden_stages(policy) if stage in self._stage_cards]
         if unused == list(self._unused_stages):
             return

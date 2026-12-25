@@ -37,7 +37,9 @@ _SURFACE_KEYS: dict[str, tuple[str, ...]] = {
 
 INTRO_TEXT = (
     "Pick PromptPacks and models, Plan to see the exact totals, then Queue the batch. A model with a saved "
-    "recipe uses it; other models use the Pipeline tab's settings (turn on Advanced to change them)."
+    "recipe uses it. Without one, ordinary SDXL uses each pack's saved settings (the program's defaults for what a "
+    "pack does not save) and other models StableNew's own settings for them. The Pipeline tab's settings run only "
+    'on ordinary SDXL, instead of those, when "Override pack configs" is ticked there (turn on Advanced to see it).'
 )
 
 

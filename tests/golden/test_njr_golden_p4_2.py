@@ -24,6 +24,7 @@ from src.pipeline.prompt_pack_job_builder import PromptPackNormalizedJobBuilder
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.training_njr_compiler import TrainingIntent, compile_training_intent
+from tests.helpers.own_settings import require_own_settings
 from tests.helpers.pipeline_fixtures_v2 import (
     make_batch_settings,
     make_minimal_pipeline_config,
@@ -67,6 +68,7 @@ def assert_golden(name: str, value: Any, tmp: Path) -> None:
     path = GOLDEN_DIR / f"{name}.json"
     actual = json.dumps(_normalize(value, tmp), indent=1, sort_keys=True) + "\n"
     if UPDATE:
+        require_own_settings(tmp)
         GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
         path.write_text(actual, encoding="utf-8", newline="\n")
         return

@@ -9,6 +9,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+#: The harness's own folder for its generated pictures, inside the output folder: the batch inbox takes sources only there.
+SOURCE_FOLDER_NAME = "_matrix_sources"
+
 
 @dataclass(frozen=True)
 class InstalledAsset:
@@ -48,6 +51,14 @@ def scan_filenames(roots: Iterable[Path]) -> frozenset[str]:
         if Path(root).is_dir():
             names.update(p.name.lower() for p in Path(root).rglob("*") if p.is_file())
     return frozenset(names)
+
+
+def default_source_dir() -> Path:
+    """``<output folder>/_matrix_sources``, by the same saved setting the app reads (nothing is created)."""
+
+    from src.review.archive import configured_output_root
+
+    return configured_output_root() / SOURCE_FOLDER_NAME
 
 
 #: The hub repository ADetailer downloads its detectors into (they are not in the web UI's model folders).

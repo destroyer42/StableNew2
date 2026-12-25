@@ -19,6 +19,7 @@ import pytest
 
 from src.queue.job_model import Job
 from tests.helpers.app_controller_factory import make_test_app_controller
+from tests.helpers.own_settings import require_own_settings
 
 _GOLDEN = Path(__file__).resolve().parents[1] / "data" / "reprocess_config_ch4.json"
 _WRITE = os.environ.get("CH4_WRITE_GOLDEN") == "1"
@@ -149,8 +150,9 @@ def _golden() -> dict[str, Any]:
     return json.loads(_GOLDEN.read_text(encoding="utf-8"))
 
 
-def test_the_golden_file_covers_every_case() -> None:
+def test_the_golden_file_covers_every_case(tmp_path: Path) -> None:
     if _WRITE:
+        require_own_settings(tmp_path)
         recorded = {case: _run_case(case) for case in _CASES}
         recorded.update({f"baseline|{name}": _run_baseline(name) for name in _BASELINES})
         _GOLDEN.write_text(json.dumps(recorded, indent=2, sort_keys=False) + "\n", encoding="utf-8")

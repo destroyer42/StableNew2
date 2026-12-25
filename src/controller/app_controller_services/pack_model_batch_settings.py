@@ -70,7 +70,7 @@ class ModelSettings:
     #: Whether the draft's override bundle (current stages) may reach this model.
     use_override: bool = False
     problem: str = ""
-    #: A variation seed is a setting too: only ordinary SDXL keeps the pack's or the Pipeline tab's.
+    #: A variation seed is a setting too: only ordinary SDXL keeps the pack's (or, under the override, the Pipeline tab's).
     drop_variation: bool = False
     family: str = ""
 
@@ -142,7 +142,7 @@ def decide_settings(facts: ModelFacts, *, use_recipes: bool, override: bool) -> 
 
 
 def with_model_settings(config: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
-    """``config`` with the model's decided values, over the Pipeline tab's and the pack's."""
+    """``config`` with the model's decided values over whatever it already holds."""
 
     result = dict(config)
     result["txt2img"] = {**(result.get("txt2img") or {}), **values}

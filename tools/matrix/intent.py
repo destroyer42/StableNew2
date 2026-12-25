@@ -19,7 +19,7 @@ from typing import Any
 
 from tools.matrix import product as default_product
 from tools.matrix.canonical import sha256_of
-from tools.matrix.inventory import Inventory
+from tools.matrix.inventory import Inventory, default_source_dir
 from tools.matrix.probe import RUNNABLE, CellResult
 from tools.matrix.spec_loader import Spec
 from tools.matrix.video_intent import compile_video_cell
@@ -39,7 +39,6 @@ HIRES = {
 UPSCALE_FACTOR = 2.0
 IMG2IMG_DENOISE = 0.45
 SOURCE_SIZE = 256
-DEFAULT_SOURCE_DIR = Path("docs/private/model-catalogue/matrix_sources")
 #: Masked inpaint, outpaint and ControlNet (MATRIX-M6): generated pictures only.  Sides are multiples of 16, so no exact
 #: profile grows the canvas, and an outpaint of ``OUTPAINT_SIDE`` on every side gives a 1024 x 1024 picture.
 EDIT_FEATURES = ("inpaint", "outpaint", "controlnet")
@@ -470,7 +469,7 @@ def build_intents(
     runnable = [r for r in results if r.outcome == RUNNABLE]
     if not runnable:
         return []
-    source_path, source_sha = write_source_picture(source_dir or DEFAULT_SOURCE_DIR)
+    source_path, source_sha = write_source_picture(source_dir or default_source_dir())
     out: list[dict[str, Any]] = []
     cache: dict[str, Mapping[str, Any]] = {}
     for cell in runnable:

@@ -11,6 +11,7 @@ from src.gui.app_state_v2 import CurrentConfig
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
 from src.gui.stage_cards_v2.components import LabeledSlider, SamplerSection, SeedSection
+from src.gui.stage_cards_v2.txt2img_second_pass import hires_on
 from src.gui.stage_cards_v2.validation_result import ValidationResult
 from src.gui.theme_v2 import BODY_LABEL_STYLE, CARD_FRAME_STYLE, SURFACE_FRAME_STYLE
 from src.gui.view_contracts.pipeline_composer_contract import advanced_generation_status
@@ -769,7 +770,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             return
         status, active = advanced_generation_status(
             refiner_enabled=bool(self.refiner_enabled_var.get()),
-            hires_enabled=bool(self.hires_enabled_var.get()),
+            hires_enabled=hires_on(self),
         )
         section.set_status(status, active=active)
 
@@ -858,7 +859,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
             base_height = int(self.height_var.get() or 512)
 
             # Apply hires fix scale if enabled
-            if self.hires_enabled_var.get():
+            if hires_on(self):
                 hires_scale = float(self.hires_factor_var.get() or 1.0)
                 final_width = int(base_width * hires_scale)
                 final_height = int(base_height * hires_scale)
@@ -1019,7 +1020,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                     else {}
                 ),
                 # Hires fix fields
-                "enable_hr": bool(self.hires_enabled_var.get()),
+                "enable_hr": hires_on(self),
                 "hr_upscaler": self.hires_upscaler_var.get().strip(),
                 "hr_scale": float(self.hires_factor_var.get() or 2.0),
                 "hr_second_pass_steps": int(self.hires_steps_var.get() or 0),
@@ -1052,7 +1053,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                     if use_refiner
                     else {}
                 ),
-                "enable_hr": bool(self.hires_enabled_var.get()),
+                "enable_hr": hires_on(self),
                 "hr_upscaler": self.hires_upscaler_var.get().strip(),
                 "hr_scale": float(self.hires_factor_var.get() or 2.0),
                 "hr_second_pass_steps": int(self.hires_steps_var.get() or 0),

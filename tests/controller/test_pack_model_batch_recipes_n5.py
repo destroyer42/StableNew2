@@ -119,7 +119,7 @@ def test_the_summary_says_where_each_models_settings_come_from(harness: Harness)
     assert "25 steps, CFG 7, 512x512" in text
     assert "Saved recipes are off" not in text
     off = "\n".join(_plan(harness, use_recipes=False).summary_lines())
-    assert f"  {SDXL_MODEL}: each pack's saved settings, else the Pipeline tab's: " in off
+    assert f"  {SDXL_MODEL}: each pack's saved settings, else the program's defaults: " in off
     assert "Saved recipes are off for ordinary SDXL models." in off
 
 
