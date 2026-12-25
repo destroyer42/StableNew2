@@ -202,8 +202,9 @@ def test_a_watcher_over_a_process_that_never_exits_ends_on_stop_event() -> None:
     )
     manager._observe_tree = lambda pid: None  # type: ignore[method-assign]
     manager._exit_poll_seconds = 0.01
+    others = set(_watchers())  # earlier tests' watchers have their own stop events
     manager.start()
-    watchers = _watchers()
+    watchers = [t for t in _watchers() if t not in others]
     try:
         assert watchers and not any(t.daemon for t in watchers)
         manager._exit_watch_stop.set()  # what the registry's shutdown listener does

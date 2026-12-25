@@ -27,6 +27,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTROLS_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
 )
+from tests.helpers.job_database_hygiene import closed_after_test
 from tests.helpers.job_helpers import make_test_job_from_njr
 
 FFMPEG = resolve_ffmpeg_executable()
@@ -75,7 +76,7 @@ def build_plan(
 
 
 def new_repository(tmp_path: Path, name: str = "jobs.sqlite3") -> JobRepository:
-    return JobRepository(tmp_path / name)
+    return closed_after_test(JobRepository(tmp_path / name))
 
 
 def persist(repository: JobRepository, njrs: list[NormalizedJobRecord]) -> list[str]:

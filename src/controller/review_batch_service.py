@@ -23,7 +23,7 @@ from src.image_backends.operation_compatibility import (
     assess_njr,
 )
 from src.pipeline.adetailer_contract import classify_detector
-from src.pipeline.image_engine_choice import followup_engine_id, names_image_engine
+from src.pipeline.image_engine_choice import names_image_engine, picture_work_engine
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
@@ -310,11 +310,13 @@ def prepare_review_batch(
             config = dict(baseline.get("config") or {})
             if guided is not None:
                 target = resolve_target(baseline, fallback_config, guided.stage)
-                if (target.model, target.backend) != (
+                current = picture_work_engine(
+                    target.model, (guided.stage,), configured=configured_image_backend_id()
+                )
+                if (target.model, target.backend, current.engine) != (
                     guided.model,
                     guided.backend,
-                ) or target.backend != followup_engine_id(
-                    {"image": {"backend_id": configured_image_backend_id()}}, None, (guided.stage,)
+                    guided.backend,
                 ):
                     raise ValueError("The correction target changed. Reopen Inspect & Improve.")
                 assert guided.resources is not None

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,12 +27,23 @@ def _comfy(tmp_path: Path, *, nodes: bool = True) -> SimpleNamespace:
     return SimpleNamespace(command=("python", "main.py"), working_dir=str(source))
 
 
+@pytest.fixture
+def small_files(monkeypatch) -> None:
+    """The pinned files at a few bytes each: the size check still compares, and no test writes their 4 GB."""
+
+    monkeypatch.setattr(
+        upscale,
+        "UPSCALE_FILES",
+        tuple(replace(item, size=64 + i) for i, item in enumerate(upscale.UPSCALE_FILES)),
+    )
+
+
 def _weights(config: SimpleNamespace, *, short: str = "") -> None:
     for item in upscale.UPSCALE_FILES:
         folder = Path(config.working_dir) / "models" / item.folder
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / item.name).open("wb") as handle:
-            handle.truncate(item.size - (1 if item.name == short else 0))  # sparse, nothing real
+            handle.truncate(item.size - (1 if item.name == short else 0))  # nothing real
 
 
 def test_missing_weights_are_named_with_their_size_and_the_owner_ok(tmp_path: Path) -> None:
@@ -45,7 +57,7 @@ def test_missing_weights_are_named_with_their_size_and_the_owner_ok(tmp_path: Pa
     assert "Turn off the upscale" in text
 
 
-def test_missing_nodes_are_named(tmp_path: Path) -> None:
+def test_missing_nodes_are_named(tmp_path: Path, small_files) -> None:
     config = _comfy(tmp_path, nodes=False)
     _weights(config)
 
@@ -54,7 +66,7 @@ def test_missing_nodes_are_named(tmp_path: Path) -> None:
     assert len(issues) == 1 and "SeedVR2 nodes" in issues[0] and "0.38.0" in issues[0]
 
 
-def test_a_truncated_file_is_not_accepted(tmp_path: Path) -> None:
+def test_a_truncated_file_is_not_accepted(tmp_path: Path, small_files) -> None:
     config = _comfy(tmp_path)
     _weights(config, short="seedvr2_ema_vae_fp16.safetensors")
 
@@ -63,7 +75,7 @@ def test_a_truncated_file_is_not_accepted(tmp_path: Path) -> None:
     assert len(issues) == 1 and "size" in issues[0] and "seedvr2_ema_vae_fp16" in issues[0]
 
 
-def test_a_complete_install_has_no_issues(tmp_path: Path) -> None:
+def test_a_complete_install_has_no_issues(tmp_path: Path, small_files) -> None:
     config = _comfy(tmp_path)
     _weights(config)
 

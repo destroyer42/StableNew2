@@ -8,6 +8,7 @@ import pytest
 
 from src.app.phone_control.plan import Section, SectionSource
 from src.app.phone_control.sections import SectionPublisher
+from src.utils import part_times
 
 
 class Client:
@@ -50,3 +51,21 @@ def test_a_slow_build_that_fails_is_named_by_its_module(caplog):
     found = _warnings(caplog, SectionSource(_fails), 5.0)
 
     assert [payload["section_source"] for payload in found] == [__name__]
+
+
+def test_a_slow_build_names_the_parts_its_source_timed(caplog):
+    def build():
+        part_times.add("planner", 2.51)
+        part_times.add("planner", 1.0)
+        part_times.add("journal", 0.2)
+        return (Section("learned", {}),)
+
+    found = _warnings(caplog, SectionSource(build), 4.0)
+
+    assert found[0]["parts"] == {"planner": 3.5, "journal": 0.2}
+
+
+def test_a_source_without_timed_parts_is_logged_as_before(caplog):
+    found = _warnings(caplog, SectionSource(lambda: (Section("packs", {}),)), 4.0)
+
+    assert "parts" not in found[0]

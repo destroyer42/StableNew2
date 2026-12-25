@@ -29,7 +29,6 @@ This module is Tk-free and does no I/O of its own beyond :func:`read_current_dec
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
@@ -46,6 +45,7 @@ from src.learning.learning_record import (
     REWORK_RESULT_KIND,
     is_set_aside,
 )
+from src.learning.record_store import rows_of_kind
 from src.review.review_lists import NEEDS_FIX_TAG, REWORK_LANE, TAG_REASONS
 from src.utils.checkpoint_identity import checkpoint_key, checkpoint_stem
 
@@ -328,22 +328,10 @@ def decision_lane(metadata: Mapping[str, Any]) -> str:
 def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decision]:
     """Read the evidence file (read-only; unparseable lines are skipped; a missing file means no decisions)."""
 
-    def rows() -> Iterable[Mapping[str, Any]]:
-        path = Path(records_path)
-        if not path.is_file():
-            return
-        with open(path, encoding="utf-8", errors="replace") as stream:
-            for line in stream:
-                if DISPOSITION_RECORD_KIND not in line and JOB_LINK_KIND not in line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                if isinstance(row, Mapping):
-                    yield row
-
-    return current_decisions(rows())
+    path = Path(records_path)
+    if not path.is_file():
+        return []
+    return current_decisions(rows_of_kind(path, (DISPOSITION_RECORD_KIND, JOB_LINK_KIND)))
 
 
 def read_rework_results(records_path: str | os.PathLike[str]) -> list[Mapping[str, Any]]:
@@ -353,17 +341,9 @@ def read_rework_results(records_path: str | os.PathLike[str]) -> list[Mapping[st
     found: dict[str, Mapping[str, Any]] = {}
     if not path.is_file():
         return []
-    with open(path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if REWORK_RESULT_KIND not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            metadata = _mapping(_mapping(row).get("metadata"))
-            if metadata.get("record_kind") == REWORK_RESULT_KIND:
-                found[str(metadata.get("rework_job_id") or "")] = metadata
+    for row in rows_of_kind(path, (REWORK_RESULT_KIND,)):
+        metadata = row["metadata"]
+        found[str(metadata.get("rework_job_id") or "")] = metadata
     return list(found.values())
 
 

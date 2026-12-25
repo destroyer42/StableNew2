@@ -25,6 +25,7 @@ from src.learning.learning_record import (
     current_rating_revisions,
     is_set_aside,
 )
+from src.learning.record_store import read_records
 from src.learning.value_identity import VariantValueError, canonical_value_key, plain_value
 from src.utils.checkpoint_identity import checkpoint_key
 from src.utils.experiment_snapshot_ref import (
@@ -299,7 +300,9 @@ class RecommendationEngine:
             "refinement_scale_band": str(refinement.get("scale_band") or ""),
             "refinement_pose_band": str(refinement.get("pose_band") or ""),
             "refinement_detector_id": str(refinement.get("detector_id") or ""),
-            "refinement_detector_algorithm_version": str(refinement.get("detector_algorithm_version") or ""),
+            "refinement_detector_algorithm_version": str(
+                refinement.get("detector_algorithm_version") or ""
+            ),
             "refinement_detection_status": str(refinement.get("detection_status") or ""),
             "refinement_prompt_intent_band": str(refinement.get("prompt_intent_band") or ""),
             "refinement_has_prompt_patch": str(bool(refinement.get("has_prompt_patch"))),
@@ -356,31 +359,26 @@ class RecommendationEngine:
         if not self.records_path.exists():
             return []
 
-        records = []
         try:
-            with open(self.records_path, encoding="utf-8") as f:
-                for line_num, line in enumerate(f, 1):
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        record = json.loads(line)
-                        records.append(record)
-                    except json.JSONDecodeError as e:
-                        logger.warning(f"Skipping malformed JSON at line {line_num}: {e}")
-                        continue
-        except Exception as e:
+            found = read_records(self.records_path)
+            found.check_text()
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to load records from {self.records_path}: {e}")
             return []
+        for line_num, why in found.damaged:
+            logger.warning(f"Skipping malformed JSON at line {line_num}: {why}")
 
-        records, unavailable, altered = resolve_rows(records, self._snapshot_lookup)
+        records, unavailable, altered = resolve_rows(found.rows, self._snapshot_lookup)
         if altered:
             logger.error(
                 "%d rating(s) refer to a stored experiment snapshot that fails hash verification; not evidence",
                 altered,
             )
         if unavailable:
-            logger.warning("%d rating(s) refer to an experiment snapshot that is not stored; not evidence", unavailable)
+            logger.warning(
+                "%d rating(s) refer to an experiment snapshot that is not stored; not evidence",
+                unavailable,
+            )
         return records
 
     @staticmethod
@@ -476,8 +474,10 @@ class RecommendationEngine:
                 "fix_strength",
             )
             snapshot = _resolved_snapshot(metadata)
-            if (metadata.get("study_type") in excluded_studies or
-                (snapshot or {}).get("study_type") in excluded_studies):
+            if (
+                metadata.get("study_type") in excluded_studies
+                or (snapshot or {}).get("study_type") in excluded_studies
+            ):
                 continue
             record_kind = str(metadata.get("record_kind") or "").strip()
             if record_kind and record_kind not in {
@@ -489,17 +489,16 @@ class RecommendationEngine:
                 continue
             if record_kind == REVIEW_DISPOSITION_KIND and not self._disposition_is_evidence(record):
                 continue
-            if record_kind == "review_tab_feedback" and Path(
-                str(metadata.get("image_path") or "")
-            ).suffix.lower() in _VIDEO_SUFFIXES:
+            if (
+                record_kind == "review_tab_feedback"
+                and Path(str(metadata.get("image_path") or "")).suffix.lower() in _VIDEO_SUFFIXES
+            ):
                 continue  # a picture rating of video bytes (an old Rate-these-N sitting) is not image evidence
 
             frozen = metadata.get("frozen_experiment")
             learning_context = metadata.get("learning_context")
             experiment_id = str(
-                metadata.get("experiment_id")
-                or (learning_context or {}).get("experiment_id")
-                or ""
+                metadata.get("experiment_id") or (learning_context or {}).get("experiment_id") or ""
             )
             # Old rows remain readable, but cannot claim controlled causal
             # evidence without an immutable baseline and executed config.
@@ -1019,18 +1018,26 @@ class RecommendationEngine:
         scored_records = self._cache.get("scored_records", []) if self._cache else []
         stage_name = str(stage or "txt2img")
         resolver = self._policy_resolver or resolve_policy
-        capabilities = target_capabilities or project_learning_capabilities(resolver(model), model, stage_name)
+        capabilities = target_capabilities or project_learning_capabilities(
+            resolver(model), model, stage_name
+        )
         target_context = json.loads(capabilities.context_json)
         relevant_records = [
             record
             for record in scored_records
             if str(record.get("stage", "") or "txt2img") == stage_name
-            and (not target_context["profile_ref"] or compatible_context(
-                target_context, evidence_context(record.get("metadata") or {})
-            ))
-            and (not target_context["profile_ref"] or recommendation_applicable(
-                capabilities, str(record.get("variable_under_test") or "")
-            ))
+            and (
+                not target_context["profile_ref"]
+                or compatible_context(
+                    target_context, evidence_context(record.get("metadata") or {})
+                )
+            )
+            and (
+                not target_context["profile_ref"]
+                or recommendation_applicable(
+                    capabilities, str(record.get("variable_under_test") or "")
+                )
+            )
         ]
         experiment_records = [
             record
@@ -1050,9 +1057,7 @@ class RecommendationEngine:
             }
         ]
         # PR-044: deterministic evidence-tier policy — never suppress usable evidence
-        controlled_by_experiment: dict[str, dict[str, int]] = defaultdict(
-            lambda: defaultdict(int)
-        )
+        controlled_by_experiment: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         for record in experiment_records:
             value_key = json.dumps(record.get("variant_value"), sort_keys=True)
             controlled_by_experiment[str(record.get("experiment_id") or "")][value_key] += 1
@@ -1106,8 +1111,11 @@ class RecommendationEngine:
             evidence_records, query_context, prompt_text
         )
         if stage_name in {"txt2img", "img2img", "adetailer", "upscale"}:
-            optimal_settings = {name: rec for name, rec in optimal_settings.items()
-                                if recommendation_applicable(capabilities, name)}
+            optimal_settings = {
+                name: rec
+                for name, rec in optimal_settings.items()
+                if recommendation_applicable(capabilities, name)
+            }
 
         # Create recommendation set with PR-044 tier provenance
         rec_set = RecommendationSet(
