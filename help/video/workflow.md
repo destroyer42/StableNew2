@@ -5,20 +5,27 @@ aliases: [engine, workflow]
 what: "Which recipe makes the clip."
 when: "Change it when you need a different kind of clip or a control the current one lacks, not just for more or less motion."
 cost: "Each engine takes its own time and graphics memory; see the estimate beside Length."
-where: "PC: Video Workflow tab."
+watch_out: "A three-stage way of making a clip, with an extra first pass, can fault when the person turns: boxes and flashing. The app's three-stage motion versions were not checked."
+where: "PC: Video Workflow tab. Phone: Engine, when you make a clip or make one again."
 settings:
   - id: video.workflow.motion
     name: Motion profile
     what: "How strong the movement is. Gentle keeps realism, dynamic moves more and drifts more. Shown only for engines that use it."
   - id: video.workflow.frame_count
     name: Length
-    what: "How many frames are made. Only lengths the engine can make are offered. Longer takes more time and memory and can drift; past the tested length, a note shows."
+    what: "How long the clip, or the added part, is. Longer takes more time and memory and can drift."
+    when: "Only lengths the engine can make are offered. Past the tested length a note shows."
   - id: video.workflow.prompt
     name: Prompt
     what: "Words for subject, mood or motion the clip should keep."
   - id: video.workflow.negative
-    name: Avoid
+    name: Negative prompt (Avoid)
+    phone_keys: [negative]
     what: "What the clip should not show. Engines that run at CFG 1.0, such as Wan-Animate-2, ignore it."
+  - id: video.engine.experimental
+    name: Show experimental
+    what: "Also lists unrated and superseded engines."
+    when: "Turn it on to try one on purpose. They stay experimental: the PC warns and records that you chose it."
   - id: video.workflow.seed
     name: Seed
     what: "Blank or Random picks a seed when you queue. A whole number repeats a run."

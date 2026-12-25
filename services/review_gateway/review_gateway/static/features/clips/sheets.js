@@ -328,20 +328,20 @@ function makeSheet(item, batch = null, done = () => {}) {
   };
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
-    helped(field("Engine", picker), "video.engine"),
+    helped(field("Engine", picker), "video.workflow"),
     ...slots.render("clip.engine", { item, engineId: () => chosen().id }), // PHONE-ENGINE: About this engine
     helped(showAll.node, "video.engine.experimental"),
     warnings,
-    helped(field("Length", length.node, line), "video.length"),
+    helped(field("Length", length.node, line), "video.workflow.frame_count"),
     helped(field("Motion preset", preset), "video.motion_preset"),
     field("Motion words", motion),
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
-    negative && helped(field("Negative prompt", negative, negativeNote), "video.negative_prompt"),
+    negative && helped(field("Negative prompt", negative, negativeNote), "video.workflow.negative"),
     field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
     helped(smooth.node, "video.smoothing"),
     ...finishing.nodes,
     files.node,
-    helped(end.node, "video.end_picture"),
+    helped(end.node, "video.workflow.end_anchor"),
     helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"), ltxLora.note,
     noHelpers,
     tries.node,
