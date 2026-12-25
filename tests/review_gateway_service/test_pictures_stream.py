@@ -15,7 +15,10 @@ def world(rig):
 
 
 def stream(rig, **params) -> dict:
-    response = rig.phone.get("/api/runs/all:pictures", params={"groups": 1, **params})
+    """One page, asked for as the phone does: only a page carries ``totals``."""
+
+    asked = {"groups": 1, "limit": 50, **params}
+    response = rig.phone.get("/api/runs/all:pictures", params=asked)
     assert response.status_code == 200, response.text
     return response.json()
 
