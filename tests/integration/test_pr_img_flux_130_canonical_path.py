@@ -14,13 +14,16 @@ from pathlib import Path
 import pytest
 
 from src.image_backends import forge_flux1_profile
+from src.image_backends.flux_refused_policy import flux_refused_policy
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V1 as P
 from src.image_backends.forge_flux1_profile import (
     FLUX1_SCHNELL_PROFILE_V3,
     FLUX1_UNPROFILED_HINT,
+    FLUX_VARIANT_REFUSALS,
     flux_variant_refusal,
 )
 from src.image_backends.forge_klein_readiness import HostMemorySnapshot
+from src.image_backends.zimage_base import ZIMAGE_BASE_REASON
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.queue.job_model import JobStatus
 from tests.assets.flux_fixtures_130 import (
@@ -30,6 +33,7 @@ from tests.assets.flux_fixtures_130 import (
     klein_table,
     write_gguf,
 )
+from tests.assets.topology_fixtures_152 import safetensors, z_image_dit
 from tests.helpers.fake_webui_transport import FakeWebUITransport
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 from tests.helpers.njr_queue_harness import run_njr_via_queue
@@ -280,3 +284,25 @@ def test_a_frozen_flux1_reference_on_a_9b_checkpoint_is_refused_at_dispatch(file
     assert entry.status is JobStatus.FAILED
     assert "Klein 9B-class" in str(entry.error_message)
     assert transport.generation_calls == []
+
+
+@pytest.mark.parametrize(
+    "name,write",
+    [
+        ("my-klein-4b.gguf", lambda path: write_gguf(path, klein_table("4b"))),
+        ("odd-flux.gguf", lambda path: write_gguf(path, flux1_table(doubles=10))),
+        ("z_image_bf16.safetensors", lambda path: safetensors(path, z_image_dit())),
+    ],
+)
+def test_a_file_without_a_recipe_runs_and_no_sentence_says_it_is_refused(tmp_path, name, write):
+    path = tmp_path / "models" / "Stable-diffusion" / name
+    write(path)
+    transport = _transport({name: path})
+    entry = run_njr_via_queue(_njr(name, profile=False), _client(transport))
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert transport.generation_calls
+
+    sentences = [ZIMAGE_BASE_REASON, *FLUX_VARIANT_REFUSALS.values()]
+    for variant in ("flux2_klein_4b", "flux_unrecognized"):
+        sentences.append(flux_refused_policy(variant).display_name)
+    assert not [text for text in sentences if "refused" in text]

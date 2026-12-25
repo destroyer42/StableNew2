@@ -53,7 +53,7 @@ def flux_refused_policy(variant: str, *, tested_note: str = "") -> ModelPolicy:
     refusal = "" if tested_note else flux_variant_refusal(variant)
     label = variant_label(variant)
     if not tested_note:
-        label += " (untested)" if variant == VARIANT_FLUX2_KLEIN_9B else " (refused)"
+        label += " (untested)"
     return ModelPolicy(
         policy_id=f"flux_refused:{variant}",
         family=family,
