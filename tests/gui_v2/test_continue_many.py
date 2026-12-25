@@ -23,8 +23,9 @@ from src.gui.views.video_workflow_continue_many_v2 import (
     open_continue_many,
 )
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
+from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
-from src.video.motion_intent import frames_for_duration, length_policy
+from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.sequence_ledger import sha256_of
 from src.video.storyboard_tree_store import StoryboardTreeStore
 from src.video.workflow_frame_count import frame_count_policy
@@ -46,6 +47,10 @@ def _job(njr: Any) -> Any:
         return [cut(item) for item in value] if isinstance(value, list | tuple) else value
 
     return cut(comparable(njr))
+
+
+def _last_segment(njr: Any) -> dict[str, Any]:
+    return dict(thaw_json(njr.stage_chain[0].extra)["sequence_metadata"]["segments"][-1])
 
 
 class Env:
@@ -139,6 +144,36 @@ def test_the_plan_counts_the_jobs_and_says_why_not_and_writes_nothing(env) -> No
     assert [item.job_id for item in plan.refused] == [env.refused, "gone"]
     assert all(item.reason for item in plan.refused)
     assert queued == [] and service.store.list_trees() == []
+
+
+def test_picture_prompt_syntax_is_shown_removed_and_not_sent(env) -> None:
+    service, queued = env.service("pc")
+    choices = ManyChoices(
+        motion="(she turns:1.2)",
+        prompt="(a quiet street:1.1), at dusk <lora:style:0.8>",
+        negative="(blurry:1.3), embedding:badhands",
+    )
+
+    plan = plan_continuations(service, env.clips, choices)
+
+    sent = compose_prompt("a quiet street, at dusk", "she turns")
+    assert all(f"Sends: {sent}" in item.line for item in plan.ready)
+    assert all("Avoid sends: blurry" in item.line for item in plan.ready)
+    queue_continuations(service, plan)
+    assert [njr.positive_prompt for njr in queued] == [sent, sent]
+    # The take's own avoid-words are on its segment, and those are the ones the engine gets.
+    assert [_last_segment(njr)["negative_prompt"] for njr in queued] == ["blurry", "blurry"]
+
+
+def test_plain_words_get_no_note_and_words_that_are_all_syntax_keep_the_clips_own(env) -> None:
+    service, _queued = env.service("pc")
+
+    plain = plan_continuations(service, env.clips, ManyChoices(prompt="a street (16:9)."))
+    tags = plan_continuations(service, env.clips, ManyChoices(prompt="<lora:style:0.8>"))
+
+    assert not any("Sends:" in item.line for item in plain.ready)
+    own = compose_prompt(tags.ready[0].clip.prompt, tags.ready[0].clip.motion_phrase)
+    assert f"Sends: {own}" in tags.ready[0].line
 
 
 def test_one_refused_at_the_queue_leaves_the_others(env, monkeypatch) -> None:

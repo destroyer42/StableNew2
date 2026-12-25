@@ -272,7 +272,7 @@ class MotionIntentPanel(ttk.Frame):
         if default and not words:
             self.set_composed(default)
         elif phrase and not default:
-            self.set_composed(compose_prompt(words, phrase))
+            self.set_composed(compose_prompt(words, typed_video_words(phrase)))
         else:
             self.set_composed(words if words != box else "")
 
