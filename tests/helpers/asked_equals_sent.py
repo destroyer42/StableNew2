@@ -229,10 +229,11 @@ def look(
     return Seen(requests, "\n".join(_notices(record) for record in records))
 
 
-def outcome(path: str, base: Seen, changed: Seen, words: str = "") -> Outcome:
+def outcome(path: str, base: Seen, changed: Seen, words: str = "", arrives: str = "") -> Outcome:
     """Which group the setting ``path`` is in. A refusal or a notice counts only when it names the setting.
 
     ``words`` are what the app calls the setting, when not its own name ("a|b": either).
+    ``arrives`` is the text the engine must find in the request, for a setting that can change it without taking effect.
     ``base`` may be refused too: the setting belongs to a feature this leg refuses, and both jobs ask for the feature.
     """
 
@@ -245,6 +246,6 @@ def outcome(path: str, base: Seen, changed: Seen, words: str = "") -> Outcome:
     refusal = changed.refusal or base.refusal
     if refusal:
         return Outcome.REFUSED if says(refusal) else Outcome.DROPPED
-    if changed.requests != base.requests:
+    if changed.requests != base.requests and arrives in json.dumps(changed.requests, default=str):
         return Outcome.SENT
     return Outcome.NOT_USED if says(f"{base.notices}\n{changed.notices}") else Outcome.DROPPED

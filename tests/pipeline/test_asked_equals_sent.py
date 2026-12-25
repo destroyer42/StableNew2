@@ -190,6 +190,8 @@ class Change:
     given: Mapping[str, Any] = field(default_factory=dict)
     #: The word the app's refusal or notice uses for the setting, when it is not the setting's own name.
     words: str = ""
+    #: End of a leg's name -> the text that engine must find in its request; other words may change and do nothing.
+    arrives: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -300,9 +302,15 @@ CHANGES: Mapping[str, Change] = {
     "refiner": Change({"enabled": True, "model_name": "refiner.safetensors"}),
     "seed": Change(77),
     "style_lora": Change({"enabled": True, "style_id": "cinematic_grit"}, words="lora"),
-    "row.embeddings": Change(((GOOD, 1.0),), words="embeddings"),
-    "row.negative_embeddings": Change(((BAD, 1.0),), words="embeddings"),
-    "row.lora_tags": Change(((LORA, 0.7),), words="lora"),
+    "row.embeddings": Change(
+        ((GOOD, 1.0),), {}, "embeddings", {"comfyui": f"embedding:{GOOD}", "forge": GOOD}
+    ),
+    "row.negative_embeddings": Change(
+        ((BAD, 1.0),), {}, "embeddings", {"comfyui": f"embedding:{BAD}", "forge": BAD}
+    ),
+    "row.lora_tags": Change(
+        ((LORA, 0.7),), {}, "lora", {"comfyui": f"{LORA}.safetensors", "forge": f"<lora:{LORA}:0.7"}
+    ),
     "row.quality_line": Change("sharp focus"),
     "row.subject_template": Change("a stone bridge"),
     "row.negative_phrases": Change(("fog",), words="negative"),
@@ -479,10 +487,11 @@ def test_every_setting_is_sent_refused_or_named(
         if key not in seen:
             seen[key] = look(leg, {}, given, tmp_path / f"base-{number}", monkeypatch)
         changed = look(leg, {path: change.value}, given, tmp_path / f"job-{number}", monkeypatch)
-        result = outcome(path, seen[key], changed, change.words or group.words)
+        arrives = change.arrives.get(leg.name.rsplit("-", 1)[-1], "")
+        result = outcome(path, seen[key], changed, change.words or group.words, arrives)
         gap = KNOWN_GAPS.get((leg.name, path))
         if result is Outcome.DROPPED and gap is None:
-            why = seen[key].refusal or changed.refusal or "the request is the same, nothing said"
+            why = seen[key].refusal or changed.refusal or "not in the request, nothing said"
             faults.append(f"{path}: dropped ({why})")
         elif result is not Outcome.DROPPED and gap is not None:
             faults.append(f"{path}: {result.value} now; take it out of KNOWN_GAPS")
