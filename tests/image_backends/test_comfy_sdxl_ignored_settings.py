@@ -70,11 +70,11 @@ def test_a_switched_on_setting_is_refused_by_name_before_queueing(
 def test_a_setting_that_is_off_or_writes_no_prompt_changes_nothing(
     config: dict[str, Any], intent: dict[str, Any]
 ) -> None:
-    job = _job(config, intent)
+    job, untouched = _job(config, intent), _job(config, intent)
 
     assert unapplied_settings(job) == []
     assert validate_sdxl_comfy_njr(job, family_lookup=SDXL_LOOKUP) is None  # a refusal raises
-    assert (job.config, job.intent_config) == (config, intent)
+    assert (job.config, job.intent_config) == (untouched.config, untouched.intent_config)
 
 
 @pytest.mark.parametrize(("config", "intent"), [(AESTHETIC, {}), ({}, ADAPTIVE)])
