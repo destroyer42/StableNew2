@@ -217,6 +217,11 @@ def _default_webui_endpoint_presence() -> bool:
     from src.api.webui_runtime_identity import resolve_effective_webui_base_url
 
     base_url = resolve_effective_webui_base_url(_load_settings_mapping())
+    # The HTTP probe calls everything but a refused connection present, so a listener on the port gives the same answer
+    # without asking the WebUI anything: a ComfyUI job costs it no request, and no 0.5 s timeout when it is off.
+    listening = _listens_locally(base_url)
+    if listening is not None:
+        return listening
     return probe_webui_endpoint(base_url, timeout=0.5) != "free"
 
 
@@ -238,30 +243,40 @@ def _default_webui_endpoint_identity() -> str:
     return probe_endpoint_runtime_identity(base_url).identity
 
 
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# URL host on this computer -> the listening addresses that surely answer for it.
+_LOOPBACK_LISTENERS = {
+    "127.0.0.1": frozenset({"127.0.0.1", "0.0.0.0"}),
+    "::1": frozenset({"::1", "::"}),
+    "localhost": frozenset({"127.0.0.1", "0.0.0.0", "::1", "::"}),
+}
 
 
-def _nothing_listens_locally(base_url: str) -> bool:
-    """True only when the URL is on this computer and the OS lists no listener on its port.
+def _listens_locally(base_url: str) -> bool | None:
+    """Whether the OS lists a listener for this URL on this computer; ``None`` when only a request can tell.
 
     Asked before an HTTP probe because Windows takes about two seconds to refuse a closed localhost port, so the probe
     of an absent runtime spent its whole timeout on every job. Asked afresh each time, so a runtime that has started is
-    seen at once. Any listener on the port, another host or an unreadable port list leaves the HTTP probe to decide.
+    seen at once. Another host, an unreadable port list, or a listener on another address of this port is ``None``.
     """
 
     try:
         url = urlsplit(base_url)
         port = url.port
-        if url.hostname not in _LOOPBACK_HOSTS or port is None:
-            return False
-        return not any(
-            connection.status == psutil.CONN_LISTEN
+        answering = _LOOPBACK_LISTENERS.get(url.hostname or "")
+        if answering is None or port is None:
+            return None
+        addresses = {
+            connection.laddr.ip
+            for connection in psutil.net_connections(kind="tcp")
+            if connection.status == psutil.CONN_LISTEN
             and connection.laddr
             and connection.laddr.port == port
-            for connection in psutil.net_connections(kind="tcp")
-        )
+        }
     except (OSError, ValueError, psutil.Error):
+        return None
+    if not addresses:
         return False
+    return True if addresses & answering else None
 
 
 def _default_comfy_endpoint_presence() -> bool:
@@ -272,7 +287,7 @@ def _default_comfy_endpoint_presence() -> bool:
     base_url = _configured_endpoint(
         "comfy_base_url", "STABLENEW_COMFY_BASE_URL", "http://127.0.0.1:8188"
     )
-    if _nothing_listens_locally(base_url):
+    if _listens_locally(base_url) is False:
         return False
     return probe_comfy_endpoint(base_url, timeout=0.5) != "free"
 
