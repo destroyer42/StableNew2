@@ -40,7 +40,7 @@ from src.controller.review_batch_service import (
     prepare_review_batch,
     review_output_dir,
 )
-from src.pipeline import adetailer_character_lora
+from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
 from src.pipeline.global_prompt_policy import apply_global_prompt_policy
@@ -214,12 +214,16 @@ class PhonePreviewHost:
         if trail is not None:
             _note_typed(trail, command, config_snapshot, draft_config.global_prompt_policy)
         apply_card_choices(config_snapshot, dict(command.card_choices))
-        if command.keep_face_lora is not None:
-            face = config_snapshot.setdefault("adetailer", {})
-            if command.keep_face_lora:
-                face[adetailer_character_lora.KEY] = True
-            else:
-                face.pop(adetailer_character_lora.KEY, None)
+        for key, chosen_value in (
+            (adetailer_character_lora.KEY, command.keep_face_lora),
+            (klein_face_pass.KEY, command.klein_face_pass),
+        ):
+            if chosen_value is not None:
+                face = config_snapshot.setdefault("adetailer", {})
+                if chosen_value:
+                    face[key] = True
+                else:
+                    face.pop(key, None)
         rows = (
             prompt_pack_rows(load_prompt_pack_document(pack.path))
             if command.row_edits or command.row_units

@@ -130,6 +130,37 @@ def test_a_dead_comfy_is_one_line_and_its_restart_another(manager, lines) -> Non
     assert "old_pid=101 new_pid=102 why=the old process ended by itself" in lines()[1]
 
 
+def test_the_line_says_how_long_the_job_had_run_and_the_exit_code(manager, lines) -> None:
+    now = [1000.0]
+    watch = ComfyRestartWatch(lambda: manager, clock=lambda: now[0])
+    manager.start()
+    watch.observe("job-1")
+    now[0] += 125.0
+    _end(manager)
+    watch.observe("job-1")
+    manager.stop(reason="clean up")  # the manager lets go of the dead process
+    manager.start()
+    now[0] += 5.0
+    watch.observe("job-1")
+    ended, again = lines()
+    assert "ran_s=125 exit_code=3" in ended
+    assert "ran_s=130 exit_code=3" in again
+
+
+def test_the_run_time_starts_over_with_the_next_job_and_no_exit_code_is_said_so(lines) -> None:
+    now = [0.0]
+    fake = SimpleNamespace(pid=7, is_running=lambda: True, stop_reason=lambda _pid: None)
+    watch = ComfyRestartWatch(lambda: fake, clock=lambda: now[0])
+    watch.observe("job-1")
+    now[0] = 500.0
+    watch.observe("job-2")
+    now[0] = 520.0
+    fake.pid = 8
+    watch.observe("job-2")
+    (line,) = lines()
+    assert "job=job-2 ran_s=20 exit_code=unknown" in line
+
+
 def test_normal_starts_and_stops_say_nothing(manager, lines) -> None:
     watch = ComfyRestartWatch()
     manager.start()

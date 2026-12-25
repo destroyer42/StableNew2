@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json
+from tools.qualification.comfy_facepass import klein
 from tools.qualification.comfy_facepass import plan as plan_mod
 
 TIMEOUT_SECONDS = 900.0
@@ -38,6 +39,8 @@ def load_results(root: Path, plan: Mapping[str, Any]) -> dict[str, Any]:
 def blocks(plan: Mapping[str, Any]) -> list[tuple[str, str, list[dict[str, Any]]]]:
     """``(name, engine, jobs)`` in running order; a job is ``{"job_id", "engine", "kind", "case"}``."""
 
+    if klein.is_klein(plan):
+        return [("klein", plan_mod.COMFY, klein.jobs(plan))]
     half = len(plan["cases"]) // 2
     found = []
     for number, (engine, part) in enumerate(plan_mod.BLOCKS, start=1):
@@ -117,8 +120,24 @@ def job_config(plan: Mapping[str, Any], case: Mapping[str, Any], engine: str) ->
     return config
 
 
+def _into(njr: Any, output: Path) -> Any:
+    """The same record, with its pictures in the run's own folder."""
+
+    return replace(njr, output_plan=replace(njr.output_plan, base_output_dir=str(output)))
+
+
 def build_njr(plan: Mapping[str, Any], job: Mapping[str, Any], output: Path, job_id: str) -> Any:
     case, engine = job["case"], job["engine"]
+    if "arm" in job:
+        from src.pipeline.cli_njr_builder import build_cli_njr
+
+        njr = build_cli_njr(
+            prompt=case["prompt"],
+            config=klein.job_config(plan, case, job["arm"]),
+            batch_size=1,
+            run_name=job_id,
+        )
+        return _into(njr, output)
     config = job_config(plan, case, engine)
     if job["kind"] == "whole":
         from src.pipeline.cli_njr_builder import build_cli_njr
@@ -144,7 +163,7 @@ def build_njr(plan: Mapping[str, Any], job: Mapping[str, Any], output: Path, job
             batch_size=1,
             run_name=job_id,
         )
-        return replace(njr, output_plan=replace(njr.output_plan, base_output_dir=str(output)))
+        return _into(njr, output)
     from src.pipeline.reprocess_builder import ReprocessJobBuilder
 
     return ReprocessJobBuilder(id_fn=lambda: job_id).build_reprocess_job(

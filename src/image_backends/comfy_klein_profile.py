@@ -6,7 +6,7 @@ stays the default and the fallback: Comfy is opt-in through its own model identi
 model list offers beside the Forge checkpoint when the Comfy files are in place. The identity is not a file: the loader
 reads the Forge profile's real file (``diffusion_model.filename``) from the Comfy model folders.
 
-No face pass; no LoRA before version 3 and no editing before version 4. This module does no I/O, GPU, model or runtime work; the frozen
+No face pass before version 7; no LoRA before version 3 and no editing before version 4. This module does no I/O, GPU, model or runtime work; the frozen
 graphs live in ``comfy_klein_graphs``.
 
 Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
@@ -24,6 +24,10 @@ Version 4 (COMFY-KLEIN-EDIT part 2) is version 3 plus the edit of one picture, w
 Versions 5 and 6 (KLEIN-COMFY-SIZES) are versions 2 and 4 with any size FLUX.2 takes (``KLEIN_SIZE_RANGE``, which cites the
 maker) instead of only the two qualified ones. They send the same graphs, so they keep those graph versions. A model
 selection freezes version 5 and an explicit edit version 6; versions 1 to 4 keep their two sizes.
+
+Version 7 (KLEIN-FACE-PASS) is version 5 plus the app's face and hand pass on ComfyUI (``comfy_klein_face_pass``) and one
+LoRA, with or without a negative prompt. Only the pass's own switch reaches it (``klein_face_pass``), until its pictures have
+been compared.
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -147,6 +151,10 @@ class KleinComfyProfile:
         return self.nag is not None
 
     @property
+    def supports_face_pass(self) -> bool:
+        return "adetailer" in self.modes
+
+    @property
     def selectable_steps(self) -> bool:
         return False
 
@@ -204,6 +212,18 @@ KLEIN_COMFY_PROFILE_V4 = replace(
 #: KLEIN-COMFY-SIZES: V2 and V4 with the sizes FLUX.2 takes. The graphs are the same (the size is one of their values).
 KLEIN_COMFY_PROFILE_V5 = replace(KLEIN_COMFY_PROFILE_V2, version=5, size_range=KLEIN_SIZE_RANGE)
 KLEIN_COMFY_PROFILE_V6 = replace(KLEIN_COMFY_PROFILE_V4, version=6, size_range=KLEIN_SIZE_RANGE)
+#: KLEIN-FACE-PASS: V5 plus the face pass and one LoRA. A picture without either sends V5's graph.
+KLEIN_COMFY_PROFILE_V7 = replace(
+    KLEIN_COMFY_PROFILE_V5,
+    version=7,
+    graph_version="1.4.0",
+    qualification_status="face_pass_comparison_not_yet_run",
+    modes=("txt2img", "adetailer"),
+    max_loras=KLEIN_PROFILE_V2.max_loras,
+)
+#: The name of the switch that freezes it (``src.pipeline.klein_face_pass``), as the PC and the phone show it.
+KLEIN_FACE_PASS_LABEL = "Face pass on FLUX.2 Klein (not yet proven)"
+KLEIN_COMFY_FACE_PASS_PROFILE = KLEIN_COMFY_PROFILE_V7
 KLEIN_COMFY_EDIT_PROFILE = KLEIN_COMFY_PROFILE_V6
 KLEIN_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
 KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
@@ -213,8 +233,9 @@ KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V4,
     KLEIN_COMFY_PROFILE_V5,
     KLEIN_COMFY_PROFILE_V6,
+    KLEIN_COMFY_PROFILE_V7,
 )
-#: What selecting the model freezes. Not the newest: V3, V4 and V6 need an explicit reference until their checks pass.
+#: What selecting the model freezes. Not the newest: V3, V4, V6 and V7 need an explicit reference until their checks pass.
 LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V5
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
@@ -279,6 +300,13 @@ def klein_comfy_selected(config: Mapping[str, Any]) -> KleinComfyProfile | None:
     return None
 
 
+def runs_klein_face_pass(backend_options: Any, stages: Any) -> bool:
+    """A job whose frozen Klein profile has the face pass, and which asks for it."""
+
+    profile = frozen_klein_comfy_profile(backend_options)
+    return profile is not None and profile.supports_face_pass and "adetailer" in stages
+
+
 def is_klein_comfy_selection(backend_options: Any, model_name: Any) -> bool:
     """Whether work runs the Klein leg of the Comfy image backend (its frozen profile, or its exact model identity)."""
 
@@ -335,9 +363,13 @@ def validate_klein_comfy_config(
             if key != "negative_prompt" and str(section.get(key) or "").strip():
                 raise KleinComfyProfileError(f"{name} takes no {key.replace('_', ' ')}")
         for key in _UNSUPPORTED_FLAGS:
+            if key == "adetailer_enabled" and profile.supports_face_pass:
+                continue  # its settings have their own check (``comfy_klein_face_pass``)
             if section.get(key) not in (None, False, "", 0, [], {}):
                 raise KleinComfyProfileError(f"{name} does not support '{key}'")
         for key in _UNSUPPORTED_SECTIONS:
+            if key == "adetailer" and profile.supports_face_pass:
+                continue
             value = section.get(key)
             if isinstance(value, Mapping) and value.get("enabled") is False:
                 continue  # switched off (a Forge Klein job always states its prompt optimizer as off)
@@ -402,10 +434,27 @@ def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> 
     if profile.max_references and tuple(stages) == KLEIN_EDIT_STAGES:
         _validate_klein_comfy_edit_njr(profile, njr)
         return
-    if stages != ["txt2img"]:
-        raise KleinComfyProfileError(f"{profile.display_name} supports only txt2img")
+    pictures = len(getattr(njr, "input_image_paths", None) or ())
+    if profile.supports_face_pass and stages == ["adetailer"]:
+        if pictures != 1:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} needs exactly one picture for a face pass on its own"
+            )
+        pictures = 0
+    elif "adetailer" in stages and not profile.supports_face_pass:
+        raise KleinComfyProfileError(
+            f"{profile.display_name} supports only txt2img: this job asks for the face pass, which is off for this "
+            f"model. Switch on '{KLEIN_FACE_PASS_LABEL}', or switch the face pass off"
+        )
+    elif stages != ["txt2img"] and not (
+        profile.supports_face_pass and stages == ["txt2img", "adetailer"]
+    ):
+        raise KleinComfyProfileError(
+            f"{profile.display_name} supports only txt2img"
+            + (" and the face pass after it" if profile.supports_face_pass else "")
+        )
     if (
-        getattr(njr, "input_image_paths", None)
+        pictures
         or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
@@ -475,6 +524,8 @@ def resolve_klein_comfy_plan(
 __all__ = [
     "KLEIN_COMFY_EDIT_PROFILE",
     "KLEIN_COMFY_DISPLAY_NAME",
+    "KLEIN_COMFY_FACE_PASS_PROFILE",
+    "KLEIN_FACE_PASS_LABEL",
     "KLEIN_COMFY_MODEL_NAME",
     "KLEIN_COMFY_PROFILES",
     "KLEIN_COMFY_PROFILE_ID",
@@ -484,6 +535,7 @@ __all__ = [
     "KLEIN_COMFY_PROFILE_V4",
     "KLEIN_COMFY_PROFILE_V5",
     "KLEIN_COMFY_PROFILE_V6",
+    "KLEIN_COMFY_PROFILE_V7",
     "KLEIN_EDIT_STAGES",
     "LATEST_KLEIN_COMFY_PROFILE",
     "NAG_MAX_TEXT_CHARS",
@@ -499,6 +551,7 @@ __all__ = [
     "klein_comfy_profile_for_model",
     "klein_comfy_profile_for_reference",
     "klein_comfy_selected",
+    "runs_klein_face_pass",
     "klein_comfy_twin",
     "resolve_klein_comfy_plan",
     "validate_klein_comfy_config",
