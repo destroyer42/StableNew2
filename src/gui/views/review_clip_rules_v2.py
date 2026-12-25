@@ -26,7 +26,6 @@ _SHOWN_TOOLS = {
     "use_picture_button": "Use this picture",
     "edit_image_button": "Edit image (mask and canvas)",
     "write_rating_button": "Write rating to file",
-    "save_rating_button": "Save rating",
 }
 #: The tools that work on the highlighted rows.
 _HIGHLIGHTED_TOOLS = {

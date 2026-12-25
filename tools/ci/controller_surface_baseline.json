@@ -26,7 +26,7 @@
     "src/gui/views/model_evidence_window.py": 1920,
     "src/gui/views/prompt_tab_frame_v2.py": 2560,
     "src/gui/views/recipes_tab_v2.py": 1627,
-    "src/gui/views/review_tab_frame_v2.py": 3939,
+    "src/gui/views/review_tab_frame_v2.py": 3937,
     "src/gui/views/storyboard_tab_frame_v2.py": 1505,
     "src/gui/views/svd_tab_frame_v2.py": 1918,
     "src/gui/views/video_workflow_tab_frame_v2.py": 4018,
