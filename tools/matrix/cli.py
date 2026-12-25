@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tools.matrix import state as st
-from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
+from tools.matrix.intent import build_intents, default_source_dir
 from tools.matrix.inventory import controlnet_folder, face_model_folders, load_inventory
 from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
@@ -124,8 +124,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--source-dir",
         type=Path,
-        default=DEFAULT_SOURCE_DIR,
-        help="where the generated img2img test-pattern picture is written",
+        default=None,
+        help="where the generated test pictures are written (default: _matrix_sources in the output folder; "
+        "the batch inbox refuses pictures elsewhere)",
     )
     parser.add_argument("--tier", default="smoke", help="smoke, settings or full (run, app-closed)")
     parser.add_argument(
@@ -370,6 +371,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     )
     results = run_probe(spec, inventory, ledger_statuses(load_ledger(args.ledger)))
     sha = args.main_sha or main_sha()
+    args.source_dir = args.source_dir or default_source_dir()
     real_write = args.command == "write" and not args.dry_run
     with tempfile.TemporaryDirectory(prefix="matrix_src_") as scratch:
         # The test-pattern picture is only kept by a real write; the digest uses its content hash, not its path.

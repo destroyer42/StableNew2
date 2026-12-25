@@ -37,7 +37,7 @@ locked recipe changes a field on its own (Z-Image and Ideogram 4 drop the negati
 `product_changed` or `refusal`) and folds all of them into the plan `digest`: a changed intent changes the digest, equal
 inputs give an equal digest. The source picture enters the digest by its content hash, not its path. `plan` and
 `write --dry-run` build the picture in a scratch folder and delete it; only a real `write` keeps it, in `--source-dir`
-(default `docs/private/model-catalogue/matrix_sources/`, gitignored).
+(default `_matrix_sources/` inside the output folder: the batch inbox takes sources only there).
 
 ## Also in this PR: matrix file names
 

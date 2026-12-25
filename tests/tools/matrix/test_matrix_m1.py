@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.app.batch_inbox.paths import resolve_source_path
 from tools.matrix import intent as intent_mod
 from tools.matrix import product
 from tools.matrix.cli import main as cli_main
@@ -309,3 +310,15 @@ def test_write_replaces_its_own_files_and_creates_missing_ones(spec, tmp_path):
     again = write_catalogue(results, plan, tmp_path / "fresh")
     assert [p.name for p in again] == [FEATURES_FILE, TIMINGS_FILE]
     assert json.loads(again[0].read_text())["schema"] == "matrix.features"
+
+
+def test_the_default_picture_folder_is_one_the_batch_inbox_accepts(tmp_path, monkeypatch):
+    settings = tmp_path / "settings"
+    settings.mkdir()
+    (settings / "settings.json").write_text(
+        json.dumps({"output_dir": str(tmp_path / "output")}), encoding="utf-8"
+    )
+    monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(settings))
+    path, _ = intent_mod.write_source_picture(intent_mod.default_source_dir())
+    assert path.parent == intent_mod.default_source_dir()
+    assert resolve_source_path(str(path), [tmp_path / "output"]) == path.resolve()
