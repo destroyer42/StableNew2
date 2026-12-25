@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,7 @@ from src.video.rating_prepared import SKIPPED, prepared_sets
 
 if TYPE_CHECKING:
     from src.app.review_gateway_client import GatewayClient
+    from src.video.video_eval_rating_task import RatingSpec
 
 OUTLOOK_FEATURE = gateway_flags.RATING_OUTLOOK
 #: Notes of a set that is on its way; every other note is one the phone does not get.
@@ -141,6 +143,28 @@ class OutlookSender:
             return
         client.post_rating_outlook(found)
         self._sent = (found, now)
+
+
+def task_header(spec: RatingSpec, state: str) -> dict[str, Any]:
+    """A ``rating_task`` without its items."""
+
+    created = datetime.fromisoformat(str(spec.data["created_at"]).replace("Z", "+00:00"))
+    header: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "type": "rating_task",
+        "task_id": spec.task_id,
+        "title": spec.data["title"],
+        "kind": spec.kind,
+        "state": state,
+        "instructions": spec.data.get("instructions", ""),
+        "created_at": utc_text(created if created.tzinfo else created.replace(tzinfo=UTC)),
+        "criteria": spec.criteria,
+    }
+    if spec.data.get("follow_up_of"):
+        header["follow_up_of"] = spec.data["follow_up_of"]
+    if spec.data.get("form"):
+        header["form"] = spec.data["form"]
+    return header
 
 
 def rating_acknowledgement(
