@@ -11,6 +11,15 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from src.video.motion_presets import CONTROL_FIELD_PREFIX, FIELD_MOTION_PHRASE
+from src.video.workflow_tasks import (
+    FIELD_LENGTH,
+    FIELD_MOTION,
+    FIELD_NEGATIVE,
+    FIELD_SEED,
+    FIELD_SMOOTH,
+)
+
 #: VUX-8 (design 4.14): the plain name and one-line hint of each control a video engine declares.
 VIDEO_WORKFLOW_CONTROL_COPY = {
     "pose_prompt": (
@@ -28,6 +37,27 @@ VIDEO_WORKFLOW_CONTROL_COPY = {
     ),
     "pose_end_percent": ("When following ends", "% of the generation steps. Not time in the clip."),
 }
+
+# PR-VID-UX-360: how a suggestion's reason is titled, per field of the Settings editor.
+SETTINGS_FIELD_TITLES = {
+    FIELD_LENGTH: "Length",
+    FIELD_MOTION: "Motion",
+    FIELD_SMOOTH: "Smoothing",
+    FIELD_SEED: "Seed",
+    FIELD_NEGATIVE: "Negative",
+    FIELD_MOTION_PHRASE: "Motion words",
+}
+
+
+def settings_title(field: str) -> str:
+    """The plain name of a clip setting, in the PC's "Why?" list and on the phone (UXM-05)."""
+
+    name = field.removeprefix(CONTROL_FIELD_PREFIX)
+    copy = VIDEO_WORKFLOW_CONTROL_COPY.get(name)
+    return SETTINGS_FIELD_TITLES.get(field) or (
+        copy[0] if copy else name.replace("_", " ").capitalize()
+    )
+
 
 #: Controls the engine takes as a 0-1 fraction of its generation steps.
 PERCENT_CONTROLS = frozenset({"pose_start_percent", "pose_end_percent"})

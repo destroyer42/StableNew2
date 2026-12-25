@@ -17,6 +17,11 @@ from tests.phone_e2e.sizes import PHONE, viewport
 PACK = "0123456789abcdef"
 DIGEST = "d" * 64
 REVISION = "ab" * 32
+SOURCES = [
+    "Batch runs 2: typed here",
+    "Steps 30: the pack",
+    "Sampler Euler: replaced by the model's rules (the PC's page says DPM++ 2M)",
+]
 ROWS = [
     {
         "index": 1,
@@ -246,7 +251,15 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
         "queue_position": "last",
         "warnings": [],
     }
-    gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary})
+    # UXM-05: what will run and why is part of the check, and of nothing after it.
+    sources = {"short": SOURCES[:1], "full": SOURCES}
+    checked = {**summary, "settings_sources": sources}
+    gateway.acknowledge(prepared["record_id"], receipt={"action_summary": checked})
+    expect(hook(phone, "flow.sources_short").locator("p")).to_have_text(SOURCES[:1])
+    expect(hook(phone, "flow.sources_full")).to_be_hidden()
+    hook(phone, "flow.sources_all").locator("summary").click()
+    expect(hook(phone, "flow.sources_full").locator("p")).to_have_text(SOURCES)
+    assert fits_the_width(phone)
     expect(phone.get_by_role("heading", name="Run Forest walk")).to_be_visible()
     expect(phone.get_by_text("Batch runs 1 → 2")).to_be_visible()
     expect(phone.get_by_text("Row 2 prompt: + old oak in the snow")).to_be_visible()
@@ -268,6 +281,28 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
         receipt={"job_ids": [c * 32 for c in "abcd"], "action_summary": summary},
     )
     expect(phone.get_by_text("4 jobs admitted on the PC.", exact=False)).to_be_visible()
+
+
+def test_a_check_from_a_pc_without_the_list_shows_no_empty_one(phone, gateway) -> None:
+    publish_pack(gateway)
+    gateway.outbox_page()  # the PC has just been there
+    open_pack(phone, gateway)
+    phone.get_by_label("Row 1", exact=True).check()
+    hook(phone, "create.go").click()
+    [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
+    summary = {
+        "expires_at": gateway.clock.stamp(minutes=30),
+        "action": "run_pack",
+        "revision": REVISION,
+        "title": "Run Forest walk",
+        "lines": ["1 row of Forest walk."],
+        "job_count": 1,
+        "queue_position": "last",
+        "warnings": [],
+    }
+    gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary})
+    expect(hook(phone, "flow.go")).to_have_text(label("flow.queue"))
+    expect(hook(phone, "flow.sources")).to_have_count(0)
 
 
 def test_a_refusal_is_shown_on_the_pack_screen_in_the_packs_words(phone, gateway) -> None:

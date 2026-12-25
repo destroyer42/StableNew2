@@ -43,12 +43,14 @@ from src.controller.review_batch_service import (
 from src.pipeline import adetailer_character_lora
 from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
+from src.pipeline.global_prompt_policy import apply_global_prompt_policy
 from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.reprocess_config import inherit_recorded_img2img
+from src.pipeline.setting_sources import TYPED, SourceCollector, SourceTrail
 from src.promptpacks.model_sections import apply_row_section
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.queue.job_model import JobStatus
@@ -107,6 +109,27 @@ def _saved_checkpoints() -> list[Any]:
             if name and name not in names:
                 names[name] = WebUIResource(WebUIResourceType.MODEL, name, name)
     return list(names.values())
+
+
+def _note_typed(
+    trail: SourceTrail, command: PreparePack, config: dict[str, Any], words: Mapping[str, Any]
+) -> None:
+    """UXM-05: tell ``trail`` which stages and global words the phone set for this run; ``config`` is not changed."""
+
+    if command.stages:
+        chosen = {f"{stage}_enabled": on for stage, on in command.stages}
+        trail.step(config, TYPED, stated={"pipeline": chosen})
+    typed = {key: value for key, value in command.global_policy if key in words}
+    if not typed:
+        return
+    after = apply_global_prompt_policy(config, **{**words, **typed})
+    stated: dict[str, Any] = {"pipeline": {}}
+    for part in ("positive", "negative"):
+        if f"{part}_enabled" in typed or f"{part}_text" in typed:
+            switch = f"apply_global_{part}_txt2img"
+            stated["pipeline"][switch] = after["pipeline"][switch]
+            stated[f"global_{part}_prompt"] = after[f"global_{part}_prompt"]
+    trail.step(after, TYPED, stated=stated)
 
 
 class PhonePreviewHost:
@@ -178,6 +201,7 @@ class PhonePreviewHost:
         run_settings = decide_run_settings(
             run_context, pack.path, saved_config, draft_config, command.overrides
         )
+        trail = SourceTrail() if command.explain else None
         config_snapshot = build_pack_config(
             draft_config,
             deepcopy(saved_config),
@@ -185,7 +209,10 @@ class PhonePreviewHost:
             randomizer,
             overrides=command.overrides,
             run_settings=run_settings,
+            trail=trail,
         )
+        if trail is not None:
+            _note_typed(trail, command, config_snapshot, draft_config.global_prompt_policy)
         apply_card_choices(config_snapshot, dict(command.card_choices))
         if command.keep_face_lora is not None:
             face = config_snapshot.setdefault("adetailer", {})
@@ -220,6 +247,7 @@ class PhonePreviewHost:
             slots=command.slots,
             row_overrides=row_overrides,
             matrix_overrides=dict(command.row_matrices),
+            trail=trail,
         )
         require_current()
         chosen = config_snapshot.get("txt2img") or {}
@@ -232,12 +260,16 @@ class PhonePreviewHost:
                 or ""
             ),
         )
+        policy = (*command.global_policy, ("extras_fit", extras_fit))
+        collector = SourceCollector()
+        if command.explain:
+            policy = (*policy, ("setting_sources", collector))
         jobs = tuple(
             compiler.get_preview_jobs_for_request(
                 PreviewRequest(
                     tuple(entries),
                     use_state_fallback=False,
-                    global_policy=(*command.global_policy, ("extras_fit", extras_fit)),
+                    global_policy=policy,
                 )
             )
         )
@@ -255,6 +287,9 @@ class PhonePreviewHost:
             require_current,
             settings_note=run_settings.note,
             left_out=dict(extras_fit.left_out) if extras_fit is not None else {},
+            sources=tuple(collector.jobs.get(job.job_id) for job in jobs)
+            if command.explain
+            else (),
         )
 
     def compile_rework(

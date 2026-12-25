@@ -58,6 +58,7 @@ from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
+from src.pipeline.setting_source_lines import PHONE_PAGE, SourceLines, source_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
@@ -353,6 +354,8 @@ def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
 
 
 class RunPackHandler(ControlHandler):
+    explains = True
+
     def ready(
         self, context: ControlContext, request: ControlRequest | ActionRequest | None
     ) -> bool:
@@ -496,6 +499,7 @@ class RunPackHandler(ControlHandler):
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
             section_family=family,
+            explain=context.explain,
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -710,6 +714,7 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
+            sources=_sources(context, draft) if context.explain else None,
             provenance_extra={
                 **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
@@ -725,6 +730,13 @@ class RunPackHandler(ControlHandler):
                 ),
             },
         )
+
+
+def _sources(context: ControlContext, draft: Any) -> SourceLines:
+    """UXM-05: what will run and why, as the PC's Preview words it. LoRA names stay hidden in hidden-content mode."""
+
+    mode = getattr(getattr(context.app, "app_state", None), "content_visibility_mode", None)
+    return source_lines(draft.sources, visible=str(mode or "nsfw") != "sfw", page=PHONE_PAGE)
 
 
 def _policy(context: ControlContext) -> dict[str, Any] | None:

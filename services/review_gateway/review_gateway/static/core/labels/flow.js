@@ -26,6 +26,8 @@ export const flow =
     "not_sent": "Not sent: {code}.",
     "not_queued": "Not queued: {reason}",
     "no_connection": "no connection",
+    "sources": "What will run, and why",
+    "sources_all": "Show all",
     "changed": "The PC's summary changed. Check it again.",
     "kept": "Saved; the PC runs it when it can"
   }
