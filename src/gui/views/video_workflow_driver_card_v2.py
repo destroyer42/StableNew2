@@ -457,6 +457,13 @@ class DriverCard:
         self.choices_frame.grid_remove()
         return section
 
+    def reset_options(self) -> None:
+        """One clip of this movement again: no second shot, not the whole movement, no pose cache, no setting."""
+
+        self.two_shot.reset()
+        self.whole_driver.reset()
+        self.scene.reset()
+
     def _on_choice(self) -> None:
         host = getattr(self._tab, "_driver_host", None)
         if host is None:

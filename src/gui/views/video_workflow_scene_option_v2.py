@@ -38,7 +38,7 @@ class SceneOption(ttk.Frame):
         self.name_var = tk.StringVar(tab, value="None")
         #: Test seam: the runner that checks and queues the still off the Tk thread.
         self.runner: BackgroundWorkRunner | None = None
-        self.busy = False
+        self.queueing = False
         label = ttk.Label(self, text="Setting picture (optional)", style="Dark.TLabel")
         label.grid(row=0, column=0, sticky="w", padx=(0, 6))
         name = ttk.Label(self, textvariable=self.name_var, style="Muted.TLabel")
@@ -106,7 +106,7 @@ class SceneOption(ttk.Frame):
         return [f"first a picture in the setting {self.name_var.get()}"] if self.active else []
 
     def block_reason(self) -> str:
-        if self.busy:
+        if self.queueing:
             return "Checking the clip and its setting picture..."
         if not self.active:
             return ""
@@ -150,7 +150,15 @@ class SceneOption(ttk.Frame):
         }
         return scene_clip_request(form, whole=whole)
 
-    def queue(self, start_picture: str) -> None:
+    def queue_instead(self, start_picture: str) -> bool:
+        """Queue the still first when a setting is chosen; ``False`` leaves the clip to the tab."""
+
+        if not self.active:
+            return False
+        self._queue(start_picture)
+        return True
+
+    def _queue(self, start_picture: str) -> None:
         """Queue the still, which carries the clip; nothing here is lined up, the still does not exist yet."""
 
         tab = self._tab
@@ -170,7 +178,7 @@ class SceneOption(ttk.Frame):
             )
 
         def done(outcome: WorkOutcome) -> None:
-            self.busy = False
+            self.queueing = False
             if outcome.error:
                 tab._fail(f"Not queued: {outcome.error}")
                 tab._refresh_queue_gate()
@@ -186,7 +194,7 @@ class SceneOption(ttk.Frame):
             tab._refresh_queue_gate()
             tab.submission_notice.show_queued(message, on_view_queue=tab._on_view_queue)
 
-        self.busy = True
+        self.queueing = True
         tab.status_var.set("Checking the clip and its setting picture...")
         tab._refresh_queue_gate()
         self._work_runner().start("video-scene-clip-queue", work, done)

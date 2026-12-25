@@ -26,7 +26,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
 from src.review.review_evidence import file_sha256
 from src.review.review_lineage import resolve_result_images
-from src.video.motion_alignment_lineup import LineUpCancelled, line_up
+from src.video.motion_alignment_lineup import line_up
 from src.video.motion_alignment_preparation import is_aligned_record
 from src.video.motion_alignment_support import OUTCOME_FIELD, OUTCOME_OFF
 
@@ -198,7 +198,7 @@ def attach_scene_clips(
     def make(job: Any, request: Mapping[str, Any], still: Path) -> None:
         try:
             clip = submit_clip(video(), request, still, str(job.job_id), threading.Event())
-        except (LineUpCancelled, Exception) as error:  # noqa: BLE001 - said to the owner; the still is kept
+        except (LookupError, OSError, RuntimeError, TypeError, ValueError) as error:
             log.exception("The clip of a setting still could not be queued")
             say(f"No clip was made: {error} The picture in the setting is kept.")
             return
