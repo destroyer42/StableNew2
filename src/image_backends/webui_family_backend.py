@@ -40,6 +40,7 @@ from src.pipeline.adetailer_localized import (
     execution_mode,
 )
 from src.pipeline.card_settings import HIRES_MODEL_KEY
+from src.pipeline.hires_steps_limit import allowed_hires_steps
 from src.pipeline.image_performance import timed_step
 from src.services.runtime_transition_service import (
     RuntimeTransitionCoordinator,
@@ -110,6 +111,11 @@ class WebUIFamilyImageBackend:
         ):
             if key in execution:
                 config[key] = execution[key]
+        if request.stage_name == "img2img":
+            # The stage's own variation seed, else the job's (what the picture was made with).
+            for key in ("subseed", "subseed_strength"):
+                if config.get(key) is None and execution.get(key) is not None:
+                    config[key] = execution[key]
         return config
 
     @classmethod
@@ -141,7 +147,9 @@ class WebUIFamilyImageBackend:
             config["enable_hr"] = execution["enable_hr"]
             config["hr_scale"] = execution.get("hr_scale", 2.0)
             config["hr_upscaler"] = execution.get("hr_upscaler", "Latent")
-            config["hr_second_pass_steps"] = execution.get("hr_second_pass_steps", 0)
+            config["hr_second_pass_steps"] = allowed_hires_steps(
+                execution.get("hr_second_pass_steps", 0)
+            )
             config["denoising_strength"] = execution.get("denoising_strength", 0.7)
             for key in (
                 "hr_resize_x",
@@ -188,6 +196,8 @@ class WebUIFamilyImageBackend:
         ):
             if key in execution:
                 config[key] = execution[key]
+        if request.stage_config.get("adaptive_refinement"):
+            config["adaptive_refinement"] = request.stage_config["adaptive_refinement"]
         if openpose_declared(execution):
             # Not every execution field is forwarded here: structural conditioning must be carried explicitly or the
             # executor would never see it (admission and the wire step both read this key).

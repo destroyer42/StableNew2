@@ -298,6 +298,26 @@ def test_lookup_is_exact_and_missing_or_ambiguous_names_are_unverified(tmp_path)
     assert resolver("sub/alpha").status is KleinLoraStatus.INCOMPATIBLE  # unambiguous by relative path
 
 
+def test_a_zimage_lora_is_asked_for_by_its_exact_file_name(tmp_path) -> None:
+    """Forge looks a LoRA up by its exact file name, so another spelling would be left out of the picture."""
+
+    path = _write_lora(tmp_path, "Alpha Two", {"ss_base_model_version": "zimage_turbo"})
+    sub = path.parent / "sub"
+    sub.mkdir()
+    path.rename(sub / path.name)
+    registry = AssetRegistry(tmp_path, cache_path=tmp_path / "c.json")
+    resolver = RegistryLoraResolver(registry).for_rule(lora_module.ZIMAGE_TURBO_RULE)
+
+    for name in ("alpha two", " Alpha Two", "sub/Alpha Two"):
+        decision = resolver(name)
+        assert decision.status is KleinLoraStatus.UNVERIFIED
+        assert "must be written exactly as 'Alpha Two'" in decision.reason
+    assert "must be written" not in resolver("Alpha Two").reason
+    assert (
+        "must be written" not in RegistryLoraResolver(registry)("alpha two").reason
+    )  # Klein as before
+
+
 def test_resolver_without_a_webui_root_cannot_identify_assets(monkeypatch) -> None:
     monkeypatch.delenv("STABLENEW_WEBUI_ROOT", raising=False)
     registry = AssetRegistry.__new__(AssetRegistry)

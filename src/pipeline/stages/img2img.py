@@ -27,6 +27,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger("src.pipeline.executor")
 
 
+def _variation(config: dict[str, Any]) -> dict[str, Any]:
+    """The variation seed fields, or nothing: without a strength a variation seed does nothing."""
+
+    strength = config.get("subseed_strength")
+    if not strength:
+        return {}
+    return {"subseed": config.get("subseed", -1), "subseed_strength": strength}
+
+
 def run_img2img_stage(
     self: Pipeline,
     input_image_path: Path,
@@ -120,7 +129,7 @@ def run_img2img_stage(
 
         # Optionally apply global negative safety terms based on stage flag
         apply_global = (
-            (full_config or {}).get("pipeline", {}).get("apply_global_negative_img2img", True)
+            (full_config or config).get("pipeline", {}).get("apply_global_negative_img2img", True)
         )
         global_terms, _ = self._global_prompt_terms(full_config or config, "global_negative_prompt")
         _, enhanced_negative, global_applied, global_terms = self._merge_stage_negative(
@@ -157,6 +166,7 @@ def run_img2img_stage(
             "batch_size": 1,
             "n_iter": 1,
         }
+        payload.update(_variation(config))
 
         mask_image_path = config.get("mask_image_path") or config.get("mask_path")
         if mask_image_path:
