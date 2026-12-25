@@ -57,8 +57,16 @@ function list(found, offline, above = null) {
     result.replaceChildren(...(shown.length ? sorted(shown).map(rowOf) : [note(COPY.none, "models.none")]));
   }
   draw();
-  show(COPY.title, true, above, ...aboutCopy(found, offline), el("div", { class: "model-bar" }, [find, sort]), count, result);
+  show(COPY.title, true, above, ...aboutCopy(found, offline), el("div", { class: "model-bar" }, [find, sort]), count, result, ...gapNodes(found.gaps));
 }
+
+// What the files and the catalogue do not share, each under its own heading.
+const gapList = (names, heading, hook) =>
+  names?.length
+    ? el("section", { class: "model-answer", hook }, [withInfo(el("h3", { text: heading }), "learning.model_gaps"), el("p", { text: names.join(", ") })])
+    : null;
+
+const gapNodes = (gaps) => [gapList(gaps?.no_file, COPY.noFile, "models.no-file"), gapList(gaps?.no_record, COPY.noRecord, "models.no-record")];
 
 function aboutCopy(found, offline) {
   const when = new Date(found.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });

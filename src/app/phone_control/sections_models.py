@@ -41,6 +41,7 @@ from src.learning.model_facts import (
     describe_failure,
     match_entry,
 )
+from src.learning.model_record_gaps import record_gaps
 from src.learning.model_run_history import FailureGroup
 from src.utils import review_gateway_flags as gateway_flags
 
@@ -332,13 +333,26 @@ def model_entries(
     return sent
 
 
+def gap_lists(report: ModelFactsReport) -> dict[str, list[str]]:
+    """What the files and the catalogue do not share, cleaned and capped; {} when there is nothing to say."""
+
+    gaps = record_gaps(report)
+    lists = {"no_file": gaps.no_file, "no_record": gaps.no_record}
+    return {key: [said(name, 80) for name in names[:60]] for key, names in lists.items() if names}
+
+
 def paged(
-    entries: Sequence[Mapping[str, Any]], problems: Sequence[str], limit: int
+    entries: Sequence[Mapping[str, Any]],
+    problems: Sequence[str],
+    limit: int,
+    gaps: Mapping[str, list[str]] | None = None,
 ) -> tuple[Section, ...]:
     """The pages and their head, each body at most ``limit`` bytes."""
 
     said_problems = [said(problem, 200) for problem in problems[:4]]
-    copy = hashlib.sha256(json.dumps([entries, said_problems]).encode()).hexdigest()[:16]
+    copy = hashlib.sha256(json.dumps([entries, said_problems, gaps or {}]).encode()).hexdigest()[
+        :16
+    ]
     room = 64  # the body around the models
     pages: list[list[Mapping[str, Any]]] = []
     used = limit
@@ -358,6 +372,8 @@ def paged(
         "count": sum(len(page) for page in pages),
         "problems": said_problems,
     }
+    if gaps:
+        head["gaps"] = dict(gaps)
     # The head last: a phone told of a new copy then finds its pages.
     return (
         *(
@@ -411,7 +427,7 @@ class ModelPagesSource:
     def _work(self, cancel: threading.Event) -> tuple[Section, ...]:
         report, catalogue = self._read(cancel)
         entries = model_entries(report, catalogue, self._next(cancel))
-        return paged(entries, report.problems, self._limit)
+        return paged(entries, report.problems, self._limit, gap_lists(report))
 
     def _read_next_tests(self, cancel: threading.Event) -> Mapping[str, Mapping[str, Any]]:
         from src.app.phone_control.model_next_tests import read_next_tests

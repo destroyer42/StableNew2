@@ -24,6 +24,8 @@ export const COPY = {
   rate: "{percent}% kept of {decisions}",
   few: "Too few decisions ({decisions})",
   unknown: "Not known",
+  noFile: "In the catalogue, no file on the PC",
+  noRecord: "Files with no catalogue record",
   clash: "The sources disagree. Both are shown.",
   more: "{count} more on the PC.",
   scopes: { family: "About the model family, not this file", "shared name": "Two files have this name, so it may be about the other one" },
