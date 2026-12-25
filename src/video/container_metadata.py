@@ -25,6 +25,24 @@ VIDEO_CONTAINER_METADATA_SCHEMA = "stablenew.media-metadata.v2.6"
 _FFPROBE_TIMEOUT_SECONDS = 30
 _FFMPEG_TIMEOUT_SECONDS = 300
 _PUBLIC_DESCRIPTION_SOFT_LIMIT = 64 * 1024
+#: Windows takes at most 32,767 characters of command line, quoting included; the rest is margin.
+_COMMAND_LINE_LIMIT = 30_000
+_REDUCED_TEXT_LIMIT = 2_000
+_IDENTITY_KEYS = (
+    "schema",
+    "media_type",
+    "stage",
+    "backend_id",
+    "job_id",
+    "run_id",
+    "created_utc",
+    "title",
+    "manifest_path",
+    "model_id",
+    "workflow_id",
+    "workflow_version",
+    "output_role",
+)
 _VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm"}
 
 
@@ -166,20 +184,52 @@ def build_public_media_payload(
     return {key: value for key, value in public_payload.items() if value not in (None, "", [], {})}
 
 
+def _reduced_payload(public_payload: Mapping[str, Any], level: int) -> dict[str, Any]:
+    """A shorter description that says it was shortened. 1: without the settings. 2: plain values only, long words
+    cut. 3: only what names the clip. The manifest on disk always keeps the full record."""
+
+    reduced = dict(public_payload)
+    reduced.pop("config", None)
+    if level >= 3:
+        reduced = {key: reduced[key] for key in _IDENTITY_KEYS if key in reduced}
+    elif level == 2:
+        reduced = {
+            key: _truncate(value, _REDUCED_TEXT_LIMIT) if isinstance(value, str) else value
+            for key, value in reduced.items()
+            if not isinstance(value, (dict, list))
+        }
+    reduced["metadata_truncated"] = True
+    return reduced
+
+
+def _metadata_command(
+    ffmpeg_executable: Path, output_path: Path, temp_path: Path, tags: Mapping[str, str]
+) -> list[str]:
+    command = [str(ffmpeg_executable), "-i", str(output_path), "-map", "0", "-codec", "copy"]
+    if output_path.suffix.lower() in {".mp4", ".mov", ".m4v"}:
+        command.extend(["-movflags", "use_metadata_tags"])
+    for key, value in tags.items():
+        command.extend(["-metadata", f"{key}={value}"])
+    command.extend(["-y", str(temp_path)])
+    return command
+
+
 def build_video_container_tags(
     metadata_payload: Mapping[str, Any] | None,
     *,
     file_path: str | Path | None = None,
+    reduce: int = 0,
 ) -> dict[str, str]:
+    """``reduce`` shortens the description (see ``_reduced_payload``); 0 keeps everything up to the soft limit."""
+
     public_payload = build_public_media_payload(
         metadata_payload, media_type="video", file_path=file_path
     )
     description = _canonical_json(public_payload)
-    if len(description.encode("utf-8")) > _PUBLIC_DESCRIPTION_SOFT_LIMIT:
-        reduced_payload = dict(public_payload)
-        reduced_payload.pop("config", None)
-        reduced_payload["metadata_truncated"] = True
-        description = _canonical_json(reduced_payload)
+    if reduce == 0 and len(description.encode("utf-8")) > _PUBLIC_DESCRIPTION_SOFT_LIMIT:
+        reduce = 1
+    if reduce:
+        description = _canonical_json(_reduced_payload(public_payload, reduce))
     prompt = _truncate(str(public_payload.get("prompt") or ""), 180)
     comment_parts = [
         _first_non_empty_string(public_payload.get("stage")),
@@ -228,26 +278,26 @@ def write_video_container_metadata(
             "Skipping video container metadata for %s because FFmpeg is unavailable", output_path
         )
         return False
-    tags = build_video_container_tags(metadata_payload, file_path=output_path)
-    for key, value in (additional_tags or {}).items():
-        normalized_key = str(key).strip()
-        if normalized_key:
-            tags[normalized_key] = str(value)
     temp_path = output_path.with_name(f"{output_path.stem}.metadata_tmp{output_path.suffix}")
-    command = [
-        str(ffmpeg_executable),
-        "-i",
-        str(output_path),
-        "-map",
-        "0",
-        "-codec",
-        "copy",
-    ]
-    if suffix in {".mp4", ".mov", ".m4v"}:
-        command.extend(["-movflags", "use_metadata_tags"])
-    for key, value in tags.items():
-        command.extend(["-metadata", f"{key}={value}"])
-    command.extend(["-y", str(temp_path)])
+    command: list[str] = []
+    # Every tag is an ffmpeg argument, and Windows refuses a command line over 32,767 characters (WinError 206):
+    # the clip then kept no StableNew tag at all. Shorten the description step by step until the command fits.
+    for reduce in range(4):
+        tags = build_video_container_tags(metadata_payload, file_path=output_path, reduce=reduce)
+        for key, value in (additional_tags or {}).items():
+            normalized_key = str(key).strip()
+            if normalized_key:
+                tags[normalized_key] = str(value)
+        command = _metadata_command(ffmpeg_executable, output_path, temp_path, tags)
+        if len(subprocess.list2cmdline(command)) <= _COMMAND_LINE_LIMIT:
+            break
+    if reduce:
+        logger.warning(
+            "Video metadata for %s was shortened to fit the command line (step %d of 3); "
+            "the manifest keeps the full record",
+            output_path,
+            reduce,
+        )
     try:
         result = subprocess.run(
             command,

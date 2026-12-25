@@ -175,3 +175,89 @@ def test_write_and_read_gif_container_metadata(tmp_path: Path) -> None:
     assert payload["schema"] == container_metadata.VIDEO_CONTAINER_METADATA_SCHEMA
     assert payload["stage"] == "assembled_video"
     assert payload["config"]["fps"] == 12
+
+
+def _written_description(
+    monkeypatch, tmp_path: Path, payload: dict
+) -> tuple[bool, list[str], dict]:
+    video_path = tmp_path / "clip.mp4"
+    video_path.write_bytes(b"mp4")
+    ffmpeg_path = tmp_path / "ffmpeg.exe"
+    ffmpeg_path.write_bytes(b"")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(container_metadata, "resolve_ffmpeg_executable", lambda: ffmpeg_path)
+
+    def _fake_run(cmd, **_kwargs):
+        calls.append(list(cmd))
+        # What Windows does with a longer command line: the clip used to keep no StableNew tag at all.
+        if len(subprocess.list2cmdline(cmd)) > 32_767:
+            raise OSError(206, "The filename or extension is too long")
+        Path(cmd[-1]).write_bytes(b"mp4-with-meta")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(container_metadata.subprocess, "run", _fake_run)
+    ok = container_metadata.write_video_container_metadata(video_path, payload)
+    command = calls[-1]
+    [description] = [
+        command[index + 1][len("description=") :]
+        for index, value in enumerate(command[:-1])
+        if value == "-metadata" and command[index + 1].startswith("description=")
+    ]
+    return ok, command, json.loads(description)
+
+
+def test_settings_too_long_for_a_command_line_are_left_out_and_the_clip_keeps_its_tags(
+    monkeypatch, tmp_path: Path, caplog
+) -> None:
+    # About 40,000 characters of settings: under the 64 KB soft limit, over what Windows takes as a command line.
+    config = {f"node_{index:04d}": {"text": 'a "quoted" value ' * 4} for index in range(450)}
+    payload = {
+        "stage": "video_workflow",
+        "backend_id": "comfy",
+        "job_id": "job-long",
+        "prompt": "a long walk",
+        "workflow_id": "workflow_x",
+        "manifest_path": str(tmp_path / "manifests" / "clip.json"),
+        "config": config,
+    }
+
+    with caplog.at_level("WARNING"):
+        ok, command, description = _written_description(monkeypatch, tmp_path, payload)
+
+    assert ok is True
+    assert len(subprocess.list2cmdline(command)) <= 32_767
+    assert description["metadata_truncated"] is True and "config" not in description
+    assert description["job_id"] == "job-long" and description["prompt"] == "a long walk"
+    assert description["manifest_path"].endswith("clip.json")  # where the full record is
+    assert "shortened" in caplog.text
+
+
+def test_a_very_long_prompt_and_inputs_are_cut_until_the_command_fits(
+    monkeypatch, tmp_path: Path
+) -> None:
+    payload = {
+        "stage": "video_workflow",
+        "job_id": "job-longer",
+        "prompt": "word " * 9_000,
+        "compiled_inputs": {f"input_{index:04d}": "x" * 60 for index in range(600)},
+        "config": {"fps": 16},
+    }
+
+    ok, command, description = _written_description(monkeypatch, tmp_path, payload)
+
+    assert ok is True
+    assert len(subprocess.list2cmdline(command)) <= 32_767
+    assert description["metadata_truncated"] is True and description["job_id"] == "job-longer"
+    assert "compiled_inputs" not in description and len(description["prompt"]) <= 2_000
+
+
+def test_ordinary_metadata_is_written_whole_and_without_a_warning(
+    monkeypatch, tmp_path: Path, caplog
+) -> None:
+    payload = {"stage": "video_workflow", "job_id": "job-short", "config": {"fps": 16}}
+
+    with caplog.at_level("WARNING"):
+        ok, _command, description = _written_description(monkeypatch, tmp_path, payload)
+
+    assert ok is True and description["config"] == {"fps": 16}
+    assert "metadata_truncated" not in description and "shortened" not in caplog.text
