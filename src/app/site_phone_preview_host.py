@@ -581,11 +581,20 @@ class PhonePreviewHost:
         return self._one_edit(preview, path, digest)
 
     def compile_gateway_klein_edit(
-        self, path: Path, digest: str, *, instruction: str, metadata: Mapping[str, Any]
+        self,
+        path: Path,
+        digest: str,
+        *,
+        instruction: str,
+        metadata: Mapping[str, Any],
+        engine: str = "",
+        second: Path | None = None,
     ) -> PhonePreviewInput:
         """PHONE-KLEIN-EDIT: Review's Klein edit of exactly the image at ``path``, by ``instruction``."""
 
-        preview = prepare_klein_edit(self._app, path, instruction, metadata=metadata)
+        preview = prepare_klein_edit(
+            self._app, path, instruction, metadata=metadata, engine=engine, second=second
+        )
         return self._one_edit(preview, path, digest)
 
     @staticmethod

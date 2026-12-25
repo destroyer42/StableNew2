@@ -8,7 +8,14 @@ where: "PC: Review tab, run options. Phone: Edit prompt on a picture."
 settings:
   - id: image.edit.klein
     name: Edit with Klein
-    what: "FLUX.2 Klein on Forge, with fixed steps and CFG. It takes most picture sizes; the editor names the limits. Forge must be the chosen engine."
+    what: "FLUX.2 Klein with fixed steps and CFG. It takes most picture sizes; the editor names the limits. It is made with Forge unless you choose ComfyUI."
+  - id: image.edit.klein_engine
+    name: Made with
+    what: "The engine that runs a Klein edit. Forge must be the engine in Settings. ComfyUI can also take a second reference picture."
+    phone_keys: [engine]
+  - id: image.edit.klein_second
+    name: Second reference picture
+    what: "Another picture the edit can take something from, such as a coat or a style. Say in the instruction what to take from it. Only with ComfyUI, and never needed."
   - id: image.edit.ideogram
     name: Edit with Ideogram 4.6
     what: "Ideogram 4.6 on ComfyUI. It takes many picture sizes; the editor names the limits."

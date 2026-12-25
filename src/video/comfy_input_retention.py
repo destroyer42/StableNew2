@@ -8,17 +8,21 @@ than ``launch_policy.input_retention_days`` (default 7) in ``config/managed_comf
 Safety rules, all covered by tests: only regular files are deleted; symlinks and junctions are never
 followed or removed; nothing outside the input folder is touched; ``example.png`` and ComfyUI's own
 top-level ``3d/`` folder are kept; a file that cannot be deleted is logged and skipped. Uploads
-overwrite (fresh mtime), so a file a current job needs is never older than the cutoff.
+overwrite (fresh mtime), so a file a current job needs is never older than the cutoff. A file that a waiting or running job
+names is kept all the same: by its own name, or for a reference picture of an edit (``stablenew_klein_<hash>``) by the
+hash the job froze. The log lists what a sweep will delete before it deletes anything.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 import stat
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +40,9 @@ DEFAULT_RETENTION_DAYS = 7
 KEEP_TOP_LEVEL_FILES = frozenset({"example.png"})
 KEEP_TOP_LEVEL_DIRS = frozenset({"3d"})
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+#: The copy ComfyUI gets of a reference picture, named by its content (``_upload_klein_references``).
+_REFERENCE_COPY = re.compile(r"stablenew_klein_([0-9a-f]{32})\.")
+_NAMES_PER_LINE = 50
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,26 @@ def _is_link_path(path: Path) -> bool:
     )
 
 
+def _named(name: str, jobs: str) -> bool:
+    copy = _REFERENCE_COPY.match(name)
+    return name in jobs or (copy is not None and copy.group(1) in jobs)
+
+
+def _unfinished_jobs(job_service: object) -> list[str]:
+    """Each waiting or running job as text, with every file name and hash it froze."""
+
+    from src.queue.job_model import JobStatus
+
+    queue = job_service.job_queue  # type: ignore[attr-defined]
+    found = []
+    for status in (JobStatus.QUEUED, JobStatus.RUNNING):
+        for job in queue.list_jobs(status_filter=status):
+            record = getattr(job, "_normalized_record", None)
+            frozen = [record.to_dict() if record is not None else None, job.snapshot]
+            found.append(json.dumps(frozen, default=str, ensure_ascii=False))
+    return found
+
+
 def prune_comfy_input(
     input_dir: str | os.PathLike[str],
     *,
@@ -84,11 +111,13 @@ def prune_comfy_input(
     now: float | None = None,
     dry_run: bool = False,
     should_continue: Callable[[], bool] | None = None,
+    waiting: Callable[[], Iterable[str]] | None = None,
 ) -> InputRetentionResult:
     """Delete regular files under ``input_dir`` older than ``max_age_days``; never raises for one file.
 
     ``should_continue`` is polled before every deletion; returning False stops the sweep (used so a
-    clip job that starts mid-sweep is never raced).
+    clip job that starts mid-sweep is never raced). ``waiting`` gives each unfinished job as text and is asked only when
+    something is old enough to go; a file one of them names is kept.
     """
 
     root = Path(input_dir)
@@ -101,8 +130,9 @@ def prune_comfy_input(
     cutoff = (time.time() if now is None else now) - max_age_days * 86400.0
     deleted = freed = skipped = 0
     aborted = False
+    old: list[tuple[str, int]] = []
     pending: list[tuple[str, bool]] = [(str(root), True)]
-    while pending and not aborted:
+    while pending:
         directory, top = pending.pop()
         try:
             with os.scandir(directory) as scan:
@@ -126,16 +156,34 @@ def prune_comfy_input(
                     continue
                 if st.st_mtime >= cutoff:
                     continue
-                if should_continue is not None and not should_continue():
-                    aborted = True
-                    break
-                if not dry_run:
-                    os.unlink(entry.path)
-                deleted += 1
-                freed += st.st_size
+                old.append((entry.path, st.st_size))
             except OSError as exc:
                 skipped += 1
-                logger.warning("ComfyUI input retention could not delete %s: %s", entry.path, exc)
+                logger.warning("ComfyUI input retention could not read %s: %s", entry.path, exc)
+    if old and waiting is not None:
+        jobs = "\n".join(waiting())
+        old = [found for found in old if not _named(Path(found[0]).name, jobs)]
+    names = [os.path.relpath(path, root) for path, _size in old]
+    for start in range(0, len(names), _NAMES_PER_LINE):
+        logger.info(
+            "ComfyUI input retention %s: %s",
+            "would delete" if dry_run else "will delete",
+            ", ".join(names[start : start + _NAMES_PER_LINE]),
+        )
+    for path, size in old:
+        if should_continue is not None and not should_continue():
+            aborted = True
+            break
+        try:
+            if os.lstat(path).st_mtime >= cutoff:
+                continue  # uploaded again since it was listed
+            if not dry_run:
+                os.unlink(path)
+            deleted += 1
+            freed += size
+        except OSError as exc:
+            skipped += 1
+            logger.warning("ComfyUI input retention could not delete %s: %s", path, exc)
     result = InputRetentionResult(deleted, freed, skipped, aborted, dry_run, shown)
     logger.info(result.summary())
     return result
@@ -154,7 +202,10 @@ _RUN_LOCK = threading.Lock()
 
 
 def run_input_retention(
-    is_busy: Callable[[], bool], *, trigger: str = ""
+    is_busy: Callable[[], bool],
+    *,
+    trigger: str = "",
+    waiting: Callable[[], Iterable[str]] | None = None,
 ) -> InputRetentionResult | None:
     """One sweep of the configured folder unless a job is running or another sweep is under way."""
 
@@ -169,9 +220,18 @@ def run_input_retention(
             logger.warning("ComfyUI input retention skipped (%s): %s", trigger, exc)
             return None
         return prune_comfy_input(
-            input_dir, max_age_days=days, should_continue=lambda: not is_busy()
+            input_dir,
+            max_age_days=days,
+            should_continue=lambda: not is_busy(),
+            waiting=waiting,
         )
-    except (OSError, RuntimeError, ValueError):  # housekeeping must never disturb the queue
+    except (
+        AttributeError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ):  # housekeeping must never disturb the queue
         logger.warning("ComfyUI input retention failed (%s)", trigger, exc_info=True)
         return None
     finally:
@@ -202,7 +262,7 @@ def schedule_input_retention(
     spawn(
         run_input_retention,
         args=(_busy,),
-        kwargs={"trigger": trigger},
+        kwargs={"trigger": trigger, "waiting": lambda: _unfinished_jobs(job_service)},
         name="ComfyInputRetention",
         daemon=False,
         purpose="Delete ComfyUI input copies older than the retention window",
