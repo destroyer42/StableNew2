@@ -7,6 +7,7 @@ import tkinter as tk
 import pytest
 
 from src.gui.stage_cards_v2.advanced_txt2img_stage_card_v2 import AdvancedTxt2ImgStageCardV2
+from src.gui.stage_cards_v2.txt2img_second_pass import show_hires_rows
 
 
 @pytest.mark.gui
@@ -106,3 +107,17 @@ def test_a_loaded_step_count_above_the_maximum_is_kept(tk_root: tk.Tk) -> None:
     tk_root.update_idletasks()
 
     assert card.to_config_dict()["txt2img"]["steps"] == 180
+
+
+@pytest.mark.gui
+def test_hidden_hires_rows_keep_the_stored_switch_and_reach_no_job(tk_root: tk.Tk) -> None:
+    card = AdvancedTxt2ImgStageCardV2(tk_root, controller=None)
+    card.hires_enabled_var.set(True)
+    show_hires_rows(card, False)
+    assert card._hires_frame.winfo_manager() == ""
+    assert card.to_stage_local_config_dict()["txt2img"]["enable_hr"] is False
+    assert card.to_config_dict()["txt2img"]["enable_hr"] is False
+    assert card.hires_enabled_var.get() is True
+    show_hires_rows(card, True)
+    assert card._hires_frame.winfo_manager() == "grid"
+    assert card.to_stage_local_config_dict()["txt2img"]["enable_hr"] is True
