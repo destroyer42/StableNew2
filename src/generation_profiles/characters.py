@@ -36,6 +36,7 @@ from src.generation_profiles.store import (
 )
 from src.state.content_visibility import ContentVisibilityMode, normalize_content_visibility_mode
 from src.utils.atomic_io import atomic_publish_bytes, atomic_publish_json
+from src.utils.picker_order import picker_key
 
 SCHEMA_VERSION = 1
 KIND_CHARACTER = "character"
@@ -341,7 +342,7 @@ class CharacterShelf:
         return next(self._read_all(self._directory(character_id), character_id), None)
 
     def list_latest(self) -> list[Character]:
-        """Every character that is not archived, by name."""
+        """Every character that is not archived, in the pickers' order of names."""
 
         base = self._base()
         if not base.is_dir():
@@ -353,7 +354,7 @@ class CharacterShelf:
             and _ID_RE.match(directory.name)
             and (character := self.latest(directory.name)) is not None
         ]
-        return sorted(found, key=lambda item: (item.name.casefold(), item.character_id))
+        return sorted(found, key=lambda item: (picker_key(item.name), item.character_id))
 
     def archived(self) -> list[ArchivedCharacter]:
         """The archived characters, newest first."""
