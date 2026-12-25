@@ -149,7 +149,8 @@ def test_a_guided_correction_gives_the_real_reason(
     )
     targets = {name: resolve_target(baseline, {}, name) for name in ("img2img", "adetailer")}
     assert targets[stage].backend == "comfyui"
-    (advice,) = recommend(finding(source, None, category), targets, resources)
+    # A refusal is followed by the advice to look at the picture instead.
+    advice, *_others = recommend(finding(source, None, category), targets, resources)
     assert advice.action is action and not advice.eligible and why(stage) in advice.reason
 
     draft = GuidedReprocess(
