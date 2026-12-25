@@ -5,8 +5,9 @@ negative prompt), run through StableNew's managed ComfyUI. Forge stays what "Aut
 its own model identity or by fixing the picture engine to ComfyUI. The identity is not a file; the loader reads the Forge
 profile's real file from the Comfy model folders.
 
-Version 1 is text to image with the two pinned LoRAs. No face pass, editing, upscale or other LoRA. The prompt and LoRA
-rules are the Forge profile's own check, so both engines take and refuse the same text.
+Version 1 is text to image with the two pinned LoRAs. Version 2 adds the face pass and image to image on one existing
+picture; its text-to-image graph is version 1's. No masked edit, upscale or other LoRA. The prompt, LoRA and stage rules
+are the Forge profile's own checks, so both engines take and refuse the same work.
 
 Same meaning on both engines: noise is drawn on the CPU from the job's seed, the schedule is Beta (0.6, 0.6) over 1000
 shifted timesteps, the text goes through the same chat template and text layer. Known differences: the sampler loops,
@@ -19,8 +20,8 @@ This module does no I/O, GPU, model or runtime work; the frozen graph lives in `
 from __future__ import annotations
 
 import random
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_assets import ComfyModelAsset, QwenImageResources
@@ -43,6 +44,8 @@ from src.image_backends.forge_zimage_profile import (
     ZImageSizeRange,
     has_seed_variation,
     validate_zimage_config,
+    zimage_modes_admit_chain,
+    zimage_needs_source_picture,
     zimage_profile_for_model,
     zimage_size_allowed,
 )
@@ -169,8 +172,16 @@ ZIMAGE_COMFY_BF16_V1 = _profile(
     "Z-Image-Turbo full precision (Comfy)",
     vram_gib=14,
 )
+_REWORK_MODES = ("txt2img", "adetailer", "img2img")
+ZIMAGE_COMFY_FP8_V2 = replace(ZIMAGE_COMFY_FP8_V1, version=2, modes=_REWORK_MODES)
+ZIMAGE_COMFY_BF16_V2 = replace(ZIMAGE_COMFY_BF16_V1, version=2, modes=_REWORK_MODES)
 #: Every published version. The last one listed for a model identity is what fresh work freezes.
-ZIMAGE_COMFY_PROFILES: tuple[ZImageComfyProfile, ...] = (ZIMAGE_COMFY_FP8_V1, ZIMAGE_COMFY_BF16_V1)
+ZIMAGE_COMFY_PROFILES: tuple[ZImageComfyProfile, ...] = (
+    ZIMAGE_COMFY_FP8_V1,
+    ZIMAGE_COMFY_BF16_V1,
+    ZIMAGE_COMFY_FP8_V2,
+    ZIMAGE_COMFY_BF16_V2,
+)
 ZIMAGE_COMFY_PROFILE_IDS = frozenset(p.profile_id for p in ZIMAGE_COMFY_PROFILES)
 
 
@@ -234,6 +245,18 @@ def is_zimage_comfy_selection(backend_options: Any, model_name: Any) -> bool:
     )
 
 
+def runs_zimage_comfy_rework(backend_options: Any, stages: Iterable[str]) -> bool:
+    """A chain with the face pass or image to image that the job's frozen profile runs on ComfyUI."""
+
+    chain = tuple(stages)
+    profile = frozen_zimage_comfy_profile(backend_options)
+    return (
+        profile is not None
+        and chain != ("txt2img",)
+        and zimage_modes_admit_chain(profile.modes, chain)
+    )
+
+
 def zimage_comfy_selected(config: Mapping[str, Any]) -> bool:
     """Whether a configuration names one of these model identities."""
 
@@ -293,10 +316,16 @@ def validate_zimage_comfy_config(
     *,
     negative: Any = "",
     model_name: Any = None,
+    stages: Collection[str] = (),
 ) -> None:
-    """Reject every represented conflict; missing or zero sampling values get the profile's own."""
+    """Reject every represented conflict; missing or zero sampling values get the profile's own.
+
+    ``stages`` is the job's chain: the switch of a stage that is in it is no conflict (the stage has its own check).
+    """
 
     name = profile.display_name
+    own = {stage for stage in stages if stage in profile.modes}
+    stated = {*own, *(f"{stage}_enabled" for stage in own)}
     if str(negative or "").strip():
         raise ZImageComfyProfileError(f"{name} takes no negative prompt")
     for value in (model_name, *(config.get(key) for key in _MODEL_KEYS)):
@@ -308,11 +337,11 @@ def validate_zimage_comfy_config(
             if str(section.get(key) or "").strip():
                 raise ZImageComfyProfileError(f"{name} takes no {key.replace('_', ' ')}")
         for key in _UNSUPPORTED_FLAGS:
-            if section.get(key) not in (None, False, "", 0, [], {}):
+            if key not in stated and section.get(key) not in (None, False, "", 0, [], {}):
                 raise ZImageComfyProfileError(f"{name} does not support '{key}'")
         for key in _UNSUPPORTED_SECTIONS:
             value = section.get(key)
-            if isinstance(value, Mapping) and value.get("enabled") is False:
+            if key in stated or (isinstance(value, Mapping) and value.get("enabled") is False):
                 continue
             if value not in (None, False, "", {}):
                 raise ZImageComfyProfileError(f"{name} does not support '{key}'")
@@ -341,6 +370,17 @@ def validate_zimage_comfy_config(
     width, height = config.get("width"), config.get("height")
     if width is not None and height is not None:
         _check_size(profile, width, height)
+
+
+def zimage_comfy_stage_words(profile: ZImageComfyProfile) -> str:
+    """What this version runs on ComfyUI, for a refusal."""
+
+    if profile.modes == ("txt2img",):
+        return "supports only txt2img"
+    return (
+        "supports only txt2img, img2img on one existing picture, and the face pass, on ComfyUI; "
+        "an upscale or any other stage needs Forge"
+    )
 
 
 def validate_zimage_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> None:
@@ -373,14 +413,16 @@ def validate_zimage_comfy_njr(njr: Any, stage_names: list[str] | None = None) ->
             if getattr(s, "enabled", False)
         ]
     )
-    if stages != ["txt2img"]:
-        raise ZImageComfyProfileError(f"{name} supports only txt2img")
-    if (
-        getattr(njr, "input_image_paths", None)
-        or getattr(njr, "positive_embeddings", None)
-        or getattr(njr, "negative_embeddings", None)
-    ):
-        raise ZImageComfyProfileError(f"{name} takes no input images or embeddings")
+    if not zimage_modes_admit_chain(profile.modes, stages):
+        raise ZImageComfyProfileError(f"{name} {zimage_comfy_stage_words(profile)}")
+    pictures = len(getattr(njr, "input_image_paths", None) or ())
+    if zimage_needs_source_picture(stages):
+        if pictures != 1:
+            raise ZImageComfyProfileError(f"{name} works on exactly one existing picture per job")
+    elif pictures:
+        raise ZImageComfyProfileError(f"{name} takes no input images for text to image")
+    if getattr(njr, "positive_embeddings", None) or getattr(njr, "negative_embeddings", None):
+        raise ZImageComfyProfileError(f"{name} takes no embeddings")
     if str(getattr(njr, "negative_prompt", "") or "").strip():
         raise ZImageComfyProfileError(f"{name} takes no negative prompt")
     tags = zimage_comfy_loras(profile, str(getattr(njr, "positive_prompt", "") or ""))
@@ -428,8 +470,10 @@ def resolve_zimage_comfy_plan(
 
 __all__ = [
     "ZIMAGE_COMFY_BF16_V1",
+    "ZIMAGE_COMFY_BF16_V2",
     "ZIMAGE_COMFY_FAMILY",
     "ZIMAGE_COMFY_FP8_V1",
+    "ZIMAGE_COMFY_FP8_V2",
     "ZIMAGE_COMFY_PROFILES",
     "ZIMAGE_COMFY_PROFILE_IDS",
     "ZImageComfyPlan",
@@ -438,6 +482,7 @@ __all__ = [
     "frozen_zimage_comfy_profile",
     "is_zimage_comfy_selection",
     "resolve_zimage_comfy_plan",
+    "runs_zimage_comfy_rework",
     "validate_zimage_comfy_config",
     "validate_zimage_comfy_njr",
     "zimage_comfy_global_positive",
@@ -446,5 +491,6 @@ __all__ = [
     "zimage_comfy_profile_for_reference",
     "zimage_comfy_prompt_problem",
     "zimage_comfy_selected",
+    "zimage_comfy_stage_words",
     "zimage_comfy_twin",
 ]

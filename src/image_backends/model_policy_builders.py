@@ -346,8 +346,10 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
 
 
 def _zimage_comfy_policy(profile: ZImageComfyProfile) -> ModelPolicy:
-    """Z-Image Turbo on the managed Comfy backend: Forge's locked recipe and LoRA pins, txt2img only."""
+    """Z-Image Turbo on the managed Comfy backend: Forge's locked recipe and LoRA pins, and the stages this version has."""
 
+    # As on Forge, image to image on an existing picture is a mode and not a stage of a new picture's job.
+    face_pass = "adetailer" in profile.modes
     return ModelPolicy(
         policy_id=profile.profile_id,
         family="z_image",
@@ -356,7 +358,7 @@ def _zimage_comfy_policy(profile: ZImageComfyProfile) -> ModelPolicy:
         allowed_backends=(profile.backend_id,),
         required_backend=profile.backend_id,
         profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
+        stages=(STAGE_TXT2IMG, *((STAGE_ADETAILER,) if face_pass else ())),
         modes=profile.modes,
         controls=_controls(
             **_locked_controls(ZIMAGE_TURBO_LOCK),
@@ -371,13 +373,24 @@ def _zimage_comfy_policy(profile: ZImageComfyProfile) -> ModelPolicy:
                 compatibility_policy=LORA_POLICY_ZIMAGE_PINNED,
                 stages=(STAGE_TXT2IMG,),
             ),
+            **(
+                {"adetailer": FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))}
+                if face_pass
+                else {}
+            ),
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             f"{profile.display_name} runs the same files as the Forge entry on StableNew's ComfyUI, with the same "
             f"locked recipe (Euler, Beta, {profile.steps} steps, CFG {profile.cfg_scale:g}, shift {profile.shift:g}). "
-            f"Text to image only: {_zimage_size_note(profile.forge)}. {_zimage_lora_note(profile.forge)}"
-            "No face pass, editing, upscale, negative prompt or other LoRA here: use the Forge entry for those. "
+            + (
+                "Text to image, the face pass, and image to image on one existing picture"
+                if face_pass
+                else "Text to image only"
+            )
+            + f": {_zimage_size_note(profile.forge)}. {_zimage_lora_note(profile.forge)}"
+            + ("No masked edit" if face_pass else "No face pass, editing")
+            + ", upscale, negative prompt or other LoRA here: use the Forge entry for those. "
             "Its pictures have not been compared with Forge's yet."
         ),
     )
