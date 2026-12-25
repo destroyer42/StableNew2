@@ -33,9 +33,17 @@ from src.queue.serial_attempt_runtime import (
     refresh_serial_projection,
 )
 from src.queue.two_slots import MAC
-from tests.queue.test_two_slots import DEADLINE, QUIET, Farm, Mac, begin, claim, until
+from tests.queue.test_two_slots import (  # noqa: F401 - ``ready`` is a fixture, and ``farm`` asks for it by this name
+    DEADLINE,
+    QUIET,
+    Farm,
+    Mac,
+    begin,
+    claim,
+    ready,
+    until,
+)
 from tests.queue.test_two_slots import farm as _farm  # noqa: F401 - the fixture
-from tests.queue.test_two_slots import ready as _ready  # noqa: F401 - the fixture
 
 
 class SentMac(Mac):
@@ -135,7 +143,7 @@ def test_stop_beside_a_sent_mac_job_leaves_the_mac_waited_for(sent: Any) -> None
 
 def test_a_stop_between_two_pictures_ends_the_pcs_job_there(
     tmp_path: Path,
-    _ready: None,  # noqa: F811
+    ready: None,  # noqa: F811
 ) -> None:
     """The first picture is ready and the second has not begun: no second picture, and the Mac goes on."""
     farm = Farm(tmp_path / "pictures.sqlite3")
