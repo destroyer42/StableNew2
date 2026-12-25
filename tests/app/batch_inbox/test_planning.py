@@ -504,3 +504,15 @@ def test_no_face_pass_unless_asked_and_none_over_a_source(inbox) -> None:
 
     with pytest.raises(BatchRejected, match="new pictures"):
         recipe_batch(inbox, face_pass=True, source=str(inbox.source))
+
+
+def test_a_saved_face_pass_over_a_source_is_refused_by_name(inbox, tmp_path) -> None:
+    saved = profile()
+    saved.phone_values = {"adetailer": True}
+    batch = recipe_batch(inbox, source=str(inbox.source))
+    planner = ImageRecipePlanner(
+        lambda r, v: saved, lambda: ["juggernaut.safetensors"], output_dir=lambda: str(tmp_path)
+    )
+
+    with pytest.raises((BatchRejected, ValueError), match="adetailer"):
+        planner.plan(batch, 0, batch.intents[0])
