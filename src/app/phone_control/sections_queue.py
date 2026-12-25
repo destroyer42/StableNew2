@@ -380,8 +380,8 @@ def queue_section(
         ][:RUNNING_SHOWN]
     if slots:
         body["two_slots"] = two_slots.state_of(queue)
-    if pause and (note := _pause_note(queue)):
-        body["pause_note"] = note
+    if pause and (paused_by := _pause_note(queue)):
+        body["pause_note"] = paused_by
     if batch:
         body["batch_cancel"] = True
     if order:
