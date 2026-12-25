@@ -181,6 +181,11 @@ def cell_intent(
         "edit": None,
         "controlnet": None,
     }
+    if "profile" in defaults:
+        intent["profile"] = dict(defaults["profile"])
+        # the filler negative prompt is the matrix's own, so a profile that takes none gets none
+        if not defaults["takes_negative"] and feature != "negative_prompt":
+            intent["negative_prompt"] = ""
     if feature == "lora":
         name = _first(inv, "lora", family.get("lora_family"))
         intent["lora"] = {"name": name, "weight": LORA_WEIGHT}
