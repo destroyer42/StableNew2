@@ -121,6 +121,8 @@ PAGE_LIMIT = 500
 #: ``queue_mac_hold`` (FARM-6A): the ``queue`` section's ``mac_hold`` (the job open on the Mac) and ``queue_op``
 #: ``mac_check``, ``mac_release`` and ``mac_release_unreadable`` with a ``{job}`` target.
 #: ``queue_running_jobs`` (FARM-2A-4): the ``queue`` section's ``running_jobs``, every running job with its ``worker``.
+#: ``queue_two_slots`` (FARM-2B-3): that section's ``two_slots`` (the setting for one job on each computer) and
+#: ``queue_op`` ``two_slots_on`` and ``two_slots_off`` (no target).
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new

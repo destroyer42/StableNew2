@@ -31,7 +31,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from typing import Any
 
-from src.app.phone_control import mac_hold
+from src.app.phone_control import mac_hold, two_slots
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -49,6 +49,7 @@ from src.app.phone_control.sections_queue import (
     RUNNING_JOBS_FEATURE,
     RUNTIME_HOLD_FEATURE,
     STRAY_FEATURE,
+    TWO_SLOTS_FEATURE,
     VIDEO_HOLD_FEATURE,
     QueueSectionSource,
     _words,
@@ -104,6 +105,7 @@ INBOX_OPS = frozenset({"hold", "resume", *DECIDE_OPS})
 HOLD_OPS = frozenset({"try_again", "stop_stray"})
 #: FARM-6A: the open Mac job's two actions, and the second confirmation of its release.
 MAC_OPS = mac_hold.MAC_OPS
+TWO_SLOTS_OPS = two_slots.TWO_SLOTS_OPS
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
@@ -631,15 +633,17 @@ class QueueOpHandler(ControlHandler):
         batch_id = request.target.get("batch", "")
         if (
             not isinstance(op, str)
-            or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS | HOLD_OPS | MAC_OPS
+            or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS | HOLD_OPS | MAC_OPS | TWO_SLOTS_OPS
         ):
             raise ActionRefused("operation_unsupported")
-        if op in HOLD_OPS:
+        if op in HOLD_OPS | TWO_SLOTS_OPS:
             if job_id or batch_id:
                 raise ActionRefused("operation_unsupported")
             service = getattr(context.app, "job_service", None)
             if service is None:
                 raise ActionRefused("app_busy")
+            if op in TWO_SLOTS_OPS:
+                return _change(op, *two_slots.switch(service, op))
             return _try_again(service) if op == "try_again" else _stop_stray(service)
         if batch_id:
             offered = job_id == "" and (op == "cancel" or op in INBOX_OPS)
@@ -672,108 +676,29 @@ class QueueOpHandler(ControlHandler):
             return ()
         # PB-5: a gateway that lists ``queue_batch`` is told this PC cancels a batch's waiting jobs; an older one is
         # sent today's section, which its schema accepts. POISON-HOLD: the same for ``queue_runtime_hold``.
-        return (
-            SectionSource(QueueSectionSource(context), BUILD_EVERY, without=BATCH_CANCEL_FEATURE),
+        # Each later part is added in the same way: a gateway gets the newest section whose feature it lists.
+        parts = (
+            (BATCH_CANCEL_FEATURE, "batch"),
+            (RUNTIME_HOLD_FEATURE, "runtime"),
+            (INBOX_FEATURE, "inbox"),
+            (VIDEO_HOLD_FEATURE, "video"),
+            (ORDER_FEATURE, "order"),
+            (INBOX_DECIDE_FEATURE, "decide"),
+            (STRAY_FEATURE, "stray"),
+            (MAC_HOLD_FEATURE, "mac"),
+            (RUNNING_JOBS_FEATURE, "workers"),
+            (TWO_SLOTS_FEATURE, "slots"),
+        )
+        features = [feature for feature, _ in parts]
+        shown: list[tuple[str, Any]] = [(name, True) for _, name in parts]
+        return tuple(
             SectionSource(
-                QueueSectionSource(context, batch=True),
+                QueueSectionSource(context, **dict(shown[:count])),
                 BUILD_EVERY,
-                feature=BATCH_CANCEL_FEATURE,
-                without=RUNTIME_HOLD_FEATURE,
-            ),
-            SectionSource(
-                QueueSectionSource(context, batch=True, runtime=True),
-                BUILD_EVERY,
-                feature=RUNTIME_HOLD_FEATURE,
-                without=INBOX_FEATURE,
-            ),
-            # IG-5: ``batches`` (and Hold and Resume of one) only for a gateway that lists ``queue_inbox``.
-            SectionSource(
-                QueueSectionSource(context, batch=True, runtime=True, inbox=True),
-                BUILD_EVERY,
-                feature=INBOX_FEATURE,
-                without=VIDEO_HOLD_FEATURE,
-            ),
-            # VIDEO-BACKEND-HOLD-RECHECK: ``held: "video"`` and the ``try_again`` op, for a gateway that lists it.
-            SectionSource(
-                QueueSectionSource(context, batch=True, runtime=True, inbox=True, video=True),
-                BUILD_EVERY,
-                feature=VIDEO_HOLD_FEATURE,
-                without=ORDER_FEATURE,
-            ),
-            # PHONE-QUEUE-REORDER: the chip's words, each job's time and ``moves``, for a gateway that lists them.
-            SectionSource(
-                QueueSectionSource(
-                    context, batch=True, runtime=True, inbox=True, video=True, order=True
-                ),
-                BUILD_EVERY,
-                feature=ORDER_FEATURE,
-                without=INBOX_DECIDE_FEATURE,
-            ),
-            # PHONE-IDLE-BATCH-OK: ``can_approve`` and ``can_cancel`` on a batch, for a gateway that lists it.
-            SectionSource(
-                QueueSectionSource(
-                    context,
-                    batch=True,
-                    runtime=True,
-                    inbox=True,
-                    video=True,
-                    order=True,
-                    decide=True,
-                ),
-                BUILD_EVERY,
-                feature=INBOX_DECIDE_FEATURE,
-                without=STRAY_FEATURE,
-            ),
-            # OOM-FIRST-AID: ``stray`` and the ``stop_stray`` op, for a gateway that lists it.
-            SectionSource(
-                QueueSectionSource(
-                    context,
-                    batch=True,
-                    runtime=True,
-                    inbox=True,
-                    video=True,
-                    order=True,
-                    decide=True,
-                    stray=True,
-                ),
-                BUILD_EVERY,
-                feature=STRAY_FEATURE,
-                without=MAC_HOLD_FEATURE,
-            ),
-            # FARM-6A: ``mac_hold`` and the ops behind it, for a gateway that lists it.
-            SectionSource(
-                QueueSectionSource(
-                    context,
-                    batch=True,
-                    runtime=True,
-                    inbox=True,
-                    video=True,
-                    order=True,
-                    decide=True,
-                    stray=True,
-                    mac=True,
-                ),
-                BUILD_EVERY,
-                feature=MAC_HOLD_FEATURE,
-                without=RUNNING_JOBS_FEATURE,
-            ),
-            # FARM-2A-4: ``running_jobs``, every running job with its computer, for a gateway that lists it.
-            SectionSource(
-                QueueSectionSource(
-                    context,
-                    batch=True,
-                    runtime=True,
-                    inbox=True,
-                    video=True,
-                    order=True,
-                    decide=True,
-                    stray=True,
-                    mac=True,
-                    workers=True,
-                ),
-                BUILD_EVERY,
-                feature=RUNNING_JOBS_FEATURE,
-            ),
+                feature=features[count - 1] if count else "",
+                without=features[count] if count < len(features) else "",
+            )
+            for count in range(len(features) + 1)
         )
 
 
@@ -787,5 +712,6 @@ __all__ = [
     "MAC_OPS",
     "MOVES",
     "QUEUE_OPS",
+    "TWO_SLOTS_OPS",
     "QueueOpHandler",
 ]

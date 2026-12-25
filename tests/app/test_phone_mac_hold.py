@@ -141,5 +141,5 @@ def test_the_ops_need_the_open_mac_job(phone, op) -> None:
 def test_only_a_gateway_that_lists_the_feature_is_sent_the_field(phone) -> None:
     context = ControlContext(app=SimpleNamespace(), ledger=phone.ledger)
     sources = queue_ops.HANDLER.section_sources(context)
-    assert [source.build._mac for source in sources] == [False] * (len(sources) - 2) + [True, True]
-    assert sources[-2].feature == MAC_HOLD_FEATURE == sources[-3].without
+    assert [source.build._mac for source in sources] == [False] * (len(sources) - 3) + [True] * 3
+    assert sources[-3].feature == MAC_HOLD_FEATURE == sources[-4].without

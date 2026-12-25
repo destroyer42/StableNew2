@@ -5,35 +5,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
-from threading import Event, Lock
+from collections.abc import Mapping
+from threading import Event
 from typing import Any
 
 from src.queue.admission_holds import GPU_PROBE_OWNER, AdmissionHolds
 from src.queue.idle_batch_eligibility import PriorityAdmissionGate, is_low
 from src.queue.job_model import Job, JobStatus
 from src.queue.serial_attempt import worker_of_job
-from src.utils.contention_lock import ContentionLock
+from src.queue.two_slots import LOCAL, TwoSlots
 
 
-class DispatchSlot:
+class DispatchSlot(TwoSlots):
     """The part of ``JobQueue`` that lends its slot. The state is the queue's own, under the queue's own locks."""
 
-    _lock: Lock | ContentionLock
-    _transition_lock: Lock | ContentionLock
-    _jobs: dict[str, Job]
-    _queue: list[tuple[int, int, str]]
     _paused: bool
     _dispatch_fenced: Event
     _admission: AdmissionHolds
     _priority_admission: PriorityAdmissionGate
     _update_hold: Mapping[str, Any] | None
     _gpu_quarantine: Mapping[str, Any] | None
-    _serial_attempt_ids: Collection[str]
     _dispatch_reserved: bool = False
-
-    def _notify_state_listeners(self) -> None:
-        raise NotImplementedError
 
     def _claims_closed(self) -> bool:
         """Whether no job may be claimed at all, on any computer: the process is closing."""
@@ -60,15 +52,18 @@ class DispatchSlot:
         Pause, the shutdown fence and the GPU quarantine still apply exactly as in ``claim_next_job``; only the
         WebUI hold is ignored, so the runtime layer can learn which workload is next in priority/FIFO order and
         prepare its runtime before the claim. It is an observation, never a claim: the atomic claim re-decides.
-        ``worker="local"`` answers for this PC alone: its next job, also when a job of the Mac is in front of it.
+        ``worker="local"`` answers for this PC alone: its next job, also when a job of the Mac is in front of it. That is
+        the default with two slots, where the main thread takes nothing else.
         """
 
+        if worker is None and self._two_slots:
+            worker = LOCAL
         with self._lock:
             if (
                 self._paused
                 or self._claims_closed()
                 or self._update_hold is not None
-                or self._serial_attempt_ids
+                or self._attempt_closes_pc_locked()
             ):
                 return None
             gated = self._priority_admission.live()
@@ -78,6 +73,7 @@ class DispatchSlot:
                     job is None
                     or job.status != JobStatus.QUEUED
                     or (worker is not None and worker_of_job(job) != worker)
+                    or self._held_by_attempt_locked(job)
                     or self._held_by_admission_locked(job)
                     or self._held_by_gpu_loss_locked(job)
                     or self._held_by_batch_locked(job)
@@ -121,9 +117,9 @@ class DispatchSlot:
         """Take this PC's dispatch slot for work that must not run beside its jobs (a held backend's re-check).
 
         Refused while a job runs on this PC, while the slot is taken, and while the queue is paused, fenced, held for an
-        update, or held for a graphics card that is lost or gives no answer. A pending attempt on the Mac still refuses
-        it too. Until ``release_dispatch_reservation`` no job of this PC is claimed; a job of the Mac may be, and
-        everything else (cancel, submit, pause) works as usual. In memory only.
+        update, or held for a graphics card that is lost or gives no answer. A pending attempt on the Mac refuses it too
+        while there is one slot in total. Until ``release_dispatch_reservation`` no job of this PC is claimed; a job of
+        the Mac may be, and everything else (cancel, submit, pause) works as usual. In memory only.
         """
 
         with self._transition_lock, self._lock:
@@ -134,7 +130,7 @@ class DispatchSlot:
                 or self._update_hold is not None
                 or self._gpu_quarantine is not None
                 or self._admission.info(GPU_PROBE_OWNER) is not None  # the card may be lost
-                or self._serial_attempt_ids
+                or self._attempt_closes_pc_locked()
                 or any(
                     job.status == JobStatus.RUNNING and worker_of_job(job) != "mac"
                     for job in self._jobs.values()
