@@ -100,6 +100,10 @@ def operator_controls(spec: Any) -> list[dict[str, Any]]:
                 control["file"] = (
                     FILE_VIDEO  # VIDEO-10A-FORMS: a local video path, hashed at admission
                 )
+            if entry.get("latent_file") is True:
+                # VIDEO-05A: a local .latent path, hashed like a video file.  Not "file": the phone and the PC's
+                # Motion Library button are for videos.
+                control["latent_file"] = True
         controls.append(control)
     return controls
 
@@ -150,7 +154,7 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
         return None
     supplied = dict(submitted) if isinstance(submitted, Mapping) else {}
     known = {control["name"] for control in controls}
-    files = {c["name"] for c in controls if c.get("file")}
+    files = {c["name"] for c in controls if c.get("file") or c.get("latent_file")}
     # A replay hands back the frozen block: its recorded hashes are ignored and taken again from the file.
     supplied = {
         n: v
@@ -174,7 +178,7 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
             if not text and control["required"]:
                 raise ValueError(f"'{_spec_name(spec)}' needs a {label}.")
             resolved[name] = text
-            if control.get("file") and text:
+            if (control.get("file") or control.get("latent_file")) and text:
                 source = Path(text).expanduser()
                 if not source.is_file():
                     raise ValueError(

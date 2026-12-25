@@ -126,7 +126,7 @@ Tiers presentation only: approved/task-unique/silent LTX normally offered; alter
 off; retired hidden, selected restore visible; only offered count. Make default approved declaration else first approved.
 Least-crop declared families, >5% source/end warning, outside run_sizes warns/runs/new revision after run. FLF freezes
 end to start size, no sequence/take. SVI segment0 prepared ref_pad_image/node-input required, blind long result last/
-ghosting, Pro separate. Fun pose stock RTDETR/SDPose extra assets, unrun/licence unverified; Canny distinct representation.
+ghosting, Pro 1.15.0. Fun pose stock RTDETR/SDPose extra assets, unrun/licence unverified; Canny distinct representation.
 
 ### 4.3 Building the job
 
