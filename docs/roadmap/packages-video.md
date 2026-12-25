@@ -105,33 +105,12 @@ Rules for this session (shared by every VIDEO package):
 
 ## Work packages
 
-### VIDEO-05A. SVI 2.0 Pro conditioning node and a single-clip arm (report item 5)
-
-```
-Work package VIDEO-05A: an owned SVI 2.0 Pro conditioning node and an experimental A14B workflow that uses it. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 6 to 9M cache read.
-Needs: VIDEO-04 merged.
-Why: CONT-3 lost the person in 8 of 8 Continue clips, and in CONT-6 (57 jobs) no method passed. SVI 2.0 Pro conditions every segment on the original picture plus the last latents of the previous segment, with no decode and re-encode in between.
-Outcome: StableNewSVIProConditioning in comfy_nodes/stablenew/, and an experimental A14B SVI Pro workflow version that can take an optional file of previous-segment latents and writes its own last latents for the next segment.
-Open first: src/video/workflow_catalog_wan_a14b_svi.py (svi_prompt_template, the adapter constants near line 88, build_wan_a14b_svi_spec), tests/video/test_vid_a14b_375_svi_sequence.py, comfy_nodes/stablenew/ as VIDEO-04 left it.
-Read list: the SVI repository's description of SVI 2.0 Pro conditioning (MIT). Do not open KJNodes' WanImageToVideoSVIPro (GPL-3.0).
-Design:
-- Node inputs: anchor latent (the encoded start picture), optional previous latents (last N latent frames), length, optional motion_gain. Output: conditioning whose concat latent is anchor, then previous latents, then zero padding, with the mask set on latent frame 0 only, plus an empty latent of the right length.
-- Save and load latents with core SaveLatent, LoadLatent and TrimVideoLatent where they fit; add no node for that.
-- SVI 2.0 Pro LoRA files for Wan 2.2: pin the SHA-256 Hugging Face lists; the download is VIDEO-05B's.
-- CPU tests: shapes for first segment and continuation, mask only on frame 0, padding length, motion_gain off is identity.
-Done looks like: node and version registered, CPU and graph tests pass, PR open.
-Tests: the new node tests, tests/video/test_vid_a14b_375_svi_sequence.py, the version tests.
-Risk: medium. A still camera, colour drift and how hard the 4-step distill fights the SVI LoRA are the known failure modes; 05B measures them.
-Own node: yes.
-Merge: wait for the owner's review.
-```
-
 ### VIDEO-05B. SVI Pro identity screen on the CONT-6 cases (report item 5; gate 2)
 
 ```
 Work package VIDEO-05B: SVI Pro against today's Continue on the CONT-6 cases. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 4 to 7M cache read.
-Needs: VIDEO-02 (gate 1 passed) and VIDEO-05A merged.
-Rob's yes: downloading the SVI 2.0 Pro LoRAs pinned in VIDEO-05A. Quote it here: <orchestrator pastes Rob's answer>.
+Needs: VIDEO-02 (gate 1 passed); VIDEO-05A is in (PR 1459).
+The two SVI 2.0 Pro LoRA files are on the PC; nothing to download.
 Outcome: a pass or fail on gate 2, by CONT-6's own pass marks.
 Open first: tools/qualification/cont6_three_in_a_row/README.md, plan.json, face.py and sittings.py. tools/qualification/cont5_identity/README.md for how CONT-5 chained jobs.
 Design:
