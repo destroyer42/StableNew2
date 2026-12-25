@@ -19,6 +19,7 @@ before it is acknowledged, so a repeated submission gets the same answer and is 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -33,6 +34,7 @@ from typing import Any
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from src.app import rating_desk
 from src.app.rating_history import HistorySender
 from src.app.rating_waiting import OutlookSender, rating_acknowledgement, task_header
 from src.app.review_gateway_client import (
@@ -62,10 +64,8 @@ from src.video.video_eval_rating_task import (
     check_clip_identity,
     check_key,
     file_digest,
-    follow_up_spec,
     is_rated,
     load_rating_specs,
-    register_rating_task,
 )
 
 log = logging.getLogger(__name__)
@@ -84,8 +84,7 @@ MANY_CLIPS = 6  # task.js shows a choice item with more two to a row: a large pr
 #: Near lossless: the owner is judging these clips, so the phone copy must not add artifacts of its own.
 RATING_CRF = 18
 DESK_NOTE = "Rated on the PC."
-_RENDITION = "r1"
-_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
+_IMAGE_SUFFIXES = rating_desk.IMAGE_SUFFIXES
 _TASK_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,63}")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -421,12 +420,8 @@ class RatingTaskSync:
     def _rendition(self, source: Path, busy: bool, cancel: Event) -> tuple[Path, dict[str, Any]]:
         """The cached phone copy of one file and its ``media_variant``."""
 
-        info = source.stat()
         image = source.suffix.lower() in _IMAGE_SUFFIXES
-        name = hashlib.sha256(
-            f"{_RENDITION}|{source}|{info.st_size}|{info.st_mtime_ns}".encode()
-        ).hexdigest()
-        target = self.folder / "cache" / f"{name}{'.webp' if image else '.mp4'}"
+        target = self.folder / "cache" / rating_desk.copy_name(source)
         self._left.add(source)  # removed again once its copy is ready
         if target.is_file():
             self._check_cached_once(target, image, cancel)
@@ -600,7 +595,7 @@ class RatingTaskSync:
         state = self._state(spec.task_id)
         if state.get("status") == "done":
             return
-        content = path.read_bytes()
+        content = path.read_bytes() + rating_desk.note_mark(self.folder, spec.task_id)
         if spec.partial:
             content += spec.result_path("index").read_bytes()  # an item rated on the PC changes it
         digest = hashlib.sha256(content).hexdigest()
@@ -612,7 +607,10 @@ class RatingTaskSync:
             manifest = state.get("manifest")
             if manifest:
                 client.post_rating_task({**manifest, "state": "done", "note": DESK_NOTE})
-            self._save_state(spec.task_id, status="done")
+            answers = rating_desk.noted_submissions(
+                self.folder, spec.task_id, state.get("submissions", {})
+            )
+            self._save_state(spec.task_id, status="done", submissions=answers)
             self._discard_renditions()
             return
         check_key(spec)
@@ -680,7 +678,8 @@ class RatingTaskSync:
                 wanted.update(state.get("renditions", []))
         for path in (self.folder / "cache").glob("*"):
             if path.name not in wanted:
-                path.unlink(missing_ok=True)
+                with contextlib.suppress(OSError):  # one the PC is playing goes the next time
+                    path.unlink(missing_ok=True)
 
     # -- back ---------------------------------------------------------------------------------------------------
 
@@ -745,18 +744,14 @@ class RatingTaskSync:
             # A file that is there but unreadable is waited for; a removed one is refused.
             return None if (self.folder / f"{task_id}.json").exists() else refused("unknown_task")
         try:
-            reveal = apply_answers(spec, raw.get("answers"))
+            with rating_desk.APPLYING:
+                reveal = apply_answers(spec, raw.get("answers"))
         except RatingConflict as error:
             return refused(error.reason)
         except OSError:
             log.warning("Phone ratings for %s are waiting for the eval files", task_id)
             return None
-        follow = follow_up_spec(spec, reveal)
-        if follow is not None:
-            try:
-                register_rating_task(follow, self.folder)
-            except (OSError, ValueError):
-                log.warning("The follow-up question for %s could not be registered", task_id)
+        rating_desk.register_follow_up(spec, reveal, self.folder)
         return {"reason": "", "reveal": reveal}
 
 

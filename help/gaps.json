@@ -1472,7 +1472,6 @@
   "screen:#/more",
   "screen:#/pair/:code?",
   "screen:#/queue",
-  "screen:#/rate/:task?/:item?",
   "screen:#/recipes",
   "screen:#/recipes/:id",
   "screen:#/recipes/:id/copy",

@@ -36,7 +36,6 @@ SHOWN_TOOLS = (
     "use_picture_button",
     "edit_image_button",
     "write_rating_button",
-    "save_rating_button",
 )
 HIGHLIGHTED_TOOLS = ("send_video_button", "send_to_button", "apply_selected_button")
 
@@ -325,18 +324,15 @@ def test_picture_tools_are_off_for_a_clip_say_why_and_come_back(tk_root, tmp_pat
 
 
 @pytest.mark.gui
-def test_rework_by_key_and_a_stale_rating_click_write_nothing_for_a_clip(
-    tk_root, tmp_path, warnings
-):
+def test_rework_by_key_writes_nothing_for_a_clip(tk_root, tmp_path, warnings):
     tab = ReviewTabFrame(tk_root)
     try:
         _image, clips, writer = _open_mixed(tab, tmp_path)
         tab._select_key(item_key(clips[0]))
 
         tab._on_decision_key("rework")
-        tab._save_feedback()
 
         assert _metadata(writer) == []
-        assert warnings == ["Save rating works on images only: walk.mp4 is a clip."]
+        assert warnings == []
     finally:
         tab.destroy()

@@ -52,6 +52,8 @@ from src.gui.view_contracts.review_workspace_contract import (
     media_count_text,
     undo_rating_text,
 )
+from src.gui.views.review_clip_frame_v2 import show_without_metadata
+from src.gui.views.review_clip_rating_v2 import rate_shown_clip, refresh_rate_button
 from src.gui.views.review_clip_rules_v2 import (
     CLIP_METADATA_TEXT,
     CLIP_PROMPT_TEXT,
@@ -1716,10 +1718,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         self._apply_content_visibility_mode()
         self._refresh_prompt_diff()
         if not context.metadata_ok:
-            clip = is_clip(context.path)
-            self.meta_label.config(
-                text=CLIP_METADATA_TEXT if clip else f"Metadata: {context.metadata_status}"
-            )
+            show_without_metadata(self, context, CLIP_METADATA_TEXT)
             return
         preview_prompt = context.prompt.strip()
         if len(preview_prompt) > 120:
@@ -2733,10 +2732,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         self.restore_button.configure(state="normal" if restorable else "disabled")
         self._lanes.sync_media()
         self._picture_tools.refresh(self)
-        shown = self._selected_image_path
-        self.save_rating_button.configure(
-            state="normal" if shown is not None and not is_clip(shown) else "disabled"
-        )
+        refresh_rate_button(self)
         highlighted = len(self._highlighted_image_paths())
         self.apply_selected_button.configure(
             text=f"Apply rating to {highlighted} selected"
@@ -3633,7 +3629,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
         if self._selected_image_path is None:
             messagebox.showwarning("No image", "Select an image first.")
             return
-        if refuse_clips(self, "Save rating", [self._selected_image_path]):
+        if rate_shown_clip(self):
             return
         learning_controller = self._resolve_learning_controller()
         if learning_controller is None:

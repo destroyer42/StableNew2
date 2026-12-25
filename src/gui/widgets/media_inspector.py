@@ -35,6 +35,7 @@ from src.gui.view_contracts.photo_optimize_layout_contract import flow_rows
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.media_viewer_controls import ViewerControls, ViewerStrip
 from src.gui.widgets.video_preview_widget_v2 import VideoPreviewWidget
+from src.video.review_preview import PreviewClip
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +310,14 @@ class MediaInspector(ttk.Frame):
 
     def stop(self) -> None:
         self.clear()
+
+    def shown_frame(self) -> tuple[PreviewClip, int] | None:
+        """The decoded preview of the clip on screen and the frame it shows now, or ``None`` while there is none."""
+
+        session = self._video.session if self._video is not None and self.model.renderable else None
+        if session is None or session.clip is None:
+            return None
+        return session.clip, session.position
 
     def current_path(self) -> str | None:
         return self.model.path or None

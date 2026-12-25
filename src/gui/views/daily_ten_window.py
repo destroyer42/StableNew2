@@ -262,11 +262,12 @@ def _load(path: Path | None) -> Image.Image | None:
 
 
 def add_rating_buttons(bar: tk.Misc, owner: Any) -> None:
-    """The Learning tab's "What You Keep" (LEARN-JOIN, read-only), "Rating History" (TO-RATE-HISTORY, read-only) and
-    "Today's Ten"; shown in Simple and Advanced."""
+    """The Learning tab's "What You Keep" (LEARN-JOIN, read-only), "Rating History" (TO-RATE-HISTORY, read-only),
+    "Today's Ten" and "To Rate"; shown in Simple and Advanced."""
 
     from src.gui.views.keep_rates_window import open_keep_rates
     from src.gui.views.rating_history_window import open_rating_history
+    from src.gui.views.to_rate_window import open_to_rate
 
     owner.keep_rates_button = ttk.Button(
         bar, text="What You Keep", command=lambda: open_keep_rates(owner)
@@ -281,6 +282,9 @@ def add_rating_buttons(bar: tk.Misc, owner: Any) -> None:
         bar, text="Today's Ten", command=lambda: open_daily_ten(owner)
     )
     owner.daily_ten_button.pack(side="right", padx=(0, 4))
+    owner.to_rate_button = ttk.Button(bar, text="To Rate", command=lambda: open_to_rate(owner))
+    owner.to_rate_button.pack(side="right", padx=(0, 4))
+    attach_help(owner.to_rate_button, "ratings.to_rate")
 
 
 def open_daily_ten(owner: Any) -> DailyTenWindow:
