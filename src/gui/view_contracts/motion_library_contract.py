@@ -148,7 +148,10 @@ class LibraryView:
     status: str
     busy: bool
     rows: tuple[LibraryRow, ...]
+    #: What the search matches, ready-made movements and library clips: the rows plus the hidden ones.
     total: int
+    #: Everything listed without a search, ready-made movements and library clips.
+    library_total: int
     hidden_by_visibility: int
     detail: LibraryDetail | None
     known_tags: tuple[str, ...]
@@ -472,7 +475,7 @@ class MotionLibrarySession:
         if snapshot is None:
             return LibraryView(
                 configured=False, root="", suggested_root="", status=self.status, busy=self.busy,
-                rows=(), total=0, hidden_by_visibility=0, detail=None, known_tags=(), issues=(),
+                rows=(), total=0, library_total=0, hidden_by_visibility=0, detail=None, known_tags=(), issues=(),
                 selected_id="", can_import=False,
             )  # fmt: skip
         resolver = ContentVisibilityResolver(self._mode())
@@ -512,7 +515,8 @@ class MotionLibrarySession:
             status=self.status,
             busy=self.busy,
             rows=rows,
-            total=len(snapshot.assets),
+            total=len(matching),
+            library_total=len(ready) + len(snapshot.assets),
             hidden_by_visibility=len(matching) - len(visible),
             detail=self._detail(selected, resolver) if selected is not None else None,
             known_tags=known_tags(snapshot.assets),

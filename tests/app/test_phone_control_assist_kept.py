@@ -264,6 +264,7 @@ def test_either_learned_section_holds_the_findings_it_built(env, tmp_path, monke
     context = SimpleNamespace(
         app=SimpleNamespace(generation_profiles=SimpleNamespace(service=service)),
         repository=None,
+        ledger=None,
     )
     handler = SimpleNamespace(_loop=lambda _context: loop, _written=False)
     monkeypatch.setattr(learned.LearnedSectionSource, "_stamp", lambda *args: "one")

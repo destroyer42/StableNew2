@@ -48,6 +48,7 @@ request. Buttons do not need any.
 - [ADetailer denoise](faces/adetailer-denoise.md): How strongly ADetailer redraws the face or hand it found. Low keeps the original, high makes a new one.
 - [ADetailer mask blur](faces/adetailer-mask.md): Softens the edge of the redrawn area, so the repair blends into the picture.
 - [ADetailer only masked](faces/adetailer-inpaint.md): Only masked redraws just the area around the found face or hand, not the whole picture.
+- [InstantID strength](faces/instantid.md): How strongly the face picture pulls the face toward that person.
 - [CFG](image/cfg.md): Classifier-free guidance: how hard the model follows the prompt.
 - [Img2img denoise](image/denoise.md): How far img2img may move away from the source picture.
 - [Hires fix](image/hires.md): Makes the picture at your size, then enlarges it and redraws detail in a second pass.
@@ -58,20 +59,28 @@ request. Buttons do not need any.
 - [Size shortcut](image/size.md): Fills in Width and Height from a list of common sizes.
 - [Steps](image/steps.md): How many rounds the model takes to turn noise into the picture.
 - [Upscaler](image/upscale.md): The method that enlarges a finished picture.
+- [Movement](motion/follow.md): The movement from the Motion Library that the person in your picture or clip follows.
 - [Movie clip mode](motion/movie-clips.md): How the list becomes one clip.
+- [Own words for a model](prompts/pack-row.md): Gives a pack row its own prompt and negative prompt for one model, in place of the basic words.
+- [Favorite recipe](prompts/recipe-extras.md): Makes this recipe its model's favorite. Only the favorite's added text and LoRAs are used when that model runs.
 - [Rating History](ratings/history.md): Every set ever sent to the phone to rate, newest first, and what came of it in one sentence.
 - [Pictures and Clips](recipes/tabs.md): Shows one kind of recipe at a time: Pictures or Clips.
 - [Clip upscale](video/clip_upscale.md): Doubles the width and height of a finished clip.
+- [Start from](video/continue.md): Which frame of the clip the new part starts from.
 - [Deflicker](video/deflicker.md): Reduces quick changes in brightness from one frame to the next in a finished clip.
 - [Finishing a clip](video/finishing.md): Optional steps after a clip is made. They change its size, flicker, smoothness, length or loop, not what happens in it.
+- [Helper LoRAs](video/helpers.md): Extra small model files that nudge how a Wan 2.2 clip moves or looks, with a strength for each half.
+- [LTX LoRA](video/ltx-lora.md): One extra small model file for an LTX-2 clip, with its strength.
+- [Motion preset](video/motion-preset.md): A ready-made starting point for the movement: motion words, and for some engines a length and strengths.
 - [Smoothing](video/smoothing.md): Draws extra frames between the existing ones, so the clip plays at a higher frame rate.
 - [SVD preset](video/svd.md): A ready-made group of SVD settings.
 - [SVD decode chunk](video/svd-memory.md): How many frames are decoded together.
 - [SVD face cleanup](video/svd-finishing.md): Repairs faces after SVD, tracked from frame to frame so the repair does not shimmer.
 - [SVD output](video/svd-output.md): Whether SVD writes a clip file, a GIF or the single frames. The motion is the same.
+- [Vary](video/vary.md): Makes several clips that differ in one setting, so you can compare them.
 - [Clip engine](video/workflow.md): Which recipe makes the clip.
 - [Camera Preset](video/workflow-control.md): A named camera move for engines that can follow one.
-- [End Anchor](video/workflow-pictures.md): A picture the clip should move toward.
+- [End picture (End Anchor)](video/workflow-pictures.md): A picture the clip should move toward and end on.
 - [Smooth playback](video/workflow-smooth.md): Adds in-between frames so motion plays smoother at the same length.
 
 <!-- pages:end -->

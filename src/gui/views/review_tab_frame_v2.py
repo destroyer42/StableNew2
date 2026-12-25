@@ -1412,8 +1412,7 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
             seen.add(key)
             deduped.append(path)
 
-        self._undo_order = []
-        self._inspection_undo = []
+        self._undo_order, self._inspection_undo = [], []
         self._session.set_items(deduped, folder=folder)
         self.selected_images = self._session.paths()
         self._restore_selection_label()
@@ -1423,12 +1422,13 @@ class ReviewTabFrame(OpenItems, SingleEditChoice, ttk.Frame):
             self.images_list.selection_set(0)
             if os.path.lexists(first[0].path):
                 self._show_image(first[0].path)
+        self._refresh_decision_controls()
 
     def _on_image_select(self, _event: tk.Event) -> None:
         idxs = self.images_list.curselection()
         if not idxs:
             self._close_inspection()
-            return
+            return self._refresh_decision_controls()
         idx = int(idxs[0])
         if idx < 0 or idx >= len(self._image_index_by_row):
             return

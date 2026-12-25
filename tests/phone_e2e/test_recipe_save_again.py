@@ -177,7 +177,7 @@ def test_the_make_a_clip_sheet_saves_one_recipe_after_another(phone, gateway) ->
     open_sheet(phone, gateway, "Make clip", [])
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
 
-    phone.get_by_label("Motion preset").select_option("gesture")
+    phone.get_by_label("Motion preset", exact=True).select_option("gesture")
     first = clip_recipe(1, "Wave", "make_video", {"preset": "gesture"})
     sent = save(phone, gateway, "Wave", [first], first)
     assert (sent["params"]["for"], sent["params"]["values"]) == (
@@ -199,7 +199,7 @@ def test_the_again_sheet_saves_one_recipe_after_another(phone, gateway) -> None:
     open_sheet(phone, gateway, "Again with changes", [])
     expect(phone.get_by_role("heading", name="Again with changes")).to_be_visible()
 
-    phone.get_by_label("Motion preset").select_option("gesture")
+    phone.get_by_label("Motion preset", exact=True).select_option("gesture")
     first = clip_recipe(1, "Again wave", "rerun_clip", {"preset": "gesture"})
     sent = save(phone, gateway, "Again wave", [first], first)
     assert (sent["params"]["for"], sent["params"]["values"]) == (
