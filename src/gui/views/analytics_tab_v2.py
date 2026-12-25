@@ -310,7 +310,8 @@ class AnalyticsTabFrameV2(ttk.Frame):
         super().__init__(parent)
         del app_state  # read-only page
         # The one thing the page asks of the app: open Engine Settings when no catalogue is set up.
-        self._open_settings = getattr(app_controller, "on_open_settings", None)
+        # It is looked up when the button is pressed, so building the page touches no controller.
+        self._app_controller = app_controller
         self.path = (
             Path(catalogue_path) if catalogue_path is not None else mc.default_catalogue_path()
         )
@@ -352,6 +353,11 @@ class AnalyticsTabFrameV2(ttk.Frame):
     def destroy(self) -> None:
         self._closed = True
         super().destroy()
+
+    def _open_engine_settings(self) -> None:
+        opener = getattr(self._app_controller, "on_open_settings", None)
+        if callable(opener):
+            opener()
 
     def reload(self) -> None:
         """Refresh and read the file on a worker; the page redraws when it is back."""
@@ -406,10 +412,9 @@ class AnalyticsTabFrameV2(ttk.Frame):
             fill="x", padx=8
         )
         self._message_label = ttk.Label(self, text="", wraplength=900, justify="left")
-        opener = self._open_settings
         self.settings_button = (
-            ttk.Button(self, text="Open Engine Settings", command=lambda: opener())
-            if callable(opener)
+            ttk.Button(self, text="Open Engine Settings", command=self._open_engine_settings)
+            if self._app_controller is not None
             else None
         )
         self.sections = ttk.Notebook(self)
