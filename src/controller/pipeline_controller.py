@@ -1297,6 +1297,7 @@ class PipelineController(CorePipelineController):
         return self._job_controller.runtime_status_callback(
             downstream
         )
+
     def _create_runtime_pipeline_runner(self, *, own: bool = False) -> Any:
         if self._pipeline_runner is not None and not own:  # own: never shared with another job
             if hasattr(self._pipeline_runner, "set_status_callback"):

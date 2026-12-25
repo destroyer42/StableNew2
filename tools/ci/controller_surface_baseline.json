@@ -5,7 +5,7 @@
   "ceilings": {
     "src/controller/app_controller.py": 3794,
     "src/controller/job_history_service.py": 619,
-    "src/controller/job_service.py": 1213,
+    "src/controller/job_service.py": 1211,
     "src/controller/pipeline_controller.py": 1505
   },
   "module_ceilings": {
@@ -33,7 +33,7 @@
     "src/image_backends/forge_webui_backend.py": 1537,
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,
-    "src/queue/job_queue.py": 1582,
+    "src/queue/job_queue.py": 1571,
     "src/queue/job_repository.py": 1727,
     "src/video/comfy_workflow_backend.py": 2092
   },
