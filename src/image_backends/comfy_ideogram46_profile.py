@@ -6,8 +6,9 @@ from the model repository's own ComfyUI files and a GPU trial on 2026-12-20 (siz
 This module does no I/O, GPU, model or runtime work. The frozen graphs live in ``comfy_ideogram46_graphs``.
 
 Not a qualification: nothing here has run through product code on the GPU yet (see ``QUALIFICATION_STATUS``).
+Version 4 (KLEIN-COMFY-SIZES) is version 2 with any size the model takes (``IDEOGRAM46_SIZE_RANGE``) and the same graph.
 Version 3 (IMG-IDEOGRAM46-EDIT) only edits one existing picture (``comfy_ideogram46_edit``) and is reached only by its
-frozen reference: a selected model name stays on version 2, so text-to-image work does not change.
+frozen reference: a selected model name gets version 4, so text-to-image work does not change.
 """
 
 from __future__ import annotations
@@ -32,6 +33,12 @@ from src.image_backends.forge_klein_profile import (
     _model_key,
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.size_range import (
+    SizeRange,
+    other_sizes_text,
+    size_allowed,
+    size_refusal,
+)
 
 IDEOGRAM46_FAMILY = "ideogram4_comfy"
 IDEOGRAM46_REPO_ID = "ideogram-ai/Ideogram-4.6-dev-Comfy"
@@ -117,8 +124,8 @@ class Ideogram46Profile:
         history_timeout_seconds=900.0,
     )
     structural_transformer: bool = False
-    #: Only the listed sizes were run; no wider range is admitted in v1.
-    size_range: None = None
+    #: Sizes beyond ``geometries`` (the ones that were run); ``None`` admits only those.
+    size_range: SizeRange | None = None
 
     @property
     def model_name(self) -> str:
@@ -178,15 +185,23 @@ IDEOGRAM46_PROFILE_V3 = replace(
     graph_version="1.0.0",
     modes=(MODE_SINGLE_REFERENCE_EDIT,),
 )
+#: What the maker says Ideogram 4.6 takes (read 2026-12-24): both sides a multiple of 16 and at least 256, at most
+#: 4096x4096 pixels in all (https://huggingface.co/ideogram-ai/Ideogram-4.6-dev), and sides up to 8192 at no more than 6:1
+#: (docs/inference.md of https://github.com/ideogram-oss/ideogram4.6). ComfyUI's Ideogram4Scheduler has the same side limits.
+IDEOGRAM46_SIZE_RANGE = SizeRange(
+    stride=16, min_side=256, max_side=8192, max_aspect=6.0, max_pixels=4096 * 4096
+)
+IDEOGRAM46_PROFILE_V4 = replace(IDEOGRAM46_PROFILE_V2, version=4, size_range=IDEOGRAM46_SIZE_RANGE)
 IDEOGRAM46_EDIT_PROFILE = IDEOGRAM46_PROFILE_V3
 IDEOGRAM46_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
 IDEOGRAM46_PROFILES: tuple[Ideogram46Profile, ...] = (
     IDEOGRAM46_PROFILE_V1,
     IDEOGRAM46_PROFILE_V2,
     IDEOGRAM46_PROFILE_V3,
+    IDEOGRAM46_PROFILE_V4,
 )
 #: What a selected model name gets: the newest text-to-image version, never the edit.
-LATEST_IDEOGRAM46_PROFILE = IDEOGRAM46_PROFILE_V2
+LATEST_IDEOGRAM46_PROFILE = IDEOGRAM46_PROFILE_V4
 _BY_ID: dict[str, tuple[Ideogram46Profile, ...]] = {
     LATEST_IDEOGRAM46_PROFILE.profile_id: IDEOGRAM46_PROFILES
 }
@@ -280,9 +295,14 @@ def validate_ideogram46_config(
         if cfg not in (None, 0) and float(cfg) != profile.cfg_scale:
             raise Ideogram46ProfileError(f"{profile.display_name} takes no CFG scale")
     width, height = config.get("width"), config.get("height")
-    if width is not None and height is not None and (width, height) not in profile.geometries:
-        sizes = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        raise Ideogram46ProfileError(f"{profile.display_name} runs only these sizes: {sizes}")
+    if width is not None and height is not None:
+        _check_size(profile, width, height)
+
+
+def _check_size(profile: Ideogram46Profile, width: Any, height: Any) -> None:
+    if not size_allowed(profile.geometries, profile.size_range, width, height):
+        reason = size_refusal(profile.geometries, profile.size_range, width, height)
+        raise Ideogram46ProfileError(f"{profile.display_name}: {reason}")
 
 
 def validate_ideogram46_njr(njr: Any, stage_names: list[str] | None = None) -> None:
@@ -360,9 +380,7 @@ def resolve_ideogram46_plan(
         raise Ideogram46ProfileError(f"{profile.display_name} makes one image per job")
     if width is None and height is None:
         width, height = profile.geometries[0]
-    if (width, height) not in profile.geometries:
-        sizes = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        raise Ideogram46ProfileError(f"{profile.display_name} runs only these sizes: {sizes}")
+    _check_size(profile, width, height)
     requested = seed if type(seed) is int and not isinstance(seed, bool) else None
     if requested is not None and not 0 <= requested <= _MAX_SEED:
         if requested != -1:
@@ -384,6 +402,7 @@ __all__ = [
     "IDEOGRAM46_PROFILE_V1",
     "IDEOGRAM46_PROFILE_V2",
     "IDEOGRAM46_PROFILE_V3",
+    "IDEOGRAM46_PROFILE_V4",
     "LATEST_IDEOGRAM46_PROFILE",
     "QUALIFICATION_STATUS",
     "Ideogram46Plan",
@@ -419,7 +438,7 @@ def ideogram46_policy_note(profile: Ideogram46Profile, sizes: str) -> str:
     )
     return (
         "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
-        f"{profile.steps} steps, tested sizes {sizes}, one image per job. "
+        f"{profile.steps} steps, tested sizes {sizes}{other_sizes_text(profile.size_range)}, one image per job. "
         "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
         "ComfyUI request); a JSON caption you write yourself skips it. "
         f"{loras}extra stages. {profile.licence}. Not yet qualified through StableNew on the GPU."
