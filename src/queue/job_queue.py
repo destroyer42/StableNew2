@@ -48,6 +48,7 @@ from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
 from src.queue.serial_attempt import AttemptConflict, pc_first, worker_of_job
 from src.queue.serial_attempt_runtime import SerialRoutes, claim_refused, refresh_serial_projection
+from src.queue.two_slots import LOCAL, MAC
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -158,10 +159,11 @@ class JobQueue(DispatchSlot):
         self._state_listeners: list[Callable[[], None]] = []
         self._state_notifications_suppressed = 0
         self._state_notifications_pending = False
-        # The job the application close re-queued, as it was while running (see ``requeued_on_close``).
-        self._requeued_on_close: Job | None = None
+        # The jobs the application close re-queued, as they were while running (see ``requeued_on_close``).
+        self._requeued_on_close: dict[str, Job] = {}
         self.serial_routes = SerialRoutes()
         self._serial_attempt_ids: frozenset[str] = frozenset()
+        self._restore_two_slots()
         self._restore_repository_projection()
         refresh_serial_projection(self)
 
@@ -171,9 +173,15 @@ class JobQueue(DispatchSlot):
 
     @property
     def requeued_on_close(self) -> Job | None:
-        """A forced exit needs this when that job's worker never stopped: it was then no normal close."""
+        """A forced exit needs this when that job's worker never stopped: it was then no normal close.
 
-        return self._requeued_on_close
+        With one job from each computer it is the PC's; ``requeued_by_close`` names any of them.
+        """
+
+        return next(iter(pc_first(self._requeued_on_close.values())), None)
+
+    def requeued_by_close(self, job_id: str) -> Job | None:
+        return self._requeued_on_close.get(job_id)
 
     def _restore_repository_projection(self) -> None:
         for job in self._repository.load_runnable_jobs(recover_interrupted=True):
@@ -515,6 +523,24 @@ class JobQueue(DispatchSlot):
             return DEFER_HELD_HIGHER
         return None
 
+    def _deferred_low_locked(self, queued: list[Job]) -> tuple[str | None, int]:
+        """Why ``LOW`` jobs wait and how many do; each slot is judged by its own jobs (``_pop_next_eligible_locked``)."""
+
+        lines = [queued]
+        if self._two_slots:
+            lines = [
+                [job for job in queued if not self._for_other_slot_locked(job, worker)]
+                for worker in (LOCAL, MAC)
+            ]
+        why: str | None = None
+        count = 0
+        for line in lines:
+            reason = self._low_deferral_locked(line)
+            waiting = [job for job in line if is_low(job) and not self._is_held_locked(job)]
+            if reason is not None and waiting:
+                why, count = why or reason, count + len(waiting)
+        return why, count
+
     def _assessment_locked(self, job: Job) -> DependencyAssessment:
         assessment = self._dependency_cache.get(job.job_id)
         if assessment is None:
@@ -529,13 +555,15 @@ class JobQueue(DispatchSlot):
         return self._gpu_quarantine is not None and self._assessment_locked(job).held_by_gpu_loss
 
     def _held_by_admission_locked(self, job: Job) -> bool:
-        return self.serial_routes.holds(job) or self._admission.holds(
+        if self.serial_routes.holds(job):
+            return True
+        return not self._free_of_pc_holds_locked(job) and self._admission.holds(
             self._assessment_locked(job), job
         )
 
     def _is_held_locked(self, job: Job) -> bool:
         return (
-            bool(self._serial_attempt_ids)
+            self._held_by_attempt_locked(job)
             or self._update_hold is not None
             or self._held_by_admission_locked(job)
             or self._held_by_gpu_loss_locked(job)
@@ -567,17 +595,12 @@ class JobQueue(DispatchSlot):
             queued = [job for job in self._jobs.values() if job.status == JobStatus.QUEUED]
             here = [job for job in queued if not self.serial_routes.holds(job)]  # not the Mac's
             held = [job for job in queued if self._is_held_locked(job)]
-            deferral = self._low_deferral_locked(queued)
-            deferred = (
-                sum(1 for job in queued if is_low(job) and not self._is_held_locked(job))
-                if deferral is not None
-                else 0
-            )
+            deferral, deferred = self._deferred_low_locked(queued)
             return {
                 "queued": len(queued),
                 "held_webui": sum(1 for job in queued if self._held_by_webui_locked(job)),
                 "held_gpu_loss": sum(1 for job in queued if self._held_by_gpu_loss_locked(job)),
-                "held_serial": len(queued) if self._serial_attempt_ids else 0,
+                "held_serial": sum(1 for job in queued if self._held_by_attempt_locked(job)),
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_worker": len(queued) - len(here),
@@ -588,7 +611,7 @@ class JobQueue(DispatchSlot):
                 "held_batches": sorted(self._held_batches),
                 # Unheld LOW jobs waiting behind a phone confirm or a higher job held only by the WebUI hold.
                 "deferred_low": deferred,
-                "deferred_low_reason": deferral if deferred else None,
+                "deferred_low_reason": deferral,
                 "held": len(held),
                 "eligible": len(queued) - len(held) - deferred,
                 # Jobs of the Mac that no hold keeps back, whatever is wrong with this PC.
@@ -626,13 +649,16 @@ class JobQueue(DispatchSlot):
             }
 
     def _pop_next_eligible_locked(
-        self,
+        self, worker: str = LOCAL
     ) -> tuple[tuple[int, int, str], Job, list[tuple[int, int, str]]] | None:
         """Highest-priority, FIFO eligible QUEUED entry popped from the heap; held entries are set aside intact.
 
         IDLE-GPU-100 section 3: a ``LOW`` job is deferred while a phone confirm is in flight or while a higher job is
         held only by the WebUI (or startup) hold. The heap pops every higher job before any ``LOW`` one, so the second
         condition is known before the first ``LOW`` entry is reached. Today's queue has no ``LOW`` job: unchanged.
+
+        With one slot in total a ``LOW`` Mac job waits behind such a PC job too: it would take the only place, and the
+        PC job could not start when its short hold ends. With two slots it cannot, so only its own line counts.
         """
 
         skipped: list[tuple[int, int, str]] = []
@@ -641,6 +667,9 @@ class JobQueue(DispatchSlot):
             item = heapq.heappop(self._queue)
             job = self._jobs.get(item[2])
             if job is None or job.status != JobStatus.QUEUED:
+                continue
+            if self._for_other_slot_locked(job, worker):
+                skipped.append(item)
                 continue
             if self._is_held_locked(job):
                 if not defer_low and not is_low(job) and self._held_only_by_webui_locked(job):
@@ -1096,22 +1125,27 @@ class JobQueue(DispatchSlot):
                 outcomes.append(self.cancel_if_queued(job_id, reason))
         return outcomes
 
-    def claim_next_job(self) -> Job | None:
-        """Atomically claim the next runnable job for the single-node worker."""
+    def claim_next_job(self, worker: str = LOCAL) -> Job | None:
+        """Atomically claim the next runnable job for ``worker``'s slot (``two_slots``): the only claim path.
+
+        While the two-slot setting is off, the main thread (``local``) takes the next job of either computer.
+        """
         claimed: Job | None = None
         with self._repository.defer_emissions(), self._transition_lock:
-            if self._serial_attempt_ids or self.running_jobs():  # one in total
+            if self._serial_attempt_ids or self.running_jobs():
                 refresh_serial_projection(self)
             with self._lock:
-                if self._paused or self._claims_closed():
+                if self._paused or self._claims_closed() or self._slot_closed_locked(worker):
                     return None
-                found = self._pop_next_eligible_locked()
+                found = self._pop_next_eligible_locked(worker)
                 if found is not None:
                     # Decide only: every popped entry goes straight back, so while the commit is in flight the
                     # projection still shows the job QUEUED in its place, and a failed commit leaves nothing to undo.
                     queue_item, job, skipped = found
                     for item in (queue_item, *skipped):
                         heapq.heappush(self._queue, item)
+                    if self._second_in_total_locked(job):
+                        return None
                     candidate = open_attempt(self._candidate(job))
             if found is not None:
                 try:
@@ -1502,22 +1536,9 @@ class JobQueue(DispatchSlot):
         with self._lock:
             return self._state_notifications_suppressed > 0
 
-    def wake_worker(self) -> None:
-        """Wake an idle runner (state changed, or the runner must re-check its stop condition)."""
-
-        self._wake.set()
-
-    def clear_wake(self) -> None:
-        self._wake.clear()
-
-    def wait_for_change(self, timeout: float) -> bool:
-        """Block until queue state changes or ``timeout`` elapses.  Returns whether it was woken."""
-
-        return self._wake.wait(max(0.0, timeout))
-
     def _notify_state_listeners(self) -> None:
         """Notify listeners that the queue state has changed."""
-        self._wake.set()
+        self.wake_worker()
         with self._lock:
             if self._state_notifications_suppressed > 0:
                 self._state_notifications_pending = True

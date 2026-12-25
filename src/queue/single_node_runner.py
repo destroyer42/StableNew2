@@ -9,20 +9,23 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from typing import Any
 
 from src.api.webui_failure_evidence import FailureAssessment, completed_work
-from src.controller.runtime_state import CancellationError, CancelToken
+from src.controller.runtime_state import CancellationError
 from src.pipeline.pipeline_runner import normalize_run_result
 from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispatch
 from src.queue.interrupt_marks import JobDispatchRecorder
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
-from src.queue.serial_attempt import AttemptConflict, targeted, worker_of_job
+from src.queue.serial_attempt import AttemptConflict, pc_first, targeted, worker_of_job
 from src.queue.serial_attempt_repository import owns_serial_attempt
+from src.queue.two_slots import LOCAL, MAC
+from src.queue.worker_slot import IDLE_HEARTBEAT_SECONDS, MacThread, WorkerSlot, slot_field
 from src.utils import LogContext, log_with_ctx
 from src.utils.dispatch_marks import recording
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
@@ -107,9 +110,6 @@ def _merge_stage_checkpoints(
     return merged
 
 
-#: Longest an idle worker waits before re-checking on its own (queue changes wake it immediately).
-IDLE_HEARTBEAT_SECONDS = 1.0
-
 #: Dispatch bookkeeping between two jobs (hold release check, runtime preparation, claim) slower than this is
 #: logged with its per-phase breakdown, so dead time between consecutive jobs is attributable from the log alone.
 SLOW_DISPATCH_PHASE_SECONDS = 2.0
@@ -131,7 +131,18 @@ class _WakingEvent(threading.Event):
 
 
 class SingleNodeJobRunner:
-    """Background worker that executes jobs from a JobQueue."""
+    """Background worker that executes jobs from a JobQueue, with one slot per worker (``worker_slot``).
+
+    The main thread has the ``local`` slot, and these older names mean that slot.
+    """
+
+    _current_job: Job | None = slot_field("job")
+    _cancel_current = slot_field("cancel")
+    _current_cancel_token = slot_field("token")
+    _cancel_lock = slot_field("lock")
+    _pending_cancel = slot_field("pending")
+    _cancel_return_to_queue = slot_field("return_to_queue")
+    _invoked_job_id = slot_field("invoked_job_id")
 
     def __init__(
         self,
@@ -158,19 +169,11 @@ class SingleNodeJobRunner:
         self._workers: list[threading.Thread] = []
         self._shutting_down = False
         self._on_status_change = on_status_change
-        self._current_job: Job | None = None
-        self._cancel_current = threading.Event()
-        self._current_cancel_token: CancelToken | None = None
-        # A cancel names its job. One that lands between that job's claim and its start waits here for it:
-        # ``(job_id, return_to_queue)``. ``_cancel_lock`` makes "is it the current job?" and the signal one step.
-        self._cancel_lock = threading.Lock()
-        self._pending_cancel: tuple[str, bool] | None = None
+        self._local, self._mac = WorkerSlot(LOCAL), WorkerSlot(MAC)
+        self._mac_thread = MacThread(self, self._mac)
+        self._completion_lock = threading.RLock()
         self._launch_lock = threading.Lock()
         self._manual_dispatch_pending = False
-        self._cancel_return_to_queue = False
-        # The job the run callable was last invoked for: the worker's own proof of whether a stop request found
-        # the job before or after anything could have been dispatched.
-        self._invoked_job_id: str | None = None
         # PR-CORE1-D21B: Activity callback
         self._on_activity = on_activity
         # BUGFIX: Pause state callback
@@ -412,10 +415,15 @@ class SingleNodeJobRunner:
         canonical_result["metadata"] = metadata
 
     def _return_evidence(
-        self, job: Job, *, result: dict[str, Any] | None, exc: BaseException | None
+        self,
+        job: Job,
+        slot: WorkerSlot,
+        *,
+        result: dict[str, Any] | None,
+        exc: BaseException | None,
     ) -> FailureAssessment:
         """Dispatch evidence for a stop request that asked to return the job (never guessed; unknown stays unknown)."""
-        if self._invoked_job_id != job.job_id:
+        if slot.invoked_job_id != job.job_id:
             return NEVER_INVOKED  # the callable was never called: no stage, no backend request can have started
         try:
             return assess_dispatch(job, result=result, exc=exc)[0]
@@ -427,7 +435,12 @@ class SingleNodeJobRunner:
             return NO_EVIDENCE
 
     def _settle_cancel(
-        self, job: Job, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
+        self,
+        job: Job,
+        *,
+        result: dict[str, Any] | None = None,
+        exc: BaseException | None = None,
+        slot: WorkerSlot | None = None,
     ) -> Job:
         """Carry out the pending Cancel (and Return) of ``job`` and announce the status it actually reached.
 
@@ -437,6 +450,7 @@ class SingleNodeJobRunner:
         While the application is closing, the pending Cancel is the close itself: the job is re-queued instead. An
         operator Cancel was committed before that, so its job is no longer RUNNING and stays cancelled.
         """
+        slot = slot or self._local
         if owns_serial_attempt(self.job_queue.repository, job.job_id):
             return self.job_queue.repository.get_job_model(job.job_id) or job
         if self._shutting_down:
@@ -451,12 +465,12 @@ class SingleNodeJobRunner:
         if finished is not None:
             return finished
         evidence = (
-            self._return_evidence(job, result=result, exc=exc)
-            if self._cancel_return_to_queue
+            self._return_evidence(job, slot, result=result, exc=exc)
+            if slot.return_to_queue
             else None
         )
         settled = self.job_queue.cancel_running_job(
-            return_to_queue=self._cancel_return_to_queue, job_id=job.job_id, assessment=evidence
+            return_to_queue=slot.return_to_queue, job_id=job.job_id, assessment=evidence
         )
         if settled is None:  # the job moved on first: report what is durable
             settled = self.job_queue.get_job(job.job_id) or job
@@ -508,6 +522,21 @@ class SingleNodeJobRunner:
             self._worker.start()
             return True
 
+    def _track_worker(self, thread: threading.Thread, *, settles_claim: bool) -> bool:
+        """Start the Mac slot's thread as one of this runner's, so stop and close wait for it too."""
+        with self._launch_lock:
+            if self._shutting_down and not settles_claim:
+                return False
+            if not self._shutting_down and not self._main_alive():
+                self._stop_event.clear()  # a stop that has already ended every other worker
+            self._workers = [worker for worker in self._workers if worker.is_alive()]
+            self._workers.append(thread)
+            thread.start()
+            return True
+
+    def _two_slots(self) -> bool:
+        return getattr(self.job_queue, "two_slots_on", False) is True
+
     def start(self) -> None:
         """Ensure continuous dispatch is running.
 
@@ -520,12 +549,12 @@ class SingleNodeJobRunner:
         with self._lifecycle_lock:
             if self._shutting_down:
                 return
-            worker = self._worker
-            if worker and worker.is_alive() and not self._worker_retiring:
-                if self._worker_mode != "continuous":
-                    self._continue_after_once = True
-                return
-            self._launch_worker("continuous")
+            if not self._main_alive():
+                self._launch_worker("continuous")
+            elif self._worker_mode != "continuous":
+                self._continue_after_once = True
+            if self._two_slots():
+                self._mac_thread.ensure(loop=True)
 
     def request_continuous_dispatch(self) -> None:
         """Idempotent request used by JobService when auto-run is enabled."""
@@ -534,7 +563,11 @@ class SingleNodeJobRunner:
     def run_next_once(self) -> bool:
         """Dispatch exactly the next queued job on a worker thread; False when nothing can run right now."""
         with self._lifecycle_lock:
-            if self._shutting_down or self.is_running() or self.job_queue.is_paused():
+            if self._shutting_down or self.job_queue.is_paused():
+                return False
+            if self._two_slots() and (self._main_alive() or self._mac_is_next()):
+                return self._run_next_on_mac()
+            if self._main_alive():
                 return False
             with self._launch_lock:
                 if self._shutting_down:
@@ -551,17 +584,40 @@ class SingleNodeJobRunner:
                 if self._prepare_runtime(force=True, allow_launch=False) == "launch_needed":
                     return self._launch_worker("prepare_once")
                 job = self.job_queue.claim_next_job()
+                if job is None and self._two_slots():
+                    return self._run_next_on_mac()  # the PC's job is held: the next eligible one
                 return job is not None and self._launch_worker("once", job)
             finally:
                 with self._launch_lock:
                     self._manual_dispatch_pending = False
 
+    def _mac_is_next(self) -> bool:
+        """Run Next takes the first job in queue order whose slot is free."""
+        return not self._mac_thread.alive() and self.job_queue.mac_job_is_first()
+
+    def _run_next_on_mac(self) -> bool:
+        """One Mac job on its own slot; the caller holds ``_lifecycle_lock``. False when that slot is taken."""
+        if self._mac_thread.alive():
+            return False
+        self._mac.forget_cancel()
+        job = self.job_queue.claim_next_job(MAC)
+        return job is not None and self._mac_thread.ensure(loop=False, job=job)
+
     def reconcile_serial(self) -> bool:
         """Schedule a receipt-only pass on the tracked worker, including during startup."""
         with self._lifecycle_lock:
-            if self._shutting_down or self.is_running() or not self.job_queue.serial_routes:
+            if self._shutting_down or not self.job_queue.serial_routes:
                 return False
             if not self.job_queue._serial_attempt_ids:
+                return False
+            if (
+                self._two_slots()
+            ):  # its own thread waits for the Mac, so this PC's slot is free at once
+                self._serial_recheck.set()
+                started = self._mac_thread.ensure(loop=False)
+                self.job_queue.wake_worker()
+                return started
+            if self._main_alive():
                 return False
             return self._launch_worker("serial_read")
 
@@ -577,23 +633,27 @@ class SingleNodeJobRunner:
         self.job_queue._notify_state_listeners()
         return True
 
-    def _read_serial_attempts(self) -> None:
+    def _read_serial_attempts(self, slot: WorkerSlot | None = None) -> None:
         for job_id in self.job_queue._serial_attempt_ids:
             try:
                 pending = self.job_queue.get_job(job_id)
             except AttemptConflict:
                 continue  # an unreadable record: the owner releases it, and the worker must live
             if pending is not None and not self._shutting_down:
-                self._serial_work(pending, recovery=True)
+                self._serial_work(pending, recovery=True, slot=slot)
 
-    def _serial_work(self, job: Job, *, recovery: bool = False) -> None:
+    def _serial_work(
+        self, job: Job, *, recovery: bool = False, slot: WorkerSlot | None = None
+    ) -> None:
         from src.services.serial_pilot import awaiting_receipt, settle_serial
+
+        cancel = (slot or self._local).cancel
 
         def stopping() -> bool:
             return (
                 self._shutting_down
                 or self._queue_dispatch_fenced()
-                or (not recovery and self._cancel_current.is_set())
+                or (not recovery and cancel.is_set())
             )
 
         def closing() -> bool:
@@ -705,7 +765,7 @@ class SingleNodeJobRunner:
     def _worker_loop(self) -> None:
         logger.debug("SingleNodeJobRunner worker loop started")
         while not self._stop_event.is_set():
-            if self._serial_recheck.is_set():
+            if self._serial_recheck.is_set() and not self._two_slots():
                 self._serial_recheck.clear()
                 self._read_serial_attempts()
             # Check if queue is paused before dequeuing
@@ -1059,70 +1119,72 @@ class SingleNodeJobRunner:
                     exc_info=True,
                 )
 
+    @contextmanager
+    def completion_turn(self) -> Iterator[None]:
+        """The slots' threads take turns with the completion handlers, which append to files and never met before.
+
+        Any other thread (a Cancel from a screen) passes at once, as always: a handler may wait for that thread.
+        """
+        if threading.current_thread() not in self._workers:
+            yield
+            return
+        with self._completion_lock:
+            yield
+
     @property
     def current_job(self) -> Job | None:
         return self._current_job
 
     def running_jobs(self) -> list[Job]:
-        """The jobs this runner executes now, this PC's first: none or one, while it has one worker."""
-        job = self._current_job
-        return [] if job is None else [job]
+        """The jobs this runner executes now, this PC's first: at most one per slot."""
+        return pc_first(job for slot in (self._local, self._mac) if (job := slot.job) is not None)
 
     def _forget_cancel(self) -> None:
-        with self._cancel_lock:
-            self._cancel_current.clear()
-            self._cancel_return_to_queue = False
-            self._pending_cancel = None
+        self._local.forget_cancel()
+
+    def _take(self, slot: WorkerSlot, job: Job) -> None:
+        slot.take(job, closing=self._shutting_down)
+        self._other(slot).unname(job.job_id)
+
+    def _other(self, slot: WorkerSlot) -> WorkerSlot:
+        return self._mac if slot is self._local else self._local
 
     def _take_job(self, job: Job) -> None:
-        """Make ``job`` the current one, with only the cancel that names it (or the application's close)."""
-        with self._cancel_lock:
-            pending, self._pending_cancel = self._pending_cancel, None
-            named = pending is not None and pending[0] == job.job_id
-            self._cancel_return_to_queue = bool(named and pending and pending[1])
-            token = CancelToken()
-            job._cancel_token = self._current_cancel_token = token
-            self._current_job = job
-            if named or self._shutting_down:
-                self._cancel_current.set()
-                token.cancel()
-            else:
-                self._cancel_current.clear()
+        self._take(self._local, job)
 
     def _drop_job(self, job: Job) -> None:
-        with self._cancel_lock:
-            job._cancel_token = None
-            self._current_cancel_token = None
-            self._current_job = None
-            self._cancel_return_to_queue = False
+        self._local.drop(job)
 
     def cancel_current(self, *, return_to_queue: bool = False, job_id: str | None = None) -> None:
         """Signal the job ``job_id`` to stop; a signal for a job that is not the current one never stops another.
 
-        Without a ``job_id`` it means whatever runs now, and nothing when nothing runs.
+        Without a ``job_id`` it means the job that runs now, and nothing when nothing runs. When both computers work
+        that is this PC's job, never the Mac's.
         """
-        running = self._current_job
-        named_id = job_id or (running.job_id if running else None)
+        running = self.running_jobs()
+        named_id = job_id or (running[0].job_id if running else None)
         if named_id is None or owns_serial_attempt(self.job_queue.repository, named_id):
             return
-        with self._cancel_lock:
-            current = self._current_job
-            if current is None or current.job_id != named_id:
-                # Claimed but not started yet: its own start picks this up, and any other job's start drops it.
-                self._pending_cancel = (named_id, bool(return_to_queue))
+        # A job that is claimed but not started yet may start in either slot while the setting changes, so both keep
+        # its cancel. Each drops it at the start of another job.
+        for slot in (self._local, self._mac):
+            if slot.signal(named_id, return_to_queue=bool(return_to_queue)):
+                self._other(slot).unname(named_id)
                 return
-            self._cancel_return_to_queue = bool(return_to_queue)
-            self._cancel_current.set()
-            if self._current_cancel_token is not None:
-                self._current_cancel_token.cancel()
 
     def is_cancel_requested(self) -> bool:
-        return self._cancel_current.is_set()
+        return self._local.cancel.is_set() or self._mac.cancel.is_set()
 
-    def is_running(self) -> bool:
-        """True while a worker is alive and has not committed to retiring."""
+    def _main_alive(self) -> bool:
         worker = self._worker
         return worker is not None and worker.is_alive() and not self._worker_retiring
+
+    def is_running(self) -> bool:
+        """True while every slot that should run has a worker that is alive and has not committed to retiring."""
+        if not self._main_alive():
+            return False
+        needs_mac = self._worker_mode == "continuous" and self._two_slots()
+        return not needs_mac or self._mac_thread.alive()
 
     @property
     def current_job_id(self) -> str | None:

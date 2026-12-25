@@ -6,6 +6,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import datetime
 from threading import Lock
@@ -1102,16 +1103,18 @@ class JobService:
         """
         with self._callback_lock:
             handlers = list(self._completion_handlers)
-        for handler in handlers:
-            try:
-                handler(job, result)
-            except Exception:
-                log_with_ctx(
-                    logger,
-                    logging.ERROR,
-                    "Completion handler raised exception",
-                    ctx=LogContext(job_id=job.job_id, subsystem="job_service"),
-                )
+        turn = getattr(self.runner, "completion_turn", None)
+        with turn() if callable(turn) else nullcontext():
+            for handler in handlers:
+                try:
+                    handler(job, result)
+                except Exception:
+                    log_with_ctx(
+                        logger,
+                        logging.ERROR,
+                        "Completion handler raised exception",
+                        ctx=LogContext(job_id=job.job_id, subsystem="job_service"),
+                    )
 
     def _emit_status_callbacks(self, job: Job, status: JobStatus) -> None:
         """PR-D: Emit status callbacks registered via set_status_callback."""

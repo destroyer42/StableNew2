@@ -1297,11 +1297,16 @@ class PipelineController(CorePipelineController):
         return self._job_controller.runtime_status_callback(
             downstream
         )
+    def create_mac_pipeline_runner(self) -> Any:
+        """The Mac route's own runner, never the PC job's: with two slots both can be at work."""
+        return self._new_pipeline_runner()
     def _create_runtime_pipeline_runner(self) -> Any:
         if self._pipeline_runner is not None:
             if hasattr(self._pipeline_runner, "set_status_callback"):
                 self._pipeline_runner.set_status_callback(self._get_runtime_status_callback())
             return self._pipeline_runner
+        return self._new_pipeline_runner()
+    def _new_pipeline_runner(self) -> Any:
         runtime_ports = getattr(self, "_runtime_ports", None) or DefaultImageRuntimePorts()
         api_client = runtime_ports.create_client(base_url=DefaultImageRuntimePorts.base_url())
         return runtime_ports.create_runner(

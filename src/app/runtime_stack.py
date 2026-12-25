@@ -881,7 +881,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
     desk = MacPilotDesk(
         app.job_service,
         config,
-        LazyPipeline(app.pipeline_controller._create_runtime_pipeline_runner),
+        LazyPipeline(app.pipeline_controller.create_mac_pipeline_runner),
         VideoWorkflowNjrBuilder(
             workflow_registry=DefaultWorkflowRegistryPort(),
             output_dir_provider=lambda: str(output_root),
@@ -893,7 +893,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
     desk.picture = MacImageDesk(
         app.job_service,
         config,
-        LazyRunner(app.pipeline_controller._create_runtime_pipeline_runner),
+        LazyRunner(app.pipeline_controller.create_mac_pipeline_runner),
         # What the owner sees in the Preview panel, untouched. Reading it compiles nothing.
         shown=lambda: list(getattr(getattr(app, "app_state", None), "preview_jobs", None) or []),
     )

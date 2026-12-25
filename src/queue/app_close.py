@@ -60,7 +60,7 @@ def requeue_for_app_close(
             )
         except JobStatusChanged:
             return None
-        self._requeued_on_close = as_running
+        self._requeued_on_close[job_id] = as_running
     logger.info(
         "QUEUE_JOB_REQUEUED_ON_CLOSE | %s was interrupted and will run again on the next start",
         job_id,
