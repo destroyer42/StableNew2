@@ -15,7 +15,7 @@ What is left out is collected in ``ExtrasFit.left_out`` for the plan and the bat
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,7 @@ from src.image_backends.forge_klein_lora import (
 from src.image_backends.model_policy import ModelPolicy
 from src.image_backends.model_policy_lora import LoraEvidenceContext, assess_lora_selection
 from src.image_backends.sdxl_lora_fit import SDXL_RULE
+from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.lora_presence import NOT_ON_PC, left_out_reason
 from src.pipeline.prompt_pack_parser import LORA_TAG_RE
 from src.pipeline.resolution_layer import PackPromptIntent
@@ -264,7 +265,7 @@ class ExtrasFit:
     def fit_outside_intent(
         self,
         global_positive: str,
-        configs: Iterable[dict[str, Any]],
+        configs: Sequence[dict[str, Any]],
         *,
         positive_on: bool,
         face_pass: bool,
@@ -272,14 +273,16 @@ class ExtrasFit:
         evidence: LoraEvidenceContext,
     ) -> str:
         """The words a pack run adds beside the PromptPack intent: the app-wide positive text (returned) and, for a
-        run with a face pass, its own prompt. ``configs`` are changed in place."""
+        run with a face pass, its own prompt. ``configs`` are changed in place; the last is the one the job runs with, and
+        its own switch counts where the engine joins the app-wide text itself (SDXL)."""
 
         def fitted(text: str) -> str:
             return self.filter_text(text, policy, evidence) if text else text
 
+        words_on = positive_on or frozen_global_positive_policy(configs[-1])[1]
         for config in configs:
             face = config.get("adetailer")
-            sections = [(config, "global_positive_prompt")] if positive_on else []
+            sections = [(config, "global_positive_prompt")] if words_on else []
             if face_pass:
                 sections.append((config, "adetailer_prompt"))
                 if isinstance(face, dict):

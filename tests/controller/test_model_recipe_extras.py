@@ -408,6 +408,6 @@ def test_a_missing_lora_outside_the_packs_words_is_named(
 
     (record,) = pipeline._build_njrs_from_pack_bundle(entries)
     assert "gone_style" in job_notice(record) and NOT_ON_PC in job_notice(record)
-    assert "gone_style" not in json.dumps(record.to_queue_snapshot()["normalized_job"]["workload"])
+    assert "gone_style" not in json.dumps(record.to_queue_snapshot()["workload"])
     if not face:
-        assert "sharp eyes" in record.positive_prompt
+        assert "sharp eyes" in record.config["global_positive_prompt"]
