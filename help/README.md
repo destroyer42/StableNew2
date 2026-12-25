@@ -61,6 +61,7 @@ request. Buttons do not need any.
 - [Size shortcut](image/size.md): Fills in Width and Height from a list of common sizes.
 - [Steps](image/steps.md): How many rounds the model takes to turn noise into the picture.
 - [Upscaler](image/upscale.md): The method that enlarges a finished picture.
+- [What to test next](learning/next-tests.md): For each picture model, the tests the app suggests from what you have already rated and run. The first one is the app's first choice.
 - [Movement](motion/follow.md): The movement from the Motion Library that the person in your picture or clip follows.
 - [Movie clip mode](motion/movie-clips.md): How the list becomes one clip.
 - [Own words for a model](prompts/pack-row.md): Gives a pack row its own prompt and negative prompt for one model, in place of the basic words.

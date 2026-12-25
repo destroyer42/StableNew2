@@ -170,6 +170,16 @@ def test_a_late_side_of_a_clash_is_not_cut_off() -> None:
     assert "source last" in {fact["source"] for fact in sent["facts"]}
 
 
+def test_the_next_tests_of_a_model_go_with_its_page() -> None:
+    tests = {"beta": {"status": "Ready", "cards": []}}
+
+    sent = sm.model_entries(_report(mf.ModelRecord("beta", "Beta")), None, tests)
+    other = sm.model_entries(_report(mf.ModelRecord("gamma", "Gamma")), None, tests)
+
+    assert sent[0]["next"] == tests["beta"]
+    assert "next" not in other[0]
+
+
 def test_two_files_of_one_name_are_two_pages() -> None:
     twins = [mf.ModelRecord("beta", "Beta", sha256=sha * 64) for sha in "ab"]
 

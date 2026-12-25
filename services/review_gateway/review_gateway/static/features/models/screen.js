@@ -2,6 +2,7 @@
 // what is not known says so, and when two sources disagree both are shown.
 
 import { el, show } from "../../core/dom.js";
+import { withInfo } from "../../core/helpinfo.js";
 import { slots } from "../../core/slots.js";
 import { COPY, fill } from "./copy.js";
 import { kept, newest } from "./data.js";
@@ -82,6 +83,19 @@ const answerView = (answer) =>
     answer.more ? note(fill(COPY.more, { count: answer.more })) : null,
   ]);
 
+// What the PC's Model evidence window lists for this model: its first choice and the alternatives. Read only.
+function pcTests(list) {
+  if (!list) return [];
+  if (!list.cards.length) return [el("p", { hook: "models.next-none", text: list.status })];
+  const card = (one) =>
+    el("div", { class: "model-fact", hook: "models.next-test" }, [
+      el("strong", { text: one.title }),
+      one.purpose ? el("p", { text: one.purpose }) : null,
+      el("p", { class: "muted", text: [one.state, one.why].filter(Boolean).join(" · ") }),
+    ]);
+  return [...list.cards.map(card), list.more ? note(fill(COPY.more, { count: list.more })) : null];
+}
+
 // The phone's own way to a next test (Learn answers), never a new one. Without one, why not.
 function nextNodes(model, tested) {
   const [next] = slots.ask("model.next", { key: model.key, tested });
@@ -89,6 +103,7 @@ function nextNodes(model, tested) {
     const text = next.title ? COPY.test : COPY.tests;
     return [el("p", { text: next.title || COPY.suggested }), el("button", { type: "button", class: "wide primary", hook: "models.test", text, onclick: go(next.hash) })];
   }
+  if (model.next?.cards.length && next?.reason !== "off") return [el("p", { hook: "models.on-pc", text: COPY.onPc })];
   const fixed = model.fixed.length ? `${fill(COPY.fixed, { names: model.fixed.join(", ") })} ` : "";
   const reasons = { off: COPY.noTests, "no picture": next?.text, none: fixed + COPY.noTest };
   return [el("p", { hook: "models.no-test", text: reasons[next?.reason] || COPY.noTests })];
@@ -96,6 +111,8 @@ function nextNodes(model, tested) {
 
 function page(model, found, offline) {
   const next = el("div", {}, nextNodes(model, null));
+  const listed = pcTests(model.next);
+  const about = model.next ? [withInfo(el("p", { class: "muted", text: COPY.pcList }), "learning.next_tests")] : [];
   const answers = new Map(model.answers.map((answer) => [answer.ask, answer]));
   const block = (title, index, nodes) => el("article", { class: "model-block", hook: `models.block-${index + 1}` }, [el("h2", { text: `${index + 1}. ${title}` }), ...nodes]);
   show(
@@ -103,7 +120,7 @@ function page(model, found, offline) {
     true,
     ...aboutCopy(found, offline),
     ...BLOCKS.map((asks, index) => block(COPY.questions[index], index, asks.map((ask) => answers.get(ask)).filter(Boolean).map(answerView))),
-    block(COPY.questions[4], 4, [next]),
+    block(COPY.questions[4], 4, [...about, ...listed, next]),
     el("button", { type: "button", class: "wide", hook: "models.all", text: COPY.all, onclick: go("#/models") }),
   );
   return (tested) => next.replaceChildren(...nextNodes(model, tested));

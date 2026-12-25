@@ -87,6 +87,7 @@ _SETTINGS: Final = {
 _ADDS: Final = {"prompt text": "prompt text", "negative text": "negative prompt text"}
 
 _Read = Callable[[threading.Event], tuple[ModelFactsReport, Mapping[str, Any] | None]]
+_Next = Callable[[threading.Event], Mapping[str, Mapping[str, Any]]]
 
 
 def said(text: Any, limit: int = _MAX_LINE) -> str:
@@ -255,7 +256,12 @@ def _fixed(record: ModelRecord) -> list[str]:
     return list(dict.fromkeys(names))[:12]
 
 
-def model_entry(record: ModelRecord, identity: str, entries: Sequence[str]) -> dict[str, Any]:
+def model_entry(
+    record: ModelRecord,
+    identity: str,
+    entries: Sequence[str],
+    next_tests: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     asked = {
         "keep_rate": record.keep_rate,
         "ratings": record.ratings,
@@ -282,6 +288,8 @@ def model_entry(record: ModelRecord, identity: str, entries: Sequence[str]) -> d
     if len(rates) == 1 and rates[0].decisions:
         rate = rates[0]
         entry["keep"] = {"kept": rate.kept, "deleted": rate.deleted, "few": rate.too_few}
+    if next_tests:
+        entry["next"] = dict(next_tests)
     return entry
 
 
@@ -306,7 +314,9 @@ def catalogue_entries(
 
 
 def model_entries(
-    report: ModelFactsReport, catalogue: Mapping[str, Any] | None = None
+    report: ModelFactsReport,
+    catalogue: Mapping[str, Any] | None = None,
+    next_tests: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     about = catalogue_entries(report, catalogue)
     seen: dict[str, int] = {}
@@ -317,7 +327,8 @@ def model_entries(
         # Two files of one name are two models; their place among them tells them apart, never their hash.
         if seen[identity] > 1:
             identity += f" ({seen[identity]})"
-        sent.append(model_entry(record, identity, about.get(place, [])[:8]))
+        tests = (next_tests or {}).get(record.key) if record.kind == KIND_IMAGE else None
+        sent.append(model_entry(record, identity, about.get(place, [])[:8], tests))
     return sent
 
 
@@ -371,11 +382,13 @@ class ModelPagesSource:
         limit: int,
         *,
         read: _Read | None = None,
+        next_tests: _Next | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._context = context
         self._limit = limit
         self._read = read or self._read_facts
+        self._next = next_tests or self._read_next_tests
         self._clock = clock
         self._worker = PrepWorker("PhoneModelFacts")
         self._reader: Any = None
@@ -397,7 +410,13 @@ class ModelPagesSource:
 
     def _work(self, cancel: threading.Event) -> tuple[Section, ...]:
         report, catalogue = self._read(cancel)
-        return paged(model_entries(report, catalogue), report.problems, self._limit)
+        entries = model_entries(report, catalogue, self._next(cancel))
+        return paged(entries, report.problems, self._limit)
+
+    def _read_next_tests(self, cancel: threading.Event) -> Mapping[str, Mapping[str, Any]]:
+        from src.app.phone_control.model_next_tests import read_next_tests
+
+        return read_next_tests(self._context, cancel)
 
     def due(self) -> bool:
         """A read has ended and nobody has its sections yet."""

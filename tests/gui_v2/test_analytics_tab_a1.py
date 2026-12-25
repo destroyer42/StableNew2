@@ -64,6 +64,7 @@ def test_the_file_is_read_off_the_gui_thread_and_every_section_fills(
         "Feature matrix",
         "Things to test",
         "Gaps",
+        "Next tests",
     ]
     assert "Read-only" in tab.status_var.get()
     overview = tab.overview_text.get("1.0", "end")
