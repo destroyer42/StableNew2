@@ -126,6 +126,7 @@ class AppStateV2:
     is_queue_paused: bool = False
     #: Gives who paused the queue and since when ("by the phone since 14:05"); empty when that is not known.
     queue_pause_words: Callable[[], str] | None = None
+    queue_pause_said: str = ""
     last_run_job_id: str | None = None
     last_error_message: str | None = None
 
@@ -827,8 +828,9 @@ class AppStateV2:
             self._notify("is_run_in_progress")
 
     def set_is_queue_paused(self, value: bool) -> None:
-        if self.is_queue_paused != value:
-            self.is_queue_paused = value
+        said = self.queue_pause_words() if value and self.queue_pause_words else ""
+        if (self.is_queue_paused, self.queue_pause_said) != (value, said):
+            self.is_queue_paused, self.queue_pause_said = value, said
             self._notify("is_queue_paused")
 
     def set_auto_run_queue(self, value: bool) -> None:

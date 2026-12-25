@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from src.controller.app_controller_services.application_runtime_coordinator import (
     ApplicationRuntimeCoordinator,
 )
+from src.gui.app_state_v2 import AppStateV2
 
 
 class _JobControllerStub:
@@ -120,3 +121,25 @@ def test_the_restored_queue_starts_without_forge_when_forge_is_not_needed() -> N
         assert job_controller.trigger_calls == 0
         getattr(coordinator, order[1])()
         assert job_controller.trigger_calls == 1
+
+
+def test_a_new_pause_note_redraws_a_queue_that_stays_paused() -> None:
+    job_controller = _JobControllerStub()
+    job_controller.is_queue_paused = True
+    note = {"by": "the phone", "since": "2026-01-02T10:00:00+00:00"}
+    job_service = SimpleNamespace(
+        auto_run_enabled=False, job_queue=SimpleNamespace(pause_info=lambda: dict(note))
+    )
+    app_state = AppStateV2()
+    said: list[str] = []
+    app_state.subscribe("is_queue_paused", lambda: said.append(app_state.queue_pause_words()))
+    coordinator = ApplicationRuntimeCoordinator(
+        job_controller=job_controller, webui_connection_controller=_WebUIStub(ready=False)
+    )
+
+    coordinator.sync_queue_state(app_state=app_state, job_service=job_service)
+    coordinator.sync_queue_state(app_state=app_state, job_service=job_service)
+    note["by"] = "a script"
+    coordinator.sync_queue_state(app_state=app_state, job_service=job_service)
+
+    assert [words.split(" since ")[0] for words in said] == ["by the phone", "by a script"]
