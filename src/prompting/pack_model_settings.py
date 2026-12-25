@@ -42,6 +42,12 @@ CONTROLS: Mapping[str, str] = {
 FEATURES: Mapping[str, tuple[str, str | None]] = {
     "adetailer": ("adetailer", STAGE_ADETAILER),
     "upscale": ("upscale", STAGE_UPSCALE),
+    # The upscale card's own settings go with its stage; the hires model with the second pass.
+    "upscale_mode": ("upscale", STAGE_UPSCALE),
+    "upscaler": ("upscale", STAGE_UPSCALE),
+    "upscaler_tile_size": ("upscale", STAGE_UPSCALE),
+    "upscale_face_restorer": ("upscale", STAGE_UPSCALE),
+    "hr_second_pass_model": ("hires", None),
     # LORA-ID-08: the face pass carries the LoRA tag, so it needs a face pass that takes LoRAs.
     "face_lora": ("lora", STAGE_ADETAILER),
     "global_negative_prompt": ("negative_prompt", None),

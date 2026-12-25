@@ -41,6 +41,7 @@ from src.controller.review_batch_service import (
     review_output_dir,
 )
 from src.pipeline import adetailer_character_lora
+from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
 from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
@@ -185,6 +186,7 @@ class PhonePreviewHost:
             overrides=command.overrides,
             run_settings=run_settings,
         )
+        apply_card_choices(config_snapshot, dict(command.card_choices))
         if command.keep_face_lora is not None:
             face = config_snapshot.setdefault("adetailer", {})
             if command.keep_face_lora:
@@ -403,8 +405,8 @@ class PhonePreviewHost:
         return self._capture(read)
 
     def gateway_resources(self) -> dict[str, list[Any]]:
-        """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
-        settings read them (``site_create_settings.option_names``), copied on the Tk thread. Reading the model folder
+        """PHONE-CONTROL P3: the backend's model, VAE, sampler, scheduler and upscaler lists, as the Operator Site's
+        Create settings read them (``site_create_settings.option_names``), copied on the Tk thread. Reading the model folder
         for the fallback happens here on the request thread."""
 
         app = self._app
@@ -414,7 +416,7 @@ class PhonePreviewHost:
             found = resources if isinstance(resources, Mapping) else {}
             lists = {
                 name: list(found.get(name) or ())
-                for name in ("models", "vaes", "samplers", "schedulers")
+                for name in ("models", "vaes", "samplers", "schedulers", "upscalers")
             }
             return lists
 
@@ -616,11 +618,13 @@ class PhonePreviewHost:
         drawing: Mapping[str, Any],
         settings: MaskEditSettings,
         model: str | None = None,
+        keep_painted: bool = False,
     ) -> PhonePreviewInput:
         """PHONE-PICTURE-TOOLS: Review's masked edit of what ``drawing`` covers, drawn at the picture's own size.
 
         ``model`` is another checkpoint than the picture's own; its recorded settings are then left out, as for another
         model. A photo stored turned is edited as an upright copy, because that is what was painted on.
+        ``keep_painted`` keeps what was painted and changes the rest, as the mask editor's own tick does.
         """
 
         app = self._app
@@ -634,7 +638,9 @@ class PhonePreviewHost:
             preview = prepare_mask_edit(
                 source_path=upright["path"] if upright else str(path),
                 source_sha256=source.sha256,
-                mask_data=draw_mask(drawing, (source.width, source.height)),
+                mask_data=draw_mask(
+                    drawing, (source.width, source.height), keep_painted=keep_painted
+                ),
                 settings=settings,
                 fallback_config=fallback,
                 baseline=baseline,

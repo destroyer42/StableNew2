@@ -8,7 +8,7 @@ gets, and only when the setting is not neutral: an old job, a Replay and an unch
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from typing import Any
 
 UPSCALER_TILE_KEY = "upscaler_tile_size"
@@ -28,6 +28,36 @@ USE_BASE_MODEL_LABEL = "Use base model"
 
 def _text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def apply_card_choices(config: MutableMapping[str, Any], choices: Mapping[str, Any]) -> None:
+    """Lay one run's choices on a pack config, under the names the PC's stage cards save.
+
+    ``choices`` go by ``upscale_mode``, ``upscaler``, ``UPSCALER_TILE_KEY``, ``FACE_RESTORER_KEY`` ("" switches it off)
+    and ``HIRES_MODEL_KEY`` ("" is the base model). What is not named stays as the config has it.
+    """
+
+    if not choices:
+        return
+    upscale = {**(config.get("upscale") or {})}
+    for key in ("upscale_mode", "upscaler"):
+        if key in choices:
+            upscale[key] = choices[key]
+    if UPSCALER_TILE_KEY in choices:
+        upscale["tile_size"] = choices[UPSCALER_TILE_KEY]
+    if FACE_RESTORER_KEY in choices:
+        method = choices[FACE_RESTORER_KEY]
+        upscale["face_restore"] = bool(method)
+        if method:
+            upscale["face_restore_method"] = method
+    if upscale:
+        config["upscale"] = upscale
+    if HIRES_MODEL_KEY in choices:
+        model = choices[HIRES_MODEL_KEY]
+        txt2img = {**(config.get("txt2img") or {}), "hires_use_base_model": not model}
+        if model:
+            txt2img["hr_checkpoint_name"] = model
+        config["txt2img"] = txt2img
 
 
 def upscale_request_settings(section: Mapping[str, Any] | None) -> dict[str, Any]:
