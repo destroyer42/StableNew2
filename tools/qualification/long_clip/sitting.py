@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its clips are judged against their start picture.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import json
 import math
 from collections.abc import Callable, Mapping

@@ -7,6 +7,8 @@ order says nothing about strength. At most 16 pictures per sitting.
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; the questions are about faults visible in the picture itself.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime

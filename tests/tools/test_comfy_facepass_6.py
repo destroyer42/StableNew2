@@ -393,6 +393,10 @@ def test_the_sitting_is_blind_and_balanced(tmp_path: Path) -> None:
 
     assert made["items"] == 24
     spec = json.loads((tmp_path / "sitting" / "rating_set.json").read_text(encoding="utf-8"))
+    assert spec.pop("set_type") == "repair"  # register reads and removes it
+    assert spec["criteria"][0]["criterion_id"] == "fixed"
+    for item in spec["items"]:
+        assert (tmp_path / "sitting" / item["reference"]).is_file()
     validate_spec(spec)
     shown = json.dumps({"items": spec["items"], "criteria": spec["criteria"]}).lower()
     assert "forge" not in shown and "comfy" not in shown

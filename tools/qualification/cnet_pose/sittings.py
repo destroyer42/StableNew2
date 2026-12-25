@@ -8,6 +8,8 @@ never in the sitting. The second seed is scored automatically and kept in the ta
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions carry the question and the pose is what is judged.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import hashlib
 import shutil
 from collections.abc import Sequence

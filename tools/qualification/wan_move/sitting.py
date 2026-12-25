@@ -6,6 +6,8 @@ shows the start picture with the asked path drawn on it, then one clip; which ar
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its instructions say which movement was asked for.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import json
 import math
 import re

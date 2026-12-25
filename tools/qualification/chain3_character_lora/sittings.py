@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+# Rating-set rules: this builder gives no prompt or on-purpose note; its items are built by the cont6 study.
+# A new set from it adds both (and any input pictures) as tools/review_gateway_rating.py asks.
 import json
 import re
 from collections.abc import Mapping, Sequence

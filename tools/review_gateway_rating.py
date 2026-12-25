@@ -6,6 +6,7 @@
     python -m tools.review_gateway_rating choice --task-id ID --title TEXT --question TEXT --option VALUE=LABEL ...
     python -m tools.review_gateway_rating register RATING_SET.json
     python -m tools.review_gateway_rating register RATING_SET.json --prepared [--order N]
+    python -m tools.review_gateway_rating compose OUT.png INPUT.png INPUT.png ...
     python -m tools.review_gateway_rating list
     python -m tools.review_gateway_rating withdraw TASK_ID
     python -m tools.review_gateway_rating record-outcome TASK_ID [TASK_ID ...] [--dry-run] [--supports REF] [--records FILE]
@@ -19,6 +20,13 @@ and arm ids are never printed.
 
 A set with pictures or clips is refused unless every item shows its prompt (or ``--no-prompt "WHY"`` says why there is
 none) and ``--on-purpose TEXT`` (or ``--on-purpose none``) says what every picture has on purpose.
+
+Rules for set makers (``tools/rating_set_rules.py``):
+  * Show every input picture (pose, second person, mask, source): record them as an item's "inputs"; put several in
+    one reference with ``compose``.
+  * A repair or edit set ("set_type", or ``--type``) shows the original as "reference" and asks "fixed" (did it fix
+    it?) first, then which is better.
+  * The two pictures of a pair must differ visibly, or ``--near-identical "WHY"``. Clips are not measured.
 
 ``--prepared`` (every registering command) holds the set back: the app opens the next one by itself while fewer than
 three registered sets are open, lowest ``--order`` first, by default after those already prepared. Its files are checked
@@ -61,6 +69,7 @@ from src.video.video_eval_rubric import (
     SCORE_DIMENSIONS,
 )
 from tools.rating_inbox import OUTCOME_LIMIT, write_outcome, write_sidecar
+from tools.rating_set_rules import SET_TYPES, require_rules, side_by_side, take_declarations
 
 _PAIR_LABELS = {
     "fidelity_better": "Looks like the source",
@@ -406,6 +415,13 @@ def _parser() -> argparse.ArgumentParser:
         )
         sub.add_argument("--pass-rule", default="", help="what passes (text)")
         sub.add_argument("--no-prompt", default="", help="why the set has no prompt to show")
+        sub.add_argument("--type", choices=SET_TYPES, default="", help="a repair or edit set")
+        sub.add_argument("--near-identical", default="", help="why a pair may look the same")
+    compose = commands.add_parser(
+        "compose", help="put input pictures side by side as one reference"
+    )
+    compose.add_argument("out", type=Path)
+    compose.add_argument("inputs", type=Path, nargs="+")
     commands.add_parser("list")
     commands.add_parser("withdraw").add_argument("task_id")
     outcome = commands.add_parser(
@@ -569,6 +585,12 @@ def main(argv: list[str] | None = None) -> int:
                         f"{sitting_status(args.folder, spec.task_id)}"
                     )
             return 0
+        if args.command == "compose":
+            if args.out.exists():
+                raise RatingSpecError(f"{args.out.name} is already there")
+            side_by_side(args.inputs).save(args.out)
+            print(f"composed {args.out} from {len(args.inputs)} picture(s)")
+            return 0
         if args.command == "record-outcome":
             return _record_outcomes(args)
         if args.command == "withdraw":
@@ -599,10 +621,13 @@ def main(argv: list[str] | None = None) -> int:
             data = choice_set(args)
         if args.order is not None and not args.prepared:
             raise RatingSpecError("--order goes with --prepared")
+        set_type, inputs = take_declarations(data, args.type)
         _say_on_purpose(data, args.on_purpose)
         # A set already prepared was checked when it was prepared and must still open.
         if data.get("task_id") not in {one.task_id for one in prepared_sets(args.folder)}:
             require_context(data, args.no_prompt)
+            validate_spec(dict(data))
+            require_rules(data, set_type, inputs, args.near_identical)
         path = register_rating_task(data, args.folder, prepared=args.prepared, order=args.order)
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
