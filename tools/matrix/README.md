@@ -16,6 +16,9 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
 
 (add `--asset-cache`, `--comfy-models`, `--model-root`, `--ledger`, `--inbox-root`, `--dry-run` as for `plan`.)
 
+* **Exact-profile recipes.** A cell of an exact family names the profile and its version in its intent. The app runs a
+  recipe saved for an exact profile with that version and with a model file the profile's own engine offers, and refuses
+  the batch with the reason for a setting the profile does not allow, a moved version or an absent file.
 * **What counts as installed.** `--asset-cache` gives image checkpoints and LoRAs, as fresh as the app's last scan.
   With it or `--webui-root`, ADetailer face models (`*face*.pt`) are looked for in the web UI's `models/adetailer` and in
   the Hugging Face cache ADetailer downloads into.

@@ -11,6 +11,7 @@ import pytest
 from src.app.batch_inbox.paths import resolve_source_path
 from tools.matrix import intent as intent_mod
 from tools.matrix import product
+from tools.matrix.canonical import sha256_of
 from tools.matrix.cli import main as cli_main
 from tools.matrix.intent import (
     HIRES,
@@ -25,7 +26,7 @@ from tools.matrix.intent import (
 )
 from tools.matrix.inventory import InstalledAsset, Inventory, default_source_dir
 from tools.matrix.plan import build_plan
-from tools.matrix.probe import MISSING, NEEDS_OWNER, run_probe
+from tools.matrix.probe import MISSING, NEEDS_OWNER, CellResult, run_probe
 from tools.matrix.spec_loader import load_spec
 from tools.matrix.writer import (
     FEATURES_FILE,
@@ -37,16 +38,6 @@ from tools.matrix.writer import (
 pytestmark = pytest.mark.tool_nightly
 
 SHA = "b" * 40
-#: Cells whose exact profile (locked recipe, guidance 1) makes the product drop the negative prompt on its own.
-DROPS_NEGATIVE = {
-    "z_image.img2img",
-    "z_image.lora",
-    "z_image.adetailer",
-    "z_image.upscale",
-    "z_image.inpaint",
-    "z_image.outpaint",
-    "ideogram4.lora",
-}
 LORA_FAMILIES = ("sdxl", "flux", "z_image", "ideogram4", "flux2_klein", "qwen_image")
 
 
@@ -94,24 +85,24 @@ def test_every_runnable_image_cell_is_compiled_without_refusal(built):
 
 
 def test_every_cell_carries_the_intent_asked_for(built):
-    _, _, _, intents = built
+    spec, _, _, intents = built
+    takes_negative = {
+        f["id"]: product.image_defaults(f["source"]).get("takes_negative", True)
+        for f in spec.families["families"]
+        if f["kind"] == "image"
+    }
+    assert set(takes_negative.values()) == {True, False}
     for cell, item in by_cell(intents).items():
         want, job = item["intent"], item["job"]
         stages = {s["stage"]: s for s in job["stages"]}
         assert (job["config"].get("seed") if want["mode"] == "img2img" else job["seed"]) == SEED, (
             cell
         )
-        # what the product changed on its own is listed, never hidden (Z-Image img2img drops the negative prompt)
-        assert (job["negative_prompt"] != want["negative_prompt"]) == (
-            "negative_prompt" in item["product_changed"]
-        ), cell
-        assert item["product_changed"] == (["negative_prompt"] if cell in DROPS_NEGATIVE else []), (
-            cell
-        )
-        if "negative_prompt" in item["product_changed"]:
-            continue
+        # a profile that takes no negative prompt is not sent one, so the product has nothing to change
+        assert item["product_changed"] == [], cell
         assert job["negative_prompt"] == want["negative_prompt"], cell
-        assert (job["negative_prompt"] == "") == cell.endswith(".txt2img"), cell
+        takes = takes_negative[cell.split(".")[0]]
+        assert (job["negative_prompt"] == "") == (cell.endswith(".txt2img") or not takes), cell
         if want["mode"] == "txt2img":
             assert job["positive_prompt"].startswith(PROMPT), cell
             assert job["config"]["width"] == want["width"], cell
@@ -170,6 +161,32 @@ def test_other_families_use_their_exact_profile_values(built, cell, family):
         defaults["height"],
     )
     assert item["intent"]["steps"] == defaults["steps"]
+
+
+@pytest.mark.parametrize("family", ["flux1", "z_image", "ideogram4", "flux2_klein", "qwen_image"])
+def test_an_exact_family_cell_names_its_profile_and_version(built, family):
+    defaults = product.image_defaults(built[0].family(family)["source"])
+    assert defaults["profile"]["id"] and defaults["profile"]["version"]
+    item = by_cell(built[3])[f"{family}.txt2img"]
+    assert item["intent"]["profile"] == defaults["profile"]
+
+
+def test_a_profile_without_a_negative_prompt_gets_no_filler_one(built):
+    cells = by_cell(built[3])
+    assert cells["z_image.img2img"]["intent"]["negative_prompt"] == ""
+    assert cells["qwen_image.lora"]["intent"]["negative_prompt"] == NEGATIVE_PROMPT
+
+
+def test_plain_checkpoint_intents_are_the_same_as_before(spec):
+    inv = inventory(spec)
+    defaults = product.image_defaults(spec.family("sdxl")["source"])
+    intents = [
+        intent_mod.cell_intent(
+            spec, CellResult(f"sdxl.{f}", "sdxl", f, "runnable", ""), inv, defaults, "fixed"
+        )
+        for f in ("txt2img", "img2img", "negative_prompt", "lora", "hires", "adetailer", "upscale")
+    ]
+    assert sha256_of(intents) == "a50303ceca930c9b07d55230b98bb979ef5ffbcf463c892598c2f29655fbd9bc"
 
 
 def test_lora_cell_uses_an_installed_lora_of_the_family_else_stays_missing(spec, tmp_path):
