@@ -436,9 +436,7 @@ class PromptPackNormalizedJobBuilder(
         resolved_actors = self._resolve_entry_actors(entry, merged_config)
         resolved_style_lora = self._resolve_style_lora(merged_config)
         record_metadata = self._build_record_metadata(
-            merged_config,
-            resolved_actors,
-            resolved_style_lora,
+            merged_config, resolved_actors, resolved_style_lora, bool(entry.matrix_slot_values)
         )
         pack_row, row_parts = self._section_row(entry, section_family)
         intent = self._resolve_source_intent(
