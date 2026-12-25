@@ -62,8 +62,23 @@ function queueText(queue) {
   return queue.queued ? `${line} · ${t("status.queue_left", { n: queue.queued })}` : line;
 }
 
+// PHONE-TOP-SPACE: the line stays beside the title. Where the full one would not fit there, its short form is drawn.
+function fitLine(node) {
+  const beside = () => node.offsetTop < document.getElementById("title").offsetTop + document.getElementById("title").offsetHeight / 2;
+  node.classList.remove("short");
+  if (!node.hidden && !(beside() && node.scrollWidth <= node.clientWidth)) node.classList.add("short");
+}
+
+let fitting = false;
+function keepFitted(node) {
+  if (fitting) return;
+  fitting = true;
+  const watch = new ResizeObserver(() => fitLine(node)); // another title, a status chip, a turned phone, larger text
+  for (const id of ["heading", "title"]) watch.observe(document.getElementById(id));
+}
+
 // PHONE-FAST: every phone sees whether the PC is there and its queue. PHONE-NAV (owner, 2026-11-29): that is one small
-// line in the header, under the title, on every screen, so it takes nothing from the body or the picture.
+// line in the header, on every screen, so it takes nothing from the body or the picture.
 export function headerLine(status) {
   const node = document.getElementById("pc-line");
   if (!node || !status) return;
@@ -73,9 +88,14 @@ export function headerLine(status) {
   const age = seenAt ? Date.parse(status.now) - Date.parse(seenAt) : Infinity;
   const when = age < 60000 ? "just now" : `${since(age)} ago`;
   const seen = seenAt ? `PC last seen ${when}` : "PC not seen yet";
-  node.textContent = pc ? `${seen} · ${queueText(pc)}` : seen;
+  node.replaceChildren(el("span", { text: pc ? `${seen} · ${queueText(pc)}` : seen }));
+  const brief = seenAt ? t("status.short_line", { when }) : t("status.short_never");
+  const state = pc && t(`status.queue_state.${pc.state === "idle" && pc.queued ? "waiting" : pc.state}`);
+  node.dataset.short = state ? `${brief} · ${state}` : brief;
   node.classList.toggle("stale", age > STATUS_STALE_MS);
   node.hidden = false;
+  keepFitted(node);
+  fitLine(node);
 }
 
 // What home's "Needs you" strip says of the PC and the gateway: warnings, never a block. Only a phone that may update the
