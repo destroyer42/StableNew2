@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from src.image_backends import comfy_qwen_image_catalog as catalog
 from src.image_backends import comfy_qwen_image_profile as qwen
 from src.image_backends.comfy_image_graphs import (
     QWEN_IMAGE_20B_FP8_T2I,
@@ -101,7 +102,7 @@ def test_versions_are_published_side_by_side_and_v1_is_untouched() -> None:
     with pytest.raises(QwenImageProfileError, match="v1, v2, v3, v4, v5, v6"):
         qwen_image_profile_for_reference({"id": V1.profile_id, "version": 7})
     # v1's envelope is exactly what it was: the 1 MP set, 20 fixed steps, cfg 4, a negative prompt.
-    assert V1.geometries == qwen._GEOMETRIES and V1.steps_range is None
+    assert V1.geometries == catalog._GEOMETRIES and V1.steps_range is None
     assert (V1.steps, V1.cfg_scale, V1.graph_version) == (20, 4.0, "1.0.0")
     assert V1.supports_negative_prompt and V2.supports_negative_prompt
 
