@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from src.gui.theme_v2 import SURFACE_FRAME_STYLE
 from src.gui.tooltip import attach_tooltip
 from src.gui.views.review_klein_engine_v2 import KleinEngineChoice
 from src.image_backends.operation_compatibility import OperationAssessment
@@ -80,7 +81,7 @@ class SingleEditChoice:
         return self._workflow_adapter.assess_qwen_edit() if self.qwen_edit_var.get() else None
 
     def _build_single_edit_checks(self, run_box: Any) -> None:
-        klein_box = ttk.Frame(run_box, style="Dark.TFrame")
+        klein_box = ttk.Frame(run_box, style=SURFACE_FRAME_STYLE)
         klein_box.columnconfigure(0, weight=1)
         klein_box.grid(row=6, column=0, sticky="ew", pady=(6, 0))
         klein_check = ttk.Checkbutton(

@@ -9,6 +9,7 @@ from tkinter import filedialog, ttk
 from typing import Any
 
 from src.gui.help_tooltip import attach_help
+from src.gui.theme_v2 import SURFACE_FRAME_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID, FORGE_IMAGE_BACKEND_ID
 from src.review.klein_edit_engine import (
@@ -35,7 +36,7 @@ class KleinEngineChoice(ttk.Frame):
     def __init__(
         self, master: Any, *, pictures: Callable[[], Iterable[Path]], changed: Callable[[], None]
     ) -> None:
-        super().__init__(master, style="Dark.TFrame")
+        super().__init__(master, style=SURFACE_FRAME_STYLE)
         self._pictures = pictures
         self._changed = changed
         self._listed: dict[str, Path] = {}
