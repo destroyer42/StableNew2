@@ -5,7 +5,7 @@ What each Forge stage does to its text, which a newly compiled ComfyUI job repea
 | Stage               | Base text                                  | Global positive | Global negative      | Optimizer |
 |---------------------|--------------------------------------------|-----------------|----------------------|-----------|
 | txt2img             | the job's prompt and negative              | by its switch   | by its switch        | yes       |
-| img2img             | the job's prompt; only its *own* negative  | never           | always (no switch)   | yes       |
+| img2img             | the job's prompt; only its *own* negative  | never           | by its switch        | yes       |
 | adetailer           | its own texts, else the job's              | never           | never                | yes       |
 | upscale with redraw | the job's prompt and negative              | never           | when it has negative | no        |
 
@@ -275,9 +275,12 @@ def test_both_stages_of_a_new_job_run_with_the_words_forge_would_send(
     assert "lowres" in first_negative and "lowres" in then_negative
 
 
-def test_the_img2img_switch_changes_neither_engine(tmp_path: Path, comfy: None) -> None:
+@pytest.mark.parametrize("switch", [True, False])
+def test_the_img2img_switch_decides_on_both_engines(
+    tmp_path: Path, comfy: None, switch: bool
+) -> None:
     config = _globals(True, True)
-    config["pipeline"]["apply_global_negative_img2img"] = False
+    config["pipeline"]["apply_global_negative_img2img"] = switch
     job = request(
         tmp_path,
         stage_name="img2img",
@@ -291,7 +294,7 @@ def test_the_img2img_switch_changes_neither_engine(tmp_path: Path, comfy: None) 
     backend, client, _, _ = make_backend(tmp_path, client=Client())
     backend.execute(Pipeline(), job)
     negative = _texts(client.payloads[0]["prompt"])[1]
-    assert "lowres" in negative
+    assert ("lowres" in negative) is switch
     assert negative == _forge_payload(job, tmp_path)["negative_prompt"]
 
 

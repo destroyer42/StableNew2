@@ -314,7 +314,7 @@ def test_a_job_with_the_prompt_steps_sends_no_job_negative_from_img2img_as_forge
 
 
 @pytest.mark.parametrize("switch", [True, False])
-def test_img2img_adds_the_global_negative_terms_only_whatever_the_switch(switch: bool) -> None:
+def test_img2img_adds_the_global_negative_terms_only_as_its_switch_says(switch: bool) -> None:
     texts = resolve_sdxl_prompts(
         "a castle",
         "blurry",
@@ -324,7 +324,7 @@ def test_img2img_adds_the_global_negative_terms_only_whatever_the_switch(switch:
         stage="img2img",
     )
     assert "global_positive_prompt_term" not in texts.positive
-    assert "global_negative_prompt_term" in texts.negative  # Forge's request never sees the switch
+    assert ("global_negative_prompt_term" in texts.negative) is switch
 
 
 # -- admission -----------------------------------------------------------------------------------------------------

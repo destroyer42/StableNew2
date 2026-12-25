@@ -68,6 +68,12 @@ def txt2img_global_switches(config: Mapping[str, Any]) -> tuple[bool, bool]:
     )
 
 
+def img2img_global_negative_switch(config: Mapping[str, Any]) -> bool:
+    """Whether img2img adds the global negative terms (it never adds the positive ones); both engines ask here."""
+
+    return bool(config.get("pipeline", {}).get("apply_global_negative_img2img", True))
+
+
 def has_frozen_global_prompt_policy(config: Mapping[str, Any] | None) -> bool:
     """Whether an execution config contains the complete modern policy."""
 
