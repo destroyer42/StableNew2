@@ -36,6 +36,7 @@ def installed(monkeypatch) -> None:
         monkeypatch.setattr(module, "configured_upscale_issues", lambda: ())
 
 
+@needs_ffmpeg
 def test_the_set_lists_the_pc_finishing_keys_for_the_follow_engine(env: Env) -> None:
     (found,) = env.handler.setting_sets(env.actions._compiler._context)
     keys = {entry["key"] for entry in found["settings"]}
@@ -71,6 +72,7 @@ def test_nothing_chosen_builds_the_job_it_built_before(env: Env) -> None:
     assert "method" not in stage(job)["interpolation"]
 
 
+@needs_ffmpeg
 @pytest.mark.parametrize("asked", [{"upscale": "relayvsr"}, {"smooth_method": "film"}])
 def test_a_pass_the_pc_cannot_run_is_refused_in_words(env: Env, monkeypatch, asked) -> None:
     monkeypatch.setattr(
@@ -83,6 +85,7 @@ def test_a_pass_the_pc_cannot_run_is_refused_in_words(env: Env, monkeypatch, ask
     assert "the model file is missing" in outcome.receipt["settings"]["hint"]
 
 
+@needs_ffmpeg
 def test_a_whole_movement_takes_no_upscale(env: Env) -> None:
     spec = env.handler._engine(env.actions._compiler._context).spec
 
