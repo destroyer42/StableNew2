@@ -32,6 +32,8 @@ TOOL = "part"
 FEATURE = gateway_flags.PAINT_PART
 TITLE = "Change a part"
 SETTINGS_VERSION = 1
+#: The PC mask editor's own tick; left out of the values while it is off, so the job stays the one it always was.
+KEEP = "keep_painted"
 MAX_MODELS = 200
 NO_MODEL = "The PC has no checkpoint that can change a part of a picture."
 
@@ -128,6 +130,13 @@ def form(models: Mapping[str, str], checkpoint: str) -> dict[str, Any]:
             default=usual.padding,
             help="How much around the painted part the PC takes into account, in pixels.",
         ),
+        entry(
+            KEEP,
+            "Keep the painted part, change the rest",
+            "toggle",
+            default=False,
+            help="On: what you painted stays and everything around it changes.",
+        ),
     ]
     return setting_set(ACTION, settings, version=SETTINGS_VERSION, action=ACTION)
 
@@ -159,11 +168,16 @@ def compile_part(
     checks = [item for item in shown["settings"] if item["key"] not in ("tool", "positive")]
     outcome = validate_settings({**shown, "settings": checks}, asked, options.settings_version)
     values = {**{item["key"]: item["default"] for item in checks}, **outcome.values}
+    keep = bool(values.pop(KEEP, False))
+    if keep:
+        values[KEEP] = True
     words, _cut = plain_words(raw, ranges.MAX_PROMPT)
     if not words.strip():
         raise ActionRefused("prompt_required", settings=shown)
     if options.drawing is None:
-        raise refuse("setting_invalid", "Paint over the part to change first.")
+        raise refuse(
+            "setting_invalid", f"Paint over the part to {'keep' if keep else 'change'} first."
+        )
     edit = MaskEditSettings(
         words, float(values["denoise"]), int(values["mask_blur"]), int(values["padding"])
     )
@@ -174,6 +188,7 @@ def compile_part(
             drawing=options.drawing,
             settings=edit,
             model=None if values["checkpoint"] == own else models[values["checkpoint"]],
+            **({KEEP: True} if keep else {}),
         )
     except SiteOutputError as error:
         if error.__cause__ is None:
@@ -209,7 +224,9 @@ def _answer(
     return CompiledAction(
         (job,),
         (
-            "Changes only the painted part; the rest of the picture stays as it is.",
+            "Keeps the painted part as it is and changes the rest of the picture."
+            if values.get(KEEP)
+            else "Changes only the painted part; the rest of the picture stays as it is.",
             f"{mask['width']} × {mask['height']}, denoise {values['denoise']:g}.",
             f"Checkpoint {_label(str(job.base_model or ''))}.",
             "The original stays too: the result is a new picture.",
