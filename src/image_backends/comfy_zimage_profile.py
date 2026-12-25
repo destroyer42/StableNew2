@@ -1,7 +1,7 @@
 """COMFY-ZIMAGE-LEG: the immutable Z-Image Turbo profiles on the managed ComfyUI; pure intent contracts.
 
 The same files and locked recipe as the Forge profiles (``forge_zimage_profile``: Euler, Beta, 9 steps, CFG 1, shift 9, no
-negative prompt), run through StableNew's managed ComfyUI. Forge stays what "Automatic" picks: Comfy is opt-in, through
+negative prompt), run through StableNew's managed ComfyUI. Automatic picks it for plain text to image; the rest is opt-in, through
 its own model identity or by fixing the picture engine to ComfyUI. The identity is not a file; the loader reads the Forge
 profile's real file from the Comfy model folders.
 
@@ -199,8 +199,8 @@ def zimage_comfy_profile_for_model(name: str | None) -> ZImageComfyProfile | Non
 def zimage_comfy_twin(model_name: str | None, reference: Any) -> ZImageComfyProfile | None:
     """The Comfy profile that runs the same files as this Forge Z-Image selection, or ``None``: the one mapping.
 
-    Both the exact Forge file name and a frozen Forge profile of that file are needed. Only a picture engine fixed to
-    ComfyUI uses it; "Automatic" does not.
+    Both the exact Forge file name and a frozen Forge profile of that file are needed. A picture engine fixed to
+    ComfyUI uses it, and "Automatic" for what is proven there.
     """
 
     forge = zimage_profile_for_model(model_name)

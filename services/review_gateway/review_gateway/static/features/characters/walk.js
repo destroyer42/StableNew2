@@ -115,7 +115,7 @@ function choices(one, coach, { again, saved, close }) {
     group("Type", "radio", "type", coach.types, (id) => id === walk.type),
     group("What it must learn", "checkbox", "focus", coach.focus, (id) => walk.focus.includes(id)),
     group("Where you will use it", "radio", "use", coach.uses, (id) => id === walk.use),
-    el("div", { class: "sheet-actions" }, [check]),
+    el("div", { class: "sheet-actions", "data-top": "" }, [check]),
   ]);
   const ask = () => {
     const params = { character: one.id, revision: walk.revision, focus: picked("focus"), use: picked("use")[0] };
