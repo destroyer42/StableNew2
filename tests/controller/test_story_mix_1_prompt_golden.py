@@ -3,7 +3,8 @@
 ``tests/golden/story_mix_1_prompt_takes.json`` was written by this file's ``snapshot`` on c03dfa3a, before any take kind
 existed. Every NJR is compared whole (stage config and frozen plan included), with folders, generated ids, times and
 the digests of the pictures this test draws replaced by stable names (a PNG's bytes depend on the image library).
-Regenerate only for a deliberate change: run this module as a script.
+Regenerate only for a deliberate change: run this module as a script, with ``STABLENEW_SETTINGS_DIR`` set to an empty
+folder under the temporary folder.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from src.queue.job_model import JobStatus
 from src.video.sequence_ledger import sha256_of
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_tree_store import StoryboardTreeStore
+from tests.helpers.own_settings import require_own_settings
 from tests.helpers.storyboard_380 import REG, builder, frames_out_job, png
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "story_mix_1_prompt_takes.json"
@@ -175,6 +177,7 @@ def test_prompt_only_takes_and_chains_are_unchanged(tmp_path: Path) -> None:
 
 
 if __name__ == "__main__":
+    require_own_settings()
     with tempfile.TemporaryDirectory() as folder:
         found = snapshot(Path(folder).resolve())
     GOLDEN.write_text(json.dumps(found, indent=1, sort_keys=True) + "\n", encoding="utf-8")
