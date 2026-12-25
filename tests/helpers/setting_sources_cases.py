@@ -267,12 +267,18 @@ def compile_case(world: World, case: str, *, trail: Any = None, **build: Any) ->
     return world.builder.build_jobs(entries, recipe_extras=lookup, **build)
 
 
+#: The keys of the engine choice a compiled record keeps.
+ENGINE_CHOICE = {"engine", "mode", "reason"}
+
+
 def frozen(records: Any, root: Path) -> list[Any]:
-    """The whole record without its ids, and with this machine's folders and path style taken out."""
+    """The whole record without its ids and the sentence that explains the picture engine (it has its own tests), and
+    with this machine's folders and path style taken out."""
 
     def clean(value: Any) -> Any:
         if isinstance(value, Mapping):
-            return {str(key): clean(item) for key, item in value.items() if key not in FRESH}
+            skip = {*FRESH, "reason"} if set(value) == ENGINE_CHOICE else FRESH
+            return {str(key): clean(item) for key, item in value.items() if key not in skip}
         if isinstance(value, list | tuple):
             return [clean(item) for item in value]
         if isinstance(value, str):
@@ -285,8 +291,12 @@ def frozen(records: Any, root: Path) -> list[Any]:
 
 def all_records(root: Path) -> dict[str, list[Any]]:
     world = World(root)
-    # The compiler reads the saved engine choice through this folder, not through the world's own settings object.
-    with patch.dict(os.environ, {"STABLENEW_SETTINGS_DIR": str(world.settings)}):
+    # The compiler reads the saved engine choice through this folder, not through the world's own settings object. What
+    # Automatic sends to ComfyUI grows with each proven kind; these cases compare settings, so here nothing is proven.
+    with (
+        patch.dict(os.environ, {"STABLENEW_SETTINGS_DIR": str(world.settings)}),
+        patch("src.pipeline.image_engine_choice.PROVEN_ON_COMFYUI", frozenset()),
+    ):
         return _records_of(world, root)
 
 
