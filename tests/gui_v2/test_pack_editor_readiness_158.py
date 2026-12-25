@@ -72,7 +72,12 @@ def test_a_structurally_valid_pack_can_still_be_refused_by_the_target():
 
 @pytest.mark.parametrize(
     ("asked", "offered"),
-    [((1536, 640), None), ((256, 2048), None), ((2064, 2064), (2048, 2048)), ((1000, 1000), (992, 992))],
+    [
+        ((1536, 640), None),
+        ((256, 2048), None),
+        ((2064, 2064), (2048, 2048)),
+        ((1000, 1000), (992, 992)),
+    ],
 )
 def test_flux1_takes_its_whole_size_range_and_offers_the_nearest_outside_it(asked, offered):
     found = CompatibilityProfile(
