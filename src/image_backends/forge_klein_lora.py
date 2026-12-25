@@ -358,23 +358,39 @@ def _name_keys(location: Any) -> set[str]:
     return keys
 
 
+#: Tag name -> each LoRA record of that name with the files that bear it.
+_LoraNames = dict[str, list[tuple[Any, list[Any]]]]
+#: The names of the registry snapshot last asked about. A snapshot never changes; a changed registry gives another one.
+_NAMES: tuple[Any, _LoraNames] = (None, {})
+
+
+def _lora_names(snapshot: Any) -> _LoraNames:
+    """Made once for each snapshot: a pack list asks thousands of names of hundreds of LoRAs."""
+
+    global _NAMES
+    from src.assets import AssetKind
+
+    made_from, names = _NAMES
+    if made_from is snapshot:
+        return names
+    names = {}
+    for record in snapshot.records_for(AssetKind.LORA):
+        own: dict[str, list[Any]] = {}
+        for location in record.locations:
+            if location.kind is AssetKind.LORA:
+                for key in _name_keys(location):
+                    own.setdefault(key, []).append(location.path)
+        for key, paths in own.items():
+            names.setdefault(key, []).append((record, paths))
+    _NAMES = (snapshot, names)
+    return names
+
+
 def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
     """The one LoRA ``AssetRecord`` a prompt tag names, or ``(None, reason)`` (missing or ambiguous)."""
 
-    from src.assets import AssetKind
-
     wanted = str(name or "").strip().lower().replace("\\", "/")
-    named = [
-        (record, paths)
-        for record in snapshot.records_for(AssetKind.LORA)
-        if (
-            paths := [
-                location.path
-                for location in record.locations
-                if location.kind is AssetKind.LORA and wanted in _name_keys(location)
-            ]
-        )
-    ]
+    named = _lora_names(snapshot).get(wanted, [])
     matches = [record for record, _paths in prefer_present(named, lambda item: item[1])]
     if not matches:
         return None, f"LoRA '{name}' was not found in StableNew's local asset registry"
@@ -426,6 +442,12 @@ class RegistryLoraResolver:
 
             self._registry = AssetRegistry()
         return self._registry
+
+    def evidence(self) -> Any:
+        """What the answers are read from without a scan: another object once the registry has changed."""
+
+        registry = self._get_registry()
+        return None if registry.webui_root is None else registry.cached_snapshot()
 
     def record_for(self, name: str) -> tuple[Any | None, str]:
         from src.assets import AssetKind

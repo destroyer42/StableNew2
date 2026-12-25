@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from dataclasses import field as made_field
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from src.learning.experiment_store import LearningExperimentStore
 from src.learning.intelligence_contracts import digest
 from src.learning.learning_record import evidence_file_lock
 from src.learning.model_capabilities import variable_name
+from src.learning.rating_facts import RatingFacts
 from src.learning.record_store import read_records
 from src.utils.experiment_snapshot_ref import SnapshotLookup, resolve_rows
 
@@ -39,6 +41,8 @@ class RatingLog:
     #: Latest saved rating per image of the other cataloged studies (Model Comparison, grid, matrix). They only say which
     #: images are rated; publication and preference evidence read ``rows`` alone.
     study_rows: tuple[Mapping[str, Any], ...] = ()
+    #: What each of ``rows`` says about itself, shared by every model that is assessed over this log.
+    facts: RatingFacts = made_field(default_factory=RatingFacts, compare=False, repr=False)
 
 
 def rating_identity(row: Mapping[str, Any]) -> tuple[str, str, str] | None:

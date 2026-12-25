@@ -13,6 +13,7 @@ import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from src.generation_profiles.contract import ModelIdentity
@@ -30,6 +31,7 @@ from src.learning.intelligence_contracts import (
 from src.learning.intelligence_sources import rating_identity, valid_rating
 from src.learning.learning_record import LearningRecord
 from src.learning.profile_publication import ControlledSample, controlled_sample, strong_match
+from src.learning.rating_facts import RatingFacts
 from src.utils.experiment_snapshot_ref import ExperimentSnapshotError, resolve_experiment_snapshot
 
 MIN_RATINGS_PER_VALUE = 3  # the same floor the recommendation engine uses for controlled ratings
@@ -68,10 +70,14 @@ def _overall(meta: Mapping[str, Any]) -> float | None:
     return raw if raw is not None else valid_rating(meta.get("user_rating"))
 
 
-def _other_model(row: Mapping[str, Any], target: ResolvedModel) -> bool:
+def _other_model(row: Mapping[str, Any], target: ResolvedModel, facts: RatingFacts) -> bool:
     try:
-        saved = ModelIdentity.from_dict(
-            (resolve_experiment_snapshot(row["metadata"]) or {})["model_identity"]
+        saved = facts.once(
+            row,
+            "identity",
+            lambda: ModelIdentity.from_dict(
+                (resolve_experiment_snapshot(row["metadata"]) or {})["model_identity"]
+            ),
         )
     except (KeyError, TypeError, ValueError, AttributeError):
         return False
@@ -91,9 +97,23 @@ def _prompt_context(row: Mapping[str, Any]) -> str:
     return "ctx-" + digest([prompt, snapshot.get("negative_prompt_text") or ""])[:12]
 
 
+def _detail(row: Mapping[str, Any]) -> tuple[tuple[tuple[str, float], ...], str, str]:
+    """``(subscores, category, prompt context)``."""
+
+    detail = LearningRecord.extract_rating_detail(row["metadata"])
+    return (
+        tuple(sorted(detail["subscores"].items())),
+        _category(detail["context_flags"]),
+        _prompt_context(row),
+    )
+
+
 def attribute_ratings(
-    rows: Iterable[Mapping[str, Any]], target: ResolvedModel
+    rows: Iterable[Mapping[str, Any]], target: ResolvedModel, *, facts: RatingFacts | None = None
 ) -> tuple[RatingAttribution, ...]:
+    """``facts``: those of the ``RatingLog`` the rows are from, when several models are assessed over it."""
+
+    facts = facts or RatingFacts()
     result = []
     for row in rows:
         identity = rating_identity(row)
@@ -109,15 +129,12 @@ def attribute_ratings(
                 )
             )
             continue
-        detail = LearningRecord.extract_rating_detail(meta)
-        subscores = tuple(sorted(detail["subscores"].items()))
-        category = _category(detail["context_flags"])
-        context = _prompt_context(row)
+        subscores, category, context = facts.once(row, "detail", partial(_detail, row))
         try:
-            sample = controlled_sample(row, target)
+            sample = controlled_sample(row, target, facts)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             # A missing or contradictory proof (ProfileError is a ValueError) means "not controlled evidence".
-            if _other_model(row, target):
+            if _other_model(row, target, facts):
                 outcome, reason = OUTCOME_OTHER_MODEL, "Rated on a different checkpoint."
             else:
                 outcome = OUTCOME_UNCONTROLLED

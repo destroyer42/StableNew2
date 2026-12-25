@@ -179,13 +179,19 @@ class EvidenceCatalog:
         if len(records) > 4096 or len({r.record_id for r in records}) != len(records):
             raise ValueError("Duplicate or excessive catalog records")
         self.records = records
+        self._revision: tuple[tuple[EvidenceRecord, ...], str] | None = None
 
     def to_document(self) -> dict[str, Any]:
         return {"contract": CONTRACT, "records": [r.to_dict() for r in self.records]}
 
     @property
     def revision(self) -> str:
-        return hashlib.sha256(json.dumps(self.to_document(), sort_keys=True).encode()).hexdigest()
+        """Worked out once for these ``records``: the planner names it several times for every model."""
+
+        if self._revision is None or self._revision[0] is not self.records:
+            text = json.dumps(self.to_document(), sort_keys=True)
+            self._revision = (self.records, hashlib.sha256(text.encode()).hexdigest())
+        return self._revision[1]
 
     @classmethod
     def from_document(cls, raw: Mapping[str, Any]) -> EvidenceCatalog:
