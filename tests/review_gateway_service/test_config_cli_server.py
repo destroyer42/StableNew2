@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import os
 import stat
+from datetime import UTC, datetime
 
 import pytest
 from review_gateway.__main__ import main
@@ -215,6 +216,8 @@ def test_revoke_accepts_an_id_starting_with_a_dash_after_the_separator(tmp_path,
 
 
 def test_status_and_purge_report_without_serving(rig, tmp_path, capsys) -> None:
+    # The command line reads the real clock, so an item with the fake clock's fixed date is purged once it is 30 days old.
+    rig.clock.now = datetime.now(UTC)
     rig.publish()
     path = config_file(tmp_path)
 
