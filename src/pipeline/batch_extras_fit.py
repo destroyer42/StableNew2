@@ -35,6 +35,7 @@ from src.image_backends.forge_klein_lora import (
 from src.image_backends.model_policy import ModelPolicy
 from src.image_backends.model_policy_lora import LoraEvidenceContext, assess_lora_selection
 from src.image_backends.sdxl_lora_fit import SDXL_RULE
+from src.pipeline.lora_presence import NOT_ON_PC, left_out_reason
 from src.pipeline.prompt_pack_parser import LORA_TAG_RE
 from src.pipeline.resolution_layer import PackPromptIntent
 from src.prompting.pack_lora_selection import applies as has_explicit_selection
@@ -58,8 +59,6 @@ OTHER_FAMILY = "made for another model family"
 NOT_KNOWN = "not known to fit this model"
 TAKES_NONE = "this model takes none"
 OVER_LIMIT = "more than this model takes"
-NOT_ON_PC = "its file is not on the PC"
-
 #: Embedding name -> the family its own header proves (``""``: nothing known).
 EmbeddingFamily = Callable[[str], str]
 
@@ -218,8 +217,8 @@ class ExtrasFit:
 
         def lora_stays(name: str, weight: float = 1.0) -> bool:
             reason = self._lora_reason(name, weight, policy, evidence) if judged else ""
-            if (reason or not self.engine_refuses_missing) and self.missing(name):
-                reason = NOT_ON_PC
+            if reason or not self.engine_refuses_missing:
+                reason = self._gone(name) or reason
             return self._stays(LORA, name, reason)
 
         def embedding_stays(name: str) -> bool:
@@ -242,10 +241,8 @@ class ExtrasFit:
             if lora.name in kept or lora.kind == "recipe":
                 continue
             code = codes.get(index, "")
-            reason = (
-                NOT_ON_PC
-                if self.missing(lora.name)
-                else TAKES_NONE
+            reason = self._gone(lora.name) or (
+                TAKES_NONE
                 if "unsupported" in code
                 else OVER_LIMIT
                 if "over_limit" in code
@@ -258,6 +255,39 @@ class ExtrasFit:
         for name, _weight in (*before.positive_embeddings, *before.negative_embeddings):
             if name not in remaining:
                 self._stays(EMBEDDING, name, TAKES_NONE)
+
+    def _gone(self, name: str) -> str:
+        # Z-Image's names are written the file's own way later (``exact_lora_names``).
+        exact = not self.engine_refuses_missing and self.family != ModelFamily.Z_IMAGE.value
+        return left_out_reason(self.missing, name, exact=exact)
+
+    def fit_outside_intent(
+        self,
+        global_positive: str,
+        configs: Iterable[dict[str, Any]],
+        *,
+        positive_on: bool,
+        face_pass: bool,
+        policy: ModelPolicy,
+        evidence: LoraEvidenceContext,
+    ) -> str:
+        """The words a pack run adds beside the PromptPack intent: the app-wide positive text (returned) and, for a
+        run with a face pass, its own prompt. ``configs`` are changed in place."""
+
+        def fitted(text: str) -> str:
+            return self.filter_text(text, policy, evidence) if text else text
+
+        for config in configs:
+            face = config.get("adetailer")
+            sections = [(config, "global_positive_prompt")] if positive_on else []
+            if face_pass:
+                sections.append((config, "adetailer_prompt"))
+                if isinstance(face, dict):
+                    sections.append((face, "adetailer_prompt"))
+            for section, key in sections:
+                if isinstance(section.get(key), str):
+                    section[key] = fitted(section[key])
+        return fitted(global_positive) if positive_on else global_positive
 
     def _stays(self, kind: str, name: str, reason: str) -> bool:
         if reason:
@@ -328,5 +358,6 @@ def describe_left_out(left_out: Mapping[tuple[str, str], str]) -> str:
 __all__ = [
     "EmbeddingFamilies",
     "ExtrasFit",
+    "NOT_ON_PC",
     "describe_left_out",
 ]

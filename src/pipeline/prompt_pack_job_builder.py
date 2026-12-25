@@ -418,6 +418,16 @@ class PromptPackNormalizedJobBuilder(
             adetailer_section=merged_config.get("adetailer"),
         )
         _align_adetailer_enablement(merged_config, stage_flags["adetailer"])
+        model = self._selected_model_name(source_config)
+        if self._extras_fit and (fit := self._extras_fit.for_model(model)):
+            global_positive = fit.fit_outside_intent(
+                global_positive,
+                (source_config, merged_config),
+                positive_on=global_positive_enabled,
+                face_pass=stage_flags["adetailer"],
+                policy=evidence.policy_for_job(model, source_config),
+                evidence=evidence.lora_evidence,
+            )
 
         stage_chain = self._build_stage_chain(merged_config, stage_flags)
         resolved_actors = self._resolve_entry_actors(entry, merged_config)
@@ -436,7 +446,6 @@ class PromptPackNormalizedJobBuilder(
             resolved_style_lora,
             pack_row=pack_row,
         )
-        model = self._selected_model_name(source_config)
         if self._extras_fit and (fit := self._extras_fit.for_model(model)):  # before recipe adds
             target = evidence.policy_for_job(model, source_config)
             intent = fit.apply(intent, target, evidence.lora_evidence)
