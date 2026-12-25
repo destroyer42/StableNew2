@@ -16,6 +16,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_VERSION_KEY,
 )
 from src.pipeline.policy_warnings import PolicyWarning, with_provenance_metadata
+from src.video.clip_setting_sources import SourceLine, combined_lines
 
 #: The phone's compare view knows a variant group by this name (``features/clips``).
 GROUP_NAME: Final = "Clip variants"
@@ -54,6 +55,8 @@ class Clip:
     workflow_id: str = ""
     frames: int = 0
     seconds: float = 0.0
+    #: UXM-05: what decided each setting, in words (empty for a clip not made by ``make_clip``).
+    sources: Sequence[SourceLine] = ()
 
 
 def _change(clip: Clip, key: str) -> dict[str, str]:
@@ -127,6 +130,8 @@ def assemble(
     for clip in clips:
         warnings.update({item.key: item for item in clip.warnings})
 
+    told = [clip.sources for clip in clips if clip.sources]
+
     def require_current() -> None:
         for clip in clips:
             clip.require_current()
@@ -145,6 +150,7 @@ def assemble(
         },
         settings_version=SETTINGS_VERSION,
         title=title,
+        sources=combined_lines(told) if told else None,
     )
 
 

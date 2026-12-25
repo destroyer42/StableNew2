@@ -15,9 +15,13 @@ from review_gateway.static_files import STATIC_DIR, describe_features, feature_i
 
 FILES = load_static(STATIC_DIR).files
 FEATURES = {str(one["id"]): one for one in describe_features(FILES, feature_ids(FILES))}
-#: The features the first screen (Review's home) loads; 32 before this package. It may only fall. 24 of them listen for
-#: "app:started" and the like, so they come at start whatever the screen asks.
-FIRST_SCREEN = 27
+#: The features the first screen (Review's home) loads; 32 before PHONE-LOADER-NARROW, 27 before PHONE-START-SPLIT.
+#: It may only fall.
+FIRST_SCREEN = 15
+#: The features that come at start whatever the screen asks: the tab bar's, and those with work of their own at start or
+#: on an event they may not miss. 25 before PHONE-START-SPLIT. One that only wants its catalog sections read names them in
+#: ``sections`` and does not belong here.
+AT_START = {"create", "inbox", "lanes", "pairing", "queued", "status"}
 TOOL_SLOTS = ("item.tools", "form.tools")
 
 #: Who contributes at each place. A new contributor is added here and in its own ``serves``.
@@ -40,13 +44,8 @@ OTHER_WORDS = {
 #: Features that are started only to listen, hear an action that wakes, and ask slots: what they ask is not brought in
 #: for them, so each needs a reason why nothing of it is drawn before its own screen has loaded it.
 HEARD_ALONE = {
-    (
-        "batch",
-        "fixes:run",
-    ): "the loop draws no settings form; its senders' screens ask select.actions",
     ("lanes", "decision:held"): "changes the lists it holds",
     ("lanes", "decision:undone"): "changes the lists it holds",
-    ("queue", "batch:cancel"): "opens its own sheet, which asks no slot",
 }
 
 
@@ -115,6 +114,10 @@ process.exit(0);
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.splitlines()[-1])
+
+
+def test_only_features_with_work_at_start_load_before_a_screen_asks(tmp_path: Path) -> None:
+    assert set(loaded_for(tmp_path)) == AT_START
 
 
 def test_the_first_screen_loads_no_more_than_its_limit(tmp_path: Path) -> None:

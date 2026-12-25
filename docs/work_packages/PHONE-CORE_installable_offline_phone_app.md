@@ -210,7 +210,7 @@ any --403 not_granted on /api/session--> forbidden
 | `action.open` | claim | actions | queued claims the action when the PC is away or a prepare times out (RG-160 `offer`, `unreachable`) |
 | `delete.warn` | ask | inbox, triage, compare | queued ("N have a request waiting. Deleting cancels it.") |
 | `items.overlay` | ask | core store | queued (RG-160 `overlay`) |
-| `home.prepare` (added in PC-1b) | ask | inbox | queued (reads what waits before the home screen is drawn) |
+| `home.prepare` (added in PC-1b) | ask | inbox | core (features' `sections`), lanes, queued (what waits) |
 
 The slot table is in `core/slots.js`. Adding a slot is a core change. PC-1b defines every slot above, so the feature
 extractions in PC-2 need no core edit.
