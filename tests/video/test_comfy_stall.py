@@ -14,7 +14,13 @@ import pytest
 from src.api.http_transport import DispatchOutcomeUnknown
 from src.video import ComfyWorkflowVideoBackend
 from src.video.comfy_progress import progress_socket, prompt_progress
-from src.video.comfy_stall import PromptStallWatch
+from src.video.comfy_stall import (
+    CLIP_MOST_OF_LIMIT,
+    PromptStallWatch,
+    clip_stall_watch,
+    prompt_state,
+)
+from src.video.comfy_workflow_backend import _queue_membership
 
 PROMPT = "prompt-1"
 GRAPH = {
@@ -28,6 +34,7 @@ DONE = {PROMPT: {"outputs": {"9": {"videos": []}}, "status": {"completed": True}
 RUNNING = {"queue_running": [[0, PROMPT, {}, {}, []]], "queue_pending": []}
 PENDING = {"queue_running": [], "queue_pending": [[0, PROMPT, {}, {}, []]]}
 EMPTY: dict[str, Any] = {"queue_running": [], "queue_pending": []}
+BEHIND_ANOTHER = {**PENDING, "queue_running": [[0, "someone-elses", {}, {"client_id": "x"}, []]]}
 
 
 class Clock:
@@ -44,7 +51,7 @@ class Comfy:
     """``queue`` and ``events`` are (seconds, value) in time order; ``done_at`` is when the history has the clip.
 
     The progress socket drops at each of ``drops``; while ``reopens`` is false it cannot be opened again.  What
-    ComfyUI sends while it is closed is lost."""
+    ComfyUI sends while it is closed is lost.  Before ``opens_at`` nothing can open it."""
 
     def __init__(
         self,
@@ -56,8 +63,9 @@ class Comfy:
         silent=(),
         drops=(),
         reopens=True,
+        opens_at=0.0,
     ) -> None:
-        self.drops, self.reopens = list(drops), reopens
+        self.drops, self.reopens, self.opens_at = list(drops), reopens, opens_at
         self.opened: list[float] = []
         self.deleted: list[str] = []
         self.clock, self.start = clock, clock.now
@@ -88,7 +96,7 @@ class Comfy:
 
     def open_progress_socket(self, _client_id: str) -> Any:
         self.opened.append(self.elapsed)
-        if len(self.opened) > 1 and not self.reopens:
+        if self.elapsed < self.opens_at or (len(self.opened) > 1 and not self.reopens):
             return None
         self.events = [item for item in self.events if item[0] >= self.elapsed]
         return self
@@ -125,7 +133,12 @@ def clock(monkeypatch) -> Clock:
 
 
 def wait(
-    comfy: Comfy, *, limit: float = 2400.0, owned: bool = True, socket: bool = True
+    comfy: Comfy,
+    *,
+    limit: float = 2400.0,
+    owned: bool = True,
+    socket: bool = True,
+    report: Any = None,
 ) -> dict[str, Any]:
     # No ``stop``: the wait never touches the process.
     manager = SimpleNamespace(owns_process=owned, is_running=lambda: True)
@@ -133,7 +146,7 @@ def wait(
     with progress_socket(comfy, "client-1", object() if socket else None) as stream:
         progress = prompt_progress(stream, PROMPT, GRAPH, clock=comfy.clock.monotonic)
         return backend._wait_for_history_entry(
-            comfy, prompt_id=PROMPT, progress=progress, timeout=limit
+            comfy, prompt_id=PROMPT, progress=progress, timeout=limit, report_liveness=report
         )
 
 
@@ -328,3 +341,128 @@ def test_a_pc_that_slept_is_not_a_stall() -> None:
     watch = PromptStallWatch(2400)
     assert watch.saw_step(("2", 1, 9), 0.0) is None
     assert watch.saw_step(("2", 1, 9), 30_000.0) is None
+
+
+def test_a_socket_that_failed_to_open_is_tried_again_and_the_prompt_judged_as_usual(clock) -> None:
+    events = [(50, node("2")), (60, step("2", 1, 20)), (100, step("2", 2, 20))]
+    comfy = Comfy(clock, queue=[(0, RUNNING)], events=events, opens_at=3)
+
+    with pytest.raises(TimeoutError, match="sampling stopped at step 2/20"):
+        wait(comfy)
+
+    assert len(comfy.opened) == 2 and comfy.opened[0] == 0 and 5 <= comfy.opened[1] <= 7
+    assert 695 <= comfy.elapsed <= 710
+
+
+def test_tries_to_open_the_socket_are_half_a_minute_apart(clock) -> None:
+    comfy = Comfy(clock, queue=[(0, RUNNING)], opens_at=60, done_at=400)
+
+    assert wait(comfy) == DONE[PROMPT]
+
+    pauses = [b - a for a, b in zip(comfy.opened[1:], comfy.opened[2:], strict=False)]
+    assert len(comfy.opened) == 4 and all(30 <= pause <= 32 for pause in pauses)
+
+
+def test_a_socket_that_never_opens_ends_the_job_half_an_hour_after_the_prompt_started(
+    clock,
+) -> None:
+    comfy = Comfy(clock, queue=[(0, PENDING), (400, RUNNING)], opens_at=float("inf"))
+
+    with pytest.raises(TimeoutError, match="no live progress.*never opened"):
+        wait(comfy)
+
+    assert 2195 <= comfy.elapsed <= 2220  # 1,800 s, not counting the 400 s in the queue
+    assert comfy.stopped == [PROMPT]
+
+
+def test_without_a_socket_the_longest_prompt_on_record_still_finishes(clock) -> None:
+    comfy = Comfy(clock, queue=[(0, RUNNING)], opens_at=float("inf"), done_at=1400)
+
+    assert wait(comfy) == DONE[PROMPT]
+    assert comfy.stopped == []
+
+
+def test_the_full_limit_says_that_there_was_no_live_progress(clock) -> None:
+    comfy = Comfy(clock, queue=[(0, RUNNING)], opens_at=float("inf"))
+
+    with pytest.raises(TimeoutError, match="Timed out after 900 s.*no live progress"):
+        wait(comfy, limit=900)
+
+
+@pytest.mark.parametrize(("limit", "ends"), [(600, 480), (900, 720), (2400, 1800), (5400, 1800)])
+def test_a_wait_behind_another_programs_prompt_ends_and_only_our_prompt_is_removed(
+    clock, limit, ends
+) -> None:
+    shown: list[str] = []
+    comfy = Comfy(clock, queue=[(0, BEHIND_ANOTHER)])
+
+    with pytest.raises(TimeoutError, match="another program's prompt"):
+        wait(comfy, limit=limit, report=lambda _seconds, phase=None: shown.append(phase.label))
+
+    assert ends <= comfy.elapsed <= ends + 15
+    assert comfy.deleted == [PROMPT] and comfy.stopped == []
+    assert set(shown) == {"waiting for another program's job in ComfyUI"}
+
+
+def test_the_wait_behind_another_program_is_logged_once(clock, caplog) -> None:
+    comfy = Comfy(clock, queue=[(0, BEHIND_ANOTHER), (200, RUNNING)], done_at=300)
+
+    with caplog.at_level("INFO", logger="src.video.comfy_stall"):
+        assert wait(comfy) == DONE[PROMPT]
+
+    assert len([r for r in caplog.records if "another program" in r.getMessage()]) == 1
+
+
+def test_only_the_time_another_programs_prompt_runs_counts(clock) -> None:
+    queue = [(0, BEHIND_ANOTHER), (1000, PENDING), (1900, BEHIND_ANOTHER), (2200, RUNNING)]
+    comfy = Comfy(clock, queue=queue, done_at=2300)
+
+    assert wait(comfy) == DONE[PROMPT]
+
+
+def test_a_prompt_of_our_own_that_runs_first_is_not_another_program() -> None:
+    def state(running: list[Any]) -> str:
+        client = SimpleNamespace(get_queue=lambda: {**PENDING, "queue_running": [running]})
+        return prompt_state(client, PROMPT, _queue_membership)
+
+    mine = {"queue_running": [[0, "ours-earlier", {}, {}, []]], "queue_pending": []}
+    earlier = SimpleNamespace(get_queue=lambda: mine)
+    assert prompt_state(earlier, "ours-earlier", _queue_membership) == "running"
+
+    assert state([0, "ours-earlier", {}, {}, []]) == "pending"
+    # Left by an earlier run of the app: known by its client id.
+    assert state([0, "unknown-id", {}, {"client_id": "stablenew-job-7"}, []]) == "pending"
+    assert state([0, "unknown-id", {}, {"client_id": "x"}, []]) == "behind"
+    assert state([0, "unknown-id"]) == "behind"
+
+
+@pytest.mark.parametrize(("limit", "ends"), [(600, 480), (900, 720)])
+def test_a_frozen_clip_with_a_short_limit_ends_before_that_limit(clock, limit, ends) -> None:
+    comfy = Comfy(clock, queue=[(0, RUNNING)], events=[(5, node("4"))])
+
+    with pytest.raises(TimeoutError, match="outside sampling .last seen: decoding"):
+        wait(comfy, limit=limit)
+
+    assert ends <= comfy.elapsed <= ends + 15
+
+
+@pytest.mark.parametrize("limit", [600, 900])
+def test_the_slowest_times_on_record_do_not_end_a_clip_with_a_short_limit(clock, limit) -> None:
+    """First step 60 s, 45 s per step, decode 71 s; then the finishing nodes, which took 451 s together at most."""
+
+    slow = [(5, node("2")), (65, step("2", 1, 4)), (110, step("2", 2, 4)), (155, step("2", 3, 4))]
+    decoding = [*slow, (200, step("2", 4, 4)), (201, node("4"))]
+    comfy = Comfy(clock, queue=[(0, RUNNING)], events=decoding, done_at=272)
+    assert wait(comfy, limit=limit) == DONE[PROMPT]
+
+    # All the finishing in one node without an event.
+    comfy = Comfy(clock, queue=[(0, RUNNING)], events=[(5, node("5"))], done_at=456)
+    assert wait(comfy, limit=limit) == DONE[PROMPT]
+    assert comfy.stopped == []
+
+
+def test_a_clips_clocks_use_at_most_their_share_of_a_limit_of_ten_minutes_or_more() -> None:
+    assert CLIP_MOST_OF_LIMIT * 600 > 451
+    watches = [clip_stall_watch(limit, None) for limit in (120, 600, 900, 2400)]
+    assert [watch.quiet_seconds for watch in watches] == [120, 480, 720, 900]
+    assert [watch.sampling_stall_seconds for watch in watches] == [120, 480, 600, 600]

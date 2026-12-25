@@ -486,7 +486,7 @@
       "limits": [
         {
           "id": "F1",
-          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning.",
           "origin": "qualification",
           "behaviour": "warning",
           "evidence": {
@@ -560,7 +560,7 @@
       "limits": [
         {
           "id": "F1",
-          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning.",
           "origin": "qualification",
           "behaviour": "warning",
           "evidence": {
@@ -955,18 +955,18 @@
         "note": "The cited record is offline-tested only. The surface has since run on this PC (IMG-COMFY-381 comparison)."
       },
       "limits": [
-        {"id": "S1", "limit": "ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "S1", "limit": "ComfyUI image backend: txt2img, img2img and the face and hand pass; hires, refiner, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},
         {"id": "S2", "limit": "One image per job.", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "S2v",
-          "limit": "Variation seeds are swapped off with a Preview notice; frozen NJRs still refuse them.",
-          "origin": "qualification",
-          "behaviour": "swap",
+          "limit": "A variation seed runs for txt2img and img2img; the face and hand pass refuses one.",
+          "origin": "backend",
+          "behaviour": "refusal",
           "evidence": {
-            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
-            "date": "2026-12-04",
+            "ref": "src/image_backends/comfy_face_pass.py",
+            "date": "2026-12-24",
             "kind": "code_reading",
-            "note": "Section 6 item 2 status (LIM-IMAGE)."
+            "note": "The variation node ignores the mask on a latent, so it would redraw the whole crop."
           }
         },
         {"id": "S3", "limit": "8 LoRAs, 150 steps, sides 64 to 4096 in steps of 8, mapped samplers only (generous sanity bounds; the audit says leave).", "origin": "qualification", "behaviour": "refusal"}

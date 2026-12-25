@@ -12,10 +12,9 @@ Blocking and Tk-free. A job already recorded is not recorded again.
 
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +25,7 @@ from src.learning.learning_record import (
     LearningRecord,
     LearningRecordWriter,
 )
+from src.learning.record_store import rows_of_kind
 from src.queue.job_model import JobStatus
 from src.review.review_evidence import file_sha256, normalize_digest
 from src.review.review_lineage import LineageSource, find_review_children, resolve_result_images
@@ -62,21 +62,6 @@ def rework_source(snapshot: Any) -> tuple[str, str, str]:
     return digest, str(source.get("parent_job_id") or ""), stages
 
 
-def _rows(records_path: Path) -> Iterator[Mapping[str, Any]]:
-    if not records_path.is_file():
-        return
-    with open(records_path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if "review_" not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(row, dict) and isinstance(row.get("metadata"), dict):
-                yield row
-
-
 def _naive(text: str) -> datetime | None:
     try:
         return datetime.fromisoformat(str(text or "")).replace(tzinfo=None)
@@ -110,7 +95,8 @@ class _Evidence:
     def __init__(self, records_path: Path) -> None:
         self.decisions: dict[str, list[Mapping[str, Any]]] = {}
         self.recorded: set[str] = set()
-        for row in _rows(records_path):
+        kinds = (REWORK_RESULT_KIND, "review_disposition")
+        for row in rows_of_kind(records_path, kinds) if records_path.is_file() else ():
             metadata = row["metadata"]
             kind = metadata.get("record_kind")
             if kind == REWORK_RESULT_KIND:

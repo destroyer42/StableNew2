@@ -26,6 +26,9 @@ WITHDRAWN_WINDOW = timedelta(hours=48)
 #: A technical bound on the tasks listed at once, not a quota: far above a person's backlog.
 MAXIMUM_TASKS = 200
 SUBMISSION_PAGE = 20
+#: TO-RATE-HISTORY: rows of one page of the phone's History, and how long a finished set stays under "Done".
+HISTORY_PAGE = 30
+DONE_SHOWN = timedelta(days=4)
 _SCORES = frozenset("12345")
 #: RG-RANK: the per-picture criteria of a ranking, and the values each may take (the PC's ``CLIP_CRITERIA``).
 _CLIP_VALUES = {
@@ -64,6 +67,11 @@ CREATE TABLE IF NOT EXISTS rating_submission (
     UNIQUE (device_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS rating_submission_task ON rating_submission (task_id, seq);
+CREATE TABLE IF NOT EXISTS rating_archived (task_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rating_history (
+    task_id TEXT PRIMARY KEY, sent_at TEXT NOT NULL, words TEXT NOT NULL, history_row TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rating_history_sent ON rating_history (sent_at DESC, task_id);
 """
 
 
@@ -445,6 +453,10 @@ class RatingStore:
             "total": total,
             "created_at": manifest["created_at"],
         }
+        if state == "done":
+            finished = latest["answered_at"] if status == "applied" else row["updated_at"]
+            age = self.store.clock() - datetime.fromisoformat(finished)
+            summary["recent"] = age < DONE_SHOWN
         if "note" in manifest:
             summary["note"] = manifest["note"]
         if latest is not None and latest["acknowledgement"]:
@@ -469,16 +481,72 @@ class RatingStore:
         with self.store.connection() as db:
             rows = db.execute(
                 "SELECT * FROM rating_task WHERE ready_at IS NOT NULL AND state <> 'withdrawn'"
-                " ORDER BY created_at DESC, task_id LIMIT ?",
+                # Finished sets last, so that they never push an open one off the list.
+                " ORDER BY state = 'done' OR EXISTS (SELECT 1 FROM rating_submission AS sent"
+                " WHERE sent.task_id = rating_task.task_id AND sent.status = 'applied'),"
+                " created_at DESC, task_id LIMIT ?",
                 (MAXIMUM_TASKS,),
             ).fetchall()
+            archived = {row["task_id"] for row in db.execute("SELECT task_id FROM rating_archived")}
             tasks = [self._summary(db, row) for row in rows]
             outlook = deferred.rating_outlook(db, self.store.clock())
+        # Only a finished set can be put away: one that was opened again is on the list whatever was asked before.
+        tasks = [t for t in tasks if t["state"] != "done" or t["task_id"] not in archived]
         for task in tasks:
             task.pop("reveal", None)  # shown inside the task only
         waiting = sum(task["state"] in ("open", "partly", "refused") for task in tasks)
         found = {"tasks": tasks, "waiting": waiting}
         return {**found, "outlook": outlook} if outlook else found
+
+    def archive(self, task_id: str, archived: bool) -> None:
+        """TO-RATE-HISTORY: take a finished set off the phone's list, or put it back. History keeps it either way."""
+
+        with self.store.write() as db:
+            row = self._visible(db, task_id)
+            if archived and self._summary(db, row)["state"] != "done":
+                raise GatewayError(409, "not_finished")
+            if archived:
+                db.execute(
+                    "INSERT OR IGNORE INTO rating_archived VALUES (?, ?)", (task_id, self._now())
+                )
+            else:
+                db.execute("DELETE FROM rating_archived WHERE task_id = ?", (task_id,))
+        self.store.events.raised("lists")
+
+    def add_history(self, rows: list[dict[str, Any]]) -> int:
+        """Keep the PC's rows; ``retention`` never touches them. Returns how many are held."""
+
+        with self.store.write() as db:
+            db.executemany(
+                "INSERT INTO rating_history VALUES (?, ?, ?, ?) ON CONFLICT (task_id) DO UPDATE SET"
+                " sent_at = excluded.sent_at, words = excluded.words, history_row = excluded.history_row",
+                [
+                    (
+                        row["task_id"],
+                        row["sent_at"],
+                        f"{row['title']} {row['task_id']} {row['outcome']}".casefold(),
+                        json.dumps(row),
+                    )
+                    for row in rows
+                ],
+            )
+            return db.execute("SELECT count(*) FROM rating_history").fetchone()[0]
+
+    def history(self, words: str, offset: int) -> dict[str, Any]:
+        """One page, newest first, of the sets whose title, id or outcome holds every word."""
+
+        wanted = words.casefold().split()
+        where = " AND ".join(["instr(words, ?) > 0"] * len(wanted)) or "1"
+        with self.store.connection() as db:
+            total = db.execute(
+                f"SELECT count(*) FROM rating_history WHERE {where}", wanted
+            ).fetchone()[0]
+            found = db.execute(
+                f"SELECT history_row FROM rating_history WHERE {where}"
+                " ORDER BY sent_at DESC, task_id LIMIT ? OFFSET ?",
+                (*wanted, HISTORY_PAGE, offset),
+            ).fetchall()
+        return {"rows": [json.loads(row["history_row"]) for row in found], "total": total}
 
     def set_outlook(self, body: dict[str, Any]) -> None:
         kept = {k: v for k, v in body.items() if k not in ("schema_version", "type")}
@@ -646,7 +714,13 @@ class RatingStore:
                     continue
                 if now - datetime.fromisoformat(since) >= window:
                     expired.append((row["task_id"],))
-            for table in ("rating_task", "rating_media", "rating_answer", "rating_submission"):
+            for table in (
+                "rating_task",
+                "rating_media",
+                "rating_answer",
+                "rating_submission",
+                "rating_archived",
+            ):
                 db.executemany(f"DELETE FROM {table} WHERE task_id = ?", expired)
             referenced = {row["sha256"] for row in db.execute("SELECT sha256 FROM rating_media")}
             # Under the write lock, so no publish can count on a file while it is being removed.

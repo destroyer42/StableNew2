@@ -23,7 +23,7 @@ from operator import itemgetter
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import pack_settings, picture_loras, recipe_extras, refpack
+from src.app.phone_control import pack_settings, pack_stages, picture_loras, recipe_extras, refpack
 from src.app.phone_control.descriptors import MAX_CHOICES, choice_entry, entry, setting_set
 from src.app.phone_control.pack_stages import stages_line
 from src.app.phone_control.pack_summary import job_count, run_only, slot_changes, word_changes
@@ -54,6 +54,7 @@ from src.gui_v2.adaptation_notice import negative_left_out
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.batch_extras_fit import describe_left_out
+from src.pipeline.card_settings import HIRES_MODEL_KEY
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.recipe_extras import record_extras_lines
@@ -91,6 +92,7 @@ _LABELS = {
     "subseed_strength": "Variation strength",
     **STAGES,
     FACE_LORA: "Face pass keeps the character LoRA",
+    **pack_stages.CARD_LABELS,
     "global_positive_prompt": "Global positive prompt",
     "apply_global_positive_txt2img": "Add global positive",
     "global_negative_prompt": "Global negative prompt",
@@ -108,6 +110,8 @@ POLICY_TEXT_MAX = 2000
 _DEFAULT_SHOWN = 80  # the descriptor's ``default`` is at most this long on the wire
 _SIZE = ("width", "height")
 _CHOICES = ("model", "sampler", "scheduler", "vae")
+#: The choices that need one of the backend's lists.
+_LISTED = (*_CHOICES, "upscaler", HIRES_MODEL_KEY)
 _MAX_CHANGES = 40
 _HINT = "Every row runs with these. Batch runs repeat each row; leave a value as it is to keep the desktop's."
 
@@ -123,6 +127,9 @@ def _file_label(name: str) -> str:
 def _named(resources: Mapping[str, Any], key: str) -> dict[str, str]:
     """``{choice id: name}`` for ``key``; checkpoints and VAEs go by an opaque id, as their names may be paths."""
 
+    if key == "upscaler":
+        return {name: name for name in pack_stages.upscaler_names(resources)}
+    key = "model" if key == HIRES_MODEL_KEY else key
     names = option_names(resources, key)
     if key == "model":  # one choice a checkpoint, by its name (the list also holds display names)
         listed = {str(getattr(item, "name", item) or "") for item in resources.get("models") or ()}
@@ -239,6 +246,7 @@ def descriptor_set(
         _number(
             "subseed_strength", "Variation strength", "number", "0: no variation.", group="advanced"
         ),
+        *pack_stages.card_entries(found, choices("model")),
     ]
     return setting_set(CONTROL, shown, version=SETTINGS_VERSION, hint=_HINT)
 
@@ -292,6 +300,7 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
             (record.provenance.metadata or {}).get(adetailer_character_lora.PROVENANCE_KEY)
         ),
         "upscale": "upscale" in labels,
+        **pack_stages.card_values(record),
         **_policy_values(record),
     }
 
@@ -312,6 +321,8 @@ def _policy_values(record: NormalizedJobRecord) -> dict[str, Any]:
 
 
 def _shown(value: Any) -> str:
+    if value is None:  # a card setting whose stage is off
+        return "off"
     if value is True:
         return "on"
     if value is False:
@@ -348,10 +359,10 @@ class RunPackHandler(ControlHandler):
         """A waiting run that names a backend choice waits until the backend's lists are loaded."""
 
         settings = dict(getattr(request, "settings", ()) or ())
-        if context.host is None or not set(settings) & set(_CHOICES):
+        if context.host is None or not set(settings) & set(_LISTED):
             return True
         resources = context.host.gateway_resources()
-        return all(_named(resources, key) for key in _CHOICES if key in settings)
+        return all(_named(resources, key) for key in _LISTED if key in settings)
 
     def setting_sets(self, context: ControlContext) -> list[dict[str, Any]]:
         if context.host is None:
@@ -405,7 +416,7 @@ class RunPackHandler(ControlHandler):
         resources = context.host.gateway_resources()
         form = descriptor_set(resources, _policy(context))
         requested = dict(request.settings)
-        for key in _CHOICES:
+        for key in _LISTED:
             if key in requested and not _named(resources, key):
                 raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
         # MODEL-RECIPE-EXTRAS-PHONE: this run's own switch; ``None`` follows the desktop's. It is always named, so
@@ -440,6 +451,7 @@ class RunPackHandler(ControlHandler):
         stages: dict[str, bool] = {}
         keep_face_lora: bool | None = None
         words: dict[str, Any] = {}
+        cards = pack_stages.card_choices(values, named, str(model or ""))
         for key, value in values.items():
             if key == FACE_LORA:
                 keep_face_lora = bool(value)
@@ -455,7 +467,7 @@ class RunPackHandler(ControlHandler):
                 overrides[key], moved = _step_size(int(value))
                 values[key] = overrides[key]
                 clamped |= {key} if moved else set()
-            else:
+            elif key not in cards:
                 overrides[key] = value
         try:
             typed = site_settings(overrides, resources)
@@ -479,6 +491,7 @@ class RunPackHandler(ControlHandler):
             ),
             stages=tuple(sorted(stages.items())),
             keep_face_lora=keep_face_lora,
+            card_choices=tuple(sorted(cards.items())),
             global_policy=(*sorted(words.items()), *extras_policy),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
@@ -492,7 +505,8 @@ class RunPackHandler(ControlHandler):
             )  # one phone admission takes at most this many jobs
         slots_asked = request.params.get("row_slots")
         picture_loras.check_run(pack, edits, slots_asked, SETTINGS_VERSION, records)
-        before = _values(records[0])
+        before = ran = _values(records[0])
+        unused = pack_stages.drop_unused(values, cards, ran)
         if values or stages or words or keep_face_lora is not None:
             if plain_record is None or slots[0] != 0:
                 plain_run = PreparePack(
@@ -532,6 +546,7 @@ class RunPackHandler(ControlHandler):
             not_applied,
             own_words,
             sorted(units),
+            unused,
         )
 
     def _run_model(self, context: ControlContext, pack: Pack, settings: Mapping[str, Any]) -> str:
@@ -558,6 +573,9 @@ class RunPackHandler(ControlHandler):
             # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
             if dict(command.global_policy).get("recipe_extras") is not None:
                 raise recipe_extras.refused(error) from error
+            # Not every model can redraw in the upscale stage.
+            if dict(command.card_choices).get(pack_stages.MODE) == "img2img":
+                raise ActionRefused("operation_unsupported") from error
             raise ActionRefused("setting_invalid") from error
 
     def _summary(
@@ -576,6 +594,7 @@ class RunPackHandler(ControlHandler):
         not_applied: Sequence[str] = (),
         own_words: str = "",
         units: Sequence[int] = (),
+        unused: Sequence[str] = (),
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -585,9 +604,10 @@ class RunPackHandler(ControlHandler):
         names = {
             key: {c["id"]: c["label"] for c in item.get("choices", ())}
             for key, item in _table(form).items()
+            if item["kind"] == "choice"
         }
         for key, value in values.items():
-            asked = names.get(key, {}).get(value, value) if key in _CHOICES else value
+            asked = names.get(key, {}).get(value, value) if key in names else value
             if key == "seed":
                 asked = "random" if value == "random" else value
                 found = {
@@ -650,6 +670,8 @@ class RunPackHandler(ControlHandler):
             lines.append(("Set by this model: " + ", ".join(owned) + ".")[:200])
         if not_applied:
             lines.append(not_applied_text([_LABELS[key] for key in not_applied])[:200])
+        if unused:
+            lines.append(pack_stages.unused_line(unused)[:200])
         if variations:
             lines.append(
                 f"Your variations in {len(variations)} row{'s' if len(variations) != 1 else ''}, "
@@ -672,6 +694,7 @@ class RunPackHandler(ControlHandler):
                 "source": "desktop",
             }
             for key, value in before.items()
+            if value is not None
         }
         return CompiledAction(
             records,

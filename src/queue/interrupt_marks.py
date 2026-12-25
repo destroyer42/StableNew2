@@ -119,8 +119,8 @@ class JobDispatchRecorder:
                     self._queue.repository.persist_runtime_state(job)
                 return
             # The close put the job back while this worker was still inside it. A forced exit may restore that copy.
-            kept = self._queue.requeued_on_close
-            if kept is not None and kept.job_id == job.job_id and kept.execution_metadata.interrupt:
+            kept = self._queue.requeued_by_close(job.job_id)
+            if kept is not None and kept.execution_metadata.interrupt:
                 _merge(kept.execution_metadata.interrupt, sent, output)
 
 

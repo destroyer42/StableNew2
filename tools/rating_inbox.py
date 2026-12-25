@@ -1,13 +1,14 @@
 """RATING-LOOP-1: which rating sets still need attention, and what their answers say.
 
-    python tools/rating_inbox.py status [--since ISO]
+    python tools/rating_inbox.py status [--since ISO] [--all]
     python tools/rating_inbox.py read <task_id>
-    python tools/rating_inbox.py mark-read <task_id>
+    python tools/rating_inbox.py mark-read <task_id> --outcome "What came of it, in one sentence"
     python tools/rating_inbox.py wait [--timeout SECONDS] [--since ISO]
 
-It works with the app closed and only reads the gateway's rating folder. The one file it writes is its read marks,
-``rating_reads.json`` beside that folder (``write_sidecar`` is for the code that registers a set). Sets answered before
-that file first existed count as read unless ``--since`` says otherwise. Standard library only at import time, so the
+It works with the app closed and only reads the gateway's rating folder. It writes its read marks, ``rating_reads.json``
+beside that folder, and what came of a set, ``<folder>/outcome/<task_id>.json``, which the History on the phone and the
+PC shows (``write_sidecar`` is for the code that registers a set). Sets answered before the marks first existed count as
+read unless ``--since`` says otherwise; ``status`` only counts those without an outcome, and ``--all`` names them. Standard library only at import time, so the
 orchestrator hook can load it with any Python.
 
 A sidecar, ``<folder>/sidecar/<task_id>.json``, tells ``read`` how to unblind a set: ``key_file`` (a key in one of the
@@ -40,6 +41,7 @@ STUCK_SECONDS = 20 * 60
 POLL_SECONDS = 15.0
 #: The app's single-instance port (``src/utils/instance_guard.py``).
 APP_PORT = 47631
+OUTCOME_LIMIT = 300
 _TASK_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,63}")
 _NUMBERED = re.compile(r"(.+)_([1-9])")
 
@@ -125,6 +127,27 @@ def write_sidecar(
     path = Path(folder) / "sidecar" / f"{task_id}.json"
     _write(path, {name: value for name, value in document.items() if value})
     return path
+
+
+def outcome_of(folder: Path, task_id: str) -> str:
+    """TO-RATE-HISTORY: what came of a set, in one sentence, or empty."""
+
+    return str(_load(folder / "outcome" / f"{task_id}.json").get("outcome") or "")
+
+
+def write_outcome(folder: str | Path, task_id: str, outcome: str, *, replace: bool = True) -> bool:
+    """Keep one sentence for the History; ``replace=False`` leaves one that is there. ``True`` when written."""
+
+    sentence = " ".join(outcome.split())
+    if not _TASK_ID.fullmatch(task_id):
+        raise ValueError("not a task id")
+    if not sentence or len(sentence) > OUTCOME_LIMIT:
+        raise ValueError(f"an outcome is one sentence of 1 to {OUTCOME_LIMIT} characters")
+    if not replace and outcome_of(Path(folder), task_id):
+        return False
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    _write(Path(folder) / "outcome" / f"{task_id}.json", {"outcome": sentence, "at": at})
+    return True
 
 
 # -- what state each set is in --------------------------------------------------------------------------------------
@@ -227,7 +250,7 @@ def attention(folder: Path, since: float | None = None, *, create: bool = True) 
     return [
         entry
         for entry in sets(folder)
-        if is_unread(entry, baseline, read)
+        if (is_unread(entry, baseline, read) and not outcome_of(folder, entry.task_id))
         or (entry.state == "waiting" and now - entry.since > STUCK_SECONDS)
     ]
 
@@ -400,14 +423,39 @@ def report(folder: Path, task_id: str) -> str:
 # -- command line ---------------------------------------------------------------------------------------------------
 
 
-def status_lines(folder: Path, since: float | None = None) -> list[str]:
+def status_lines(folder: Path, since: float | None = None, *, every: bool = False) -> list[str]:
+    """Sets on their way or on the phone, prepared ones never sent yet, then answered ones without an outcome."""
+
     baseline, read = marks(folder, since)
-    lines = [
-        line(entry)
-        for entry in sets(folder)
-        if entry.state in ("waiting", "prepared", "phone") or is_unread(entry, baseline, read)
-    ]
-    return lines or ["Nothing is waiting, on the phone or unread."]
+    found = sets(folder)
+    lines = [line(entry) for entry in found if entry.state in ("waiting", "phone")]
+    prepared = [line(entry) for entry in found if entry.state == "prepared"]
+    if prepared:
+        lines += [f"Prepared, not sent yet ({len(prepared)}):", *prepared]
+    owed = sorted(
+        (
+            entry
+            for entry in found
+            if entry.state in ("answered", "desk") and not outcome_of(folder, entry.task_id)
+        ),
+        key=lambda entry: entry.since,
+    )
+    shown = [entry for entry in owed if every or entry.since > baseline]
+    if shown:
+        lines.append(f"Answered, no outcome written ({len(shown)}), oldest first:")
+        for entry in shown:
+            days = max(0, int((time.time() - entry.since) // 86400))
+            waits = f"waits {days} day{'' if days == 1 else 's'}"
+            if entry.state == "desk":
+                lines.append(f"{entry.task_id}: rated on the PC; {waits}")
+            else:
+                said = line(entry, read=not is_unread(entry, baseline, read))
+                lines.append(f"{said}; {waits}")
+    if len(owed) > len(shown):
+        lines.append(
+            f"{len(owed) - len(shown)} older answered set(s) have no outcome either (status --all)."
+        )
+    return lines or ["Nothing is waiting, on the phone or without an outcome."]
 
 
 def wait(folder: Path, timeout: float | None, since: float | None = None) -> list[Set]:
@@ -438,10 +486,15 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("status", "wait"):
         command = commands.add_parser(name)
         command.add_argument("--since", type=_since, help="answers after this time are unread")
+        if name == "status":
+            command.add_argument("--all", action="store_true", help="name the older sets as well")
         if name == "wait":
             command.add_argument("--timeout", type=float, help="seconds; exit 3 when it passes")
     for name in ("read", "mark-read"):
         commands.add_parser(name).add_argument("task_id")
+    commands.choices["mark-read"].add_argument(
+        "--outcome", default="", help="what came of it, in one sentence (shown in the History)"
+    )
     args = parser.parse_args(argv)
     folder = args.folder or default_folder()
     if hasattr(sys.stdout, "reconfigure"):
@@ -449,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
     closed = "The app is not running: answers cannot come in and waiting sets are not sent."
     try:
         if args.command == "status":
-            print("\n".join(status_lines(folder, args.since)))
+            print("\n".join(status_lines(folder, args.since, every=args.all)))
             if not app_running():
                 print(closed)
         elif args.command == "wait":
@@ -465,11 +518,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             baseline, read = marks(folder)
             entry = next((s for s in sets(folder) if s.task_id == args.task_id), None)
-            if entry is None or entry.state != "answered":
-                raise ValueError(f"{args.task_id} has no phone answers to mark")
+            if entry is None or entry.state not in ("answered", "desk"):
+                raise ValueError(f"{args.task_id} has no answers to mark")
+            if args.outcome:
+                write_outcome(folder, args.task_id, args.outcome)
             read[args.task_id] = entry.since
             _write(marks_path(folder), {"baseline": baseline, "read": read})
             print(f"marked read: {args.task_id}")
+            if not outcome_of(folder, args.task_id):
+                print('The History has no outcome for it yet: add --outcome "..." in one sentence.')
     except (OSError, ValueError) as error:
         print(f"rating_inbox: {error}", file=sys.stderr)
         return 1

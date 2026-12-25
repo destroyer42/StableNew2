@@ -17,7 +17,6 @@ reorders, hides, tags, moves or rates a picture.
 
 from __future__ import annotations
 
-import json
 import os
 import uuid
 from collections.abc import Iterable, Iterator, Mapping
@@ -42,6 +41,7 @@ from src.learning.learning_record import (
     LearningRecordWriter,
     evidence_file_lock,
 )
+from src.learning.record_store import rows_of_kind
 from src.review.review_evidence import IDENTITY_DIGEST, EvidenceIndex, normalize_digest
 
 LOOK_KEY = "ai_look"
@@ -193,25 +193,13 @@ def _parsed(payload: Any) -> AiLook | None:
 def iter_looks(records_path: str | os.PathLike[str]) -> Iterator[AiLook]:
     """Every valid look row, oldest first. Read-only; a missing file holds none. Raises ``OSError`` when unreadable."""
 
-    marker = f'"{AI_LOOK_KIND}"'
     try:
-        stream = open(records_path, encoding="utf-8", errors="replace")
-    except FileNotFoundError:
-        return
-    with stream:
-        for line in stream:
-            if marker not in line:
-                continue  # cheap prefilter: most lines are large image records that are never parsed
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            metadata = row.get("metadata") if isinstance(row, dict) else None
-            if not isinstance(metadata, dict) or metadata.get("record_kind") != AI_LOOK_KIND:
-                continue
-            look = _parsed(metadata.get(LOOK_KEY))
+        for row in rows_of_kind(records_path, (AI_LOOK_KIND,)):
+            look = _parsed(row["metadata"].get(LOOK_KEY))
             if look is not None:
                 yield look
+    except FileNotFoundError:
+        return
 
 
 def read_looks(records_path: str | os.PathLike[str]) -> dict[tuple[str, str], AiLook]:

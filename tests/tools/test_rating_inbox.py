@@ -142,13 +142,64 @@ def test_status_and_read_marks(folder: Path) -> None:
     text = "\n".join(rating_inbox.status_lines(folder))
 
     assert "new-answer: answered" in text and "not read" in text
-    assert "old-answer" not in text  # answered before the read marks existed
+    assert "old-answer" not in text  # answered before the read marks existed: only counted
+    assert "1 older answered set(s)" in text
     assert "not-sent: waiting to go to the phone" in text and "3 file(s) left" in text
     since = rating_inbox._epoch("1999-01-01T00:00:00Z")
     assert "old-answer" in "\n".join(rating_inbox.status_lines(folder, since))
     assert rating_inbox.main(["--folder", str(folder), "mark-read", "new-answer"]) == 0
-    assert "new-answer" not in "\n".join(rating_inbox.status_lines(folder))
+    # Read, but nobody wrote what came of it: still listed.
+    [left] = [one for one in rating_inbox.status_lines(folder) if one.startswith("new-answer")]
+    assert ", read" in left and "not read" not in left
     assert rating_inbox.main(["--folder", str(folder), "mark-read", "not-sent"]) == 1
+
+
+def test_an_outcome_closes_a_set(folder: Path) -> None:
+    _register(folder, "answered", [QUESTION], ["A"])
+    _answer(folder, "answered", [])
+    base = ["--folder", str(folder), "mark-read", "answered"]
+
+    assert rating_inbox.main([*base, "--outcome", "B is\n the default."]) == 0
+
+    assert rating_inbox.outcome_of(folder, "answered") == "B is the default."
+    assert "answered: " not in "\n".join(rating_inbox.status_lines(folder))
+    assert rating_inbox.wait(folder, 0) == []
+    too_long = "x" * (rating_inbox.OUTCOME_LIMIT + 1)
+    assert rating_inbox.main([*base, "--outcome", too_long]) == 1
+    assert rating_inbox.outcome_of(folder, "answered") == "B is the default."
+
+
+def test_status_names_prepared_sets_and_the_longest_waiting_answer_first(folder: Path) -> None:
+    now = time.time()
+    for task_id, days in (("a-newer", 1.5), ("b-older", 3.5)):
+        _register(folder, task_id, [QUESTION], ["A"])
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - days * 86400))
+        _write(
+            folder / "state" / f"{task_id}.json",
+            {"status": "done", "submissions": {"s": {"reason": "", "at": at}}},
+        )
+    _register(folder, "held", [QUESTION], ["A"])
+    _write(folder / "prepared" / "held.json", {"order": 1, "files": {}})
+
+    lines = rating_inbox.status_lines(folder, now - 10 * 86400)
+
+    assert lines[0] == "Prepared, not sent yet (1):" and lines[1].startswith("held: ")
+    assert lines[2].startswith("Answered, no outcome written (2)")
+    assert lines[3].startswith("b-older: ") and lines[3].endswith("waits 3 days")
+    assert lines[4].startswith("a-newer: ") and lines[4].endswith("waits 1 day")
+
+
+def test_all_names_the_older_sets_too(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _register(folder, "old-answer", [QUESTION], ["A"])
+    _write(
+        folder / "state" / "old-answer.json",
+        {"status": "done", "submissions": {"s": {"reason": "", "at": "2000-01-01T00:00:00Z"}}},
+    )
+    base = ["--folder", str(folder), "status"]
+    assert rating_inbox.main(base) == 0
+    assert "old-answer" not in capsys.readouterr().out
+    assert rating_inbox.main([*base, "--all"]) == 0
+    assert "old-answer: answered" in capsys.readouterr().out
 
 
 def test_wait_ends_for_an_answered_set(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

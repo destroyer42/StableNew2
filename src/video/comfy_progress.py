@@ -1,7 +1,7 @@
 """Show what a running ComfyUI prompt is doing (phase, sampling step, ETA), read from its loopback websocket.
 
 PR-VID-UX-315.  History polling stays the authority for success, failure, cancel and completion; besides the display,
-``comfy_stall`` uses the events to tell a slow prompt from a stuck one, so a lost socket is opened again.  No
+``comfy_stall`` uses the events to tell a slow prompt from a stuck one, so a socket that is lost or did not open is tried again.  No
 thread is started: the loop that already waits for the history entry drains the socket without blocking.  The reader
 accepts only a loopback ``http`` ComfyUI and bounded, unfragmented frames; text frames are parsed, binary preview
 frames are discarded.  Anything unexpected closes it, and the caller shows the plain liveness counter again.
@@ -43,7 +43,7 @@ SAMPLER_NODES = frozenset(
     {"KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvanced"}
 )
 _PHASE_DETAIL = re.compile(
-    r"(starting runtime|probing|loading models|sampling(?: pass \d+,)? \d+/\d+|decoding|saving)"
+    r"(starting runtime|probing|loading models|waiting for another program's job in ComfyUI|sampling(?: pass \d+,)? \d+/\d+|decoding|saving)"
     r"(?: \(\d+s\))?"
 )
 
@@ -253,6 +253,11 @@ class ComfyPromptProgress:
         self._heard = False  # on the socket open now
         self._lost: Any = None
         self._reopen_at = 0.0
+        self.never_opened = getattr(stream, "opened", True) is False
+        if self.never_opened:  # tried again like a lost one
+            self._stream, self._lost = None, stream
+            self._reopen_at = clock() + _REOPEN_FIRST_SECONDS
+            self._problem = "it never opened"
 
     @property
     def hears(self) -> bool:
@@ -270,7 +275,11 @@ class ComfyPromptProgress:
         if self._lost is None or self._ended_at is not None or self._clock() < self._reopen_at:
             return
         if self._lost.reopen():
-            logger.info("The ComfyUI progress socket is open again")
+            logger.info("The ComfyUI progress socket is open after another try")
+            if (
+                self.never_opened
+            ):  # what was missed shows: without this prompt's start there are no node times
+                self.never_opened, self._problem = False, None
             self._stream, self._lost, self._heard = self._lost, None, False
         self._reopen_at = self._clock() + _REOPEN_NEXT_SECONDS
 
@@ -434,18 +443,23 @@ class ComfyPromptProgress:
 
 
 class _ReopenableStream:
-    """One client id's progress socket, which the tracker may ask for again after it was lost."""
+    """One client id's progress socket, which the tracker may ask for again when it was lost or did not open."""
 
     def __init__(self, stream: Any, opener: Callable[[], Any]) -> None:
         self._stream = stream
         self._opener = opener
+
+    @property
+    def opened(self) -> bool:
+        return self._stream is not None
 
     def read_messages(self) -> list[str]:
         messages: list[str] = self._stream.read_messages()
         return messages
 
     def close(self) -> None:
-        self._stream.close()
+        if self._stream is not None:
+            self._stream.close()
 
     def reopen(self) -> bool:
         stream = self._opener()  # ``None`` when ComfyUI did not take it; the client logs why
@@ -459,15 +473,14 @@ class _ReopenableStream:
 def progress_socket(client: Any, client_id: str | None, report: object) -> Iterator[Any]:
     """The client's progress socket for ``client_id`` while a prompt runs, else ``None``.
 
-    ``None`` when there is no status line to report to, no client id, or the client offers no socket.
+    ``None`` when there is no status line to report to, no client id, or the client offers no socket.  One that did not
+    open is not ``None``: the tracker tries it again.
     """
 
     opener = getattr(client, "open_progress_socket", None)
     stream = None
     if report is not None and client_id and callable(opener):
-        first = opener(client_id)
-        if first is not None:
-            stream = _ReopenableStream(first, lambda: opener(client_id))
+        stream = _ReopenableStream(opener(client_id), lambda: opener(client_id))
     try:
         yield stream
     finally:

@@ -21,6 +21,7 @@ async function sync() {
 export default {
   id: "create",
   order: 69, // its card declares order 69 itself: after Clip lab (65) and Learning tests (68)
+  shows: ["form.tools@pack"],
   routes: [
     { pattern: "#/create/recent", tab: "create", render: (params, view) => showRecent(view), back: () => "#/create" },
     { pattern: "#/create/item", tab: "create", render: (params, view) => showFromItem(view), back: () => "#/create" },

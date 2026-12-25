@@ -20,7 +20,11 @@ logger = logging.getLogger(__name__)
 
 
 def jobs_in_runner(runner: Any) -> list[Any]:
-    """The jobs ``runner`` executes now, this PC's first. A runner without the list has its one current job."""
+    """The jobs ``runner`` executes now, this PC's first. A runner without the list has its one current job.
+
+    Both runners of the application have the list. The fallback stays for the runners that tests and tools pass in: they
+    have a ``current_job`` only, and without it "is anything running" would answer no for them.
+    """
     listed = getattr(runner, "running_jobs", None)
     jobs = listed() if callable(listed) else None
     if isinstance(jobs, list):

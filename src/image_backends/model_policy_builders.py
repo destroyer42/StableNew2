@@ -513,6 +513,7 @@ def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
             f"{profile.display_name} on managed Forge: {profile.sampler} / {profile.scheduler} / "
             f"{profile.steps} steps{' by default' if profile.steps_range else ''} / CFG {profile.cfg_scale:g}, "
             "one image, txt2img only. "
+            f"Tested sizes are {_size_list(profile.geometries)}{other_sizes_text(profile.size_range)}. "
             f"Requires {', '.join(asset.filename for asset in profile.modules)}. "
             "The transformer SHA-256 is recorded at dispatch. "
             + (

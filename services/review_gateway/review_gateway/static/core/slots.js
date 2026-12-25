@@ -41,6 +41,14 @@ const NAMES = Object.freeze([
   "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet
 ]);
 
+// PHONE-LOADER-NARROW: what a slot is asked for, so the loader brings in only who serves that. In its feature.js a feature
+// says "slot@place" for what it contributes to (``serves``) and for what its own code asks (``shows``), and in ``via`` what
+// it asks when it comes for one slot only. All three are plain text the server reads; one left out costs speed, not a button.
+export const PLACES = Object.freeze({
+  "item.tools": ["rework", "clip", "continue", "again", "harvest", "storyboard", "whole"], // whole: asked with no place
+  "form.tools": ["item", "batch", "pack"], // a form about one picture or clip, about a selection, about a prompt pack
+});
+
 export function createSlots() {
   const contributions = new Map(NAMES.map((name) => [name, []]));
   const of = (name) => {

@@ -37,6 +37,7 @@ async function refresh() {
 export default {
   id: "recipes",
   order: 72,
+  serves: ["form.tools@item", "form.tools@batch", "form.tools@pack"],
   routes: [
     // Opened from More or from Create: the tab and the list's Back stay with the one it was opened from.
     { pattern: "#/recipes", tab: "more", follows: true, returns: true, render: showList, back: () => "#/more" },

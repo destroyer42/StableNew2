@@ -39,6 +39,7 @@ const modes = ({ item }) =>
 export default {
   id: "follow",
   order: 73, // after Movements (71) and Recipes (72): it adds a button to the first
+  serves: ["item.tools@clip", "item.tools@continue"],
   routes: [{ pattern: "#/follow", tab: "create", render: (params, view) => showFollow(view), refresh: () => false, back: returnTo }],
   start({ bus, slots }) {
     slots.contribute("item.tools", tools);

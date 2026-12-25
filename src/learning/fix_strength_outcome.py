@@ -34,6 +34,7 @@ from src.learning.fix_strength import (
     STUDY_TYPE,
     frozen_cell,
 )
+from src.learning.record_store import rows_of_kind
 
 GOOD, TOO_WEAK, DESTRUCTIVE, UNCLEAR = "good", "too_weak", "destructive", "changed_not_fixed"
 BUCKETS = (GOOD, TOO_WEAK, DESTRUCTIVE, UNCLEAR)
@@ -118,30 +119,17 @@ def answers_from_rows(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, 
     return found
 
 
-def read_rows(records_path: str | Path, experiment_id: str) -> list[dict[str, Any]]:
-    """The fix-strength rows of one experiment in append order (read-only; unreadable lines are skipped)."""
+def read_rows(records_path: str | Path, experiment_id: str) -> list[Mapping[str, Any]]:
+    """The fix-strength rows of one experiment in append order (shared, read-only rows; unreadable lines are skipped)."""
 
     path = Path(records_path)
-    rows: list[dict[str, Any]] = []
     if not path.is_file():
-        return rows
-    needle = json.dumps(experiment_id)
-    with path.open(encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            if RECORD_KIND not in line or needle not in line:
-                continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            meta = row.get("metadata") if isinstance(row, dict) else None
-            if (
-                isinstance(meta, dict)
-                and meta.get("record_kind") == RECORD_KIND
-                and meta.get("experiment_id") == experiment_id
-            ):
-                rows.append(row)
-    return rows
+        return []
+    return [
+        row
+        for row in rows_of_kind(path, (RECORD_KIND,))
+        if row["metadata"].get("experiment_id") == experiment_id
+    ]
 
 
 # ------------------------------------------------------------------------------------------------ the report

@@ -308,8 +308,8 @@ def test_the_page_describes_each_feature_for_the_loader() -> None:
     assert ["#/lanes/:id/:item", "lanes"] in described["lanes"]["routes"]
     assert "nav.tabs" in described["inbox"]["fills"]
     assert "session:lost" in described["pairing"]["on"]
-    assert "item.tools" in described["triage"]["asks"]
-    assert "form.tools" in described["create"]["asks"]  # it draws forms with the core controls
+    assert "item.tools@rework" in described["triage"]["asks"]
+    assert "form.tools@pack" in described["create"]["asks"]  # it draws forms with the core controls
     assert all(one["routes"] or one["fills"] for one in described.values()), (
         "a feature nothing could load"
     )

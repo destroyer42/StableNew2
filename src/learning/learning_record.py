@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.learning.record_store import read_records
 from src.utils.atomic_io import atomic_write_text
 from src.utils.checkpoint_identity import checkpoint_key
 
@@ -442,6 +444,13 @@ class LearningRecordWriter:
             )
             return False
 
+    def _strict_rows(self) -> tuple[Any, ...]:
+        """The shared, read-only rows; ``UnicodeDecodeError`` where a strict read of the file would raise it."""
+
+        found = read_records(self.records_path)
+        found.check_text()
+        return found.rows
+
     def get_ratings_for_experiment(self, experiment_id: str) -> dict[str, int]:
         """Get all ratings for an experiment as {image_path: rating} dict."""
         ratings: dict[str, int] = {}
@@ -450,34 +459,29 @@ class LearningRecordWriter:
             return ratings
 
         try:
-            with open(self.records_path, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
+            for record in self._strict_rows():
+                try:
+                    metadata = record.get("metadata", {})
+
+                    # Check if this record is for our experiment
+                    record_experiment_id = str(
+                        metadata.get("experiment_id")
+                        or (metadata.get("learning_context") or {}).get("experiment_id")
+                        or metadata.get("experiment_name")
+                        or ""
+                    )
+                    if record_experiment_id != experiment_id:
                         continue
-                    try:
-                        record = json.loads(line)
-                        metadata = record.get("metadata", {})
 
-                        # Check if this record is for our experiment
-                        record_experiment_id = str(
-                            metadata.get("experiment_id")
-                            or (metadata.get("learning_context") or {}).get("experiment_id")
-                            or metadata.get("experiment_name")
-                            or ""
-                        )
-                        if record_experiment_id != experiment_id:
-                            continue
+                    # Extract rating and image path
+                    rating = metadata.get("user_rating")
+                    image_path = metadata.get("image_path")
 
-                        # Extract rating and image path
-                        rating = metadata.get("user_rating")
-                        image_path = metadata.get("image_path")
+                    if rating is not None and image_path:
+                        ratings[image_path] = int(rating)
 
-                        if rating is not None and image_path:
-                            ratings[image_path] = int(rating)
-
-                    except (json.JSONDecodeError, ValueError):
-                        continue
+                except ValueError:
+                    continue
         except Exception:
             pass
 
@@ -489,35 +493,33 @@ class LearningRecordWriter:
         if not self.records_path.exists():
             return details
         try:
-            with open(self.records_path, encoding="utf-8") as records_file:
-                for line in records_file:
-                    try:
-                        record = json.loads(line)
-                        metadata = dict(record.get("metadata") or {})
-                        record_experiment_id = str(
-                            metadata.get("experiment_id")
-                            or (metadata.get("learning_context") or {}).get("experiment_id")
-                            or ""
-                        )
-                        image_path = str(metadata.get("image_path") or "")
-                        if record_experiment_id != experiment_id or not image_path:
-                            continue
-                        normalized = LearningRecord.extract_rating_detail(metadata)
-                        details[image_path] = {
-                            "overall_rating": int(metadata.get("user_rating_raw") or 0),
-                            "notes": str(metadata.get("user_notes") or ""),
-                            "context_flags": dict(normalized.get("context_flags") or {}),
-                            "subscores": dict(normalized.get("subscores") or {}),
-                        }
-                        if metadata.get("record_kind") == "learning_fix_strength_rating":
-                            # ADS-2: the two raw answers; ``overall_rating`` stays 0 (no 1-5 score exists).
-                            facts = metadata.get("fix_strength")
-                            answers = facts.get("answers") if isinstance(facts, dict) else None
-                            details[image_path]["fix_strength"] = (
-                                dict(answers) if isinstance(answers, dict) else {}
-                            )
-                    except (json.JSONDecodeError, TypeError, ValueError):
+            for record in self._strict_rows():
+                try:
+                    metadata = dict(record.get("metadata") or {})
+                    record_experiment_id = str(
+                        metadata.get("experiment_id")
+                        or (metadata.get("learning_context") or {}).get("experiment_id")
+                        or ""
+                    )
+                    image_path = str(metadata.get("image_path") or "")
+                    if record_experiment_id != experiment_id or not image_path:
                         continue
+                    normalized = LearningRecord.extract_rating_detail(metadata)
+                    details[image_path] = {
+                        "overall_rating": int(metadata.get("user_rating_raw") or 0),
+                        "notes": str(metadata.get("user_notes") or ""),
+                        "context_flags": copy.deepcopy(dict(normalized.get("context_flags") or {})),
+                        "subscores": dict(normalized.get("subscores") or {}),
+                    }
+                    if metadata.get("record_kind") == "learning_fix_strength_rating":
+                        # ADS-2: the two raw answers; ``overall_rating`` stays 0 (no 1-5 score exists).
+                        facts = metadata.get("fix_strength")
+                        answers = facts.get("answers") if isinstance(facts, dict) else None
+                        details[image_path]["fix_strength"] = (
+                            dict(answers) if isinstance(answers, dict) else {}
+                        )
+                except (TypeError, ValueError):
+                    continue
         except Exception:
             return details
         return details
@@ -534,31 +536,26 @@ class LearningRecordWriter:
             return None
 
         try:
-            with open(self.records_path, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        record = json.loads(line)
-                        metadata = record.get("metadata", {})
+            for record in self._strict_rows():
+                try:
+                    metadata = record.get("metadata", {})
 
-                        record_experiment_id = str(
-                            metadata.get("experiment_id")
-                            or (metadata.get("learning_context") or {}).get("experiment_id")
-                            or metadata.get("experiment_name")
-                            or ""
-                        )
-                        if (
-                            record_experiment_id == experiment_id
-                            and metadata.get("variant_value") == variant_value
-                        ):
-                            rating = metadata.get("user_rating")
-                            if rating is not None:
-                                ratings.append(int(rating))
+                    record_experiment_id = str(
+                        metadata.get("experiment_id")
+                        or (metadata.get("learning_context") or {}).get("experiment_id")
+                        or metadata.get("experiment_name")
+                        or ""
+                    )
+                    if (
+                        record_experiment_id == experiment_id
+                        and metadata.get("variant_value") == variant_value
+                    ):
+                        rating = metadata.get("user_rating")
+                        if rating is not None:
+                            ratings.append(int(rating))
 
-                    except (json.JSONDecodeError, ValueError):
-                        continue
+                except ValueError:
+                    continue
         except Exception:
             pass
 

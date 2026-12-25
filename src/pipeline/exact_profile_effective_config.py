@@ -7,7 +7,7 @@ replaced through the one profile projection, and enabled stored global positive 
 with the executor's own merge rule so neither the executor nor the backend applies them again. Unresolved inline syntax and
 every genuine envelope conflict are left for the profile validator, which still refuses them.
 
-Qwen-Image, Ideogram 4 and SDXL on the managed ComfyUI backend get only the seed-variation swap (their frozen graphs
+Qwen-Image, Ideogram 4 and non-SDXL checkpoints on ComfyUI get only the seed-variation swap (their frozen graphs
 take one seed); the notice is the same ``profile_value_normalized`` record. Pure over the config copy it is given.
 Every other model is returned untouched.
 """

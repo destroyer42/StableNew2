@@ -143,6 +143,66 @@ class PromptTranslation:
     embeddings: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class EmbeddingRef:
+    """One embedding name to look for in a text. One that is not installed is taken out of the text."""
+
+    name: str
+    installed: bool = True
+
+
+_INVOCATION = re.compile(r"\(\s*(.+?)\s*:\s*[\d.]+\s*\)", re.DOTALL)
+
+
+def embedding_name(invocation: object) -> str:
+    """The bare name in what a job records: ``name``, or ``(name:1.2)`` for one with its own strength."""
+
+    text = str(invocation or "").strip()
+    weighted = _INVOCATION.fullmatch(text)
+    return weighted.group(1) if weighted else text
+
+
+def _apply_embeddings(text: str, refs: Iterable[str | EmbeddingRef]) -> tuple[str, list[str]]:
+    """``text`` with ComfyUI's prefix on every installed name and without the others; plus the names applied.
+
+    ComfyUI sees a name only at the start of a part or after a space, and reads it up to the next space or comma.
+    """
+
+    known: dict[str, EmbeddingRef] = {}
+    for item in refs:
+        ref = item if isinstance(item, EmbeddingRef) else EmbeddingRef(embedding_name(item))
+        if ref.name:
+            known.setdefault(ref.name.casefold(), ref)
+    if not known:
+        return text, []
+    longest_first = sorted((ref.name for ref in known.values()), key=len, reverse=True)
+    pattern = re.compile(
+        r"(?<!\w)((?<!\\)\(\s*)?(?:embedding:)?("
+        + "|".join(map(re.escape, longest_first))
+        + r")(?!\w)(\s*(?::\s*[\d.]+\s*)?\)|,(?=\S))?",
+        re.IGNORECASE,
+    )
+    applied: list[str] = []
+
+    def take(match: re.Match[str]) -> str:
+        ref = known[match.group(2).casefold()]
+        opening, closing = match.group(1) or "", match.group(3) or ""
+        if not ref.installed:
+            whole = opening and closing.endswith(")")
+            return "" if whole else opening + closing
+        applied.append(ref.name)
+        before, after = text[: match.start()], text[match.end() :]
+        starts = opening or not before or before[-1].isspace()
+        starts = starts or (before.endswith("(") and not before.endswith("\\("))
+        if closing == ",":
+            closing = ", "
+        elif not closing and after and not after[0].isspace() and after[0] != ",":
+            closing = " "
+        return f"{'' if starts else ' '}{opening}embedding:{ref.name}{closing}"
+
+    return pattern.sub(take, text), applied
+
+
 def _tidy(text: str) -> str:
     text = _SPACE_BEFORE_COMMA.sub(",", text)
     text = _REPEATED_COMMA.sub(", ", text)
@@ -168,7 +228,7 @@ def refuse_unsupported_syntax(text: str, *, what: str = "prompt") -> None:
 
 
 def translate_prompt(
-    text: str, *, embedding_names: Iterable[str] = (), what: str = "prompt"
+    text: str, *, embedding_names: Iterable[str | EmbeddingRef] = (), what: str = "prompt"
 ) -> PromptTranslation:
     """The ComfyUI form of one prompt: LoRA tags extracted, embeddings renamed, unsupported syntax refused."""
 
@@ -184,9 +244,9 @@ def translate_prompt(
     embeddings: list[str] = []
 
     def take_embedding(match: re.Match[str]) -> str:
-        name = match.group(1).strip()
+        name, _, weight = (part.strip() for part in match.group(1).partition(":"))
         embeddings.append(name)
-        return f"embedding:{name}"
+        return f"(embedding:{name}:{weight})" if weight else f"embedding:{name}"
 
     translated = _EMBEDDING_TAG.sub(take_embedding, without_loras)
     leftover = _OTHER_TAG.search(translated)
@@ -196,12 +256,9 @@ def translate_prompt(
             "(supported tags: <lora:name:weight>, <embedding:name>). Remove it, or switch the Image backend to Forge"
         )
     refuse_unsupported_syntax(translated, what=what)
-    for name in dict.fromkeys(str(item).strip() for item in embedding_names if str(item).strip()):
-        # A textual inversion Forge applies by bare name needs the explicit ``embedding:`` prefix in ComfyUI.
-        pattern = re.compile(rf"(?<![\w:]){re.escape(name)}(?![\w])")
-        if pattern.search(translated):
-            translated = pattern.sub(f"embedding:{name}", translated)
-            embeddings.append(name)
+    # A textual inversion Forge applies by bare name needs the explicit ``embedding:`` prefix in ComfyUI.
+    translated, applied = _apply_embeddings(translated, embedding_names)
+    embeddings.extend(applied)
     return PromptTranslation(_tidy(translated), tuple(loras), tuple(dict.fromkeys(embeddings)))
 
 
@@ -211,9 +268,11 @@ __all__ = [
     "SAMPLER_MAP",
     "SCHEDULER_MAP",
     "ComfySdxlMappingError",
+    "EmbeddingRef",
     "LoraRequest",
     "PromptTranslation",
     "SamplingMap",
+    "embedding_name",
     "map_sampling",
     "refuse_unsupported_syntax",
     "translate_prompt",

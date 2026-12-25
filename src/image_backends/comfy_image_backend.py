@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from src.image_backends import comfy_warm_reuse
+from src.image_backends.comfy_black_picture import ComfyImageExecutionError, refuse_black_picture
 from src.image_backends.comfy_face_pass_leg import FacePassLegMixin, sdxl_warm_key
 from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
 from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
@@ -85,6 +86,7 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_embeddings import run_with_embeddings
 from src.image_backends.comfy_sdxl_img2img import (
     ADETAILER,
     IMG2IMG,
@@ -137,14 +139,6 @@ _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
 class ComfyImageUnavailable(QwenImageProfileError):
     """The profile cannot run here: weights missing or different, or the runtime lacks a node, file or encoder type."""
-
-
-class ComfyImageExecutionError(RuntimeError):
-    """The one dispatched prompt did not produce a valid result (``code`` says why)."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 def _cancelled(token: Any) -> bool:
@@ -371,7 +365,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
             leg = self._execute_face_pass if request.stage_name == ADETAILER else self._execute_sdxl
             try:
-                return leg(pipeline, request)
+                return run_with_embeddings(self, leg, pipeline, request)
             except BaseException:
                 # A failed face pass never leaves the ComfyUI of the stage before it running.
                 self._job_hold = self._job_hold or request.stage_name == ADETAILER
@@ -1089,7 +1083,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         progress: Any = None,
     ) -> dict[str, Any]:
         from src.api.http_transport import DispatchOutcomeUnknown
-        from src.video.comfy_stall import PICTURE_MOST_OF_LIMIT, PromptStallWatch, prompt_state
+        from src.video.comfy_stall import picture_stall_watch, prompt_state
         from src.video.comfy_workflow_backend import (
             HistoryPollRetry,
             _history_entry_from_payload,
@@ -1104,7 +1098,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
         started = self._clock()
         limit = profile.resources.history_timeout_seconds
         deadline = started + limit
-        stall = PromptStallWatch(limit, most_of_limit=PICTURE_MOST_OF_LIMIT)
+        stall = picture_stall_watch(limit, pipeline, request.job_id)
 
         def fail_if_stuck(reason: str | None) -> None:
             if reason is not None:
@@ -1365,6 +1359,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin, QwenEditLegMixin
                 "wrong_output_size",
                 f"ComfyUI returned a {size[0]}x{size[1]} image; {expected_size[0]}x{expected_size[1]} was requested",
             )
+        refuse_black_picture(source, request)
         output_dir = Path(request.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         base_name = str(request.image_name or "txt2img")
