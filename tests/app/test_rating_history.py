@@ -100,7 +100,7 @@ def test_the_phones_history_follows_the_pcs_records(env: Env) -> None:
     [row] = _history(env)
     assert (row["task_id"], row["status"], row["items"]) == ("demo-pairs", "open", 2)
     state = json.loads((env.folder / "state" / "demo-pairs.json").read_text(encoding="utf-8"))
-    assert state["sent_at"] == row["sent_at"]
+    assert row["sent_at"] == state["sent_at"][:19] + "Z"  # the row keeps whole seconds
 
     env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
     env.step()
@@ -111,7 +111,7 @@ def test_the_phones_history_follows_the_pcs_records(env: Env) -> None:
     assert _after(env, 61) == 1
     [row] = _history(env)
     assert (row["status"], row["outcome"]) == ("outcome", "The first arm won.")
-    assert row["sent_at"] == state["sent_at"]
+    assert row["sent_at"] == state["sent_at"][:19] + "Z"
 
 
 def test_only_changes_are_sent_and_a_gateway_that_lost_them_gets_all_again(env: Env) -> None:
