@@ -52,6 +52,8 @@ class Leg:
     backend_id: str
     send: Callable[[Any, Path, pytest.MonkeyPatch], list[Any]]
     builder_options: Mapping[str, Any] = field(default_factory=dict)
+    #: What this leg's job needs beside the common one (a fixed recipe, for instance).
+    base: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,7 @@ def _notices(record: Any) -> str:
 def compile_jobs(
     leg: Leg, changes: Mapping[str, Any], base: Mapping[str, Any], tmp_path: Path
 ) -> list[Any]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     manager = ConfigManager(presets_dir=tmp_path / "presets")
     config = manager.get_default_config()
     row = {"embeddings": (), "quality_line": "", "subject_template": "a paper lantern on a lake",
@@ -209,16 +212,20 @@ def look(
 
 
 def outcome(path: str, base: Seen, changed: Seen, words: str = "") -> Outcome:
-    """Which group the setting ``path`` is in. A refusal or a notice counts only when it names the setting."""
+    """Which group the setting ``path`` is in. A refusal or a notice counts only when it names the setting.
+
+    ``base`` may be refused too: the setting belongs to a feature this leg refuses, and both jobs ask for the feature.
+    """
 
     name = (words or path.rsplit(".", 1)[-1]).lower()
     named = (name, name.replace("_", " "))
-    if changed.refusal:
-        said = changed.refusal.lower()
-        return Outcome.REFUSED if any(word in said for word in named) else Outcome.DROPPED
+
+    def says(text: str) -> bool:
+        return any(word in text.lower() for word in named)
+
+    refusal = changed.refusal or base.refusal
+    if refusal:
+        return Outcome.REFUSED if says(refusal) else Outcome.DROPPED
     if changed.requests != base.requests:
         return Outcome.SENT
-    said = changed.notices.lower()
-    if any(word in said for word in named):
-        return Outcome.NOT_USED
-    return Outcome.DROPPED
+    return Outcome.NOT_USED if says(f"{base.notices}\n{changed.notices}") else Outcome.DROPPED

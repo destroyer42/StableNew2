@@ -15,13 +15,19 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
+from src.conditioning.openpose import new_declaration
 from src.image_backends import ImageBackendRegistry
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
+from src.pipeline import prompt_pack_conditioning, prompt_pack_job_builder
+from src.pipeline.openpose_compile import OpenPoseCompiler
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.run_plan import build_run_plan_from_njr
+from src.training.style_lora_manager import StyleLoRAManager
+from tests.conditioning.openpose_fixtures_210 import make_library, png_bytes
 from tests.golden.test_webui_requests_unchanged import requests_of
 from tests.helpers.asked_equals_sent import Leg, Outcome, changed_value, look, outcome, settings
 from tests.image_backends import test_comfy_klein_profile as klein
@@ -29,10 +35,36 @@ from tests.image_backends import test_comfy_sdxl_backend_381 as sdxl
 from tests.image_backends.test_comfy_klein_global_negative import nag_info, system_stats
 from tests.image_backends.test_comfy_sdxl_embeddings import BAD, GOOD, Models
 from tests.pipeline.test_prompt_pack_adaptation_140 import evidence
+from tests.pipeline.test_prompt_pack_job_builder import _write_style_catalog
 
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
 
 LORA = sdxl.LORA.removesuffix(".safetensors")
+
+
+@pytest.fixture(autouse=True)
+def _nothing_from_this_pc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The model registry, the style LoRA list and the pose library a user has, as small stand-ins."""
+
+    library = tmp_path / "library"
+    library.mkdir()
+    styles = _write_style_catalog(library)[0]
+    make_library(library, {POSE: png_bytes(128, 128)})
+    monkeypatch.setattr(
+        sdxl.model_policy, "RegistryFamilyLookup", lambda *_a, **_k: sdxl.SDXL_LOOKUP
+    )
+    monkeypatch.setattr(
+        prompt_pack_job_builder,
+        "StyleLoRAManager",
+        lambda: StyleLoRAManager(catalog_path=styles, webui_root=None),
+    )
+    monkeypatch.setattr(
+        prompt_pack_conditioning,
+        "OpenPoseCompiler",
+        lambda: OpenPoseCompiler(
+            webui_root=library, snapshot_root=library / "poses", header_probe=lambda _name: None
+        ),
+    )
 
 
 # --- What the engine gets --------------------------------------------------------------------------------------------
@@ -60,10 +92,7 @@ def _run(record: Any, tmp_path: Path, backend: Any, client: Any) -> list[Any]:
     return [payload["prompt"] for payload in client.payloads]
 
 
-def _comfy_sdxl(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    monkeypatch.setattr(
-        sdxl.model_policy, "RegistryFamilyLookup", lambda *_a, **_k: sdxl.SDXL_LOOKUP
-    )
+def _comfy_sdxl(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     backend, client, *_ = sdxl.make_backend(tmp_path, Models(tmp_path))
     return _run(record, tmp_path, backend, client)
 
@@ -88,6 +117,12 @@ BASE: Mapping[str, Any] = {
 }
 
 
+POSE = "Standing/relaxed.png"
+POSE_ASKED = new_declaration(POSE, model="xinsir_openpose_sdxl")
+REFINER = {"txt2img.use_refiner": True, "txt2img.refiner_checkpoint": "refiner.safetensors"}
+VARIANTS = {"randomization_enabled": True, "max_variants": 2, "seed": 5}
+
+
 @dataclass(frozen=True)
 class Change:
     """Another value for a setting. ``given`` holds in both jobs (a setting may matter only beside another one)."""
@@ -98,10 +133,52 @@ class Change:
     words: str = ""
 
 
+@dataclass(frozen=True)
+class Group:
+    """Settings that matter only while their feature is on. A leg that refuses the feature refuses them all."""
+
+    given: Mapping[str, Any]
+    words: str = ""
+
+
+#: The start of a setting's path -> what makes the group count.
+GROUPS: Mapping[str, Group] = {
+    "aesthetic.": Group(
+        {"aesthetic.enabled": True, "aesthetic.embedding": "some_look"}, "aesthetic"
+    ),
+    "txt2img.refiner_": Group(REFINER, "refiner"),
+    "txt2img.use_refiner": Group(REFINER, "refiner"),
+    "pipeline.refiner_": Group(REFINER, "refiner"),
+    "prompt_optimizer.": Group(
+        {
+            "prompt_optimizer.enabled": True,
+            "row.subject_template": "sharp focus, purple gizmo, a warrior in a garden street, sharp focus",
+            "row.negative_phrases": ("text", "purple gizmo", "blurry", "text"),
+        }
+    ),
+    "randomization.": Group(
+        {
+            "randomization.enabled": True,
+            "randomization.matrix.enabled": True,
+            "randomization.matrix.slots": [{"name": "place", "values": ["lake", "hill"]}],
+            "randomization.wildcards.enabled": True,
+            "randomization.prompt_sr.enabled": True,
+            "row.subject_template": "a lantern on a [[place]]",
+        }
+    ),
+    "randomization_enabled": Group(VARIANTS),
+    "max_variants": Group(VARIANTS),
+    "seed": Group(VARIANTS),
+}
+
 #: Settings whose other value cannot be guessed from the default, or that need another setting beside them.
 CHANGES: Mapping[str, Change] = {
-    "txt2img.sampler_name": Change("Heun"),
+    "txt2img.width": Change(1152),
+    "txt2img.height": Change(1152),
+    "txt2img.sampler_name": Change("Heun", words="sampler"),
+    "txt2img.sampler": Change("Heun", {"txt2img.sampler_name": ""}, "sampler"),
     "txt2img.scheduler": Change("Karras"),
+    "txt2img.cfg_scale": Change(3.5, words="cfg"),
     "txt2img.vae": Change(sdxl.VAE),
     "txt2img.negative_prompt": Change("crowd", words="negative"),
     "txt2img.hypernetwork": Change("some_hypernetwork"),
@@ -109,20 +186,67 @@ CHANGES: Mapping[str, Change] = {
         0.5, {"txt2img.hypernetwork": "some_hypernetwork"}, "hypernetwork"
     ),
     "txt2img.styles": Change(["some_style"]),
+    "txt2img.prompt_optimizer": Change({"enabled": True}),
+    "txt2img.refiner_checkpoint": Change("other_refiner.safetensors"),
+    "txt2img.refiner_model_name": Change("other_refiner.safetensors"),
     "txt2img.subseed": Change(9, {"txt2img.subseed_strength": 0.4}),
     "txt2img.subseed_strength": Change(0.4, {"txt2img.subseed": 9}),
     "txt2img.seed_resize_from_h": Change(512, {"txt2img.seed_resize_from_w": 512}),
     "txt2img.seed_resize_from_w": Change(512, {"txt2img.seed_resize_from_h": 512}),
     "txt2img.restore_faces": Change(True),
     "txt2img.tiling": Change(True),
+    "aesthetic.embedding": Change("another_look"),
+    "aesthetic.fallback_prompt": Change("mist"),
+    "aesthetic.mode": Change("prompt"),
+    "aesthetic.text": Change("mist"),
     "global_positive_prompt": Change("sharp", {"pipeline.apply_global_positive_txt2img": True}),
     "global_negative_prompt": Change("fog", words="global negative"),
+    "pipeline.apply_global_positive_txt2img": Change(
+        True,
+        {"pipeline.apply_global_positive_txt2img": False, "global_positive_prompt": "sharp"},
+        "global positive",
+    ),
+    "pipeline.apply_global_negative_txt2img": Change(
+        False, {"pipeline.apply_global_negative_txt2img": True}, "global negative"
+    ),
+    "pipeline.images_per_prompt": Change(2),
+    "pipeline.loop_count": Change(2),
+    "pipeline.loop_type": Change("prompt"),
+    "pipeline.variant_mode": Change("rotate"),
+    "prompt_optimizer.opt_out_pipeline_names": Change(["txt2img"]),
+    "randomization.matrix.mode": Change("random"),
+    "randomization.matrix.raw_text": Change("place: road | sea"),
+    "randomization.matrix.slots": Change([{"name": "place", "values": ["road", "sea"]}]),
+    "randomization.prompt_sr.mode": Change("round_robin"),
+    "randomization.prompt_sr.raw_text": Change("lantern => candle"),
+    "randomization.prompt_sr.rules": Change([{"search": "lantern", "replacements": ["candle"]}]),
+    "randomization.seed": Change(7),
+    "randomization.wildcards.mode": Change("sequential"),
+    "randomization.wildcards.raw_text": Change("__place__: road"),
+    "randomization.wildcards.tokens": Change([{"token": "__place__", "values": ["road"]}]),
+    "lora_strengths": Change(
+        [{"name": LORA, "strength": 0.3, "enabled": True}], {"row.lora_tags": ((LORA, 0.7),)}
+    ),
+    "refiner": Change({"enabled": True, "model_name": "refiner.safetensors"}),
+    "seed": Change(77),
+    "style_lora": Change({"enabled": True, "style_id": "cinematic_grit"}, words="lora"),
     "row.embeddings": Change(((GOOD, 1.0),), words="embeddings"),
     "row.negative_embeddings": Change(((BAD, 1.0),), words="embeddings"),
     "row.lora_tags": Change(((LORA, 0.7),), words="lora"),
     "row.quality_line": Change("sharp focus"),
     "row.subject_template": Change("a stone bridge"),
     "row.negative_phrases": Change(("fog",), words="negative"),
+    "row.model_sections": Change(
+        {"sdxl": {"text": "a red kite"}, "flux2_klein": {"text": "a red kite"}}
+    ),
+    "row.conditioning": Change(POSE_ASKED, words="controlnet"),
+    "row.controlnet_units": Change(
+        {
+            "contract": CONTRACT,
+            "units": [{**POSE_ASKED, "contract": UNIT_CONTRACT, "modality": "openpose"}],
+        },
+        words="controlnet",
+    ),
 }
 
 #: Not part of a text-to-picture job: another slice, another kind of work, or a feature the owner has retired.
@@ -153,6 +277,11 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
     "webui_options_write_enabled": "whether the app may write the engine's own options",
     "pipeline.output_dir": "the folder of the finished picture",
     "txt2img.model": "the model is the leg",
+    "model": "the model is the leg",
+    "txt2img.do_not_save_": "which copies the engine keeps for itself",
+    "prompt_optimizer.log_": "what the app writes in its log",
+    "prompt_optimizer.warn_on_large_chunk_count": "what the app writes in its log",
+    "prompt_optimizer.large_chunk_warning_threshold": "what the app writes in its log",
     "pipeline.txt2img_enabled": "the stage under test",
     "metadata": "the app's own record",
     "global_prompt_policy_source": "the app's own record",
@@ -161,20 +290,30 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
 #: (leg, setting) -> why it is lost today. A finding, not a permission: a repair makes the entry fail, and it goes.
 KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
 
+KLEIN_BASE = {
+    "txt2img.steps": KLEIN_PROFILE_V1.steps,
+    "txt2img.cfg_scale": KLEIN_PROFILE_V1.cfg_scale,
+    "txt2img.sampler_name": KLEIN_PROFILE_V1.sampler,
+    "txt2img.scheduler": KLEIN_PROFILE_V1.scheduler,
+}
 FORGE, COMFY = "forge_webui", "comfyui"
 LORAS = {"lora_resolver": evidence({LORA: KleinLoraStatus.COMPATIBLE})}
 SDXL_RULES = {"model_family_lookup": sdxl.SDXL_LOOKUP, **LORAS}
 LEGS = (
     Leg("sdxl-forge", sdxl.CKPT, FORGE, _forge, SDXL_RULES),
     Leg("sdxl-comfyui", sdxl.CKPT, COMFY, _comfy_sdxl, SDXL_RULES),
-    Leg("klein4b-forge", KLEIN_PROFILE_V1.transformer.filename, FORGE, _forge, LORAS),
-    Leg("klein4b-comfyui", KLEIN_COMFY_MODEL_NAME, COMFY, _comfy_klein, LORAS),
+    Leg("klein4b-forge", KLEIN_PROFILE_V1.transformer.filename, FORGE, _forge, LORAS, KLEIN_BASE),
+    Leg("klein4b-comfyui", KLEIN_COMFY_MODEL_NAME, COMFY, _comfy_klein, LORAS, KLEIN_BASE),
 )
 
 
 def _left_out(path: str) -> bool:
     tables = (*NOT_THIS_SLICE, *NOT_A_PICTURE_SETTING)
     return any(path == key or (key[-1] in "._" and path.startswith(key)) for key in tables)
+
+
+def _group(path: str) -> Group:
+    return next((GROUPS[key] for key in GROUPS if path.startswith(key)), Group({}))
 
 
 @pytest.mark.parametrize("leg", LEGS, ids=lambda leg: leg.name)
@@ -187,24 +326,34 @@ def test_every_setting_is_sent_refused_or_named(
     for number, (path, default) in enumerate(sorted(found.items())):
         if _left_out(path):
             continue
-        change = CHANGES.get(path) or Change(changed_value(BASE.get(path, default)))
+        group = _group(path)
+        given = {**BASE, **leg.base, **group.given}
+        change = CHANGES.get(path) or Change(changed_value(given.get(path, default)))
         if change.value is None:
             faults.append(f"{path}: new setting; say in CHANGES what another value of it is")
             continue
-        given = {**BASE, **change.given}
-        key = repr(sorted(change.given.items()))
+        given.update(change.given)
+        key = repr(sorted(given.items()))
         if key not in seen:
             seen[key] = look(leg, {}, given, tmp_path / f"base-{number}", monkeypatch)
-            assert not seen[key].refusal, f"the unchanged job was refused: {seen[key].refusal}"
         changed = look(leg, {path: change.value}, given, tmp_path / f"job-{number}", monkeypatch)
-        result = outcome(path, seen[key], changed, change.words)
+        result = outcome(path, seen[key], changed, change.words or group.words)
         gap = KNOWN_GAPS.get((leg.name, path))
         if result is Outcome.DROPPED and gap is None:
-            why = changed.refusal or "the request stays the same and the app does not say so"
+            why = seen[key].refusal or changed.refusal or "the request is the same, nothing said"
             faults.append(f"{path}: dropped ({why})")
         elif result is not Outcome.DROPPED and gap is not None:
             faults.append(f"{path}: {result.value} now; take it out of KNOWN_GAPS")
     assert not faults, f"{leg.name}:\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("leg", LEGS, ids=lambda leg: leg.name)
+def test_the_unchanged_job_reaches_the_engine(
+    leg: Leg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = look(leg, {}, {**BASE, **leg.base}, tmp_path / "base", monkeypatch)
+    assert not seen.refusal
+    assert seen.requests
 
 
 def test_the_tables_name_only_settings_that_exist(tmp_path: Path) -> None:
