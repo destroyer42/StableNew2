@@ -3,7 +3,7 @@
 
 import { el } from "./dom.js";
 import { t } from "./labels.js";
-import { mediaUrl } from "./media.js";
+import { mediaUrl, soundButtonFor } from "./media.js";
 
 // --- zoom and full resolution (PHONE-FAST, PHONE-UX-11) -----------------------------------------------------------
 // The rendition stays the default; the original is loaded only when the owner zooms or asks for it. On the decide
@@ -45,10 +45,12 @@ export function openViewer(item, { caption = "", failed = "" } = {}) {
   const image = clip
     ? el("video", { src: mediaUrl(item, "original"), controls: "", playsinline: "", preload: "metadata", hook: "triage.viewer-video" })
     : el("img", { src: mediaUrl(item, "original"), alt: t("triage.full_resolution"), draggable: "false", hook: "triage.viewer-image" });
+  const sound = clip ? soundButtonFor(item, image) : null;
+  if (sound) image.muted = true; // as every player: one tap turns the sound on
   const status = el("p", { class: "viewer-status", role: "status", text: t("triage.loading_full"), hook: "triage.viewer-status" });
   const close = el("button", { type: "button", class: "viewer-close", text: t("core.close"), onclick: closeViewer, hook: "triage.viewer-close" });
   const about = caption ? el("p", { class: "viewer-caption", text: caption, hook: "triage.viewer-caption" }) : null;
-  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true", hook: "triage.viewer" }, [image, status, about, close]);
+  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true", hook: "triage.viewer" }, [image, status, about, close, sound]);
   image.addEventListener(clip ? "loadedmetadata" : "load", () => (status.hidden = true), { once: true });
   image.addEventListener("error", () => (status.textContent = failed || t("triage.full_failed")), {
     once: true,

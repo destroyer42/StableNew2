@@ -8,7 +8,7 @@ import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
-import { PREFETCH, clipPreload, clipUrl, mediaUrl, prefetch } from "../../core/media.js";
+import { PREFETCH, clipPreload, clipUrl, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
@@ -31,7 +31,8 @@ const SLIDER_REACH = 12; // percent of the width either side of the divider wher
 export function comparePictures({ sides, doubleTaps, openViewer, rerender, allow }) {
   const images = sides.map(([name, side]) => sideMedia(name, side));
   const captions = sides.map(([name]) => el("figcaption", { text: name }));
-  const figures = sides.map((_side, position) => el("figure", {}, [captions[position], images[position]]));
+  const sounds = sides.map(([, side], position) => soundButtonFor(side, images[position]));
+  const figures = sides.map((_side, position) => el("figure", {}, [captions[position], images[position], sounds[position]]));
   const divider = el("div", { class: "divider", "aria-hidden": "true" });
   const stage = el("div", { class: "stage compare", hook: "compare.stage" }, [...figures, divider]);
   let mode = "side";
@@ -131,6 +132,9 @@ export function comparePictures({ sides, doubleTaps, openViewer, rerender, allow
     const next = sideMedia(name, item);
     images[0].replaceWith(next);
     images[0] = next;
+    sounds[0]?.remove();
+    sounds[0] = soundButtonFor(item, next);
+    if (sounds[0]) figures[0].append(sounds[0]);
   };
   return { stage, toggles, setLeft };
 }

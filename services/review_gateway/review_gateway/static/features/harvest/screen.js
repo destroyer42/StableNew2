@@ -10,7 +10,7 @@ import { el, show } from "../../core/dom.js";
 import { notSent } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { reviewLists } from "../../core/lists.js";
-import { mediaElement, mediaUrl } from "../../core/media.js";
+import { mediaElement, mediaUrl, soundButtonFor } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { key } from "../../core/store.js";
@@ -125,7 +125,7 @@ function screen(item, view) {
     },
   });
   const node = el("div", { class: "triage harvest" }, [
-    el("div", { class: "stage" }, [video, note]),
+    el("div", { class: "stage" }, [video, note, soundButtonFor(item, video)]),
     bar.node,
     el("div", { class: "harvest-marks", role: "group", "aria-label": "Marks" }, buttons),
     el("div", { class: "actions harvest-actions" }, [harvest]),

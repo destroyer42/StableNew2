@@ -7,7 +7,7 @@
 
 import { actionLabel } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
-import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
+import { PREFETCH, mediaElement, prefetch, soundButtonFor } from "../../core/media.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
@@ -82,7 +82,8 @@ function draw() {
   const { items, index, marks } = run;
   const item = items[index];
   const here = marks.get(key(item));
-  const picture = el("div", { class: "step-picture", role: "button", tabindex: "0", "aria-label": "Zoom the picture" }, [mediaElement(item)]);
+  const media = mediaElement(item);
+  const picture = el("div", { class: "step-picture", role: "button", tabindex: "0", "aria-label": "Zoom the picture" }, [media]);
   const zoom = () => picture.classList.toggle("zoomed");
   picture.addEventListener("click", zoom);
   picture.addEventListener("keydown", (event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), zoom()));
@@ -92,8 +93,9 @@ function draw() {
     el("div", { class: "step-head" }, [
       button("‹", leave, { "aria-label": "Leave step through", class: "step-leave" }),
       el("span", { class: "grow", role: "status", text: `${index + 1} / ${items.length} · ${marks.size} marked` }),
+      soundButtonFor(item, media), // in the head: a tap on the picture zooms it
       button("Done", openDone, { class: "primary", "data-step": "done" }),
-    ]),
+    ].filter(Boolean)),
     picture,
     el(
       "div",
