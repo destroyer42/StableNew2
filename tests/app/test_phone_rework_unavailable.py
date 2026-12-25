@@ -190,6 +190,6 @@ def test_the_prompt_editor_offers_a_picture_that_cannot_be_reworked_the_other_wa
     compiled = prompt_edit._compile(tmp_path, image, compiler)
 
     editor = prompt_edit._editor(compiled)
-    assert editor["modes"] == ["regenerate", "edit", "qwen_edit"]
+    assert editor["modes"] == ["regenerate", "klein_edit", "edit", "qwen_edit"]
     assert "can't rework an existing picture yet" in editor["note"]
     assert any("can't rework an existing picture yet" in line for line in compiled.lines)

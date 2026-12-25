@@ -1,5 +1,5 @@
 // The prompt editor: the picture's full prompt and negative prompt with the settings under them, Regenerate or Rework,
-// or an instruction for an Ideogram 4.6 or Qwen edit of this exact picture.
+// or an instruction for a Klein, Ideogram 4.6 or Qwen edit of this exact picture.
 // The PC compiles and decides. The one request flow (core/flow.js) shows its summary with the prompt diff; only "Queue"
 // admits it.
 // With the PC away the same editor saves the request to wait. Everything from the server is put on screen as text.
@@ -11,17 +11,26 @@ import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js"
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
+import { withInfo } from "../../core/helpinfo.js";
 import { t } from "../../core/labels.js";
 import { loraPicker } from "../../core/lorapicker.js";
 import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./store.js";
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
 const OFFER_AFTER_MS = 10000;
-const MODES = { regenerate: "Regenerate", rework: "Rework this picture", edit: "Edit with Ideogram 4.6", qwen_edit: "Edit with Qwen" };
-const EDITS = new Set(["edit", "qwen_edit"]); // an instruction for this exact picture
+const MODES = {
+  regenerate: "Regenerate",
+  rework: "Rework this picture",
+  klein_edit: "Edit with Klein",
+  edit: "Edit with Ideogram 4.6",
+  qwen_edit: "Edit with Qwen",
+};
+const EDITS = new Set(["klein_edit", "edit", "qwen_edit"]); // an instruction for this exact picture
+const HELP = { klein_edit: "image.edit.klein", edit: "image.edit.ideogram", qwen_edit: "image.edit.qwen" };
 const ABOUT = {
   regenerate: "A fresh picture from the same settings and seed, with your prompt.",
   rework: "img2img of this picture with your prompt; it keeps the composition.",
+  klein_edit: "Klein changes this exact picture as you say.",
   edit: "Ideogram 4.6 changes this exact picture as you say.",
   qwen_edit: "Qwen changes this exact picture as you say.",
 };
@@ -67,7 +76,8 @@ function answered(item, answer) {
 
 // The PC is away: what was last read from it, or empty boxes that keep the picture's own.
 function offline(item, from = {}) {
-  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)), edit: without(settingsFor(`${ACTION}_edit`)), qwen_edit: without(settingsFor(`${ACTION}_qwen_edit`)) };
+  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)) };
+  for (const name of EDITS) sets[name] = without(settingsFor(`${ACTION}_${name}`));
   if (!sets.regenerate || !sets.rework) {
     return say("Edit prompt", "The PC is away, and it has not offered prompt editing to this phone yet.");
   }
@@ -204,7 +214,7 @@ function editor(state) {
     stepLine(0, { away: state.away }),
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
-    el("p", { class: "muted", text: ABOUT[state.mode] }),
+    edit ? withInfo(el("p", { class: "muted", text: ABOUT[state.mode] }), HELP[state.mode]) : el("p", { class: "muted", text: ABOUT[state.mode] }),
     edit && state.hint ? el("p", { class: "muted", "data-hook": "prompt.hint", text: state.hint }) : null,
     positive,
     edit ? null : loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
