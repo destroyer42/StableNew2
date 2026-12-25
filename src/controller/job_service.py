@@ -16,8 +16,8 @@ from src.controller import job_service_auto_run, job_service_outage, job_service
 from src.controller import job_service_queue_batch as queue_batch
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
-from src.controller.job_service_completion import notify_completion
 from src.controller.job_service_dispatch import dispatch_next_now
+from src.controller.job_service_two_slots import completion_turn
 from src.controller.running_rows import running_id_facts
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.execution_admission import require_execution_admission, require_readable_sources
@@ -1096,12 +1096,20 @@ class JobService:
                 logger.warning("Listener %r raised for %s", callback, event, exc_info=True)
 
     def _notify_completion(self, job: Job, result: Any) -> None:
-        """Notify all registered completion handlers of job completion.
-
-        PR-LEARN-003: Called after job completes (success or failure) to
-        notify subsystems like learning experiments of job outcomes.
-        """
-        notify_completion(self, job, result)
+        """Tell the completion handlers (learning experiments, for example) that a job has ended, one job at a time."""
+        with self._callback_lock:
+            handlers = list(self._completion_handlers)
+        with completion_turn(self.runner):
+            for handler in handlers:
+                try:
+                    handler(job, result)
+                except Exception:
+                    log_with_ctx(
+                        logger,
+                        logging.ERROR,
+                        "Completion handler raised exception",
+                        ctx=LogContext(job_id=job.job_id, subsystem="job_service"),
+                    )
 
     def _emit_status_callbacks(self, job: Job, status: JobStatus) -> None:
         """PR-D: Emit status callbacks registered via set_status_callback."""

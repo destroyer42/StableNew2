@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from contextlib import AbstractContextManager, nullcontext
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
@@ -16,3 +17,9 @@ def switch_two_slots(service: JobService, on: bool) -> None:
     service.job_queue.set_two_slots(on)
     if on and service.auto_run_enabled and not service.job_queue.is_paused():
         service._ensure_runner_started()  # noqa: SLF001 - JobService lifecycle helper owned by this boundary
+
+
+def completion_turn(runner: Any) -> AbstractContextManager[Any]:
+    """Some completion handlers append to files: the runner's two threads take turns. A runner without slots needs none."""
+    turn = getattr(runner, "completion_turn", None)
+    return turn() if callable(turn) else nullcontext()
