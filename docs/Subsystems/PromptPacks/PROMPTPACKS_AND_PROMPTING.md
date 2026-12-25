@@ -168,7 +168,7 @@ packs, several checkpoints, ADetailer, upscale and a batch name. Plan, counting 
 - **Settings per model** (`pack_model_batch_settings.decide_settings`). Not ordinary SDXL (another family, Lightning,
   Turbo, Hyper, DMD, LCM): saved recipe, else StableNew's own settings for it, else left out and named; no Pipeline,
   pack or variation-seed settings. Ordinary SDXL: override ticked = Pipeline tab; else saved recipe if its box is
-  ticked; else as Add to Job (the pack's saved settings, the program's defaults for what it does not save) [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
+  ticked; else as Add to Job [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
 - **LoRAs and embeddings per model** (`src/pipeline/batch_extras_fit.py`). Once a batch has a non-SDXL model, SDXL
   cells lose what is known to belong elsewhere, other families all not known to fit; plan and batch metadata
   (`extras_left_out`) name it [V: `tests/controller/test_pack_model_batch_extras.py`].
