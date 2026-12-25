@@ -27,6 +27,7 @@ _FFMPEG_TIMEOUT_SECONDS = 300
 _PUBLIC_DESCRIPTION_SOFT_LIMIT = 64 * 1024
 #: Windows takes at most 32,767 characters of command line, quoting included; the rest is margin.
 _COMMAND_LINE_LIMIT = 30_000
+_COMMAND_LINE_IS_LIMITED = os.name == "nt"
 _REDUCED_TEXT_LIMIT = 2_000
 _IDENTITY_KEYS = (
     "schema",
@@ -202,6 +203,14 @@ def _reduced_payload(public_payload: Mapping[str, Any], level: int) -> dict[str,
     return reduced
 
 
+def _command_fits(command: list[str]) -> bool:
+    """Whether Windows takes this command line. It counts UTF-16 units; other systems have no such limit."""
+
+    if not _COMMAND_LINE_IS_LIMITED:
+        return True
+    return len(subprocess.list2cmdline(command).encode("utf-16-le")) // 2 <= _COMMAND_LINE_LIMIT
+
+
 def _metadata_command(
     ffmpeg_executable: Path, output_path: Path, temp_path: Path, tags: Mapping[str, str]
 ) -> list[str]:
@@ -282,6 +291,7 @@ def write_video_container_metadata(
     command: list[str] = []
     # Every tag is an ffmpeg argument, and Windows refuses a command line over 32,767 characters (WinError 206):
     # the clip then kept no StableNew tag at all. Shorten the description step by step until the command fits.
+    fits = False
     for reduce in range(4):
         tags = build_video_container_tags(metadata_payload, file_path=output_path, reduce=reduce)
         for key, value in (additional_tags or {}).items():
@@ -289,9 +299,16 @@ def write_video_container_metadata(
             if normalized_key:
                 tags[normalized_key] = str(value)
         command = _metadata_command(ffmpeg_executable, output_path, temp_path, tags)
-        if len(subprocess.list2cmdline(command)) <= _COMMAND_LINE_LIMIT:
+        fits = _command_fits(command)
+        if fits:
             break
-    if reduce:
+    if not fits:
+        logger.warning(
+            "Video metadata for %s is still too long for the command line after shortening; "
+            "the tags will probably not be written",
+            output_path,
+        )
+    elif reduce:
         logger.warning(
             "Video metadata for %s was shortened to fit the command line (step %d of 3); "
             "the manifest keeps the full record",
