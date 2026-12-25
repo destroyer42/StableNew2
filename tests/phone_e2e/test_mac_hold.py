@@ -86,7 +86,8 @@ def test_an_older_pc_shows_nothing(phone, gateway) -> None:
 
 
 def cancel_on_the_mac(phone, gateway, **changes: Any) -> None:
-    open_queue(phone, gateway, snapshot(running={**job(0), "job": JOB}, mac_hold=hold(**changes)))
+    running = {**job(0), "job": JOB, "stopping": False}
+    open_queue(phone, gateway, snapshot(running=running, mac_hold=hold(**changes)))
     hook(phone, "queue.running-cancel").click()
     prepare = next_request(phone, gateway)
     assert params(prepare) == ({"job": JOB}, {"step": "prepare", "op": "cancel"})
@@ -110,5 +111,5 @@ def test_the_release_from_cancel_still_asks(phone, gateway) -> None:
     assert params(first)[1]["op"] == "mac_release"
     answer(gateway, first, "Release this Mac job")
     hook(phone, "queue.mac-go").click()
-    assert params(next_request(phone, gateway))[1]["op"] == "mac_release_unreadable"
-    assert controls(gateway) == []
+    second = next_request(phone, gateway)  # the only one: the first sheet confirmed nothing
+    assert params(second) == ({"job": JOB}, {"step": "prepare", "op": "mac_release_unreadable"})

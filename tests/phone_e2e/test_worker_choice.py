@@ -35,13 +35,11 @@ def start(phone, gateway, *, offered: bool | None = True, here: bool = True) -> 
     hook(phone, "create.go").click()
 
 
-def prepared(phone, gateway, count: int = 1) -> dict[str, Any]:
-    found = wait_for(
-        lambda: len(controls(gateway, "prepare")) >= count and controls(gateway, "prepare"),
-        what="the prepare",
-        page=phone,
-    )
-    return found[-1]
+def prepared(phone, gateway) -> dict[str, Any]:
+    """The one check the PC has not answered (an answered one leaves its outbox)."""
+
+    [found] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
+    return found
 
 
 def check(gateway, record: dict[str, Any], worker: dict[str, Any] | None) -> None:
@@ -69,7 +67,7 @@ def test_this_pc_is_chosen_and_the_mac_is_checked_again(phone, gateway) -> None:
     check(gateway, first, {"chosen": "pc", "mac": True, "why": ""})
     expect(hook(phone, "create.worker-pc")).to_have_attribute("aria-pressed", "true")
     hook(phone, "create.worker-mac").click()
-    second = prepared(phone, gateway, 2)
+    second = prepared(phone, gateway)
     assert second["control_request"]["params"]["worker"] == "mac"
     check(gateway, second, {"chosen": "mac", "mac": True, "why": ""})
     expect(hook(phone, "create.worker-mac")).to_have_attribute("aria-pressed", "true")
