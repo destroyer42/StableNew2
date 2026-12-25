@@ -73,7 +73,11 @@ def test_the_sdxl_record_keeps_its_shape(tmp_path: Path) -> None:
     assert set(entry["masks"][0]) == {
         "crop_box", "redraw_size", "seed", "start_step", "steps_run", "prompt_id", "submitted_graph_sha256",
     }  # fmt: skip
-    assert (entry["steps"], entry["cfg_scale"], entry["comfy_sampler"]) == (20, 5.5, "euler_ancestral")
+    assert (entry["steps"], entry["cfg_scale"], entry["comfy_sampler"]) == (
+        20,
+        5.5,
+        "euler_ancestral",
+    )
     config = result.raw_result["config"]
     assert (config["sampler_name"], config["steps"], config["cfg_scale"]) == ("Euler a", 20, 5.5)
     assert set(config) == {

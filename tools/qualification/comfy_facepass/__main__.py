@@ -6,6 +6,10 @@
     python -m tools.qualification.comfy_facepass sitting --root DIR --key-file FILE [--task-id ID]
     python -m tools.qualification.comfy_facepass score --root DIR --key-file FILE
 
+The Klein trial (``klein.py``) uses the same commands; only its plan is made in another way, from a list of pictures to make:
+
+    python -m tools.qualification.comfy_facepass plan --root DIR --klein-cases cases.json --settings pass.json
+
 ``--root`` and ``--key-file`` must be outside the repository: they hold picture paths, prompts and the key.
 """
 
@@ -19,7 +23,7 @@ from pathlib import Path
 
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.bernini_trial.sittings import SittingRefused
-from tools.qualification.comfy_facepass import checks, sitting
+from tools.qualification.comfy_facepass import checks, klein, sitting
 from tools.qualification.comfy_facepass import plan as plan_mod
 from tools.qualification.comfy_facepass import run as run_mod
 
@@ -30,6 +34,8 @@ PASS_SECONDS, START_SECONDS, WHOLE_SECONDS = 75, 150, 240
 
 
 def estimate_minutes(plan: dict) -> int:
+    if klein.is_klein(plan):
+        return klein.estimate_minutes(plan)
     passes = 2 * len(plan["cases"]) + len(plan_mod.BLOCKS)
     whole = len(plan_mod.whole_job_cases(plan))
     return round((passes * PASS_SECONDS + 4 * START_SECONDS + whole * WHOLE_SECONDS) / 60)
@@ -47,6 +53,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--settings", type=Path, help="the pass settings, as the adetailer stage takes them"
     )
+    p.add_argument("--klein-cases", type=Path, help="the Klein trial: a list of pictures to make")
     p.add_argument("--character-lora", action="append", default=[])
     p.add_argument(
         "--forge-profile", type=Path, help="command, working_dir, env_overrides, endpoint"
@@ -77,6 +84,20 @@ def _load(root: Path) -> dict:
 def _plan(args: argparse.Namespace) -> None:
     if (args.root / "plan.json").exists():
         raise plan_mod.PlanRefused(f"{args.root} has a plan; a plan is frozen")
+    if args.klein_cases is not None:
+        if not args.settings:
+            raise plan_mod.PlanRefused("plan needs --settings")
+        plan = klein.build_plan(
+            klein.read_cases(args.klein_cases),
+            json.loads(args.settings.read_text(encoding="utf-8")),
+        )
+        if not args.dry:
+            args.root.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(args.root / "plan.json", plan, indent=1)
+        print(f"{len(plan['cases'])} pictures, {len(klein.jobs(plan))} jobs")
+        print(f"about {estimate_minutes(plan)} GPU minutes (a guess)")
+        print(f"digest {plan_mod.plan_digest(plan)}")
+        return
     if not args.folder or not args.settings or not all(f.is_dir() for f in args.folder):
         raise plan_mod.PlanRefused("plan needs --settings and at least one existing --folder")
     settings = json.loads(args.settings.read_text(encoding="utf-8"))
@@ -117,7 +138,10 @@ def _run(args: argparse.Namespace) -> None:
 
 def _after(args: argparse.Namespace) -> None:
     plan = _load(args.root)
-    found = checks.collect(plan, run_mod.load_results(args.root, plan))
+    trial = klein if klein.is_klein(plan) else sitting
+    found = (klein if klein.is_klein(plan) else checks).collect(
+        plan, run_mod.load_results(args.root, plan)
+    )
     if args.command == "collect":
         if not args.dry:
             atomic_write_json(args.root / "checks.json", found, indent=1)
@@ -130,9 +154,10 @@ def _after(args: argparse.Namespace) -> None:
         if not found["passed"]:
             raise plan_mod.PlanRefused("the machine checks have not passed; see collect")
         if args.dry:
-            print(f"dry: would build {len(plan['cases'])} pairs in {folder}")
+            pairs = len(plan["cases"]) * len(plan.get("arms") or (1,))
+            print(f"dry: would build {pairs} pairs in {folder}")
             return
-        made = sitting.build_sitting(
+        made = trial.build_sitting(
             plan, run_mod.load_results(args.root, plan), folder, args.key_file, args.task_id
         )
         print(json.dumps(made))
@@ -144,7 +169,7 @@ def _after(args: argparse.Namespace) -> None:
         raise plan_mod.PlanRefused(
             f"there is no key file at {args.key_file}; build the sitting first"
         )
-    result = sitting.score(plan, sitting.read_answers(folder, args.key_file), found["passed"])
+    result = trial.score(plan, sitting.read_answers(folder, args.key_file), found["passed"])
     if not args.dry:
         atomic_write_json(args.root / "score.json", result, indent=1)
     print(json.dumps(result, indent=1))

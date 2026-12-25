@@ -96,6 +96,8 @@ def pc_hidden(pc) -> set[str]:
     found |= {stage for stage in STAGES if not shown(pc.cards._stage_cards[stage])}
     if not any(shown(widget) for widget in pc.cards.adetailer_card._keep_lora_widgets):
         found.add("face_lora")
+    if "adetailer" in found or not shown(pc.cards.adetailer_card._klein_face_widgets[0]):
+        found.add("klein_face_pass")
     return found
 
 
@@ -170,6 +172,19 @@ def test_zimage_keeps_its_stages_and_hides_only_the_face_lora_switch(pc) -> None
 
 
 @pytest.mark.gui
+def test_the_klein_face_pass_is_offered_off_and_only_for_klein_on_comfyui(pc) -> None:
+    card = pc.cards.adetailer_card
+    pc.choose("comfy_klein")
+    assert shown(card) and shown(card._klein_face_widgets[0])
+    assert card.klein_face_pass_var.get() is False
+    assert "adetailer_klein_face_pass" not in card.to_config_dict()
+    card.klein_face_pass_var.set(True)
+    assert card.to_config_dict()["adetailer_klein_face_pass"] is True
+    pc.choose("sdxl")
+    assert not shown(card._klein_face_widgets[0]) and card.klein_face_pass_var.get() is True
+
+
+@pytest.mark.gui
 def test_fixed_values_are_one_line(pc) -> None:
     pc.choose("zimage")
     assert pc.base._fixed_label.cget("text") == "Fixed: 9 steps, CFG 1, Euler / Beta."
@@ -200,7 +215,7 @@ def test_switching_models_and_back_restores_every_stored_value(pc) -> None:
 def test_an_unidentified_model_shows_everything(pc) -> None:
     pc.choose("klein")
     pc.choose("mystery")
-    assert pc_hidden(pc) == set()
+    assert pc_hidden(pc) == {"klein_face_pass"}  # a switch that only Klein on ComfyUI has
     assert not shown(pc.cards._unused_button) and not shown(pc.base._fixed_label)
 
 

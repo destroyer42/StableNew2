@@ -50,15 +50,17 @@ from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
 from src.controller.app_controller_services.pack_run_settings import with_values
+from src.image_backends.comfy_klein_profile import KleinComfyProfileError, runs_klein_face_pass
 from src.image_backends.operation_compatibility import OperationNotSupportedError
-from src.pipeline import adetailer_character_lora
+from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.batch_extras_fit import describe_left_out
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
-from src.prompting.pack_model_settings import not_applied_text
+from src.prompting.pack_model_settings import KLEIN_FACE_PASS, not_applied_text
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.picker_order import in_picker_order
 
@@ -75,6 +77,8 @@ MAX_RUN_ROWS = 200
 STAGES = {"adetailer": "ADetailer", "upscale": "Upscale"}
 #: LORA-ID-08: a run setting (not a stage): the face pass carries the picture's character LoRA tag(s).
 FACE_LORA = "face_lora"
+#: KLEIN-FACE-PASS: a run setting that also switches the face pass stage: Klein on ComfyUI runs it (not yet proven).
+KLEIN_FACE = KLEIN_FACE_PASS
 _LABELS = {
     "model": "Checkpoint",
     "sampler": "Sampler",
@@ -90,6 +94,7 @@ _LABELS = {
     "subseed_strength": "Variation strength",
     **STAGES,
     FACE_LORA: "Face pass keeps the character LoRA",
+    KLEIN_FACE: klein_face_pass.SWITCH_LABEL,
     "global_positive_prompt": "Global positive prompt",
     "apply_global_positive_txt2img": "Add global positive",
     "global_negative_prompt": "Global negative prompt",
@@ -230,6 +235,12 @@ def descriptor_set(
             "toggle",
             help="The face pass gets the same LoRA tag and weight; face denoise 0.3. Off: as before.",
         ),
+        entry(
+            KLEIN_FACE,
+            _LABELS[KLEIN_FACE],
+            "toggle",
+            help="Klein redraws faces and hands itself, on ComfyUI only. Not yet compared. Off: as before.",
+        ),
         entry("upscale", "Upscale", "toggle", help="Upscale each picture."),
         *(_policy_entries(policy) if policy is not None else ()),
         entry("scheduler", "Scheduler", "choice", choices=choices("scheduler"), group="advanced"),
@@ -289,6 +300,9 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
         "adetailer": "adetailer" in labels,
         FACE_LORA: bool(
             (record.provenance.metadata or {}).get(adetailer_character_lora.PROVENANCE_KEY)
+        ),
+        KLEIN_FACE: runs_klein_face_pass(
+            thaw_json(record.workload.backend_options), record.stage_chain_labels
         ),
         "upscale": "upscale" in labels,
         **_policy_values(record),
@@ -422,10 +436,19 @@ class RunPackHandler(ControlHandler):
             if not (key in POLICY and value == "")
         }
         clamped = set(outcome.clamped)
+        # Klein's face switch is the whole answer for that stage, whatever the stage's own switch says.
+        face_stage = {"adetailer": bool(values[KLEIN_FACE])} if KLEIN_FACE in values else {}
+        # Klein refuses a pack's face pass without this setting, so "before" is the run without the stage.
+        plain_stages = (("adetailer", False),) if KLEIN_FACE in values else ()
         plain_record = None  # the first row's job as the desktop and the pack's settings give it
         if values and "model" not in values:
             plain_run = PreparePack(
-                secrets.token_hex(16), pack.info, pack.digest, (0,), global_policy=extras_policy
+                secrets.token_hex(16),
+                pack.info,
+                pack.digest,
+                (0,),
+                stages=plain_stages,
+                global_policy=extras_policy,
             )
             plain_record = self._compiled(context, plain_run).records[0]
         named = _named(resources, "model")
@@ -438,10 +461,13 @@ class RunPackHandler(ControlHandler):
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
         keep_face_lora: bool | None = None
+        klein_face: bool | None = None
         words: dict[str, Any] = {}
         for key, value in values.items():
             if key == FACE_LORA:
                 keep_face_lora = bool(value)
+            elif key == KLEIN_FACE:
+                klein_face = bool(value)
             elif key in STAGES:
                 stages[key] = value
             elif key in POLICY:
@@ -476,8 +502,9 @@ class RunPackHandler(ControlHandler):
             row_edits=tuple(
                 (number - 1, words[0], words[1]) for number, words in sorted(edits.items())
             ),
-            stages=tuple(sorted(stages.items())),
+            stages=tuple(sorted({**stages, **face_stage}.items())),
             keep_face_lora=keep_face_lora,
+            klein_face_pass=klein_face,
             global_policy=(*sorted(words.items()), *extras_policy),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
@@ -499,6 +526,7 @@ class RunPackHandler(ControlHandler):
                     pack.info,
                     pack.digest,
                     slots[:1],
+                    stages=plain_stages,
                     global_policy=extras_policy,
                 )
                 plain_record = self._compiled(context, plain_run).records[0]
@@ -512,6 +540,7 @@ class RunPackHandler(ControlHandler):
                 pack.digest,
                 slots[:1],
                 tuple((key, value) for key, value in typed.items() if key == "model"),
+                stages=plain_stages,
                 global_policy=extras_policy,
             )
             of_model = _values(self._compiled(context, model_run).records[0])
@@ -553,7 +582,11 @@ class RunPackHandler(ControlHandler):
             if code == "promptpack_changed":
                 raise ActionRefused("source_changed") from error
             raise
-        except (recipe_extras.RecipeExtrasError, OperationNotSupportedError) as error:
+        except (
+            recipe_extras.RecipeExtrasError,
+            OperationNotSupportedError,
+            KleinComfyProfileError,
+        ) as error:
             # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
             if dict(command.global_policy).get("recipe_extras") is not None:
                 raise recipe_extras.refused(error) from error

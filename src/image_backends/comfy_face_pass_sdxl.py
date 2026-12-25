@@ -48,8 +48,11 @@ class PassRules(Protocol):
     """How a model reads a pass's settings (pure; asked again when the pass runs)."""
 
     #: What a setting this engine cannot do ends with, and what the whole refusal advises.
-    cannot: str
-    advice: str
+    @property
+    def cannot(self) -> str: ...
+
+    @property
+    def advice(self) -> str: ...
 
     def size_problem(self, width: Any, height: Any) -> str: ...
 
@@ -69,15 +72,25 @@ class PassRules(Protocol):
 class FacePassEngine(Protocol):
     """One job's redraws on one model; ``comfy_face_pass_leg`` calls these in this order."""
 
-    rules: PassRules
-    #: Pixels per latent cell, for the mask.
-    latent_factor: int
     #: The run profile (its display name, floors and time limit) and the record's reference to it.
     profile: Any
-    warm_key: tuple[str, ...]
-    vae_name: str
-    #: What to do about a black redraw.
-    black_advice: str
+
+    @property
+    def rules(self) -> PassRules: ...
+
+    @property
+    def warm_key(self) -> tuple[str, ...]: ...
+
+    @property
+    def vae_name(self) -> str: ...
+
+    @property
+    def latent_factor(self) -> int:
+        """Pixels per latent cell, for the mask."""
+
+    @property
+    def black_advice(self) -> str:
+        """What to do about a black redraw."""
 
     def resolve_files(self, plans: Sequence[Any]) -> None: ...
 

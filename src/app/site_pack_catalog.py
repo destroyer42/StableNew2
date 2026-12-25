@@ -37,6 +37,8 @@ class PreparePack:
     stages: tuple[tuple[str, bool], ...] = ()
     #: LORA-ID-08, for this run only: the face pass keeps the character LoRA (``None`` keeps the desktop's).
     keep_face_lora: bool | None = None
+    #: KLEIN-FACE-PASS, for this run only: FLUX.2 Klein on ComfyUI may run the face pass (``None`` keeps the desktop's).
+    klein_face_pass: bool | None = None
     #: PHONE-HELPER-GLOBALS, for this run only: global-prompt policy kwargs laid over the desktop's current policy.
     #: The desktop's saved or sidebar global prompt is never written.
     global_policy: tuple[tuple[str, Any], ...] = ()

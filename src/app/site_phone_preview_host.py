@@ -39,7 +39,7 @@ from src.controller.review_batch_service import (
     prepare_review_batch,
     review_output_dir,
 )
-from src.pipeline import adetailer_character_lora
+from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.drawn_strokes import draw_mask
 from src.pipeline.image_edit_inputs import read_source, upright_source
 from src.pipeline.job_models_v2 import SourceKind
@@ -184,12 +184,16 @@ class PhonePreviewHost:
             overrides=command.overrides,
             run_settings=run_settings,
         )
-        if command.keep_face_lora is not None:
-            face = config_snapshot.setdefault("adetailer", {})
-            if command.keep_face_lora:
-                face[adetailer_character_lora.KEY] = True
-            else:
-                face.pop(adetailer_character_lora.KEY, None)
+        for key, chosen_value in (
+            (adetailer_character_lora.KEY, command.keep_face_lora),
+            (klein_face_pass.KEY, command.klein_face_pass),
+        ):
+            if chosen_value is not None:
+                face = config_snapshot.setdefault("adetailer", {})
+                if chosen_value:
+                    face[key] = True
+                else:
+                    face.pop(key, None)
         rows = (
             prompt_pack_rows(load_prompt_pack_document(pack.path))
             if command.row_edits or command.row_units

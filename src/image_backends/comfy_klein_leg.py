@@ -250,7 +250,7 @@ class KleinComfyLegMixin:
         face_pass = request.stage_name == ADETAILER
         leg = self._execute_face_pass if face_pass else self._execute_klein_picture  # type: ignore[attr-defined]
         try:
-            return leg(pipeline, request)  # type: ignore[no-any-return]
+            return leg(pipeline, request)
         except BaseException:
             # As for SDXL: a failed stage never leaves the ComfyUI of the stage before it running.
             self._job_hold = getattr(self, "_job_hold", False) or face_pass
