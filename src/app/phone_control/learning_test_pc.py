@@ -109,7 +109,7 @@ class PcTester:
             tab = _tab(self._context)
             if start.path is None:
                 raise PcTestRefused("That picture's file is not known on this PC.")
-            source = test_source(self._context, start.path, start.sha256)
+            source = test_source(self._context, start.path, start.file_digest)
             recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
             if not same_checkpoint(recipe.model, proposal.model):
                 learning_start.log_refused(learning_start.OTHER_MODEL, start.path, card=card)
@@ -120,7 +120,7 @@ class PcTester:
                 values = values[: MAX_TEST_IMAGES // IMAGES_PER_VALUE]
             chosen, notes = phone.checked_values(variable, values, resources)
             payload = phone.picture_payload(
-                recipe, start.sha256, variable, chosen, IMAGES_PER_VALUE
+                recipe, start.file_digest, variable, chosen, IMAGES_PER_VALUE
             )
             planning = phone.planning_context(recipe.model, recipe.baseline, resources)
             prepared = phone.prepare_picture_test(tab.qualification_batch, planning, payload)

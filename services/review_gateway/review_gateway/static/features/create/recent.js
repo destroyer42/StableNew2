@@ -16,7 +16,8 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { key } from "../../core/store.js";
 import { ago } from "../../core/text.js";
-import { offeredPack, restorePack } from "./packs.js";
+import { offeredPack } from "./packs.js";
+import { restorePack } from "./packstate.js";
 
 const STORE = "rg.start.recent"; // under the saved home lists' prefix, so a new pairing forgets it
 export const MAX_RECENT = 10;

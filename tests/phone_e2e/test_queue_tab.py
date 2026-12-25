@@ -293,6 +293,95 @@ def test_a_held_cancel_is_sent_when_its_time_is_over_on_any_tab(phone, gateway) 
     assert params(next_request(phone, gateway))[1]["step"] == "confirm"
 
 
+HIDE = """() => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+NOTED = "localStorage.getItem('rg.queue.cancel-held')"
+
+
+def test_a_held_cancel_is_asked_at_once_when_the_app_is_hidden(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    cancel_of(phone, 1).click()
+    expect(hook(phone, "kit.snackbar")).to_be_visible()
+    phone.evaluate(HIDE)
+
+    expect(hook(phone, "kit.snackbar")).to_have_count(0)  # Undo cannot be reached any more
+    prepare = wait_for(lambda: controls(gateway), what="the cancel", timeout=3, page=phone)[0]
+    assert params(prepare) == ({"job": "job-0002"}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[1]["step"] == "confirm"
+    answer(gateway, confirm, "Cancel a waiting job")
+    # Nobody saw how it ended: the note stays, and the next visit drops it or shows it, as the queue then says.
+    phone.wait_for_timeout(1500)
+    assert phone.evaluate(NOTED) is not None
+
+
+def test_a_held_cancel_that_ends_on_a_page_in_view_leaves_no_note(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    cancel_of(phone, 1).click()
+    assert phone.evaluate(NOTED) is not None
+    prepare = wait_for(lambda: controls(gateway), what="the cancel", timeout=12, page=phone)[0]
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    answer(gateway, confirm, "Cancel a waiting job")
+    wait_for(lambda: phone.evaluate(NOTED) is None, what="the note to go", page=phone)
+
+
+def test_a_cancel_the_app_was_left_during_is_shown_at_the_next_visit(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+    cancel_of(phone, 1).click()
+    expect(waiting_row(phone, 1)).to_contain_text(label("queue.cancel.row"))
+
+    # The app is closed inside the six seconds: whatever went out, nobody is there for the PC's answer.
+    phone.goto("about:blank")
+    for record in controls(gateway):
+        answer(gateway, record, "Cancel a waiting job")
+    phone.goto(gateway.url)
+    phone.locator("#tabs a[href='#/queue']").click()
+
+    left = hook(phone, "queue.cancel-left")
+    expect(left).to_contain_text("was not finished before the app was left")
+    expect(left).to_contain_text(job(2)["label"])
+    phone.wait_for_timeout(1500)
+    assert controls(gateway) == [], "a cancel from an earlier visit is never sent again by itself"
+
+    hook(left, "queue.cancel-again").click()  # one tap, with its Undo as ever
+    expect(left).to_have_count(0)
+    expect(waiting_row(phone, 1)).to_contain_text(label("queue.cancel.row"))
+    hook(phone, "kit.snackbar-undo").click()
+    expect(cancel_of(phone, 1)).to_be_enabled()
+    assert phone.evaluate(NOTED) is None
+
+
+def test_a_left_cancel_can_be_let_go_and_is_dropped_when_the_job_no_longer_waits(
+    phone, gateway
+) -> None:
+    open_queue(phone, gateway, ordered())
+    cancel_of(phone, 1).click()
+    cancel_of(phone, 2).click()  # the first goes out now; the second is held
+    phone.goto("about:blank")
+    for record in controls(gateway):
+        answer(gateway, record, "Cancel a waiting job")
+    # Meanwhile the third job has started: it does not wait any more.
+    body = ordered()
+    publish(gateway, {**body, "queued": body["queued"][:2], "queued_total": 2})
+    phone.goto(gateway.url)
+    phone.locator("#tabs a[href='#/queue']").click()
+
+    left = hook(phone, "queue.cancel-left")
+    expect(left).to_have_count(1)
+    expect(left).to_contain_text(job(2)["label"])
+    hook(left, "queue.cancel-keep").click()
+    expect(left).to_have_count(0)
+    expect(cancel_of(phone, 1)).to_be_enabled()
+    assert phone.evaluate(NOTED) is None
+    assert controls(gateway) == []
+
+
 def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
