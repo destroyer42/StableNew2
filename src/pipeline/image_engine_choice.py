@@ -29,7 +29,11 @@ from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.comfy_ideogram46_edit import runs_comfy_edit
 from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name, klein_comfy_twin
 from src.image_backends.comfy_sdxl_img2img import ADETAILER, runs_sdxl_img2img
-from src.image_backends.comfy_zimage_profile import runs_zimage_comfy_rework, zimage_comfy_twin
+from src.image_backends.comfy_zimage_profile import (
+    ZIMAGE_COMFY_FP8_V2,
+    runs_zimage_comfy_rework,
+    zimage_comfy_twin,
+)
 from src.image_backends.forge_klein_profile import model_profile_for_model as klein_reference
 from src.image_backends.forge_zimage_profile import zimage_profile_for_model
 from src.image_backends.image_backend_types import (
@@ -45,6 +49,7 @@ from src.image_backends.image_backend_types import (
     normalize_image_backend_options,
     resolve_image_backend_id,
 )
+from src.image_backends.lora_weight_range import FAMILY_Z_IMAGE
 from src.image_backends.model_backend_routing import required_backend_for_model
 from src.image_backends.model_policy import (
     FAMILY_FLUX2_KLEIN,
@@ -98,6 +103,15 @@ PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset(
         ProvenFeature(FAMILY_FLUX2_KLEIN, "txt2img", BASE),
         # Its own rating set passed (PR 1334). Forge's Klein leaves these words out.
         ProvenFeature(FAMILY_FLUX2_KLEIN, "txt2img", "negative_prompt"),
+        # SDXL: 24 rated pack pairs on 8 checkpoints, all with a negative prompt: Forge 9.5 points, broken 7 and 7.
+        ProvenFeature(FAMILY_SDXL, "txt2img", BASE),
+        ProvenFeature(FAMILY_SDXL, "txt2img", "negative_prompt"),
+        # 18 of those pairs have a LoRA: Forge 7.5 points, broken 4 and 4.
+        ProvenFeature(FAMILY_SDXL, "txt2img", "lora"),
+        # 11 of them have seed variation: Forge 4.5 points, broken 1 on ComfyUI and 0 on Forge.
+        ProvenFeature(FAMILY_SDXL, "txt2img", "seed_variation"),
+        # Z-Image Turbo FP8: 12 rated pairs without a LoRA: 11 the same, ComfyUI better in 1.
+        ProvenFeature(FAMILY_Z_IMAGE, "txt2img", BASE),
     }
 )
 
@@ -278,6 +292,18 @@ def _words(stage: str, feature: str) -> str:
     return _FEATURE_WORDS.get(feature, feature.replace("_", " "))
 
 
+def _absent_loras(record: NormalizedJobRecord) -> list[str]:
+    """The LoRAs the job names whose files are not on the PC: ComfyUI fails such a job, the WebUI leaves them out."""
+
+    from src.pipeline.lora_presence import MissingLoras
+    from src.pipeline.prompt_pack_parser import LORA_TAG_RE
+
+    texts = (record.positive_prompt, (record.config or {}).get("global_positive_prompt"))
+    named = [match.group(1) for text in texts for match in LORA_TAG_RE.finditer(str(text or ""))]
+    missing = MissingLoras()
+    return [name for name in dict.fromkeys(named) if missing(name)]
+
+
 def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     """Why ComfyUI itself would refuse this listed job (its own offline admission check), or ``None``."""
 
@@ -330,11 +356,10 @@ def choose_image_engine(
     webui = engine if engine in _ENGINE_WORDS else configured_webui_image_backend_id()
     label = _ENGINE_WORDS.get(webui, webui)
     reference = (record.workload.backend_options.get("image") or {}).get("model_profile")
-    if (
-        zimage_comfy_twin(model, reference) is not None
-    ):  # by hand only until the pictures are compared
-        return EngineChoice(webui, f"{label}, because Z-Image is not proven on ComfyUI yet.")
-    if reference and klein_comfy_twin(model, reference) is None:
+    zimage = zimage_comfy_twin(model, reference)
+    if zimage is not None and zimage.model_name != ZIMAGE_COMFY_FP8_V2.model_name:
+        return EngineChoice(webui, f"{label}, because this Z-Image file is not proven on ComfyUI.")
+    if reference and zimage is None and klein_comfy_twin(model, reference) is None:
         return EngineChoice(webui, f"This model file runs only on {label}.")
     family = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
     if not family or family == FAMILY_UNKNOWN:
@@ -350,6 +375,9 @@ def choose_image_engine(
             webui,
             f"{label}, because this is not proven on ComfyUI yet for this model type: {names}.",
         )
+    if gone := _absent_loras(record):
+        names = ", ".join(gone)
+        return EngineChoice(webui, f"{label}, because ComfyUI needs every LoRA file: {names}.")
     comfy = EngineChoice(
         COMFY_IMAGE_BACKEND_ID, "ComfyUI, because everything this job uses is proven there."
     )
