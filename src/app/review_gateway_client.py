@@ -59,6 +59,7 @@ ROUTES = {
     "rating_outlook": "/sync/v1/rating-outlook",
     "rating_acknowledgements": "/sync/v1/rating-acknowledgements",
     "withdrawals": "/sync/v1/withdrawals",
+    "rework_ends": "/sync/v1/rework-ends",
     "item_sources": "/sync/v1/item-sources",
     "choice_catalog": "/sync/v1/choice-catalog",
     "catalog_section": "/sync/v1/catalog-sections/{name}",
@@ -410,6 +411,15 @@ class GatewayClient:
         """PHONE-FAST: stop showing these items; ``False`` when the gateway did not accept the request."""
 
         response = self._post("withdrawals", item_withdrawal(library_ids))
+        if response.status in (404, 422):
+            return False
+        self._require(response, 200, 201)
+        return True
+
+    def send_rework_ends(self, payload: Mapping[str, Any]) -> bool:
+        """REWORK-FAILED-STUCK: these rework jobs failed or were cancelled; ``False`` when it was not accepted."""
+
+        response = self._post("rework_ends", payload)
         if response.status in (404, 422):
             return False
         self._require(response, 200, 201)

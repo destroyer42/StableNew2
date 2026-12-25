@@ -105,6 +105,7 @@ def sample(kind: str) -> dict:
             },
         },
         "item_withdrawal": {"library_ids": ["lib-00000001"]},
+        "rework_ends": {"jobs": [{"job_id": "job-1", "end": {"outcome": "cancelled"}}]},
         "item_sources": {"items": [{"library_id": "lib-00000001", "source": "pipeline"}]},
         "choice_catalog": {
             "published_at": "2026-11-25T12:00:00Z",
@@ -137,6 +138,7 @@ KINDS = (
     "deploy_status",
     "pc_status",
     "item_withdrawal",
+    "rework_ends",
     "item_sources",
     "choice_catalog",
     "catalog_section",

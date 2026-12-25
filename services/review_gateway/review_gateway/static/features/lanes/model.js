@@ -5,6 +5,7 @@
 
 import { actionLabel, refreshSection, section } from "../../core/catalog.js";
 import { DELETED } from "../../core/lanefree.js";
+import { t } from "../../core/labels.js";
 import { reviewLists } from "../../core/lists.js";
 import { QUEUE_KEY, REJECTED_KEY, isRequest, readList } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
@@ -47,11 +48,19 @@ function itemOf(listed, lane, mark = "") {
     album: listed.album || "",
     unavailable: listed.unavailable || null, // {family, actions}: what this picture's model cannot rework
     since: listed.since || "",
+    rework_ended: listed.rework_ended || null, // {outcome, reason?}
     held: Boolean(listed.held), // LANE-FREE: in the lane, not decided
     favorite: Boolean(listed.favorite),
     laneState: lane === DONE ? "done" : listed.state || "waiting",
     mark, // "unsent": still on this phone; "sent": the PC's copy does not show it yet
   };
+}
+
+// REWORK-FAILED-STUCK: why an undecided item's last rework brought nothing back ("" when none ended that way).
+export function endedText({ rework_ended: ended }) {
+  if (!ended) return "";
+  if (ended.outcome === "cancelled") return t("lanes.rework_cancelled");
+  return ended.reason ? t("lanes.rework_failed_why", { reason: ended.reason }) : t("lanes.rework_failed");
 }
 
 // The action a lane suggests for an item: its own, else the lane's one phone action (Make video, Continue clip).

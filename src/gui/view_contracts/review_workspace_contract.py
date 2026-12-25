@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
+from src.gui.view_contracts.review_rework_end import ended_note, latest_rework
 from src.queue.job_model import JobStatus
 from src.review.archive import (
     ALREADY_ARCHIVED,
@@ -62,6 +63,7 @@ class ItemState(str, Enum):
     REWORK_MARKED = "rework_marked"
     REWORK_QUEUED = "rework_queued"
     REWORK_FAILED = "rework_failed"
+    REWORK_CANCELLED = "rework_cancelled"
     RETURNED = "returned"
     CHANGED = "changed"
 
@@ -73,16 +75,17 @@ STATE_LABELS: dict[ItemState, str] = {
     ItemState.REWORK_MARKED: "Re-work marked",
     ItemState.REWORK_QUEUED: "Re-work queued",
     ItemState.REWORK_FAILED: "Re-work failed",
+    ItemState.REWORK_CANCELLED: "Re-work cancelled",
     ItemState.RETURNED: "Returned",
     ItemState.CHANGED: "Changed since reviewed",
 }
 #: What is said of an image that waits in a lane without a decision (the lane view's and the phone's words).
 NOT_DECIDED = "not decided"
 #: States that still need an operator decision (what "advance to the next undecided image" looks for).
-UNDECIDED = frozenset({ItemState.TO_REVIEW, ItemState.RETURNED, ItemState.CHANGED})
-REWORK_STATES = frozenset(
-    {ItemState.REWORK_MARKED, ItemState.REWORK_QUEUED, ItemState.REWORK_FAILED}
-)
+#: A re-work that ended without a result gives its image back: undecided, and still offered for another re-work.
+REWORK_ENDED = frozenset({ItemState.REWORK_FAILED, ItemState.REWORK_CANCELLED})
+UNDECIDED = frozenset({ItemState.TO_REVIEW, ItemState.RETURNED, ItemState.CHANGED}) | REWORK_ENDED
+REWORK_STATES = frozenset({ItemState.REWORK_MARKED, ItemState.REWORK_QUEUED}) | REWORK_ENDED
 
 
 class ViewFilter(str, Enum):
@@ -336,14 +339,11 @@ def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
     if disposition in ("", "rework") and any(child.active for child in facts.children):
         return ItemState.REWORK_QUEUED
     if disposition == "rework":
-        since = [
-            child
-            for child in facts.children
-            if facts.decided_at is None or child.created_at > facts.decided_at
-        ]
-        latest = max(since, key=lambda child: child.created_at, default=None)
+        latest = latest_rework(facts)
         if latest is not None and latest.status is JobStatus.FAILED:
             return ItemState.REWORK_FAILED
+        if latest is not None and latest.status is JobStatus.CANCELLED:
+            return ItemState.REWORK_CANCELLED
         if latest is not None and latest.status is JobStatus.COMPLETED:
             # Its re-work is back: the source awaits a decision (and is no longer in the re-work scope).
             return ItemState.RETURNED
@@ -790,7 +790,7 @@ class ReviewWorkspaceSession:
             if facts.inspection in INSPECTION_LABELS
             else ""
         )
-        return f"[{label}] {item.name}{self._held_text(facts)}{place}{rating}{inspected}"
+        return f"[{label}] {item.name}{self._held_text(facts)}{self._ended_text(facts, state)}{place}{rating}{inspected}"
 
     def _held_text(self, facts: ItemFacts) -> str:
         """The lane view's and the phone's words for a held image; nothing for any other."""
@@ -798,6 +798,12 @@ class ReviewWorkspaceSession:
         if facts.hold is None or facts.identity == IDENTITY_CHANGED:
             return ""
         return f" · {self._lane_label(str(facts.hold.get('id') or ''))} · {NOT_DECIDED}"
+
+    @staticmethod
+    def _ended_text(facts: ItemFacts, state: ItemState) -> str:
+        if not facts.loaded or state not in UNDECIDED or state is ItemState.CHANGED:
+            return ""
+        return ended_note(facts, NOT_DECIDED, marked=state in REWORK_ENDED)
 
     def archive_line(self, key: str | None) -> str:
         """What to tell the operator about one image's archive: where the file is, why not moved, other copies."""
@@ -1403,12 +1409,12 @@ class ReviewWorkspaceSession:
     # -- re-work scope and tool gating -------------------------------------------------------------------
 
     def rework_scope(self) -> list[ReviewItem]:
-        """The images a re-work would process: marked (or failed) and not already queued or running."""
+        """The images a re-work would process: marked (or failed, or cancelled) and not already queued or running."""
 
         return [
             item
             for item in self.items
-            if self.state_of(item.key) in (ItemState.REWORK_MARKED, ItemState.REWORK_FAILED)
+            if self.state_of(item.key) in REWORK_ENDED | {ItemState.REWORK_MARKED}
         ]
 
     def marked_items(self) -> list[ReviewItem]:

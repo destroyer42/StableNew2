@@ -13,7 +13,7 @@ import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../cor
 import { deletedGroups, deletedInOrder, forgetOrder, isDeleted, restore } from "./deleted.js";
 import { fixAll, fixable, rateThese, ratableIn } from "./fix.js";
 import { decideMany, deleteSheet, moveSheet } from "./item.js";
-import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
+import { DONE, endedText, laneModel, refreshLanes, suggestion } from "./model.js";
 
 const MAX_AT_ONCE = 500; // the selection's bound, as for a run's grid (design 3.3)
 let drawn = null; // what redraws the lanes screen on show, when a move or a new copy of the section changes it
@@ -78,7 +78,7 @@ function itemText(model, lane, item, here) {
   const doing = item.action === "desk" ? desk : item.action ? actionLabel(item.action) || item.action : item.album;
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState === "started" ? "started" : "";
   const held = item.held ? "not decided" : "";
-  return [what.join(", "), item.note, doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
+  return [what.join(", "), item.note, doing, held, endedText(item), state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
 }
 
 // PHONE-MOTION: a clip in the Harvest lane is harvested from its row, where the PC takes that.

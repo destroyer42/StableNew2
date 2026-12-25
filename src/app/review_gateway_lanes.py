@@ -57,6 +57,8 @@ START_PICTURE_FEATURE = gateway_flags.START_PICTURE
 DELETED_FEATURE = gateway_flags.LANE_ITEM_NOTE
 #: PHONE-REDO-ENGINE: the gateway takes ``again`` on that control, and the list may say this PC does too.
 AGAIN_ENGINE_FEATURE = gateway_flags.CLIP_AGAIN_ENGINE
+#: REWORK-FAILED-STUCK: the gateway takes ``rework_ended`` on a lane item.
+REWORK_ENDED_FEATURE = gateway_flags.REWORK_ENDED
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -120,6 +122,7 @@ class LedgerLaneFacts:
         #: The deleted items the last build listed, each with the reference the gateway knows it by.
         self.deleted: tuple[tuple[LaneEntry, tuple[str, str]], ...] = ()
         self.again_engine = False
+        self.rework_ended = False  # REWORK-FAILED-STUCK: the gateway takes it
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
         self._rel_paths: dict[str, str] = {}  # by the path a job recorded
 
@@ -303,6 +306,7 @@ def lane_section_sources(
             facts.lane_hold,
             facts.list_unavailable,
             facts.deleted_lane,
+            facts.rework_ended,
             index.fingerprint(),
             revision,
         )
@@ -344,6 +348,9 @@ def lane_section_sources(
             now=clock(),
             budget=MAX_SECTION_BYTES - _ENVELOPE_ROOM,
             unavailable_of=facts.unavailable,
+            ended_of=lambda entry: (
+                index.job_end(entry.digest, entry.since) if facts.rework_ended else None
+            ),
         )
         return tuple(Section(name, body, truncated) for name, body, truncated in documents)
 
@@ -366,6 +373,7 @@ class LaneSections(SectionPublisher):
         self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
         self._facts.lane_hold = LANE_HOLD_FEATURE in client.features
         self._facts.deleted_lane = DELETED_FEATURE in client.features
+        self._facts.rework_ended = REWORK_ENDED_FEATURE in client.features
         self._facts.motion_harvest = (
             self._facts.can_harvest and MOTION_HARVEST_FEATURE in client.features
         )

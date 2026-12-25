@@ -40,6 +40,7 @@ from src.review.review_lanes import (
     DELETED_LANE_ITEMS,
     DONE,
     FINISHED_FOR,
+    WAITING,
     LaneEntry,
     LaneIndex,
     lane_state,
@@ -194,6 +195,8 @@ class DeskLaneItem:
     entry: LaneEntry
     state: str
     done_at: str = ""
+    #: REWORK-FAILED-STUCK: how its last job ended without a result, ``{outcome, reason?}``, while it waits.
+    ended: Mapping[str, str] | None = None
 
     @property
     def path(self) -> Path:
@@ -257,7 +260,8 @@ def read_desk_lanes(
                 if when is None or moment - when <= FINISHED_FOR:
                     finished.append(DeskLaneItem(entry, state, done_at))
                 continue
-            lanes.setdefault(entry.lane, []).append(DeskLaneItem(entry, state))
+            ended = index.job_end(entry.digest, entry.since) if state == WAITING else None
+            lanes.setdefault(entry.lane, []).append(DeskLaneItem(entry, state, ended=ended))
         if output_root is not None:
             gone = shown_deleted(index.deleted(2 * DELETED_LANE_ITEMS), output_root)
             lanes[DELETED_LANE] = [DeskLaneItem(entry, DELETED) for entry in gone]

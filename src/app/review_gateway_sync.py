@@ -389,6 +389,7 @@ class ReviewGatewaySync:
         self._last_full_cycle = -interval
         self._status_source: Callable[[], dict[str, Any] | None] | None = None
         self._ratings: Any = None
+        self._rework_ends: Any = None
         self._motions: Any = None
         self._last_status: dict[str, Any] | None = None
         self._last_status_at = 0.0
@@ -546,6 +547,11 @@ class ReviewGatewaySync:
 
         self._ratings = ratings
 
+    def attach_rework_ends(self, ends: Any) -> None:
+        """REWORK-FAILED-STUCK: report the reworks that failed or were cancelled. Called once, like the above."""
+
+        self._rework_ends = ends
+
     def attach_motion_media(self, motions: Any) -> None:
         """PHONE-MOTION PM-2: send the Motion Library's movements, previews included, each full cycle.
 
@@ -701,6 +707,8 @@ class ReviewGatewaySync:
             self._sync_push(client)
             self._send_status(client)
             self._send_catalog(client)
+            if self._rework_ends is not None:
+                self._rework_ends.step(client, cancel=self._stop)
             self._send_sections(client)
             self._publish(client)
             if self._ratings is not None:

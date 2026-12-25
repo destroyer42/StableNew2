@@ -3,7 +3,8 @@
   "gateway_features": [
     "rework_settings",
     "phone_batch",
-    "batch_tweak"
+    "batch_tweak",
+    "rework_ended"
   ],
   "actions": {
     "fix_face": {
@@ -56,6 +57,68 @@
     }
   },
   "definitions": {
+    "rework_end": {
+      "description": "REWORK-FAILED-STUCK: how a rework ended without a result. reason is the PC's short word for a failure, never an error text or a path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "failed",
+            "cancelled"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "rework_ends": {
+      "description": "PC to gateway (REWORK-FAILED-STUCK): jobs the phone's rework requests started that failed or were cancelled. A job that is queued again or held is not listed. When every job of a request has ended this way the picture is undecided again; a decision made meanwhile stays, and a job listed twice changes nothing. Sent only to a gateway that lists the rework_ended feature. Answer: {ended: n}, the jobs that were new.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "jobs"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rework_ends"
+        },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "job_id",
+              "end"
+            ],
+            "properties": {
+              "job_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "end": {
+                "$ref": "#/$defs/rework_end"
+              }
+            }
+          }
+        }
+      }
+    },
     "action_result_fix_batch": {
       "description": "PHONE-BATCH PB-3a: what the PC adds to the answer of a fix that carried params.batch. runs_before is how many queued jobs the fix runs ahead of (fixes keep HIGH priority); it travels beside the summary, never in it, so a queue that moved does not force a second confirm.",
       "type": "object",

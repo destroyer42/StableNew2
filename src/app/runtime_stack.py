@@ -566,6 +566,20 @@ def build_review_gateway_sync(
     rating_folder = ledger.path.parent / "rating_tasks"
     daily = daily_ten_of(app, folder=rating_folder, records=records)
     sync.attach_rating_tasks(RatingTaskSync(rating_folder, ledger, prepare=prepare_for(daily)))
+    # REWORK-FAILED-STUCK: a rework that failed or was cancelled gives its picture back, undecided.
+    from src.app.review_gateway_rework_ends import ReworkEnds
+    from src.queue.failure_triage import triage_failure
+
+    def failure_label(entry: Any) -> str:
+        return triage_failure(
+            error_message=entry.error_message,
+            envelope=entry.error_envelope,
+            result=entry.result if isinstance(entry.result, dict) else None,
+        ).label
+
+    sync.attach_rework_ends(
+        ReworkEnds(ledger, applier.lanes, lambda: repository_of(app), failure_label)
+    )
     # PHONE-MOTION PM-2: the Motion Library's movements and their previews, through the one Video Workflow controller
     # (resolved here, on the composing thread; a store of its own would lose the desktop's changes).
     sync.attach_motion_media(

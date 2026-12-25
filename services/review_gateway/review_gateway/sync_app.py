@@ -318,6 +318,10 @@ def build_sync_app(
         count = await run_in_threadpool(store.withdraw, body["library_ids"])
         return JSONResponse({"withdrawn": count})
 
+    async def ended_reworks(request: Request) -> Response:
+        body = await payload(request, "rework_ends")
+        return JSONResponse({"ended": await run_in_threadpool(store.end_reworks, body["jobs"])})
+
     async def choice_catalog(request: Request) -> Response:
         await run_in_threadpool(store.set_choice_catalog, await payload(request, "choice_catalog"))
         return JSONResponse({"status": "stored"})
@@ -392,6 +396,7 @@ def build_sync_app(
             *(sync_motion_routes(motions) if motions is not None else []),
             *(sync_upload_routes(uploads) if uploads is not None else []),
             Route("/sync/v1/withdrawals", withdrawals, methods=["POST"]),
+            Route("/sync/v1/rework-ends", ended_reworks, methods=["POST"]),
             Route("/sync/v1/item-sources", item_sources, methods=["POST"]),
             Route("/sync/v1/choice-catalog", choice_catalog, methods=["PUT"]),
             Route("/sync/v1/catalog-sections/{name:path}", catalog_section, methods=["PUT"]),
