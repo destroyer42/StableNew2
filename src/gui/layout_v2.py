@@ -6,6 +6,7 @@ import tkinter as tk
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from tkinter import ttk
+from typing import cast
 
 from src.gui.zone_map_v2 import get_root_columns, get_root_rows
 
@@ -94,7 +95,7 @@ def apply_compact_label_wraps(root_widget: tk.Misc, compact: bool, wraplength_ca
     Returns the number of labels changed.
     """
     changed = 0
-    capped: list[tuple[tk.Misc, int]] = []  # (label, its wrap before this call)
+    capped: list[tuple[ttk.Label, int]] = []  # (label, its wrap before this call)
     stack: list[tk.Misc] = [root_widget]
     while stack:
         widget = stack.pop()
@@ -110,7 +111,7 @@ def apply_compact_label_wraps(root_widget: tk.Misc, compact: bool, wraplength_ca
             if original <= wraplength_cap:
                 continue
             _COMPACT_ORIGINAL_WRAPS[widget] = original
-            capped.append((widget, current))
+            capped.append((cast(ttk.Label, widget), current))
             if current != wraplength_cap:
                 widget.configure(wraplength=wraplength_cap)
         elif widget in _COMPACT_ORIGINAL_WRAPS:
@@ -120,14 +121,14 @@ def apply_compact_label_wraps(root_widget: tk.Misc, compact: bool, wraplength_ca
                 changed += 1
     if capped:
         root_widget.update_idletasks()  # the slots are measured with every label at the cap
-    for widget, before in capped:
+    for label, before in capped:
         # A label narrower than its own text asks for is cut off. A blank or short one is only as wide as its text,
         # which says nothing about its slot.
-        slot = widget.winfo_width()
+        slot = label.winfo_width()
         target = wraplength_cap
-        if 1 < slot < min(widget.winfo_reqwidth(), wraplength_cap):
+        if 1 < slot < min(label.winfo_reqwidth(), wraplength_cap):
             target = max(slot, _MIN_COMPACT_WRAPLENGTH)
-            widget.configure(wraplength=target)
+            label.configure(wraplength=target)
         if before != target:
             changed += 1
     return changed
