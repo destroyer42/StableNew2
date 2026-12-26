@@ -11,6 +11,7 @@ from src.image_backends import comfy_qwen_edit as qwen
 from src.pipeline.njr_core_v26 import thaw_json
 from tests.gui_v2.test_vux7_driver_card import _choose_driver, _tab
 from tests.helpers.make_video_313 import make_image
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -32,7 +33,7 @@ def env(tk_root, tmp_path, monkeypatch):
 
 def test_without_a_setting_the_clip_is_queued_as_before(env) -> None:
     assert env.card.scene.winfo_manager() and not env.card.scene.active
-    env.tab._on_queue()
+    drive(env.tab).queue()
     env.runner.drain()
     assert env.stills == [] and len(env.service.submitted) == 1, env.tab.status_var.get()
 
@@ -43,7 +44,7 @@ def test_with_a_setting_the_still_is_queued_with_the_clip_the_form_shows(env, tm
     assert scene.name_var.get() == "place.png" and scene.note.winfo_manager()
     assert scene.note.cget("text") == " ".join(SCENE_LINES)
 
-    env.tab._on_queue()
+    drive(env.tab).queue()
     env.runner.drain()
 
     assert env.service.submitted == [], env.tab.status_var.get()
