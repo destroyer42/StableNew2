@@ -12,14 +12,15 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-
-import numpy as np
-from PIL import Image, ImageOps
+from typing import TYPE_CHECKING, Any
 
 from src.config.webui_root import resolve_webui_root
 from src.video.depth_map_resolver import local_depth_model_dir
 from src.video.frames_out import encode_frames_out
+
+if TYPE_CHECKING:  # numpy and Pillow load when a guide is made: the compiler imports this module
+    import numpy as np
+    from PIL import Image
 
 NEAR, FAR = 1.0, 2.0
 VERTICAL_FOV_DEGREES = 50.0
@@ -80,6 +81,8 @@ def depth_model_dir() -> Path | None:
 def estimate_disparity(picture: Image.Image, model_dir: Path | None = None) -> np.ndarray:
     """Relative inverse depth (larger is nearer), the picture's size.  CPU only."""
 
+    import numpy as np
+
     model_dir = model_dir or depth_model_dir()
     if model_dir is None:
         raise RuntimeError(missing_depth_message())
@@ -100,6 +103,8 @@ def estimate_disparity(picture: Image.Image, model_dir: Path | None = None) -> n
 def depth_from_disparity(disparity: np.ndarray) -> np.ndarray:
     """Depth between :data:`NEAR` and :data:`FAR` from a relative disparity (outliers clipped)."""
 
+    import numpy as np
+
     low, high = np.percentile(disparity, (1, 99))
     share = np.clip((disparity - low) / max(float(high - low), 1e-6), 0.0, 1.0)
     return 1.0 / (1.0 / FAR + share * (1.0 / NEAR - 1.0 / FAR))
@@ -107,6 +112,8 @@ def depth_from_disparity(disparity: np.ndarray) -> np.ndarray:
 
 def pivot_of(depth: np.ndarray) -> float:
     """The distance to what is in the middle of the picture."""
+
+    import numpy as np
 
     height, width = depth.shape
     return float(
@@ -126,6 +133,8 @@ def camera_path(
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """``(rotation, centre)`` of each frame for a dolly or a truck (rotation is camera to world)."""
 
+    import numpy as np
+
     axis, travel = {
         "dolly_in": (2, DOLLY),
         "dolly_out": (2, -DOLLY),
@@ -144,6 +153,8 @@ def render(
     colours: np.ndarray, depth: np.ndarray, rotation: np.ndarray, centre: np.ndarray
 ) -> np.ndarray:
     """The picture's points seen from a camera; nearer points cover farther ones, holes are black."""
+
+    import numpy as np
 
     height, width = depth.shape
     focal = height / (2.0 * np.tan(np.radians(VERTICAL_FOV_DEGREES) / 2.0))
@@ -184,6 +195,9 @@ def write_guide_frames(
 ) -> list[Path]:
     """``count`` PNG frames of the move in ``folder``; the first is the picture itself."""
 
+    import numpy as np
+    from PIL import Image
+
     colours = np.asarray(picture.convert("RGB"))
     depth = depth_from_disparity(estimate(picture))
     folder.mkdir(parents=True, exist_ok=True)
@@ -220,6 +234,8 @@ def make_guide_video(
     estimate: Callable[[Image.Image], np.ndarray] = estimate_disparity,
 ) -> Path:
     """The guide video of a job's frozen camera controls, at the clip's size and frame count."""
+
+    from PIL import Image, ImageOps
 
     move = chosen_move(controls)
     known = {item.move_id: item for item in MOVES}
