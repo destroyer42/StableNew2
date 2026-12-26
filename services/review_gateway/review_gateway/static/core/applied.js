@@ -17,6 +17,9 @@ const LABELS = {
   helpers: "Helper LoRAs",
   ltx_lora: "LTX LoRA",
   ltx_lora_strength: "LTX LoRA strength",
+  camera_move: "Camera move",
+  camera_distance: "How far",
+  camera_speed: "How fast",
 };
 const HELPER = /^helper_(\d+)(?:_(?:high|low))?$/;
 export const NO_FIELD = "this form has no such setting";

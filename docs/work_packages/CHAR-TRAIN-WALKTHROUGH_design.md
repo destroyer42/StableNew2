@@ -5,6 +5,8 @@ Status: open
 Design of 2026-12-22, written from `origin/main` `7b8ec7091`. Nothing here is built and no GPU run is authorized by it.
 It builds on [CHAR-TRAIN](CHAR-TRAIN_character_training_in_the_app.md) (record, step runs, six steps, packages 2A to 7) and
 does not replace it. CHAR-TRAIN says what each step stores and runs. This paper says how the owner is led through the steps.
+Amended 2026-12-26 by [CHAR-STILLS-EDIT-FIRST](CHAR-STILLS-EDIT-FIRST_design.md): stills come from the edit model first
+(steps 4, 5 and 8). Steps 1 to 5 are built since this was written (CTW-1 to -3, CHAR-TRAIN-3B).
 
 ## 0. Summary
 
@@ -115,9 +117,9 @@ Eight screens over the six stored steps. The stored step is in brackets.
 | Change wanted | Tool | Why |
 |---|---|---|
 | New outfit, setting or light, same face | Klein edit from an approved angle | Best rated at keeping the person |
-| New head angle or pose | Qwen edit; or SDXL + face reference + pose set | Turns the head; pose control |
-| Small change (expression, hair move, crop) | img2img at low denoise (0.3 to 0.45) | Keeps nearly everything |
-| Face too small in a body shot | Face pass on the result | Restores the face at distance |
+| New head angle or pose | Klein edit from the approved angle nearest to it; Qwen edit as the second try | No SDXL picture enters the set |
+| Small change (expression, crop) | Klein edit | The same route for every picture |
+| Face too small in a body shot | Three-quarter length instead of full length | A face pass without the LoRA pulls to the checkpoint's face |
 | Hands | Hand close-ups by Klein edit; reject wrong fingers | The LoRA learns wrong fingers too |
 
 - Jobs are queued in batches of 25, so rating stays short and a bad plan is seen early.
@@ -131,7 +133,7 @@ Eight screens over the six stored steps. The stored step is in brackets.
 - **App does:** sorts by face score, flags outliers ("scores far below your other keeps: look again"), counts keeps per
   group, and after each sitting says what is missing: "Need 6 more body shots and 4 more side views". **Make the missing
   ones** queues exactly those rows (back to step 4). Reject reasons steer the next batch: many "face off" in body shots ->
-  the next body rows get the face pass.
+  the next body rows are three-quarter length.
 - **Gate (the threshold):** 50 kept (40 train, 10 held out) and the mix within 5 points (`balance_problems`). Train early is
   allowed from 25 kept, with a warning. At the gate the app exports the set with captions and verifies it.
 - **Problems:** fewer than 30% kept after two batches -> "The reference may be the problem", with links to steps 2 and 3.
@@ -157,7 +159,8 @@ to 2.5% of the pixel range (LORA-ID-07, measured 23 Dec), so the clip trainer ta
 ### Step 8. Test, fix and use (`test_and_use`)
 
 - **App does:** renders a test grid: 4 checkpoints x 3 strengths (0.6, 0.8, 1.0) x 4 held-out prompts (close-up, body,
-  new outfit, new setting), plus one row without the LoRA. All ordinary queue jobs.
+  new outfit, new setting), plus one row without the LoRA. All ordinary queue jobs. Then the pick meets the edit model on
+  6 new prompts, blind (CHAR-STILLS-EDIT-FIRST section 5).
 - **Decide:** in To Rate, blind: pick the best column per prompt. Then one checklist: "What is still wrong?"
 - **Coach:** "Pick the one that is the same person and still follows the prompt. A LoRA that only repeats the training
   pictures is trained too far."
@@ -170,7 +173,7 @@ to 2.5% of the pixel range (LORA-ID-07, measured 23 Dec), so the clip trainer ta
 | Stiff, same pose, ignores the prompt | Trained too far | Earlier checkpoint; strength 0.6 to 0.7 |
 | Burned colours, harsh skin | Trained too far | Earlier checkpoint; else Gentle |
 | The same outfit or background keeps showing | Too little variety; captions miss it | Add 10 pictures with other outfits; lower strength |
-| Good close up, wrong at a distance | Face too small in body shots | Turn on "keep LoRA in the face pass"; add body shots made with the face pass |
+| Good close up, wrong at a distance | Face too small in body shots | Turn on "keep LoRA in the face pass"; add three-quarter length body shots |
 | Hands wrong | Wrong fingers in the set, or no hand pictures | Remove flagged pictures; add a hands group of 10 |
 | Body shape drifts | Too few body shots, vague build phrase | Add body shots; fix the build phrase |
 | Side view wrong | Too few side views | Add 8 side views |

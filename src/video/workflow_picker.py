@@ -100,6 +100,11 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
     # TIER_DEFAULT is what an unlisted experimental workflow gets: the only engine of its kind for a task (A14B
     # start and end image, LTX-CONTROL-1 owner decision 2026-11-28) is offered without Show experimental.  Listed
     # for its reason only.
+    "wan22_i2v_a14b_camera_v1": PickerTier(
+        TIER_DEFAULT,
+        "Experimental, not qualified in the app: the only engine with a chosen camera move (UNI3C-MORE-MOVES). "
+        "Never recommended or preselected.",
+    ),
     "ltx25_distilled_flf_v1": PickerTier(
         TIER_DEFAULT,
         "Experimental, not qualified: LTX-2.5 start and end image, silent. Never recommended or preselected. "
@@ -126,6 +131,7 @@ _SHORT_NAMES: Mapping[str, str] = {
     "wan22_i2v_a14b_4step_ck_v1": "A14B CK 480p",
     "wan22_i2v_a14b_svi": "A14B SVI",
     "wan22_i2v_a14b_flf_v1": "A14B start/end",
+    "wan22_i2v_a14b_camera_v1": "Camera move",
     "wan22_ti2v_5b_i2v_v1": "TI2V-5B",
     "wan22_ti2v_5b_i2v_720p_v1": "TI2V-5B 720p",
     "wan_animate2_drive_continue_i2v_v1": "Animate-2 (later parts)",

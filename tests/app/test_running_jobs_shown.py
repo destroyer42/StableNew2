@@ -115,7 +115,7 @@ def test_the_stage_line_belongs_to_its_own_job(env) -> None:
         )
     )
     first, second = body(env)["running_jobs"]
-    assert first["stage"].startswith("txt2img") and "stage" not in second
+    assert first["stage"].startswith("New image") and "stage" not in second
 
 
 def test_only_a_gateway_that_lists_the_feature_is_sent_the_list(env) -> None:

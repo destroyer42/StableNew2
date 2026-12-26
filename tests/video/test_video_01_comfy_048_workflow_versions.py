@@ -44,10 +44,11 @@ def _picks(specs):
     return {spec.workflow_id: spec.workflow_version for spec in latest_spec_per_workflow(specs)}
 
 
-def test_every_wan_workflow_but_the_single_version_pose_one_gets_a_new_version() -> None:
+def test_every_wan_workflow_but_the_single_version_ones_gets_a_new_version() -> None:
     wan = {i for i in REGISTRY.list_workflow_ids() if i.startswith(("wan22_", "wan_animate2_"))}
     assert sorted({i for i, _b, _v in COMFY_048_VERSIONS}) == sorted(
-        wan - {"wan22_fun_control_5b_pose_i2v_v1"}
+        # The camera engine (UNI3C-MORE-MOVES) was first registered later, so it has no earlier version to copy.
+        wan - {"wan22_fun_control_5b_pose_i2v_v1", "wan22_i2v_a14b_camera_v1"}
     )
 
 

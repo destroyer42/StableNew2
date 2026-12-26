@@ -402,17 +402,32 @@ def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
     return matches[0], ""
 
 
-def forge_spelling(record: Any, name: str) -> str | None:
-    """The file name Forge needs for ``name`` when only capitals, spaces or a folder differ; ``None`` when it is right.
+def _file_stems(records: Sequence[Any]) -> set[str]:
+    return {
+        location.path.stem
+        for record in records
+        for location in getattr(record, "locations", ()) or ()
+    }
 
-    Forge looks a LoRA up by its exact file name (or the name inside the file, which is not judged here).
+
+def _stems_like(stems: set[str], name: str) -> list[str]:
+    """The ``stems`` that ``name`` matches when capitals, outer spaces and a folder do not count."""
+
+    wanted = str(name).replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
+    return sorted(stem for stem in stems if stem.strip().lower() == wanted)
+
+
+def forge_spelling(record: Any, name: str) -> str | None:
+    """The file name Forge needs for ``name`` when only capitals, spaces or a folder differ.
+
+    ``None`` when it is right, and when two file names would fit: that is never guessed.
     """
 
-    stems = {location.path.stem for location in getattr(record, "locations", ()) or ()}
+    stems = _file_stems((record,))
     if name in stems:
         return None
-    wanted = str(name).replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
-    return next((stem for stem in sorted(stems) if stem.strip().lower() == wanted), None)
+    like = _stems_like(stems, name)
+    return like[0] if len(like) == 1 else None
 
 
 class RegistryLoraResolver:
@@ -460,10 +475,30 @@ class RegistryLoraResolver:
         result = registry.refresh(kinds={AssetKind.LORA})
         return find_lora_record(result.snapshot, name)
 
+    def _unclear_capitals(self, name: str) -> str:
+        """Why ``name`` cannot choose between installed file names that differ only in capitals ("" when it can)."""
+
+        registry = self._get_registry()
+        if registry.webui_root is None:
+            return ""
+        wanted = str(name).strip().lower().replace("\\", "/")
+        named = _lora_names(registry.cached_snapshot()).get(wanted, [])
+        stems = _file_stems([record for record, _ in prefer_present(named, lambda item: item[1])])
+        like = _stems_like(stems, name)
+        if len(like) < 2 or str(name).strip() in like:
+            return ""
+        listed = " and ".join(f"'{stem}'" for stem in like)
+        return (
+            f"'{str(name).strip()}' is unclear: the installed names {listed} differ only in capitals, "
+            "so rename one of the files"
+        )
+
     def decide(self, name: str) -> tuple[KleinLoraDecision, Any | None]:
         """The fit decision for ``name`` and the ``AssetRecord`` it was read from (None when unverified)."""
 
         record, reason = self.record_for(name)
+        if self._rule == ZIMAGE_TURBO_RULE and (unclear := self._unclear_capitals(name)):
+            return unavailable_decision(name, unclear), None
         if record is None:
             return unavailable_decision(name, reason), None
         if self._rule == ZIMAGE_TURBO_RULE and (spelled := forge_spelling(record, name)):

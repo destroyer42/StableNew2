@@ -8,19 +8,31 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.app.phone_control import model_next_tests as phone_next
+from src.assets.compatibility import CompatibilityStatus
 from src.generation_profiles.evidence_catalog import EvidenceCatalog
 from src.generation_profiles.identity import ModelIdentityResolver
 from src.gui.controllers.model_evidence_proposals import compile_qualification_state
 from src.gui.learning_state import LearningState
+from src.gui_v2.next_test_view import build_view
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_PROFILE_V1, KLEIN_COMFY_PROFILE_V3
 from src.image_backends.comfy_qwen_image_profile import LATEST_QWEN_IMAGE_20B_FP8_PROFILE
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
 from src.image_backends.exact_model_profile import validate_profile_njr
 from src.image_backends.flux_refused_policy import flux_refused_policy
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
+from src.image_backends.forge_klein_lora import (
+    KLEIN_4B_RULE,
+    classify_lora_fit,
+    unavailable_decision,
+)
 from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.image_backends.model_policy import policy_for_profile
-from src.learning.evidence_autopilot import EvidenceProposalPlanner, ProposalPlanningContext
+from src.learning.evidence_autopilot import (
+    EvidenceProposalPlanner,
+    ProposalPlanningContext,
+    model_baseline,
+)
 from src.learning.evidence_proposals import _same_model, evidence_gaps
 from src.learning.execution_controller import LearningExecutionController
 from src.learning.experiment_store import LearningExperimentStore
@@ -75,6 +87,57 @@ def _actions(context, experiments=()):
     return build_actions(
         ActionInputs(context.target, plan, tuple(experiments), {}, {}, (), None, "f" * 64)
     ).actions
+
+
+#: Made-up LoRA files and the base model each one says it was made for.
+MADE_UP_LORAS = {
+    "klein-style": "FLUX.2 Klein 4B",
+    "flux-style": "Flux.1 D",
+    "ideogram-style": "ideogram-ai/ideogram-4",
+    "q20-style": "Qwen-Image",
+    "xl-style": "SDXL 1.0",
+}
+
+
+class _Loras:
+    """Stands in for ``RegistryLoraResolver``: the profile's real rule over made-up files."""
+
+    def __init__(self, *_args, rule=KLEIN_4B_RULE, **_kwargs):
+        self.rule = rule
+
+    def for_rule(self, rule):
+        return _Loras(rule=rule)
+
+    def __call__(self, name):
+        if name not in MADE_UP_LORAS:
+            return unavailable_decision(name, "not found")
+        record = SimpleNamespace(
+            sha256="b" * 64,
+            embedded_metadata={},
+            locations=(SimpleNamespace(sidecar_metadata={"baseModel": MADE_UP_LORAS[name]}),),
+            compatibility=SimpleNamespace(status=CompatibilityStatus.UNKNOWN, family=None),
+        )
+        return classify_lora_fit(self.rule, name, record)
+
+
+@pytest.fixture(autouse=True)
+def installed(monkeypatch) -> list[str]:
+    """The installed LoRA names, none unless a test adds some; the real list on this machine is never read."""
+
+    names: list[str] = []
+    monkeypatch.setattr(
+        "src.learning.fixed_profile_proposals.installed_lora_names", lambda: tuple(names)
+    )
+    for module in (
+        "src.learning.fixed_profile_proposals",
+        "src.image_backends.forge_klein_lora",
+        "src.image_backends.comfy_qwen_image_lora",
+        "src.learning.model_policy_service",
+        "src.image_backends.exact_model_profile",
+        "src.pipeline.compile_evidence",
+    ):
+        monkeypatch.setattr(f"{module}.RegistryLoraResolver", _Loras, raising=False)
+    return names
 
 
 def _finished(proposal_id: str) -> ExperimentView:
@@ -197,8 +260,21 @@ def test_only_listed_values_open_a_restricted_control():
             capability.require("Steps", values)
 
 
-@pytest.mark.parametrize("kind", [IDEOGRAM, FLUX, QWEN20])
-def test_every_proposed_test_passes_admission_and_changes_nothing_else(kind, tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("kind", "lora"),
+    [
+        (IDEOGRAM, ""),
+        (FLUX, ""),
+        (QWEN20, ""),
+        (IDEOGRAM, "ideogram-style"),
+        (FLUX, "flux-style"),
+        (QWEN20, "q20-style"),
+    ],
+)
+def test_every_proposed_test_passes_admission_and_changes_nothing_else(
+    kind, lora, tmp_path, monkeypatch, installed
+):
+    installed.extend([lora] if lora else [])
     raw = _case(kind)
     context = planning_context_for(  # the entry the PC window and the phone call
         raw.target.identity.display_name,
@@ -223,10 +299,18 @@ def test_every_proposed_test_passes_admission_and_changes_nothing_else(kind, tmp
     )
     plan = EvidenceProposalPlanner().plan(context)
     batch = service.prepare(plan, tuple(p.proposal_id for p in plan.proposals), context, PROMPT)
-    assert len(batch.experiments) == len(TEST_SEEDS)
-    for seed, proposal, entry in zip(TEST_SEEDS, plan.proposals, batch.experiments, strict=True):
+    seeds = TEST_SEEDS * (2 if lora else 1)
+    assert len(batch.experiments) == len(seeds)
+    for seed, proposal, entry in zip(seeds, plan.proposals, batch.experiments, strict=True):
         records = entry.records
-        assert [r.config["txt2img"]["steps"] for r in records] == proposal.document["values"]
+        if proposal.document["variable"] == "steps":
+            assert [r.config["txt2img"]["steps"] for r in records] == proposal.document["values"]
+        else:
+            assert [r.config["prompt"].split("<lora:")[1] for r in records] == [
+                f"{lora}:0.5>",
+                f"{lora}:1.0>",
+            ]
+            assert len({r.config["txt2img"]["steps"] for r in records}) == 1
         assert {r.seed for r in records} == {seed}
         assert {r.images_per_prompt for r in records} == {1}
         for record in records:
@@ -241,3 +325,77 @@ def test_a_changed_profile_version_is_not_the_same_model():
     other = replace(target, exact_profile={**target.exact_profile, "version": 1})
     assert _same_model(target, target)
     assert not _same_model(target, other)
+
+
+def _report(context):
+    actions = build_actions(
+        ActionInputs(
+            context.target,
+            EvidenceProposalPlanner().plan(context),
+            (),
+            {},
+            {},
+            (),
+            None,
+            "f" * 64,
+        )
+    )
+    return SimpleNamespace(
+        display_name="m",
+        family="f",
+        identity_verified=True,
+        findings=(),
+        preference=SimpleNamespace(groups=(), excluded=()),
+        actions=actions,
+        problems=(),
+    )
+
+
+@pytest.mark.parametrize("profile", [KLEIN_COMFY_PROFILE_V3, KLEIN_COMFY_PROFILE_V1])
+def test_a_fixed_model_is_offered_a_lora_weight_test_only_when_it_takes_one(profile, installed):
+    installed.extend(["klein-style", "xl-style"])
+    context = _context(policy_for_profile(profile), "any.safetensors")
+    plan = EvidenceProposalPlanner().plan(context)
+    if profile is KLEIN_COMFY_PROFILE_V1:  # takes no LoRA: only the true reason
+        assert [p.runnable for p in plan.proposals] == [False]
+        return
+    documents = [p.document for p in plan.proposals]
+    assert [d["variable"] for d in documents] == ["lora_strength"] * len(TEST_SEEDS)
+    assert documents[0]["values"] == [
+        {"name": "klein-style", "weight": 0.5},
+        {"name": "klein-style", "weight": 1.0},
+    ]
+    before = model_baseline(context.baseline, context.target)["txt2img"]
+    for d in documents:
+        section = d["baseline"]["txt2img"]
+        for key in ("steps", "cfg_scale", "sampler_name", "scheduler"):
+            assert section.get(key) == before.get(key)
+
+
+def test_a_model_with_both_gets_a_steps_test_and_a_lora_weight_test(installed):
+    installed.append("q20-style")
+    actions = [a for a in _actions(_case(QWEN20)) if a.kind == "run_experiment"]
+    assert [a.purpose.split(" alternatives ")[0] for a in actions] == [
+        "Test steps",
+        "Test LoRA weight",
+    ]
+    assert "(q20-style at 0.5, q20-style at 1)" in actions[1].purpose
+
+
+@pytest.mark.parametrize(
+    ("profile", "words"),
+    [
+        (KLEIN_COMFY_PROFILE_V1, "only the seed and the prompt can change"),
+        (KLEIN_COMFY_PROFILE_V3, "none of the installed ones is known to fit it"),
+        (latest_zimage_profile(None), "Learning cannot compare LoRA weights on it"),
+    ],
+)
+def test_with_nothing_to_offer_the_pc_and_the_phone_give_the_same_reason(profile, words, installed):
+    installed.append("xl-style")
+    report = _report(_context(policy_for_profile(profile), "any.safetensors"))
+    reason = build_view(report).status
+    assert words in reason
+    sent = phone_next.shown(report)
+    assert sent["status"] == reason[:200]
+    assert [c["why"] for c in sent["cards"]] == [reason[:200]]
+    assert not any(c["ready"] for c in sent["cards"])

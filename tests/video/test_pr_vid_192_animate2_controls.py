@@ -360,6 +360,7 @@ def test_other_video_workflows_do_not_gain_animate2_controls() -> None:
             app_controller=SimpleNamespace()
         ).list_workflow_specs()
         if not record["workflow_id"].startswith("wan_animate2")
+        and record["workflow_id"] != "wan22_i2v_a14b_camera_v1"  # its own camera controls
     )
 
 

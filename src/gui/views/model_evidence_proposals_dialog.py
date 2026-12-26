@@ -8,6 +8,7 @@ from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from src.learning.evidence_autopilot import ProposalPlan, describe
+from src.learning.fixed_profile_proposals import variable_label
 
 
 def choose_prompt_context(
@@ -146,7 +147,7 @@ class ModelEvidenceProposalsDialog(tk.Toplevel):
                     else "Unchecked"
                     if proposal.runnable
                     else "Unavailable",
-                    doc["variable"],
+                    variable_label(doc["variable"]),
                     doc["expected_images"] or "—",
                     tier,
                 ),

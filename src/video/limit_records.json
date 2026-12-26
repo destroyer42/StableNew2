@@ -3399,6 +3399,64 @@
           }
         }
       ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_camera_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "requalify": "comfyui-0.48.2-2026-12-20",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_wan_a14b_camera.py",
+        "date": "2026-12-26",
+        "kind": "offline_only",
+        "note": "UNI3C-MORE-MOVES: research harness rating on two pictures, app path not run."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length as 1.0.0: 17 to 121 frames, advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "Inherited unchanged from the approved 1.0.0 graph; only 81 frames was run in the harness.",
+            "ref": "src/video/workflow_catalog_wan_a14b_camera.py"
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "V9",
+          "limit": "Two sizes, 480x832 and 832x480.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "Inherited unchanged from the approved 1.0.0 graph and its source preparation.",
+            "ref": "src/video/workflow_catalog_wan_a14b_camera.py"
+          }
+        },
+        {
+          "id": "C1",
+          "limit": "How far, as a multiple of the rated trial's travel: dolly in 1, dolly out 2.5, truck 0.65.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "Past these the head is cut off or a close-up person leaves the frame (two pictures, UNI3C-MORE-MOVES).",
+            "ref": "src/video/workflow_catalog_wan_a14b_camera.py"
+          }
+        }
+      ]
     }
   ]
 }

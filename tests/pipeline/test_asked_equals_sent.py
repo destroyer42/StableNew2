@@ -8,8 +8,10 @@ named; it asks for a line in ``CHANGES`` when nobody can guess another value for
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +21,9 @@ import pytest
 
 from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
 from src.conditioning.openpose import new_declaration
+from src.gui.stage_cards_v2.adetailer_stage_card_v2 import ADetailerStageCardV2
+from src.gui.stage_cards_v2.advanced_img2img_stage_card_v2 import AdvancedImg2ImgStageCardV2
+from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscaleStageCardV2
 from src.image_backends import (
     ImageBackendRegistry,
     exact_model_profile,
@@ -26,24 +31,41 @@ from src.image_backends import (
     forge_controlnet_units,
     forge_webui_backend,
 )
+from src.image_backends.comfy_klein_face_graphs import KLEIN_FACE_REDRAW
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.comfy_sdxl_assets import ResolvedModelFile
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
-from src.pipeline import prompt_pack_conditioning, prompt_pack_job_builder
+from src.pipeline import klein_face_pass, prompt_pack_conditioning, prompt_pack_job_builder
+from src.pipeline.executor import Pipeline
+from src.pipeline.face_pass_detector import Detection, load_specs
 from src.pipeline.global_prompt_policy import (
     GLOBAL_NEGATIVE_STAGE_FLAGS,
     GLOBAL_POSITIVE_STAGE_FLAG,
 )
 from src.pipeline.openpose_compile import OpenPoseCompiler
 from src.pipeline.pipeline_runner import PipelineRunner
+from src.pipeline.reprocess_builder import (
+    ImageEditSpec,
+    ReprocessJobBuilder,
+    ReprocessSourceItem,
+)
 from src.pipeline.run_plan import build_run_plan_from_njr
 from src.training.style_lora_manager import StyleLoRAManager
 from src.video.owned_comfy_nodes import load_owned_nodes
 from tests.conditioning.openpose_fixtures_210 import make_library, png_bytes
 from tests.golden.test_webui_requests_unchanged import requests_of
-from tests.helpers.asked_equals_sent import Leg, Outcome, changed_value, look, outcome, settings
+from tests.helpers.asked_equals_sent import (
+    Leg,
+    Outcome,
+    card_controls,
+    changed_value,
+    look,
+    outcome,
+    settings,
+)
+from tests.image_backends import test_comfy_face_pass as face
 from tests.image_backends import test_comfy_klein_profile as klein
 from tests.image_backends import test_comfy_sdxl_backend_381 as sdxl
 from tests.image_backends import test_comfy_sdxl_variation_seed as sdxl_variation
@@ -110,7 +132,9 @@ def _admitted(finish: Any) -> Any:
     return finalize
 
 
-def _forge(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+def _forge(
+    record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loads: list[Any] | None = None
+) -> list[Any]:
     loras = evidence({LORA: KleinLoraStatus.COMPATIBLE})
     monkeypatch.setattr(forge_webui_backend, "RegistryLoraResolver", lambda *_a, **_k: loras)
     monkeypatch.setattr(ForgeWebUIImageBackend, "_finalize_config", _admitted(FINALIZE))
@@ -119,16 +143,16 @@ def _forge(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list
     backend.validate_njr_intent(
         record, [job.stage_name for job in build_run_plan_from_njr(record).jobs]
     )
-    return requests_of(record.to_dict(), tmp_path, monkeypatch)
+    return requests_of(record.to_dict(), tmp_path, monkeypatch, loads)
 
 
-def _run(record: Any, tmp_path: Path, backend: Any, client: Any) -> list[Any]:
+def _run(record: Any, tmp_path: Path, backend: Any, client: Any, pipeline: Any = None) -> list[Any]:
     registry = ImageBackendRegistry()
     registry.register(backend)
     runner = PipelineRunner(
         Mock(), Mock(), runs_base_dir=str(tmp_path / "runs"), image_backend_registry=registry
     )
-    runner._pipeline = sdxl._NoWebUIPipeline()
+    runner._pipeline = pipeline or sdxl._NoWebUIPipeline()
     result = runner.run_njr(record)
     if not result.success:
         raise RuntimeError(result.error)
@@ -381,7 +405,55 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
 }
 
 #: (leg, setting) -> why it is lost today. A finding, not a permission: a repair makes the entry fail, and it goes.
-KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
+KNOWN_GAPS: Mapping[tuple[str, str], str] = {
+    **{
+        (leg, f"img2img.{name}"): why
+        for leg in ("sdxl-forge", "sdxl-comfyui")
+        for name, why in {
+            "model": "a pack job redraws with its own model, not the card's",
+            "clip_skip": "the request always says 2; no card saves it",
+            "seed": "the stage uses the job's seed; no card saves this one",
+            "hypernetwork": "not frozen for the stage; no card saves it",
+            "hypernetwork_strength": "not frozen for the stage; no card saves it",
+            "negative_adjust": "not frozen for the stage; no card saves it",
+            "prompt_adjust": "not read by any request; no card saves it",
+            "mask_mode": "the card saves it, no request reads it",
+        }.items()
+    },
+    ("sdxl-comfyui", "img2img.width"): "ComfyUI redraws at the picture's own size",
+    ("sdxl-comfyui", "img2img.height"): "ComfyUI redraws at the picture's own size",
+    **{
+        (leg, "pipeline.apply_global_negative_adetailer"): (
+            "the face pass never reads it: with no negative of its own it takes the job's, global words and all"
+        )
+        for leg in ("sdxl-forge", "sdxl-comfyui", "klein4b-comfyui")
+    },
+    **{
+        ("klein4b-comfyui", f"adetailer.{name}"): (
+            "Klein uses its own; only the switch's Help and the result record say so, not Preview"
+        )
+        for name in (
+            "adetailer_steps",
+            "adetailer_cfg",
+            "adetailer_sampler",
+            "adetailer_scheduler",
+            "adetailer_hands_steps",
+            "adetailer_hands_cfg",
+            "adetailer_hands_sampler",
+            "adetailer_hands_scheduler",
+        )
+    },
+}
+
+#: (leg, stage) the leg refuses as a whole -> words of the refusal that name the stage or what the leg does run.
+REFUSED_STAGES: Mapping[tuple[str, str], str] = {
+    ("sdxl-comfyui", "upscale"): "supports only txt2img, img2img and adetailer",
+    ("klein4b-forge", "adetailer"): "no ADetailer",
+    ("klein4b-forge", "img2img"): "'img2img'] is not supported",
+    ("klein4b-forge", "upscale"): "upscale or multi-reference",
+    ("klein4b-comfyui", "img2img"): "supports only txt2img",
+    ("klein4b-comfyui", "upscale"): "supports only txt2img",
+}
 
 KLEIN_BASE = {
     "txt2img.steps": KLEIN_PROFILE_V1.steps,
@@ -453,5 +525,343 @@ def test_the_unchanged_job_reaches_the_engine(
 def test_the_tables_name_only_settings_that_exist(tmp_path: Path) -> None:
     found = set(settings(tmp_path))
     assert not set(CHANGES) - found
+    for stage in STAGES:
+        found |= set(_stage_settings(stage, tmp_path))
+    assert not {path for path in STAGE_CHANGES if not path.startswith("pipeline.")} - found
     assert not {path for _leg, path in KNOWN_GAPS} - found
     assert {leg for leg, _path in KNOWN_GAPS} <= {leg.name for leg in LEGS}
+
+
+# --- Slice B: the face pass, picture to picture and upscaling --------------------------------------------------------
+
+
+class _PictureClient(face.Client):
+    """The face pass tests' fake ComfyUI, for a job that draws its own picture first."""
+
+    def __init__(self, size: tuple[int, int], info: Mapping[str, Any]) -> None:
+        super().__init__()
+        self.size = size
+        self.info.update(info)
+        self.uploaded: list[tuple[str, str]] = []
+
+    def upload_image(self, path: Any, *, expected_sha256: str | None = None) -> dict:
+        answer = super().upload_image(path, expected_sha256=expected_sha256)
+        # The saved files carry the job's own times, so a picture is compared by its pixels.
+        pixels = hashlib.sha256(self.pictures[Path(path).name].tobytes()).hexdigest()
+        self.uploaded.append((Path(path).name, pixels))
+        return answer
+
+    def sent(self, graphs: list[Any]) -> list[Any]:
+        text = json.dumps(graphs)
+        for name, pixels in self.uploaded:
+            text = text.replace(name, pixels)
+        return [*json.loads(text), *[pixels for _name, pixels in self.uploaded]]
+
+    def download_view(self, filename: str, destination: Any, **kw: Any) -> Path:
+        if "40" in self.payloads[-1]["prompt"]:
+            return super().download_view(filename, destination, **kw)
+        self.image_size = self.size
+        return super(face.Client, self).download_view(filename, destination, **kw)
+
+
+#: Three of each, of different sizes and sureness, so that every setting that sorts or drops them has an effect. The most
+#: sure of a kind is the smallest one.
+FACES_FOUND = face.THREE
+HANDS_FOUND = [
+    Detection((300.0, 560.0, 400.0, 660.0), 0.9),
+    Detection((500.0, 600.0, 630.0, 730.0), 0.7),
+    Detection((700.0, 550.0, 820.0, 660.0), 0.5),
+]
+
+
+def _detecting(backend: Any) -> list[Any]:
+    """The same faces and hands in every picture; returns what the backend asks its detectors."""
+
+    asked: list[Any] = []
+
+    def load(model: str) -> Any:
+        def detect(_rgb: Any, confidence: float) -> Any:
+            asked.append({"detector": model, "confidence": confidence})
+            return HANDS_FOUND if model.startswith("hand") else FACES_FOUND
+
+        return SimpleNamespace(spec=load_specs().get(model, load_specs()[face.FACE]), detect=detect)
+
+    backend._face_detector_loader = load
+    return asked
+
+
+def _comfy_sdxl_pictures(
+    record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch
+) -> list[Any]:
+    size = (record.config["width"], record.config["height"])
+    client = _PictureClient(size, sdxl_variation._client().info)
+    backend, _, manager, _ = sdxl.make_backend(tmp_path, Models(tmp_path), client)
+    manager.launched_owned_nodes = load_owned_nodes()
+    asked = _detecting(backend)
+    # What goes to the engine (graphs, uploaded pictures and masks) and to the app's own detectors.
+    graphs = _run(record, tmp_path, backend, client, Pipeline(Mock(), Mock()))
+    return [*client.sent(graphs), *asked]
+
+
+def _comfy_klein_pictures(
+    record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch
+) -> list[Any]:
+    size = (record.config["width"], record.config["height"])
+    nodes = {name for graph in KLEIN_FACE_REDRAW.values() for name in graph.required_node_classes}
+    info = {name: {"input": {"required": {}}} for name in nodes}
+    client = _PictureClient(size, {**info, **klein_variation._with_node(nag_info())})
+    client.stats = system_stats()
+    client.get_system_stats = lambda: system_stats()
+    backend, manager = klein.make_backend(tmp_path, client)
+    manager.launched_owned_nodes = load_owned_nodes()
+    asked = _detecting(backend)
+    graphs = _run(record, tmp_path, backend, client, Pipeline(Mock(), Mock()))
+    return [*client.sent(graphs), *asked]
+
+
+def _forge_pictures(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    loads: list[Any] = []
+    return [*_forge(record, tmp_path, monkeypatch, loads), *loads]
+
+
+#: The same legs, keeping also what a later stage hands the engine outside its requests.
+_PICTURES = {"sdxl-comfyui": _comfy_sdxl_pictures, "klein4b-comfyui": _comfy_klein_pictures}
+PICTURE_LEGS = {
+    leg.name: replace(leg, send=_PICTURES.get(leg.name, _forge_pictures)) for leg in LEGS
+}
+
+
+STAGES = ("adetailer", "img2img", "upscale")
+#: What makes the stage run, as the pack's stage card saves it.
+STAGE_BASE: Mapping[str, Mapping[str, Any]] = {
+    "adetailer": {
+        "pipeline.adetailer_enabled": True,
+        "adetailer.enabled": True,
+        "adetailer.adetailer_enabled": True,
+        "adetailer.enable_face_pass": True,
+        "adetailer.enable_hands_pass": True,
+        "adetailer.ad_hands_enabled": True,
+        "adetailer.adetailer_hands_sampler": "Euler a",
+    },
+    "img2img": {"pipeline.img2img_enabled": True},
+    "upscale": {"pipeline.upscale_enabled": True},
+}
+CARDS = {
+    "adetailer": ADetailerStageCardV2._raw_config,
+    "img2img": AdvancedImg2ImgStageCardV2.to_config_dict,
+    "upscale": AdvancedUpscaleStageCardV2.to_config_dict,
+}
+REDRAW = {"upscale.upscale_mode": "img2img"}  # the card greys these out in the other modes
+#: Another value for a card control (named by its first key) or for a setting only the configuration has.
+STAGE_CHANGES: Mapping[str, Change] = {
+    "adetailer.adetailer_checkpoint_model": Change("other.safetensors", words="checkpoint"),
+    "adetailer.adetailer_model": Change("face_yolov8s.pt", words="detector"),
+    "adetailer.adetailer_confidence": Change(0.5),
+    "adetailer.mask_blur": Change(9),
+    "adetailer.mask_merge_mode": Change("Merge"),
+    "adetailer.adetailer_steps": Change(33),
+    "adetailer.adetailer_cfg": Change(4.5),
+    "adetailer.adetailer_sampler": Change("Euler"),
+    "adetailer.adetailer_scheduler": Change("Karras"),
+    "adetailer.adetailer_denoise": Change(0.55),
+    "adetailer.adetailer_prompt": Change("a calm face"),
+    "adetailer.adetailer_negative_prompt": Change("blurry"),
+    "adetailer.ad_inpaint_only_masked": Change(False, words="whole picture"),
+    "adetailer.ad_inpaint_only_masked_padding": Change(48),
+    "adetailer.ad_use_inpaint_width_height": Change(True),
+    "adetailer.ad_inpaint_width": Change(768, {"adetailer.ad_use_inpaint_width_height": True}),
+    "adetailer.ad_inpaint_height": Change(768, {"adetailer.ad_use_inpaint_width_height": True}),
+    "adetailer.mask_filter_method": Change("Confidence", {"adetailer.mask_k_largest": 1}),
+    "adetailer.mask_k_largest": Change(1),
+    "adetailer.mask_min_ratio": Change(0.017),
+    "adetailer.mask_max_ratio": Change(0.02),
+    "adetailer.mask_dilate_erode": Change(9),
+    "adetailer.enable_face_pass": Change(False),
+    "adetailer.adetailer_hands_model": Change("hand_yolov8s.pt", words="detector"),
+    "adetailer.enable_hands_pass": Change(False),
+    "adetailer.adetailer_hands_confidence": Change(0.5),
+    "adetailer.ad_hands_mask_filter_method": Change("Confidence", {"adetailer.ad_hands_mask_k": 1}),
+    "adetailer.ad_hands_mask_k": Change(2),
+    "adetailer.ad_hands_mask_min_ratio": Change(0.01),
+    "adetailer.ad_hands_mask_max_ratio": Change(0.012),
+    "adetailer.ad_hands_dilate_erode": Change(9),
+    "adetailer.ad_hands_mask_blur": Change(9),
+    "adetailer.ad_hands_mask_merge_invert": Change("Merge"),
+    "adetailer.ad_hands_padding": Change(48),
+    "adetailer.ad_hands_inpaint_only_masked": Change(False, words="whole picture"),
+    "adetailer.ad_hands_use_inpaint_width_height": Change(True),
+    "adetailer.ad_hands_inpaint_width": Change(
+        768, {"adetailer.ad_hands_use_inpaint_width_height": True}
+    ),
+    "adetailer.ad_hands_inpaint_height": Change(
+        768, {"adetailer.ad_hands_use_inpaint_width_height": True}
+    ),
+    "adetailer.adetailer_hands_steps": Change(20),
+    "adetailer.adetailer_hands_cfg": Change(4.5),
+    "adetailer.adetailer_hands_denoise": Change(0.55),
+    "adetailer.adetailer_hands_sampler": Change("Euler"),
+    "adetailer.adetailer_hands_scheduler": Change("Karras"),
+    "adetailer.adetailer_hands_prompt": Change("a calm hand"),
+    "adetailer.adetailer_hands_negative_prompt": Change("six fingers"),
+    "img2img.model": Change("other.safetensors"),
+    "img2img.vae": Change(sdxl.VAE),
+    "img2img.sampler_name": Change("Heun", words="sampler"),
+    "img2img.steps": Change(22),
+    "img2img.cfg_scale": Change(4.5, words="cfg"),
+    "img2img.denoising_strength": Change(0.55),
+    "img2img.width": Change(768),
+    "img2img.height": Change(768),
+    "img2img.mask_mode": Change("inpaint"),
+    "img2img.scheduler": Change("Karras"),
+    "img2img.seed": Change(9),
+    "img2img.clip_skip": Change(1),
+    "img2img.hypernetwork": Change("some_hypernetwork"),
+    "img2img.hypernetwork_strength": Change(0.5, {"img2img.hypernetwork": "some_hypernetwork"}),
+    "img2img.negative_adjust": Change("fog"),
+    "img2img.prompt_adjust": Change("mist"),
+    "upscale.upscaler": Change("R-ESRGAN 4x+"),
+    "upscale.upscale_mode": Change("img2img"),
+    "upscale.steps": Change(33, REDRAW),
+    "upscale.denoising_strength": Change(0.55, REDRAW),
+    "upscale.upscaling_resize": Change(3.0),
+    "upscale.tile_size": Change(384),
+    "upscale.face_restore": Change(True),
+    "upscale.face_restore_method": Change("GFPGAN", {"upscale.face_restore": True}),
+    "upscale.sampler_name": Change("Heun", REDRAW),
+    "upscale.scheduler": Change("Karras", REDRAW),
+    # The job's negative already has the global words; the stage's switch shows only when text to picture's is off.
+    "pipeline.apply_global_negative_upscale": Change(
+        False, {**REDRAW, "pipeline.apply_global_negative_txt2img": False}
+    ),
+}
+
+
+def _stage_settings(stage: str, tmp_path: Path) -> dict[str, tuple[str, ...]]:
+    """Setting -> every key that holds it: the card's controls, then the settings only the configuration has."""
+
+    found = {
+        f"{stage}.{keys[0]}": tuple(f"{stage}.{key}" for key in keys)
+        for keys in card_controls(CARDS[stage])
+    }
+    held = {key for keys in found.values() for key in keys}
+    own = (f"{stage}.", f"pipeline.{stage}_enabled", f"pipeline.apply_global_negative_{stage}")
+    for path in settings(tmp_path):
+        if path.startswith(own) and path not in held:
+            found[path] = (path,)
+    return found
+
+
+@pytest.mark.parametrize("stage", STAGES)
+@pytest.mark.parametrize("name", list(PICTURE_LEGS))
+def test_every_stage_setting_is_sent_refused_or_named(
+    name: str, stage: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leg = PICTURE_LEGS[name]
+    stage_base = {**BASE, **leg.base, **STAGE_BASE[stage]}
+    if (name, stage) == ("klein4b-comfyui", "adetailer"):
+        stage_base[f"adetailer.{klein_face_pass.KEY}"] = True
+    plain = look(leg, {}, stage_base, tmp_path / "plain", monkeypatch)
+    refused = REFUSED_STAGES.get((name, stage))
+    if refused:
+        assert refused in plain.refusal, plain.refusal or "runs now; take it out of REFUSED_STAGES"
+        return
+    assert not plain.refusal and plain.requests
+    seen: dict[str, Any] = {}
+    faults: list[str] = []
+    for number, (path, keys) in enumerate(sorted(_stage_settings(stage, tmp_path).items())):
+        change = STAGE_CHANGES.get(path)
+        given = {**stage_base, **(change.given if change else {})}
+        if change is None:
+            change = Change(changed_value(given.get(path, settings(tmp_path).get(path))))
+        if change.value is None:
+            faults.append(f"{path}: new setting; say in STAGE_CHANGES what another value of it is")
+            continue
+        key = repr(sorted(given.items()))
+        if key not in seen:
+            seen[key] = look(leg, {}, given, tmp_path / f"base-{number}", monkeypatch)
+        changes = dict.fromkeys(keys, change.value)
+        changed = look(leg, changes, given, tmp_path / f"job-{number}", monkeypatch)
+        result = outcome(path, seen[key], changed, change.words)
+        gap = KNOWN_GAPS.get((name, path))
+        if result is Outcome.DROPPED and gap is None:
+            why = seen[key].refusal or changed.refusal or "not in the request, nothing said"
+            faults.append(f"{path}: dropped ({why})")
+        elif result is not Outcome.DROPPED and gap is not None:
+            faults.append(f"{path}: {result.value} now; take it out of KNOWN_GAPS")
+    assert not faults, f"{name} {stage}:\n" + "\n".join(faults)
+
+
+# --- Slice B: edits --------------------------------------------------------------------------------------------------
+
+#: Another value for each setting of a painted edit. The instruction edits (Klein, Qwen, Ideogram) run a fixed recipe.
+EDIT_CHANGES: Mapping[str, Any] = {
+    "mask_blur": 9,
+    "inpaint_full_res": False,
+    "inpaint_full_res_padding": 64,
+    "inpainting_fill": 2,
+    "inpainting_mask_invert": True,
+    "img2img.steps": 33,
+    "img2img.cfg_scale": 4.5,
+    "img2img.denoising_strength": 0.55,
+    "img2img.sampler_name": "Heun",
+    "img2img.scheduler": "Exponential",
+    "img2img.width": 768,
+    "img2img.height": 768,
+}
+
+
+def _painted_edit(tmp_path: Path, backend_id: str, changes: Mapping[str, Any]) -> Any:
+    """The job Review makes for one painted edit, with ``changes``."""
+
+    picture, mask = tmp_path / "picture.png", tmp_path / "mask.png"
+    for path in (picture, mask):
+        path.write_bytes(png_bytes(64, 64))
+    section = {"width": 512, "height": 512, "steps": 20, "denoising_strength": 0.4}
+    spec: dict[str, Any] = {"mask_image_path": str(mask)}
+    for name, value in changes.items():
+        if name.startswith("img2img."):
+            section[name.removeprefix("img2img.")] = value
+        else:
+            spec[name] = value
+    plan = ReprocessJobBuilder(
+        time_fn=lambda: 1.0, id_fn=lambda: "edit"
+    ).build_grouped_reprocess_jobs(
+        items=[
+            ReprocessSourceItem(
+                str(picture),
+                prompt="a red door",
+                model=sdxl.CKPT,
+                image_edit=ImageEditSpec(**spec),
+                engine_named=True,
+                config={"backend_options": {"image": {"backend_id": backend_id}}},
+            )
+        ],
+        stages=["img2img"],
+        fallback_config={"img2img": section},
+        output_dir=str(tmp_path / "output"),
+    )
+    (record,) = plan.jobs
+    return record
+
+
+def test_every_painted_edit_setting_is_listed() -> None:
+    own = {item.name for item in fields(ImageEditSpec)}
+    assert own - {"mask_image_path", "operation", "metadata"} <= set(EDIT_CHANGES)
+
+
+def test_every_painted_edit_setting_is_sent_on_forge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def send(folder: str, changes: Mapping[str, Any]) -> list[Any]:
+        (tmp_path / folder).mkdir()
+        record = _painted_edit(tmp_path / folder, FORGE, changes)
+        return requests_of(record.to_dict(), tmp_path / folder, monkeypatch)
+
+    plain = send("plain", {})
+    dropped = [name for name, value in EDIT_CHANGES.items() if send(name, {name: value}) == plain]
+    assert plain and not dropped
+
+
+def test_a_painted_edit_on_comfyui_is_refused_by_name(tmp_path: Path) -> None:
+    with pytest.raises(Exception, match="cannot do this on an existing picture: image to image"):
+        _painted_edit(tmp_path, COMFY, {})

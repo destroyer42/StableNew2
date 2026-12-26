@@ -51,6 +51,7 @@ dmypy.json
 
 # Output directories
 output/
+/nightly_check/
 stablenew-mac-staging/
 runs/
 temp/

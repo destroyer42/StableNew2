@@ -95,6 +95,11 @@ class WebUIFamilyImageBackend:
             config["sampler_name"] = request.sampler
         if request.scheduler:
             config["scheduler"] = request.scheduler
+        if request.stage_name == "img2img" and "txt2img" in request.stage_chain:
+            # The stage redraws the job's own picture: without a size of its own it keeps the job's.
+            for key, size in (("width", request.width), ("height", request.height)):
+                if size and not config.get(key):
+                    config[key] = size
         if request.steps is not None:
             config["steps"] = request.steps
         if request.cfg_scale is not None:

@@ -13,7 +13,7 @@ import hashlib
 import io
 import json
 from collections.abc import Iterator
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -72,9 +72,15 @@ def golden_picture_jobs() -> Iterator[tuple[str, dict[str, Any]]]:
 
 
 def requests_of(
-    job: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    job: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    loads: list[Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """The requests of one job's enabled image stages, in order."""
+    """The requests of one job's enabled image stages, in order.
+
+    ``loads`` collects what the engine is told to load beside them: model, VAE, modules and hypernetwork.
+    """
 
     njr = read_njr(copy.deepcopy(job))
     client = Mock()
@@ -116,6 +122,9 @@ def requests_of(
         "_ensure_runtime_admissible",
     ):
         monkeypatch.setattr(pipeline, name, Mock(return_value={"status": "healthy"}))
+    if loads is not None:
+        for name in ("_ensure_model_and_vae", "_ensure_hypernetwork"):
+            getattr(pipeline, name).side_effect = lambda *args, **_k: loads.append(list(args))
     monkeypatch.setattr(pipeline, "_assess_stage_pressure", Mock(return_value={}))
     monkeypatch.setattr(
         pipeline, "_load_image_base64", lambda *_a, **_k: base64.b64encode(PICTURE).decode("ascii")
@@ -134,12 +143,17 @@ def requests_of(
         sent.append({"stage": stage, "payload": copy.deepcopy(payload)})
         return {"images": [], "info": "{}"}
 
-    def upscaler(
-        *_args: Any, request: dict[str, Any], **_kwargs: Any
-    ) -> tuple[dict[str, Any], list[str]]:
-        return engine("upscale", request), []
+    def upscaler(*, image_base64: str, timeout: float, raise_on_error: bool, **request: Any) -> Any:
+        return engine("upscale", {**request, **tile})
 
-    monkeypatch.setattr("src.pipeline.stages.upscale.send_extras_upscale", upscaler)
+    @contextmanager
+    def tiled(size: int) -> Iterator[None]:
+        tile["upscaler_tile"] = size
+        yield None
+
+    tile: dict[str, int] = {}
+    client.upscale_image = upscaler
+    client.scoped_upscaler_tile = tiled
     monkeypatch.setattr(pipeline, "_generate_images", engine)
     monkeypatch.setattr(pipeline, "_generate_images_with_progress", engine)
     source = tmp_path / "source.png"
