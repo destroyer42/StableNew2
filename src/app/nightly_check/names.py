@@ -6,7 +6,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +29,8 @@ NAME_FIELDS: tuple[tuple[str, str], ...] = (
 AUTOMATIC = "Automatic (the first that fits)"
 #: The installed lists are read again after this long; reading them looks at the model folders.
 CHOICES_SECONDS = 300.0
+#: What a stored name reads as while the app's lists hide it; the name itself is not shown.
+HIDDEN = {"lora": "a hidden LoRA"}
 
 Choices = Callable[[], Sequence[tuple[str, str]]]
 
@@ -65,16 +67,30 @@ class NameRow:
 class NameBook:
     """The names file and what may be chosen for each of its settings."""
 
-    def __init__(self, folder: Path, choices: Mapping[str, Choices]) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        choices: Mapping[str, Choices],
+        *,
+        hidden: Mapping[str, Callable[[], Collection[str]]] | None = None,
+        view: Callable[[], str] = lambda: "",
+    ) -> None:
+        """``hidden``: installed names the lists do not show now; ``view`` changes when what they show does."""
+
         self.path = folder / FILE_NAME
         self._choices = choices
+        self._hidden = hidden or {}
+        self._view = view
+        self._shown_for = ""
         self._found: dict[str, tuple[tuple[str, str], ...]] = {}
         self._read_at: float | None = None
         self._lock = threading.Lock()
 
     def _installed(self) -> dict[str, tuple[tuple[str, str], ...]]:
         now = time.monotonic()
-        if self._read_at is not None and now - self._read_at < CHOICES_SECONDS:
+        view = self._view()
+        fresh = self._read_at is not None and now - self._read_at < CHOICES_SECONDS
+        if fresh and view == self._shown_for:
             return self._found
         found: dict[str, tuple[tuple[str, str], ...]] = {}
         complete = True
@@ -88,16 +104,35 @@ class NameBook:
             complete = complete and bool(found[key])
         # An empty list may only not be known yet (the model list at startup): ask again next time.
         self._found, self._read_at = found, now if complete else None
+        self._shown_for = view
         return found
 
     def rows(self) -> list[NameRow]:
         with self._lock:
             chosen = read_names(self.path.parent)
             installed = self._installed()
-        return [
-            NameRow(key, label, chosen.get(key, "").strip(), installed[key])
-            for key, label in NAME_FIELDS
-        ]
+            rows = []
+            for key, label in NAME_FIELDS:
+                value = chosen.get(key, "").strip()
+                offered = installed[key]
+                if (
+                    value
+                    and all(value != one for one, _ in offered)
+                    and self._is_hidden(key, value)
+                ):
+                    offered = (*offered, (value, HIDDEN[key]))
+                rows.append(NameRow(key, label, value, offered))
+        return rows
+
+    def _is_hidden(self, key: str, value: str) -> bool:
+        listed = self._hidden.get(key)
+        if listed is None:
+            return False
+        try:
+            return value in listed()
+        except (AttributeError, ImportError, KeyError, OSError, RuntimeError, ValueError):
+            logger.warning("The nightly check could not list %s", key, exc_info=True)
+            return True  # not knowing, do not show the name
 
     def set(self, key: str, value: str) -> None:
         """Keep ``value`` for ``key`` (empty: automatic); ``ValueError`` when it is not offered."""
@@ -105,9 +140,10 @@ class NameBook:
         with self._lock:
             if key not in dict(NAME_FIELDS):
                 raise ValueError("no such setting")
-            if value and all(value != offered for offered, _ in self._installed()[key]):
-                raise ValueError("it is not installed")
             names = read_names(self.path.parent)
+            kept = bool(value) and value == names.get(key, "").strip()
+            if value and not kept and all(value != one for one, _ in self._installed()[key]):
+                raise ValueError("it is not installed")
             if value:
                 names[key] = value
             else:

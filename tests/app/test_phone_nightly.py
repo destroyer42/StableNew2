@@ -11,6 +11,7 @@ from src.app.nightly_check.names import NAME_FIELDS, NameBook, read_names
 from src.app.nightly_check.service import NightlyCheck
 from src.app.phone_control import nightly
 from src.app.phone_control.plan import ControlContext
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from tests.app.test_phone_control_flow import ControlEnv
 from tests.helpers.review_gateway_fakes import validate_def
 
@@ -136,3 +137,36 @@ def test_the_built_check_offers_names(tmp_path, monkeypatch):
     app = SimpleNamespace(job_service=object())
     check = compose.build_nightly_check(app, folder=tmp_path / "check")
     assert check.names is not None and check.names.path.parent == tmp_path / "check"
+
+
+def test_klein_offers_only_the_comfyui_entry(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "src.review.archive.configured_output_root", lambda _manager: str(tmp_path / "out")
+    )
+    monkeypatch.setattr(
+        "src.generation_profiles.startup.available_model_names",
+        lambda _resources: {"flux-2-klein-4b-fp8.safetensors", KLEIN_COMFY_MODEL_NAME},
+    )
+    check = compose.build_nightly_check(
+        SimpleNamespace(job_service=object()), folder=tmp_path / "check"
+    )
+    assert check.names is not None
+    check.names._choices = {
+        key: (value if key == "klein_model" else lambda: [("m", "m")])
+        for key, value in check.names._choices.items()
+    }
+    klein = next(row for row in check.names.rows() if row.key == "klein_model")
+    assert [value for value, _ in klein.choices] == [KLEIN_COMFY_MODEL_NAME]
+
+
+def test_a_hidden_lora_is_not_named_or_called_missing(phone):
+    book = phone.check.names
+    book._hidden = {"lora": lambda: ["private one"]}
+    book.path.parent.mkdir(parents=True, exist_ok=True)
+    book.path.write_text('{"lora": "private one"}', encoding="utf-8")
+    body, _cut = nightly.body_of(phone.check)
+    validate_def(body, "section_body_nightly_check")
+    row = next(one for one in body["names"] if one["key"] == "lora")
+    assert row["missing"] == "" and "private one" not in str(body)
+    assert {"id": row["chosen"], "name": "a hidden LoRA"} in row["choices"]
+    book.set("lora", "private one")  # keeping what is stored is always fine

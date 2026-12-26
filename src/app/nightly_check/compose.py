@@ -69,16 +69,26 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
 
         return list(get_lora_scanner().scan_loras(read_only=True))
 
-    def shown_loras() -> list[tuple[str, str]]:
-        """The LoRAs the app's lists show now: SFW mode hides the rest."""
+    def view() -> str:
+        state = getattr(app, "app_state", None)
+        return str(getattr(state, "content_visibility_mode", None) or "nsfw")
+
+    def loras_by_sight(shown: bool) -> list[str]:
+        """The installed LoRAs the app's lists show now, or those SFW mode hides."""
 
         from src.gui_v2.lora_browser import visible_resource
         from src.utils.lora_scanner import get_lora_scanner
 
-        state = getattr(app, "app_state", None)
-        mode = str(getattr(state, "content_visibility_mode", None) or "nsfw")
+        mode = view()
         found = get_lora_scanner().scan_loras(read_only=True)
-        return [(name, name) for name, item in found.items() if visible_resource(item, mode)]
+        return [name for name, item in found.items() if visible_resource(item, mode) is shown]
+
+    def klein_choices() -> list[tuple[str, str]]:
+        """Only the ComfyUI entry: the job names that engine, and Forge's Klein refuses it."""
+
+        from src.image_backends.comfy_klein_profile import is_klein_comfy_model_name
+
+        return [(name, name) for name in models() or () if is_klein_comfy_model_name(name)]
 
     def helpers() -> list[tuple[str, str]]:
         from src.video import wan_helper_loras
@@ -136,12 +146,14 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
         {
             "sdxl_forge_model": model_choices,
             "sdxl_comfy_model": model_choices,
-            "klein_model": model_choices,
+            "klein_model": klein_choices,
             "zimage_model": model_choices,
-            "lora": shown_loras,
+            "lora": named(lambda: loras_by_sight(True)),
             "embedding": named(embeddings),
             "wan_helper": helpers,
         },
+        hidden={"lora": lambda: loras_by_sight(False)},
+        view=view,
     )
 
     return NightlyCheck(
