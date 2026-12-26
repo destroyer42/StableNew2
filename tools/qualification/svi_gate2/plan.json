@@ -1,0 +1,45 @@
+{
+ "schema": "stablenew.svi-gate2.v1",
+ "about": "VIDEO-05B. The four CONT-6 pictures, hand-offs, prompts, seeds and pass marks are read from CONT-6's frozen plan. The hard cases are a separate group and never count for gate 2.",
+ "handoff_window": 8,
+ "drop_first": {"today": 1, "svi_pro": 5},
+ "parent_tail_frames": 16,
+ "hard_cases": [
+  {
+   "case": "profile_turn",
+   "picture": "profile-turn-3.png",
+   "parent": {"seed": 7100, "prompt": "A man, 50 years old, stands still and breathes gently, blinking now and then, soft light."},
+   "hops": [
+    {"seed": 7101, "prompt": "A man, 50 years old, turns their head slowly into full profile, holds it, then turns back to face the camera and stands still."},
+    {"seed": 7102, "prompt": "A man, 50 years old, turns their whole body to the side, looks away, then turns back to the camera and stands still, face clear and well lit."}
+   ]
+  },
+  {
+   "case": "brief_occlusion",
+   "picture": "face-hidden-2.png",
+   "parent": {"seed": 7200, "prompt": "A man, 45 years old, stands still and breathes gently, blinking now and then, soft light."},
+   "hops": [
+    {"seed": 7201, "prompt": "A man, 45 years old, raises one hand in front of his face, hiding it for a moment, then lowers the hand and looks at the camera."},
+    {"seed": 7202, "prompt": "A man, 45 years old, bends down out of view of the face, then straightens up again and stands facing the camera, face clear and well lit."}
+   ]
+  },
+  {
+   "case": "walk_across",
+   "picture": "face-hidden-5.png",
+   "parent": {"seed": 7300, "prompt": "A man, 50 years old, stands still and breathes gently, blinking now and then, soft light."},
+   "hops": [
+    {"seed": 7301, "prompt": "A man, 50 years old, walks across the room from one side of the frame to the other, then stops and turns to the camera."},
+    {"seed": 7302, "prompt": "A man, 50 years old, walks back across the frame and stops in the middle, facing the camera, face clear and well lit."}
+   ]
+  },
+  {
+   "case": "wide_return",
+   "picture": "leave-and-return-3.png",
+   "parent": {"seed": 7400, "prompt": "A man, 45 years old, stands still on the street and breathes gently, soft light."},
+   "hops": [
+    {"seed": 7401, "prompt": "A man, 45 years old, walks far away down the street until small in a wide shot and stops there."},
+    {"seed": 7402, "prompt": "A man, 45 years old, turns round, walks back close to the camera and stops, seen from the waist up, face clear and well lit."}
+   ]
+  }
+ ]
+}
