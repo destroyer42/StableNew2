@@ -5,6 +5,7 @@
 import { section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
+import { dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton } from "../../core/flow.js";
 import { searchBox, showNames } from "../../core/lorapicker.js";
 import { route } from "../../core/router.js";
@@ -118,6 +119,8 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
 
   const read = () => ({ positive: tidy(positive.input.value), negative: tidy(negative.input.value), loras: picked.filter((lora) => lora.name) });
   const opened = JSON.stringify(read());
+  const draft = `recipe-extras:${recipe.id}@${held.revision}`;
+  const typed = keepText(draft, { positive: positive.input, negative: negative.input });
   const changed = () => JSON.stringify(read()) !== opened;
   const ask = (params, confirmText) => {
     problem.textContent = blocked();
@@ -137,7 +140,7 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
         };
         return [el("button", { type: "button", class: "grow", text: "Load theirs", onclick: load })];
       },
-      done: (result) => void redraw(place, result),
+      done: (result) => (dropDraft(draft), void redraw(place, result)),
     });
   };
   const send = () => {
@@ -169,6 +172,7 @@ export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {
       }),
       el("div", { class: "tools" }, [helped(favorite, "prompts.recipe.favorite")]),
       ...model.notes.map((text) => el("p", { class: "muted", text })),
+      typed.line,
       positive.node,
       model.takes_negative || held.negative ? negative.node : null,
       rows,

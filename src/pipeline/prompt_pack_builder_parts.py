@@ -27,6 +27,32 @@ _TXT2IMG_INACTIVE_HIRES_KEYS = (
 )
 
 
+_RECIPE_SETTINGS = ("steps", "cfg_scale", "sampler_name", "scheduler", "vae")
+
+
+def note_recipe_values(
+    asked: Mapping[str, Any],
+    kept: Mapping[str, Any],
+    changes: list[dict[str, Any]],
+    *,
+    composed: bool,
+) -> None:
+    """Note, for the Preview, every sampling value the model's fixed recipe replaced and the global positive words it left
+    out (``composed``: they are already part of the prompt)."""
+
+    before, after = asked.get("txt2img") or {}, kept.get("txt2img") or {}
+    for key in _RECIPE_SETTINGS:
+        value = before.get(key) or (before.get("sampler") if key == "sampler_name" else None)
+        if value in (None, "") or (key == "vae" and str(value).lower() in ("automatic", "none")):
+            continue
+        if key in after and value != after[key]:
+            changes.append({"setting": key, "from": value, "to": after[key]})
+    words = "global_positive_prompt"
+    switch = (asked.get("pipeline") or {}).get("apply_global_positive_txt2img")
+    if not composed and switch and asked.get(words) and kept.get(words) == "":
+        changes.append({"setting": "global_positive_left_out", "cleared": True})
+
+
 @dataclass
 class _PreparedPrompt:
     entry: PackJobEntry

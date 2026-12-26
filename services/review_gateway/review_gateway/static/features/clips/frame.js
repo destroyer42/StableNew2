@@ -4,11 +4,24 @@ import { applyReport, NO_FIELD } from "../../core/applied.js";
 import { bus } from "../../core/bus.js";
 import { settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { draftId, draftLine, keepDraft } from "../../core/drafts.js";
+import { draftId, draftLine, keepDraft, keepText } from "../../core/drafts.js";
 import { checkButton } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
+
+// The boxes of words of a form, by their labels: what is kept of it across a reload (core/drafts.js). The motion lines
+// of a batch are kept by features/clips/lines.js.
+function textBoxes(fields) {
+  const boxes = {};
+  for (const node of fields.filter(Boolean)) {
+    for (const box of node.querySelectorAll('textarea, input[type="text"], input:not([type])')) {
+      const name = box.getAttribute("aria-label");
+      if (name && !box.closest(".motion-lines")) boxes[name] ??= box;
+    }
+  }
+  return boxes;
+}
 
 // What a suggestion set and what this form could not take, in one line each.
 function suggestedLine({ filled, skipped }) {
@@ -56,6 +69,7 @@ export function frame(item, action, title, fields, read, fill = {}, hooks = {}) 
     if (!fields[0].isConnected) return bus.off("form:apply", applied);
     if (target !== action) return;
     touched();
+    queueMicrotask(() => typed?.save()); // words a recipe or a suggestion set, not typed
     if (asked) return refill(asked);
     suggestion = typeof from === "string" ? from : "";
     said.hidden = true;
@@ -83,6 +97,10 @@ export function frame(item, action, title, fields, read, fill = {}, hooks = {}) 
     said.hidden = !said.textContent;
   };
   bus.on("form:apply", applied);
+  // ``id``: the picture's or clip's own; a form about many is named by ``hooks.draft``.
+  const id = item ? draftId(item, action) : "";
+  const textId = id || hooks.draft;
+  const typed = textId ? keepText(textId, textBoxes(fields)) : null;
   const send = () => {
     error.textContent = "";
     const found = read();
@@ -99,7 +117,7 @@ export function frame(item, action, title, fields, read, fill = {}, hooks = {}) 
     const tools = slots.render("form.tools", { item, action, target: action, descriptors, read: values, ...context });
     sheet(
       el("h2", { text: title }),
-      reset ? draftLine(reset) : null,
+      reset ? draftLine(reset) : typed?.line,
       ...fields,
       tools.length ? el("div", { class: "form-tools" }, tools) : null,
       said,
@@ -114,7 +132,6 @@ export function frame(item, action, title, fields, read, fill = {}, hooks = {}) 
   // AWE-11: once something in the form was changed, the form itself is kept for this item (core/drafts.js): a tap
   // beside the sheet or Back does not cost it. ``again(reset)`` shows the same fields; "form:apply" is listened for
   // anew, because ``applied`` stops listening when it finds the sheet gone.
-  const id = item ? draftId(item, action) : "";
   const again = (reset) => {
     bus.off("form:apply", applied);
     bus.on("form:apply", applied);

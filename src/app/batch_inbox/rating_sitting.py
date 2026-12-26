@@ -187,6 +187,8 @@ class BatchRatingSittings:
                 folder,
                 on_purpose="not stated by the batch",
                 no_prompt="a finished batch keeps none with its pictures",
+                # The app makes this sitting by itself: nobody writes a pass rule or opens a pilot.
+                app_made=True,
             )
         except (RatingSpecError, OSError):
             logger.warning(

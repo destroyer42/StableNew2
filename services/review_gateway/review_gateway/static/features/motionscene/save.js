@@ -5,6 +5,7 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest } from "../../core/ask.js";
 import { refreshSection, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton, checkWithPc, goButton, queueForLater, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { NAME, offered } from "./model.js";
@@ -25,6 +26,7 @@ function nameSheet(item, typed = "", problem = "") {
   name.value = typed;
   const error = el("p", { class: "error", role: "alert", text: problem });
   name.addEventListener("input", () => (error.textContent = ""));
+  const kept = keepText(draftId(item, "motionscene"), { name }, { base: { name: "" } });
   const go = () => {
     const wanted = name.value.replace(/\s+/g, " ").trim();
     if (!wanted) return void (error.textContent = t("motionscene.name_needed"));
@@ -34,6 +36,7 @@ function nameSheet(item, typed = "", problem = "") {
     el("h2", { text: t("motionscene.save") }),
     stepLine(0, { outcome: t("flow.save") }),
     el("p", { class: "muted", text: t("motionscene.save_intro") }),
+    kept.line,
     el("label", { class: "motionscene-field" }, [el("span", { text: t("motionscene.name") }), name]),
     error,
     el("div", { class: "sheet-actions" }, [
@@ -52,10 +55,11 @@ function check(item, name) {
     probe: true,
     slow: t("motionscene.copying"),
     send: (step) => sendRequest({ ...request, params: step, idempotency_key: idempotencyKey() }),
-    later: () => queueForLater(request, params),
+    later: () => (dropDraft(draftId(item, "motionscene")), queueForLater(request, params)),
     back: () => nameSheet(item, name),
     refused: (answer) => nameSheet(item, name, t("motionscene.refused", { why: refusalText(answer) })),
     done: (summary, receipt) => {
+      dropDraft(draftId(item, "motionscene"));
       void refreshSection(NAME, 0);
       const use = () => {
         closeSheet();

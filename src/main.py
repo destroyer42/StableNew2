@@ -877,6 +877,11 @@ def main() -> None:
 
     start_batch_inbox(app_controller)
 
+    # NIGHTLY-REAL-RUN: six small real jobs on an empty queue, once a night and once per app version.
+    from src.app.nightly_check.compose import start_nightly_check
+
+    start_nightly_check(app_controller)
+
     # VIDEO-ADAPT-150I: the Mac pilot is off by default; off builds no connector and contacts nothing.
     from src.services.mac_pilot_desk import start_mac_pilot
 
@@ -901,6 +906,11 @@ def main() -> None:
     from src.app.asset_catch_up import start_asset_catch_up
 
     start_asset_catch_up(app_controller)
+
+    # CONTROL-USE-COUNT: which controls are used, by name only, kept on this PC.
+    from src.gui.control_use_hook import start_control_use
+
+    start_control_use(root)
 
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(

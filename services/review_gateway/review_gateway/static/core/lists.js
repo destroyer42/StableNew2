@@ -6,6 +6,7 @@ import { actionLabel, refreshSection, section } from "./catalog.js";
 import { closeSheet, el, toast } from "./dom.js";
 import { icon } from "./kit/icons.js";
 import { openSheet } from "./kit/sheet.js";
+import { draftLine, dropDraft, savedText, saveText } from "./drafts.js";
 import { LABELS, t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { readSetting, writeSetting } from "./settings.js";
@@ -257,13 +258,17 @@ export function noteLeavingAlbum(before, after) {
 
 // The chips for many items at once, then "Apply to N". ``apply({tags, members})`` gets the old tags for a PC without
 // lists, else the REVIEW-LANES members. ``warnings`` are texts shown before a Delete.
-export function decisionSheet({ verdict, media, count, max, warnings = [], title = "", apply }) {
+export function decisionSheet({ verdict, media, count, max, warnings = [], title = "", apply, draft = "" }) {
   const lists = reviewLists();
   const state = { verdict, reasons: [], note: "", lane: null, why: false, tags: [] };
+  let kept = Boolean(draft && savedText(draft));
+  if (kept) state.note = savedText(draft).note;
+  const startOver = () => ((state.note = ""), (kept = false), dropDraft(draft), draw());
+  const noted = () => draft && saveText(draft, state.note ? { note: state.note } : null);
   const draw = () => {
     const tags = TAGS.filter(([id]) => (verdict === "keep") === (id === "needs_fix")).map(([id, label]) => ({ id, label }));
     const chips = lists
-      ? choiceNodes(lists, media, state, { change: draw, cancel: draw })
+      ? choiceNodes(lists, media, state, { change: draw, cancel: draw, noted })
       : [chipGroup("chips.reason-tags", t("core.reason_tags"), tags, (id) => state.tags.includes(id), (id) => {
           state.tags = state.tags.includes(id) ? state.tags.filter((tag) => tag !== id) : [...state.tags, id];
           draw();
@@ -276,6 +281,7 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], title
       hook: "decide.apply",
       onclick: () => {
         closeSheet();
+        dropDraft(draft);
         apply({ tags: state.tags, members: lists ? membersFor(lists, state) : {} });
       },
     });
@@ -283,6 +289,7 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], title
     openSheet(
       { title: title || t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) },
       lists && verdict === "keep" ? el("p", { class: "muted", text: t("core.to_lane", { lane: laneText(lists, state.lane, media) }) }) : null,
+      kept && verdict === "delete" ? draftLine(startOver) : null,
       ...chips,
       ...warnings.map((text) => el("p", { text })),
       el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "decide.cancel" }), go]),
