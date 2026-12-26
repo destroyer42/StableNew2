@@ -91,6 +91,7 @@ from src.video.seedvr2_upscale import (
 from src.video.setting_block import SettingBlock
 from src.video.video_admission_contract import freeze_video_contract
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
+from src.video.video_form_fields import unknown_field_error
 from src.video.video_interpolation import (
     SMOOTH_SCOPE_NEW_SEGMENTS,
     normalize_interpolation_request,
@@ -415,6 +416,8 @@ class VideoWorkflowNjrBuilder:
             spec = self.spec_for(form_data)
         except Exception as exc:
             return False, str(exc)
+        if unknown := unknown_field_error(spec, form_data):
+            return False, unknown
 
         try:
             _normalize_camera_intent(form_data)
