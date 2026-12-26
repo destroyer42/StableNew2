@@ -11,11 +11,12 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from PIL import Image
 
-from src.pipeline.face_pass_regions import Box, Crop, CropBox, Region, Size, blur_mask, box_mask
+if TYPE_CHECKING:
+    from src.pipeline.face_pass_regions import Box, Crop, CropBox, Region, Size
 
 LABEL: Final = "eyes"
 SWITCH_LABEL: Final = "Repair eyes"
@@ -209,6 +210,9 @@ def cut_eyes(
     find: FindFaces,
 ) -> tuple[Region, Crop, dict[str, Any]]:
     """The redraw of one face's eyes, for ``run_passes``: its mask, the enlarged square, and what is recorded."""
+
+    # Here and not above: the settings are read where OpenCV must not be needed.
+    from src.pipeline.face_pass_regions import Crop, Region, blur_mask, box_mask
 
     first = eye_box(face)
     cut = square_cut(first, picture.size)
