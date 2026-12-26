@@ -145,7 +145,7 @@ class Screen:
         for path in inputs:
             shutil.copyfile(path, comfy_input / path.name)
         atomic_write_json(self.layout.graphs / f"{job.job_id}.json", graph, indent=1)
-        sampler = Sampler(None)
+        sampler = Sampler()
         started = time.monotonic()
         with sampler:
             reply = client.queue_prompt({"prompt": graph, "client_id": uuid.uuid4().hex})
