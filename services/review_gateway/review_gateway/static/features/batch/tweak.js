@@ -5,6 +5,7 @@
 
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { batchId, dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton, goButton, outcomeName, stepLine } from "../../core/flow.js";
 import { mediaUrl } from "../../core/media.js";
 import { allClips } from "../../core/select.js";
@@ -57,6 +58,8 @@ export function openTweakSheet(items, done, kept = {}) {
   const mode = el("select", { "aria-label": "How", "data-edit": "mode" }, MODES.map(([id, text]) => el("option", { value: id, text })));
   mode.value = kept.mode || "";
   const error = el("p", { class: "error", role: "alert" });
+  const draft = batchId("tweak", items);
+  const typed = keepText(draft, inputs, { base: Object.fromEntries(FIELDS.map(([key]) => [key, ""])) });
 
   const read = () => ({ ...Object.fromEntries(FIELDS.map(([key]) => [key, inputs[key].value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()])), mode: mode.value });
   const problem = (words) => {
@@ -76,7 +79,7 @@ export function openTweakSheet(items, done, kept = {}) {
       heading,
       entries: items.map((item) => ({ item, action: ACTION })),
       settings: () => settings,
-      finished: done,
+      finished: (...args) => (dropDraft(draft), done(...args)),
       back: () => openTweakSheet(items, done, words),
       deferrable: true,
       again: true,
@@ -88,6 +91,7 @@ export function openTweakSheet(items, done, kept = {}) {
   };
   sheet(
     el("h2", { text: heading(items.length) }),
+    typed.line,
     el("p", { class: "muted", text: "The PC applies these words to each picture's own prompt, so pictures with different prompts each keep theirs. Order: replace, remove, add." }),
     ...rows,
     el("label", { class: "prompt-field" }, [el("span", { text: "How" }), mode]),

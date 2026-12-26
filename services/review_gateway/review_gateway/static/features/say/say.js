@@ -7,6 +7,7 @@ import { aiState, askAi, keptAge, keptAsk, resumeAi, whyNot } from "../../core/a
 import { bus } from "../../core/bus.js";
 import { actionLabel, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { t } from "../../core/labels.js";
 import { laneOffered } from "../../core/lists.js";
 import { canQueue } from "../../core/session.js";
@@ -196,6 +197,7 @@ export function openSay(item) {
     if (error.textContent) return input.focus();
     unseen = true;
     void askAi(ask);
+    dropDraft(draftId(item, "say")); // what was asked is kept with the answer
   };
   sheet(
     el("h2", { text: t("say.title") }),
@@ -211,8 +213,10 @@ export function openSay(item) {
   );
   // What was last asked about this item: an answer not seen yet is drawn at once, a seen one waits behind one button.
   const last = keptAsk(ask);
+  if (last) input.value = last.words || "";
+  const typed = keepText(draftId(item, "say"), { words: input });
+  if (typed.line) input.closest("label").before(typed.line);
   if (!last) return input.focus();
-  input.value = last.words || "";
   const resume = () => {
     unseen = !last.result;
     resumeAi(ask, last);
