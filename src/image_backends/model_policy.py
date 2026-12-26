@@ -655,7 +655,11 @@ def compile_model_policy(config: dict[str, Any]) -> ModelPolicyResult:
 def _project_zimage_flat(payload: dict[str, Any]) -> dict[str, Any]:
     p = zimage_selected_profile(payload)
     assert p is not None  # the caller projects only a Z-Image selection
-    validate_zimage_config(payload, adetailer=True, upscale=True, profile=p)
+    from src.image_backends.comfy_zimage_pose import without_compiled_pose
+
+    # The compiler's own frozen pose unit is judged where the job's engine is known: the Comfy leg takes it, and every
+    # Forge check still refuses it.
+    validate_zimage_config(without_compiled_pose(payload), adetailer=True, upscale=True, profile=p)
     options = normalize_image_backend_options(
         payload.get("backend_options"), model_name=p.transformer.filename
     )

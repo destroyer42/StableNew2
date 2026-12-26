@@ -222,6 +222,19 @@ class OpenPoseBuild:
             },
         )
 
+    def freeze_pose_map(self, selection: Any, *, label: str) -> FrozenOpenPose:
+        """Verify and freeze one library map for a unit whose target was judged by the caller."""
+
+        try:
+            return freeze_selection(
+                selection,
+                library=library_root(self._compiler._resolved_webui_root()),
+                snapshot_root=self._compiler._snapshot_root,
+                image=self._image(selection.asset),
+            )
+        except ValueError as exc:
+            raise OpenPoseCompileError(f"{label}: {exc}") from exc
+
     def freeze_identity_reference(self, selection: Any, *, label: str) -> FrozenOpenPose:
         """Verify and freeze one identity unit's reference picture (read once per build, snapshot by digest).
 

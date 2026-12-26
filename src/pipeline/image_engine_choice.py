@@ -42,6 +42,7 @@ from src.image_backends.image_backend_types import (
     DIFFUSERS_IMAGE_BACKEND_ID,
     FORGE_IMAGE_BACKEND_ID,
     IMAGE_BACKEND_DEFAULT_AUTOMATIC,
+    IMAGE_BACKEND_DEFAULT_COMFYUI,
     IMAGE_BACKEND_DEFAULT_SETTING,
     configured_image_backend_id,
     configured_webui_image_backend_id,
@@ -112,6 +113,9 @@ PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset(
         ProvenFeature(FAMILY_SDXL, "txt2img", "seed_variation"),
         # Z-Image Turbo FP8: 12 rated pairs without a LoRA: 11 the same, ComfyUI better in 1.
         ProvenFeature(FAMILY_Z_IMAGE, "txt2img", BASE),
+        # ZIMAGE-CONTROL-LITE, rated 24 December: the lite pose guide at 1.0. Only one pose unit compiles for Z-Image,
+        # and Forge cannot run it at all.
+        ProvenFeature(FAMILY_Z_IMAGE, "txt2img", "controlnet"),
     }
 )
 
@@ -178,6 +182,18 @@ def image_engine_is_automatic() -> bool:
 
     setting = load_backend_settings().get(IMAGE_BACKEND_DEFAULT_SETTING)
     return normalize_image_backend_default(setting) == IMAGE_BACKEND_DEFAULT_AUTOMATIC
+
+
+def image_engine_allows_comfy() -> bool:
+    """Whether the saved engine setting lets a job land on ComfyUI ("Automatic" or ComfyUI itself)."""
+
+    from src.api.webui_runtime_identity import load_backend_settings
+
+    setting = load_backend_settings().get(IMAGE_BACKEND_DEFAULT_SETTING)
+    return normalize_image_backend_default(setting) in {
+        IMAGE_BACKEND_DEFAULT_AUTOMATIC,
+        IMAGE_BACKEND_DEFAULT_COMFYUI,
+    }
 
 
 def names_image_engine(backend_options: Any) -> bool:
@@ -311,12 +327,15 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     from src.image_backends.comfy_klein_graphs import require_klein_comfy_files
     from src.image_backends.comfy_klein_profile import frozen_klein_comfy_profile
     from src.image_backends.comfy_zimage_graphs import require_zimage_comfy_files
+    from src.image_backends.comfy_zimage_pose import frozen_pose_unit, require_pose_file
     from src.image_backends.comfy_zimage_profile import frozen_zimage_comfy_profile
 
     try:
         zimage = frozen_zimage_comfy_profile(record.workload.backend_options)
         if zimage is not None:
             require_zimage_comfy_files(zimage)
+            if frozen_pose_unit(thaw_json(record.workload.config)) is not None:
+                require_pose_file()
         klein = frozen_klein_comfy_profile(record.workload.backend_options)
         if klein is not None:
             require_klein_comfy_files(klein)

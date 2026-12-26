@@ -127,6 +127,7 @@ def test_the_shipped_list_holds_text_to_image_only(settings: dict) -> None:
         ProvenFeature("sdxl", "txt2img", "lora"),
         ProvenFeature("sdxl", "txt2img", "seed_variation"),
         ProvenFeature("z_image", "txt2img", BASE),
+        ProvenFeature("z_image", "txt2img", "controlnet"),  # the lite pose guide, one unit
     }
     plain = with_automatic_engine(job(), proven=PROVEN_ON_COMFYUI)
     assert engine(plain) == "comfyui"

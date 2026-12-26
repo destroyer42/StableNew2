@@ -182,6 +182,7 @@ def _require_fixed_recipe(
         validate_klein_comfy_njr,
     )
     from src.image_backends.comfy_zimage_graphs import require_zimage_comfy_files
+    from src.image_backends.comfy_zimage_pose import frozen_pose_unit, require_pose_file
     from src.image_backends.comfy_zimage_profile import (
         ZImageComfyProfile,
         ZImageComfyProfileError,
@@ -245,6 +246,8 @@ def _require_fixed_recipe(
         validate_zimage_comfy_config(profile, config, negative=negative, stages=stage_names)
         resolve_zimage_comfy_plan(profile, **request)
         require_zimage_comfy_files(profile)
+        if frozen_pose_unit(getattr(record, "config", None)) is not None:
+            require_pose_file()
     else:
         validate_ideogram46_config(profile, config, negative=negative)
         resolve_ideogram46_plan(profile, **request)

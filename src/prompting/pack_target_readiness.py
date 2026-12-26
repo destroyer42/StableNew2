@@ -23,6 +23,7 @@ from src.image_backends.comfy_klein_profile import (
     KleinComfyProfileError,
     check_klein_comfy_negative,
 )
+from src.image_backends.comfy_zimage_pose import pose_unit_problems
 from src.image_backends.comfy_zimage_profile import ZImageComfyProfile
 from src.image_backends.exact_model_profile import profile_prompt_refusal
 from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
@@ -37,6 +38,7 @@ from src.image_backends.openpose_capability import (
 )
 from src.image_backends.openpose_capability import (
     assess_openpose_target,
+    assess_zimage_pose_target,
 )
 from src.image_backends.operation_compatibility import (
     GEOMETRY_UNSUPPORTED,
@@ -347,7 +349,17 @@ def assess_pack_readiness(
         from src.conditioning.controlnet import parse_units
 
         declared = getattr(slot, "controlnet_units", None)
-        if units_enabled(declared):
+        if units_enabled(declared) and assess_zimage_pose_target(policy, backend_id):
+            try:
+                on = [unit for unit in parse_units(declared) if unit.settings.enabled]
+            except ValueError:
+                on = []
+            problems = [text for unit in on for text in pose_unit_problems(unit.settings)]
+            if len(on) != 1 or on[0].modality != "openpose":
+                problems.insert(0, "Z-Image takes exactly one Pose / Body Position unit")
+            if problems:
+                refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {'; '.join(problems)}")
+        elif units_enabled(declared):
             try:  # owner decision Q2: observed runs count per ControlNet modality
                 modalities = tuple(
                     unit.modality for unit in parse_units(declared) if unit.settings.enabled
