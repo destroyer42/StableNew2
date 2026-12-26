@@ -279,7 +279,7 @@ def test_an_unprepared_job_is_exactly_what_it_always_was(tmp_path):
     first = _submit(controller, service, source, _form(clip))
     second = _submit(controller, service, source, _form(clip))
     explicit_none = _submit(
-        controller, service, source, _form(clip, PREPARED_MOTION_SOURCE_FIELD=None)
+        controller, service, source, _form(clip, **{PREPARED_MOTION_SOURCE_FIELD: None})
     )
 
     config = first.config["video_workflow"]
