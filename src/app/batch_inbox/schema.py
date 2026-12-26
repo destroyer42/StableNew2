@@ -85,7 +85,7 @@ INTENT_KEYS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     INTENT_VIDEO_WORKFLOW: (("kind", "workflow", "version"), ("fields", "sources")),
     INTENT_IMAGE_RECIPE: (
         ("kind", "recipe", "revision", "prompt"),
-        ("negative_prompt", "seed", "width", "height", "source", *IMAGE_EDIT_KEYS),
+        ("negative_prompt", "seed", "face_pass", "width", "height", "source", *IMAGE_EDIT_KEYS),
     ),
 }
 #: The closed ``video_workflow`` form fields. Files are named only by ``sources`` and the ``*_path(s)`` fields, which
@@ -219,6 +219,7 @@ class ImageRecipeIntent:
     mask: MaskEdit | None = None
     outpaint: OutpaintEdit | None = None
     controlnet: ControlNetUnit | None = None
+    face_pass: bool = False
     kind: str = INTENT_IMAGE_RECIPE
 
 
