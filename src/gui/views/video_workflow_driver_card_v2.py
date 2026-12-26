@@ -54,6 +54,7 @@ from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunne
 from src.gui.views.video_workflow_driver_library_picker_v2 import DriverLibraryPicker
 from src.gui.views.video_workflow_motion_library_panel_v2 import subject_line
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
+from src.gui.views.video_workflow_scene_option_v2 import SceneOption
 from src.gui.views.video_workflow_whole_driver_option_v2 import WholeDriverOption
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
@@ -446,12 +447,22 @@ class DriverCard:
         self.whole_driver = WholeDriverOption(self.two_shot_slot, tab)
         self.whole_driver.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         self.whole_driver.grid_remove()
+        #: COMPOSE-SCENE-FORM: the optional setting picture, the start picture's person put there first.
+        self.scene = SceneOption(self.two_shot_slot, tab)
+        self.scene.grid(row=3, column=0, sticky="ew", pady=(6, 0))
 
         note = ttk.Label(section, textvariable=self.note_var, style="Muted.TLabel", justify="left")
         note.grid(row=2, column=0, sticky="ew")
         bind_wraplength(note)
         self.choices_frame.grid_remove()
         return section
+
+    def reset_options(self) -> None:
+        """One clip of this movement again: no second shot, not the whole movement, no pose cache, no setting."""
+
+        self.two_shot.reset()
+        self.whole_driver.reset()
+        self.scene.reset()
 
     def _on_choice(self) -> None:
         host = getattr(self._tab, "_driver_host", None)

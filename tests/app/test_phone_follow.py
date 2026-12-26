@@ -327,7 +327,11 @@ def test_the_section_is_gated_by_the_feature() -> None:
     sources = FollowHandler(PrepWorker()).section_sources(ControlContext())
 
     assert sources and all(isinstance(source, SectionSource) for source in sources)
-    assert {source.feature for source in sources} == {"follow_motion", "engine_info"}
+    assert {source.feature for source in sources} == {
+        "follow_motion",
+        "follow_setting",
+        "engine_info",
+    }
 
 
 def test_the_settings_are_scalars_the_phone_can_validate(isolated) -> None:

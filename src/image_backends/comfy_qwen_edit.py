@@ -5,7 +5,10 @@ it had when the item was made. It is also the job's only input picture. The file
 ones the owner scored against the Klein edit on 2026-12-24. The profile is reached only by its frozen reference: a selected
 model name never becomes an edit.
 
-The whole picture is made anew; the source steers it. There is no other LoRA, negative prompt, mask or second picture.
+The whole picture is made anew; the source steers it. There is no other LoRA, negative prompt or mask. One optional second
+picture is the *setting* (``qwen_edit_setting``): the edit then puts the person of the source into that place. It goes to the
+model as picture 1 and the source as picture 2, the order the owner's rated composed stills used; job, size and lineage
+remain the source's.
 """
 
 from __future__ import annotations
@@ -48,6 +51,8 @@ from src.image_backends.qwen_edit_graph import CORE_CLASSES, Graph, build_qwen_e
 
 QWEN_EDIT_METADATA_KEY = "qwen_single_reference_edit"
 QWEN_EDIT_SOURCE_KEY = "qwen_edit_source"
+#: The optional setting picture, frozen like the source.
+QWEN_EDIT_SETTING_KEY = "qwen_edit_setting"
 QWEN_EDIT_STAGES: tuple[str, ...] = tuple(EDIT_STAGE_CHAIN)
 QWEN_EDIT_DENOISE = 1.0
 #: The model works in 16-pixel patches (8 in the VAE, 2 in the model), so the result's sides are the source's floored to it.
@@ -58,7 +63,7 @@ EDIT_MAX_SIDE = 1536
 EDIT_MAX_PIXELS = 1536 * 1536 // 2
 #: Said wherever the edit is offered.
 EDIT_LIMITS_TEXT = f"sides from {EDIT_MIN_SIDE} to {EDIT_MAX_SIDE} pixels and at most {EDIT_MAX_PIXELS / 1e6:.2f} megapixels"
-_EDIT_KEYS = frozenset({QWEN_EDIT_SOURCE_KEY, "denoising_strength", "extra"})
+_EDIT_KEYS = frozenset({QWEN_EDIT_SOURCE_KEY, QWEN_EDIT_SETTING_KEY, "denoising_strength", "extra"})
 _MASK_KEYS = ("mask_image_path", "mask_path", "image_edit_inputs")
 
 
@@ -185,15 +190,19 @@ def build_edit_graph(
     height: int,
     seed: int,
     filename_prefix: str,
+    setting: str | None = None,
 ) -> Graph:
-    """The scored graph; only the instruction, picture, size, seed and output name are slots."""
+    """The scored graph; only the instruction, picture, size, seed and output name are slots.
+
+    A ``setting`` picture is given first and the person second, as in the composed stills the owner rated.
+    """
 
     return build_qwen_edit_graph(
         unet=profile.diffusion_model.filename,
         clip=profile.text_encoder.filename,
         vae=profile.vae.filename,
         lora=profile.step_lora.filename,
-        images=[image],
+        images=[setting, image] if setting else [image],
         prompt=prompt,
         seed=seed,
         width=width,
@@ -394,16 +403,52 @@ def freeze_edit_source(profile: QwenEditProfile, path: str | Path) -> KleinRefer
     return KleinReference(str(source), file_sha256(source), width, height)
 
 
-def verify_edit_source(source: KleinReference) -> None:
+def freeze_edit_setting(path: str | Path) -> KleinReference:
+    """The setting picture as it is now. Any size will do: the model scales it, and the result keeps the source's size."""
+
+    from PIL import Image, ImageOps
+
+    setting = Path(path)
+    if not setting.is_file():
+        raise QwenEditProfileError(f"The setting picture was not found: {setting.name}")
+    try:
+        with Image.open(setting) as image:
+            width, height = ImageOps.exif_transpose(image).size
+    except (OSError, ValueError, SyntaxError, struct.error, Image.DecompressionBombError) as exc:
+        raise QwenEditProfileError(f"The setting picture cannot be read: {setting.name}") from exc
+    return KleinReference(str(setting), file_sha256(setting), width, height)
+
+
+def verify_edit_source(source: KleinReference, *, label: str = "picture to edit") -> None:
     """The file must still be exactly the one the edit was made for."""
 
     path = Path(source.path)
     if not path.is_file():
-        raise QwenEditProfileError(f"The picture to edit is missing: {source.name}")
+        raise QwenEditProfileError(f"The {label} is missing: {source.name}")
     if file_sha256(path) != source.sha256:
         raise QwenEditProfileError(
-            f"The picture to edit changed after the edit was made, so nothing was edited: {source.name}"
+            f"The {label} changed after the edit was made, so nothing was edited: {source.name}"
         )
+
+
+def verify_edit_setting(setting: KleinReference | None) -> None:
+    if setting is not None:
+        verify_edit_source(setting, label="setting picture")
+
+
+def qwen_edit_setting(stage: Mapping[str, Any]) -> KleinReference | None:
+    """The frozen setting picture of an edit stage, or ``None`` for the usual edit of one picture. Reads no file."""
+
+    extra = stage.get("extra")
+    frozen = {**stage, **(extra if isinstance(extra, Mapping) else {})}.get(QWEN_EDIT_SETTING_KEY)
+    if frozen in (None, {}):
+        return None
+    frozen = frozen if isinstance(frozen, Mapping) else {}
+    path, sha256 = str(frozen.get("path") or ""), str(frozen.get("sha256") or "").lower()
+    width, height = frozen.get("width"), frozen.get("height")
+    if not path or len(sha256) != 64 or type(width) is not int or type(height) is not int:
+        raise QwenEditProfileError("The setting picture must be frozen with its file and SHA-256")
+    return KleinReference(path, sha256, width, height)
 
 
 def _path_key(path: Any) -> str:
@@ -500,6 +545,11 @@ def edit_source_from_njr(profile: QwenEditProfile, njr: Any) -> KleinReference:
     )
 
 
+def edit_setting_from_njr(njr: Any) -> KleinReference | None:
+    stages = [s for s in getattr(njr, "stage_chain", None) or () if getattr(s, "enabled", False)]
+    return qwen_edit_setting(stages[0].to_dict()) if stages else None
+
+
 def validate_qwen_edit_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     """Pure admission check of a persisted/replayed NJR (a no-op for every job without this frozen profile)."""
 
@@ -525,6 +575,7 @@ def validate_qwen_edit_njr(njr: Any, stage_names: list[str] | None = None) -> No
     if tuple(stages) != QWEN_EDIT_STAGES:
         raise QwenEditProfileError(f"{profile.display_name} only edits one existing picture")
     edit_source_from_njr(profile, njr)
+    edit_setting_from_njr(njr)
 
 
 @dataclass(frozen=True, slots=True)
@@ -554,7 +605,9 @@ def resolve_qwen_edit_plan(
     return QwenEditPlan(*edit_output_size(source.width, source.height), actual, requested)
 
 
-def qwen_edit_config(source: KleinReference) -> dict[str, Any]:
+def qwen_edit_config(
+    source: KleinReference, setting: KleinReference | None = None
+) -> dict[str, Any]:
     """The complete, frozen reprocess configuration of one edit."""
 
     profile = QWEN_EDIT_PROFILE
@@ -574,6 +627,7 @@ def qwen_edit_config(source: KleinReference) -> dict[str, Any]:
             **recipe,
             "denoising_strength": QWEN_EDIT_DENOISE,
             QWEN_EDIT_SOURCE_KEY: source.to_dict(),
+            **({QWEN_EDIT_SETTING_KEY: setting.to_dict()} if setting else {}),
         },
         "model_name": profile.model_name,
         "negative_prompt": "",
@@ -599,6 +653,6 @@ def qwen_edit_config(source: KleinReference) -> dict[str, Any]:
 def qwen_edit_policy_note(profile: QwenEditProfile) -> str:
     return (
         f"Qwen Image Edit 2511 edits one existing picture on StableNew's managed ComfyUI from an instruction in plain "
-        f"words ({profile.steps} steps); the picture has {EDIT_LIMITS_TEXT}. No other LoRA, negative prompt, mask or "
-        "second picture. Not yet qualified through StableNew on the GPU."
+        f"words ({profile.steps} steps); the picture has {EDIT_LIMITS_TEXT}. No other LoRA, negative prompt or mask; "
+        "a clip's setting picture is the only second picture. Not yet qualified through StableNew on the GPU."
     )

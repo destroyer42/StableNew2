@@ -149,6 +149,7 @@ class EngineSettingsDialog(ttk.Frame):
         self._output_dir_var = tk.StringVar()
         self._model_dir_var = tk.StringVar()
         self._off_pc_dir_var = tk.StringVar()
+        self._kept_off_pc_var = tk.BooleanVar()
         self._catalogue_source_var = tk.StringVar()
         self._frame_cleanup_var = tk.BooleanVar()
         self._content_visibility_mode_var = tk.StringVar(
@@ -180,6 +181,7 @@ class EngineSettingsDialog(ttk.Frame):
             "output_dir": self._output_dir_var,
             "model_dir": self._model_dir_var,
             "user_data_off_pc_dir": self._off_pc_dir_var,
+            "kept_output_off_pc_enabled": self._kept_off_pc_var,
             CATALOGUE_SOURCE_SETTING: self._catalogue_source_var,
             "video_frame_cleanup_enabled": self._frame_cleanup_var,
         }
@@ -288,11 +290,29 @@ class EngineSettingsDialog(ttk.Frame):
             wraplength=420,
             justify="left",
         ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        kept_copy = ttk.Checkbutton(
+            paths_frame,
+            text="Also copy the pictures and clips marked Keep or Favorite to the off-PC backup folder",
+            variable=self._kept_off_pc_var,
+        )
+        kept_copy.grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(
+            paths_frame,
+            text=(
+                "Off until you switch it on. Copies while no job runs, up to 300 GB, and only when at least 10 GB "
+                "stays free there for the other backups; otherwise it copies nothing and the app log says why. It "
+                "warns before that folder is full. A copied file stays there when you delete it here or take its "
+                "mark back."
+            ),
+            style="Muted.TLabel",
+            wraplength=420,
+            justify="left",
+        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self._add_label_entry(
-            paths_frame, "Model catalogue folder:", self._catalogue_source_var, row=6
+            paths_frame, "Model catalogue folder:", self._catalogue_source_var, row=8
         )
         ttk.Button(paths_frame, text="Browse…", command=self._choose_catalogue_source).grid(
-            row=6, column=2, padx=(4, 0)
+            row=8, column=2, padx=(4, 0)
         )
         ttk.Label(
             paths_frame,
@@ -303,7 +323,7 @@ class EngineSettingsDialog(ttk.Frame):
             style="Muted.TLabel",
             wraplength=420,
             justify="left",
-        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ).grid(row=9, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         ttk.Radiobutton(
             visibility_frame,

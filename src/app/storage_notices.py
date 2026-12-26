@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 _FAILING = {
     "missing": "the folder cannot be reached",
     "low_disk": "too little free space there",
+    "limit": "its size limit is reached",
     "failed": "copying failed",
     "no_backup": "no verified backup yet",
 }
@@ -30,6 +31,7 @@ class OffPcNotice:
 
     def __init__(self) -> None:
         self._failing: dict[str, str] = {}
+        self._filling_up = ""
 
     def note(self, part: str, status: str, *, source_damaged: bool = False) -> None:
         """Take one outcome in. Busy and cancelled say nothing new, so they leave the notice as it is.
@@ -39,6 +41,7 @@ class OffPcNotice:
 
         if status == "off":  # no folder is set: that is a choice, not a failure
             self._failing.clear()
+            self._filling_up = ""
         elif status in _FAILING:
             self._failing[part] = _FAILING[status]
         elif status in _WORKING and source_damaged:
@@ -47,11 +50,18 @@ class OffPcNotice:
             self._failing.pop(part, None)
         set_notice(self._text(), OFF_PC)
 
+    def note_room(self, filling_up: str) -> None:
+        """Warn that the off-PC folder is filling up, or stop warning when the text is empty."""
+
+        self._filling_up = filling_up
+        set_notice(self._text(), OFF_PC)
+
     def _text(self) -> str | None:
         if not self._failing:
-            return None
+            return self._filling_up or None
         parts = "; ".join(f"{part}: {why}" for part, why in self._failing.items())
-        return f"The off-PC copy is failing ({parts}). It is tried again by itself; the app log on the PC says more."
+        text = f"The off-PC copy is failing ({parts}). It is tried again by itself; the app log on the PC says more."
+        return f"{text} {self._filling_up}".rstrip()
 
 
 def check_output_drive(output_dir: str) -> tuple[str, str] | None:

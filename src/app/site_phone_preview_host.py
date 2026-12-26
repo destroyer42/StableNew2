@@ -42,6 +42,7 @@ from src.controller.review_batch_service import (
     prepare_review_batch,
     review_output_dir,
 )
+from src.controller.scene_clip_service import prepare_scene_still
 from src.pipeline import adetailer_character_lora, klein_face_pass
 from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
@@ -596,6 +597,14 @@ class PhonePreviewHost:
         """QWEN-EDIT-APP: Review's Qwen edit of exactly the image at ``path``, by ``instruction``."""
 
         preview = prepare_qwen_edit(self._app, path, instruction, metadata=metadata)
+        return self._one_edit(preview, path, digest)
+
+    def compile_gateway_scene_still(
+        self, path: Path, digest: str, setting: Path, request: Mapping[str, Any]
+    ) -> PhonePreviewInput:
+        """COMPOSE-SCENE-FORM: the still of the person at ``path`` in ``setting``, carrying its clip's ``request``."""
+
+        preview = prepare_scene_still(self._app, path, setting, request)
         return self._one_edit(preview, path, digest)
 
     def compile_gateway_klein_edit(

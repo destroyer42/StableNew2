@@ -12,8 +12,9 @@ import { ACTION, engine } from "./model.js";
 const LABEL = "Follow a movement";
 const AWAY = "Queue for later is your one tap for the experimental engine.";
 
-// ``item``: the start picture or clip; ``params``: {settings, variants?}; ``back()`` shows the screen again.
-export function askFollow(item, params, back) {
+// ``item``: the start picture or clip; ``params``: {settings, variants?}; ``back()`` shows the screen again; ``scene``: a
+// setting picture was chosen, so the one job admitted is the new picture and its clip follows by itself.
+export function askFollow(item, params, back, scene = false) {
   const request = { action: ACTION, library_id: item.library_id, sha256: item.sha256 };
   return checkWithPc({
     title: LABEL,
@@ -23,8 +24,9 @@ export function askFollow(item, params, back) {
     later: () => queueForLater(request, params),
     warn: () => [...(engine()?.warnings || []).map((title) => warningBlock({ title })), el("p", { class: "muted", text: AWAY })],
     back: () => back(),
-    refused: (answer) => refused(item, params, back, answer),
+    refused: (answer) => refused(item, params, back, answer, scene),
     done: (_, receipt) => {
+      if (scene) return { title: LABEL, text: "The new picture is admitted on the PC. Its clip is queued by itself when the picture is ready." };
       const jobs = (receipt.job_ids || []).length;
       return {
         title: LABEL,
@@ -34,7 +36,7 @@ export function askFollow(item, params, back) {
   });
 }
 
-function refused(item, params, back, answer) {
+function refused(item, params, back, answer, scene) {
   // A fit that cannot be done never runs unaligned unasked; the owner may ask for that (OD-M7).
   const unlined = answer.receipt?.result?.[ACTION]?.code === "fit_failed";
   sheet(
@@ -42,7 +44,7 @@ function refused(item, params, back, answer) {
     el("p", { class: "muted", text: followRefusal(answer) || `Not possible: ${refusalText(answer)}` }),
     el("div", { class: "sheet-actions" }, [
       backButton(() => back()),
-      unlined ? el("button", { type: "button", text: "Queue without lining up", onclick: () => askFollow(item, withoutFit(params), back) }) : null,
+      unlined ? el("button", { type: "button", text: "Queue without lining up", onclick: () => askFollow(item, withoutFit(params), back, scene) }) : null,
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
     ]),
   );
