@@ -11,6 +11,7 @@ import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
@@ -20,11 +21,13 @@ from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
 from src.conditioning.openpose import new_declaration
 from src.image_backends import (
     ImageBackendRegistry,
+    exact_model_profile,
     forge_controlnet,
     forge_controlnet_units,
     forge_webui_backend,
 )
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
+from src.image_backends.comfy_sdxl_assets import ResolvedModelFile
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
@@ -143,11 +146,20 @@ def _comfy_sdxl(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -
     return _run(record, tmp_path, backend, client)
 
 
-def _comfy_klein(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+def _comfy_klein(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     size = (record.config["width"], record.config["height"])
     info = klein_variation._with_node(nag_info())
+    lora = klein.write_lora(tmp_path / f"{LORA}.safetensors", klein.GOOD)
+    info["LoraLoaderModelOnly"] = {"input": {"required": {"lora_name": [[lora.name]]}}}
     client = klein.FakeComfyClient(info=info, stats=system_stats(), image_size=size)
     backend, manager = klein.make_backend(tmp_path, client)
+    backend._lora_resolver = klein.decide()
+    # The runner's own check of a LoRA typed in the text reads the saved list of the machine.
+    monkeypatch.setattr(
+        exact_model_profile, "RegistryLoraResolver", lambda *_a, **_k: klein.decide()
+    )
+    found = ResolvedModelFile("lora", LORA, lora.name, str(lora), "a" * 64)
+    backend._sdxl_assets = SimpleNamespace(resolve=lambda _kind, _name: found)
     manager.launched_owned_nodes = load_owned_nodes()
     return _run(record, tmp_path, backend, client)
 
