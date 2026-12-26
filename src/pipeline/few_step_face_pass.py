@@ -21,6 +21,14 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
+from src.pipeline.eye_repair import (
+    CFG_KEY,
+    DEFAULT_CFG,
+    DEFAULT_STEPS,
+    SAMPLER_KEY,
+    STEPS_KEY,
+    eye_repair_on,
+)
 from src.pipeline.sampling_lock import (
     _ADETAILER_FACE,
     _ADETAILER_HANDS,
@@ -38,7 +46,16 @@ FOLLOW_CONTRACT = "few_step_face_pass/1"
 FEW_STEP_MAX_STEPS = 12
 FEW_STEP_MAX_CFG = 2.5
 #: What the request builder sends when a pass states nothing (``stages/adetailer_request.py``): face, then hands.
-_REQUEST_DEFAULTS = {"": (14, 5.5), "hands_": (12, 5.0)}
+_REQUEST_DEFAULTS = {
+    "": (14, 5.5),
+    "hands_": (12, 5.0),
+    "eyes_": (DEFAULT_STEPS, DEFAULT_CFG),  # EYE-REPAIR-PASS, only when it is on
+}
+_ADETAILER_EYES = {
+    "sampler_name": (SAMPLER_KEY,),
+    "steps": (STEPS_KEY,),
+    "cfg_scale": (CFG_KEY,),
+}
 _FOLLOWED = ("steps", "cfg_scale", "sampler_name")
 
 
@@ -111,7 +128,11 @@ def follow_few_step_base(
     sources = (extra, _section(result, "adetailer"), result)
     overridden: list[dict[str, Any]] = []
     values: dict[str, Any] = {}
-    for prefix, names_by_setting in (("", _ADETAILER_FACE), ("hands_", _ADETAILER_HANDS)):
+    passes: list[tuple[str, Mapping[str, tuple[str, ...]]]]
+    passes = [("", _ADETAILER_FACE), ("hands_", _ADETAILER_HANDS)]
+    if eye_repair_on(extra):
+        passes.append(("eyes_", _ADETAILER_EYES))
+    for prefix, names_by_setting in passes:
         default_steps, default_cfg = _REQUEST_DEFAULTS[prefix]
         steps = _number(_stated(names_by_setting["steps"], sources))
         cfg = _number(_stated(names_by_setting["cfg_scale"], sources))

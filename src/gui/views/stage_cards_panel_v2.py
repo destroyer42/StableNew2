@@ -16,6 +16,7 @@ from src.gui.theme_v2 import SECONDARY_BUTTON_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import get_stage_card_min_width
 from src.gui.zone_map_v2 import get_pipeline_stage_order
 from src.prompting.pack_model_settings import (
+    EYE_REPAIR,
     KLEIN_FACE_PASS,
     hidden_stages,
     settings_fit,
@@ -297,10 +298,12 @@ class StageCardsPanel(ttk.Frame):
 
         adetailer = getattr(self, "adetailer_card", None)
         if adetailer is not None:
-            hidden = settings_fit(policy, ["face_lora", KLEIN_FACE_PASS]).hidden
+            hidden = settings_fit(policy, ["face_lora", KLEIN_FACE_PASS, EYE_REPAIR]).hidden
             adetailer.show_model_switches(
-                character_lora="face_lora" not in hidden, klein_face=KLEIN_FACE_PASS not in hidden
+                character_lora="face_lora" not in hidden,
+                klein_face=KLEIN_FACE_PASS not in hidden,
             )
+            adetailer.eyes.show(EYE_REPAIR not in hidden)
         txt2img = getattr(self, "txt2img_card", None)
         if txt2img is not None:  # the rule that hides the phone's hires model
             show_hires_rows(txt2img, not settings_fit(policy, ["hr_second_pass_model"]).hidden)

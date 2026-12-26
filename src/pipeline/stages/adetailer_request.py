@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from src.pipeline import adetailer_character_lora as face_lora
+from src.pipeline import eye_repair
 from src.refinement.prompt_patcher import apply_prompt_patch
 
 if TYPE_CHECKING:
@@ -54,11 +55,15 @@ class PassPrompts:
 
 @dataclass(frozen=True)
 class PassArguments:
-    """The extension's face and hand arguments; ``requested`` holds the passes that are switched on."""
+    """The extension's face and hand arguments; ``requested`` holds the passes that are switched on.
+
+    ``eyes`` is the eye repair, which only ComfyUI runs (empty when it is off).
+    """
 
     face: dict[str, Any]
     hands: dict[str, Any]
     requested: list[tuple[str, dict[str, Any]]]
+    eyes: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -324,7 +329,11 @@ def build_pass_arguments(
         for label, pass_args in (("face", face_args), ("hands", hand_args))
         if pass_args.get("ad_tab_enable")
     ]
-    return PassArguments(face=face_args, hands=hand_args, requested=requested_passes)
+    eyes: dict[str, Any] = {}
+    if eye_repair.eye_repair_on(prompts.config):
+        eyes = eye_repair.eye_arguments(prompts.config)
+        requested_passes.append((eye_repair.LABEL, eyes))
+    return PassArguments(face=face_args, hands=hand_args, requested=requested_passes, eyes=eyes)
 
 
 def build_payload(

@@ -56,10 +56,14 @@ function choices(item) {
   const use = section("use_picture")?.body
     ? [{ action: "use_picture", summary: t("create.item.use_picture"), reason: clip ? t("create.item.pictures_use") : "" }]
     : [];
+  const eyes = section("fix_eyes")?.body?.offered
+    ? [{ action: "fix_eyes", summary: t("create.item.fix_eyes"), reason: clip ? t("create.item.pictures_fix") : "" }]
+    : [];
   const move = clip ? "continue_clip" : "make_video";
   return [
     ...use,
     ...fixes,
+    ...eyes,
     { action: "prompt_edit", summary: t("create.item.prompt_edit"), reason: clip ? t("create.item.pictures_prompt") : "" },
     { action: move, summary: t(`create.item.${move}`), reason: "" },
     { ...again, title: t("create.item.again"), reason: again.offered ? "" : t("create.item.no_again") },
@@ -108,7 +112,7 @@ export async function showFromItem(view) {
   say(t("create.item.looking"));
   await loadScopes();
   if (!canQueue()) return say(t("create.needs_queue"));
-  const offers = ["engines", "replay", "lanes", "use_picture", "paint_part"].map((name) => refreshSection(name)); // what can run, and why not
+  const offers = ["engines", "replay", "lanes", "use_picture", "paint_part", "fix_eyes"].map((name) => refreshSection(name)); // what can run, and why not
   let page;
   try {
     [page] = await Promise.all([firstStartPage(KINDS), ...offers]);

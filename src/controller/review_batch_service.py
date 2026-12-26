@@ -27,6 +27,9 @@ from src.image_backends.operation_compatibility import (
     assess_njr,
 )
 from src.pipeline.adetailer_contract import classify_detector
+from src.pipeline.eye_repair import KEY as EYE_REPAIR_KEY
+from src.pipeline.eye_repair import eye_repair_on
+from src.pipeline.image_admission import eye_repair_refusal
 from src.pipeline.image_engine_choice import names_image_engine, picture_work_engine
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import with_pending_warnings
@@ -62,6 +65,8 @@ class AdetailerPasses:
 
     face: tuple[str, ...] = ()
     hands: tuple[str, ...] = ()
+    #: EYE-REPAIR-PASS: it has no detector to choose. Off here is off, also for a picture that was made with it.
+    eyes: bool = False
 
     def apply(self, recorded: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]:
         block = dict(recorded)
@@ -72,6 +77,8 @@ class AdetailerPasses:
             if usable:
                 current = chosen.get(key)
                 block[key] = current if current in usable else usable[0]
+        if self.eyes or eye_repair_on(chosen):
+            block[EYE_REPAIR_KEY] = self.eyes
         return block
 
 
@@ -254,7 +261,7 @@ def prepare_review_batch(
     if adetailer_passes is not None and (
         guided is not None
         or stages != ["adetailer"]
-        or not (adetailer_passes.face or adetailer_passes.hands)
+        or not (adetailer_passes.face or adetailer_passes.hands or adetailer_passes.eyes)
     ):
         raise ValueError("ADetailer passes need the ADetailer stage alone and at least one pass.")
     if model_override is not None and (guided is not None or not model_override.strip()):
@@ -373,6 +380,7 @@ def prepare_review_batch(
                         "enable_hands_pass": not face,
                         "ad_hands_enabled": not face,
                         ("adetailer_model" if face else "adetailer_hands_model"): guided.detector,
+                        EYE_REPAIR_KEY: False,  # one correction, whatever the picture or the card had on
                     }
                     if not face:
                         if prompt_delta:
@@ -454,6 +462,8 @@ def prepare_review_batch(
                     record, target_verdict(guided.action, target).warnings
                 )
             model = record.base_model
+            if refusal := eye_repair_refusal(record):
+                raise ValueError(refusal)
             assessment = assess_njr(record)
             if not assessment.ready:
                 raise OperationNotSupportedError(assessment)

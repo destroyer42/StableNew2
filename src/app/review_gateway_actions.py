@@ -140,12 +140,13 @@ _TITLES = {
     "branch_take": "Branch this take",
     "replay_job": "Run this again",
     "use_picture": "Use this picture",
+    "fix_eyes": "Repair eyes",
     "motion_scene": "Use a movement",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
 #: gateway holds the same list.
-REWORK_ACTIONS = frozenset(_PASSES) | {"another_model", "aspect_ratio"}
+REWORK_ACTIONS = frozenset(_PASSES) | {"fix_eyes", "another_model", "aspect_ratio"}
 
 
 @dataclass(frozen=True)

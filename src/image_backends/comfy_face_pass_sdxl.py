@@ -23,6 +23,7 @@ from src.image_backends.comfy_sdxl_mapping import (
     map_sampling,
     translate_prompt,
 )
+from src.pipeline.eye_repair import LABEL as EYES
 
 _SAME_SCHEDULER = "Use same scheduler"
 
@@ -126,6 +127,8 @@ def range_problems(args: Mapping[str, Any], checks: Sequence[tuple[str, str, flo
 class SdxlPassRules:
     cannot = "needs Forge"
     advice = "Choose Forge as the image engine for it."
+    #: EYE-REPAIR-PASS: the eye repair was rated with SDXL only; the other models' rules do not have this.
+    repairs_eyes = True
 
     def __init__(
         self,
@@ -302,7 +305,8 @@ class SdxlFacePass:
                 scheduler=plan.sampling.scheduler,
                 width=size[0],
                 height=size[1],
-                clip_skip=self._clip_skip,
+                # The eye repair's own words have no CLIP skip of the picture's to follow.
+                clip_skip=1 if plan.label == EYES else self._clip_skip,
                 filename_prefix=prefix,
                 input_image=crop,
                 start_step=plan.start_step,

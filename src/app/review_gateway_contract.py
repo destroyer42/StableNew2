@@ -27,6 +27,7 @@ ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "fix_eyes",
         "motion_scene",
         "use_picture",
     }
@@ -62,6 +63,7 @@ EXTENSION_ACTIONS = frozenset(
         "prompt_edit",
         "follow_motion",
         "replay_job",
+        "fix_eyes",
         "motion_scene",
         "use_picture",
     }
@@ -527,6 +529,7 @@ SECTION_NAME = re.compile(
     r"|clip_rated"
     r"|face_match"
     r"|face_models"
+    r"|fix_eyes"
     r"|follow_setting"
     r"|lora_labels"
     r"|model_pages"

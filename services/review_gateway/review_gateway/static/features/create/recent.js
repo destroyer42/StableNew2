@@ -29,6 +29,7 @@ const ACTIONS = new Set([
   "fix_face",
   "fix_hands",
   "fix_both",
+  "fix_eyes",
   "more_like_this",
   "another_model",
   "aspect_ratio",

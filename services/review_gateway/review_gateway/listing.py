@@ -28,7 +28,14 @@ from .rework_ends import ENDED
 PAGE_MAX = 500
 #: PHONE-FAST: actions that make one replacement of an image (the PC's ``REWORK_ACTIONS``). Once one is queued the
 #: original counts as reviewed until the owner compares the two.
-REWORK_ACTIONS = ("fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio")
+REWORK_ACTIONS = (
+    "fix_face",
+    "fix_hands",
+    "fix_both",
+    "fix_eyes",
+    "another_model",
+    "aspect_ratio",
+)
 #: An item's review section.
 SOURCE = "COALESCE(item.source, 'other')"
 #: Items with a queued rework: a confirm (or a one-step ``queue``, RG-160) the PC has not refused and the phone has

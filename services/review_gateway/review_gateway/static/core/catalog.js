@@ -43,7 +43,7 @@ export const WORDS = {
 };
 // PHONE-FAST: actions that replace the image (the gateway holds the same list). The original then counts as reviewed
 // until the result arrives and one of the two is kept.
-export const REWORK = new Set(["fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio"]);
+export const REWORK = new Set(["fix_face", "fix_hands", "fix_both", "fix_eyes", "another_model", "aspect_ratio"]);
 const SLICE_TWO = new Set([
   "another_model", "aspect_ratio", "prompt_tweak", "make_video", "continue_clip",
   "storyboard_from_image", "storyboard_from_clip", "branch_take",
@@ -96,6 +96,7 @@ const OTHER_LABELS = {
   follow_motion: "Follow a movement",
   replay_job: "Run again", // PHONE-RERUN
   use_picture: t("usepicture.title"),
+  fix_eyes: t("create.item.eyes_title"), // EYE-REPAIR-PASS
   motion_scene: t("motionscene.use"),
   motion_scene_save: t("motionscene.save"),
   file_upload: t("upload.title"),

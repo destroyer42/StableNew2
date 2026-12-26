@@ -31,19 +31,26 @@ from src.image_backends import (
     forge_controlnet_units,
     forge_webui_backend,
 )
+from src.image_backends.comfy_eye_enlarge import Upscaler
 from src.image_backends.comfy_klein_face_graphs import KLEIN_FACE_REDRAW
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
 from src.image_backends.comfy_sdxl_assets import ResolvedModelFile
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
-from src.pipeline import klein_face_pass, prompt_pack_conditioning, prompt_pack_job_builder
+from src.pipeline import (
+    eye_repair,
+    klein_face_pass,
+    prompt_pack_conditioning,
+    prompt_pack_job_builder,
+)
 from src.pipeline.executor import Pipeline
 from src.pipeline.face_pass_detector import Detection, load_specs
 from src.pipeline.global_prompt_policy import (
     GLOBAL_NEGATIVE_STAGE_FLAGS,
     GLOBAL_POSITIVE_STAGE_FLAG,
 )
+from src.pipeline.image_admission import eye_repair_refusal
 from src.pipeline.openpose_compile import OpenPoseCompiler
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import (
@@ -65,6 +72,7 @@ from tests.helpers.asked_equals_sent import (
     outcome,
     settings,
 )
+from tests.image_backends import test_comfy_eye_repair as eyes
 from tests.image_backends import test_comfy_face_pass as face
 from tests.image_backends import test_comfy_klein_profile as klein
 from tests.image_backends import test_comfy_sdxl_backend_381 as sdxl
@@ -558,8 +566,12 @@ class _PictureClient(face.Client):
         return [*json.loads(text), *[pixels for _name, pixels in self.uploaded]]
 
     def download_view(self, filename: str, destination: Any, **kw: Any) -> Path:
-        if "40" in self.payloads[-1]["prompt"]:
+        graph = self.payloads[-1]["prompt"]
+        if "40" in graph:
             return super().download_view(filename, destination, **kw)
+        if "ImageUpscaleWithModel" in {node["class_type"] for node in graph.values()}:
+            self.image_size = (1024, 1024)  # the eye repair's enlarged square
+            return super(face.Client, self).download_view(filename, destination, **kw)
         self.image_size = self.size
         return super(face.Client, self).download_view(filename, destination, **kw)
 
@@ -595,9 +607,12 @@ def _comfy_sdxl_pictures(
 ) -> list[Any]:
     size = (record.config["width"], record.config["height"])
     client = _PictureClient(size, sdxl_variation._client().info)
+    client.info.update(eyes.UPSCALE_NODES)
     backend, _, manager, _ = sdxl.make_backend(tmp_path, Models(tmp_path), client)
     manager.launched_owned_nodes = load_owned_nodes()
     asked = _detecting(backend)
+    backend._find_eyes = lambda _picture: [eyes.LEFT]
+    backend._find_eye_upscaler = lambda: Upscaler(eyes.UPSCALER, __file__)
     # What goes to the engine (graphs, uploaded pictures and masks) and to the app's own detectors.
     graphs = _run(record, tmp_path, backend, client, Pipeline(Mock(), Mock()))
     return [*client.sent(graphs), *asked]
@@ -620,6 +635,8 @@ def _comfy_klein_pictures(
 
 
 def _forge_pictures(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    if refusal := eye_repair_refusal(record):
+        raise ValueError(refusal)  # as the queue's own check does before Forge is asked
     loads: list[Any] = []
     return [*_forge(record, tmp_path, monkeypatch, loads), *loads]
 
@@ -651,9 +668,18 @@ CARDS = {
     "img2img": AdvancedImg2ImgStageCardV2.to_config_dict,
     "upscale": AdvancedUpscaleStageCardV2.to_config_dict,
 }
+#: EYE-REPAIR-PASS: the card saves these only when they are on or changed, so its code does not list them.
+EYES_ON = {f"adetailer.{eye_repair.KEY}": True}
+EYE_CHANGES: Mapping[str, Change] = {
+    f"adetailer.{eye_repair.KEY}": Change(True, words="repair eyes"),
+    f"adetailer.{eye_repair.STRENGTH_KEY}": Change(0.35, EYES_ON, "repair eyes"),
+    f"adetailer.{eye_repair.PROMPT_KEY}": Change("green eyes", EYES_ON, "repair eyes"),
+    f"adetailer.{eye_repair.NEGATIVE_KEY}": Change("red eyes", EYES_ON, "repair eyes"),
+}
 REDRAW = {"upscale.upscale_mode": "img2img"}  # the card greys these out in the other modes
 #: Another value for a card control (named by its first key) or for a setting only the configuration has.
 STAGE_CHANGES: Mapping[str, Change] = {
+    **EYE_CHANGES,
     "adetailer.adetailer_checkpoint_model": Change("other.safetensors", words="checkpoint"),
     "adetailer.adetailer_model": Change("face_yolov8s.pt", words="detector"),
     "adetailer.adetailer_confidence": Change(0.5),
@@ -743,6 +769,8 @@ def _stage_settings(stage: str, tmp_path: Path) -> dict[str, tuple[str, ...]]:
         f"{stage}.{keys[0]}": tuple(f"{stage}.{key}" for key in keys)
         for keys in card_controls(CARDS[stage])
     }
+    if stage == "adetailer":
+        found.update({path: (path,) for path in EYE_CHANGES})
     held = {key for keys in found.values() for key in keys}
     own = (f"{stage}.", f"pipeline.{stage}_enabled", f"pipeline.apply_global_negative_{stage}")
     for path in settings(tmp_path):

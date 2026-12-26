@@ -42,7 +42,14 @@ def publish(env, features):
 
 
 def test_rework_actions_are_the_ones_with_one_result_to_compare():
-    assert REWORK_ACTIONS == {"fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio"}
+    assert REWORK_ACTIONS == {
+        "fix_face",
+        "fix_hands",
+        "fix_both",
+        "fix_eyes",
+        "another_model",
+        "aspect_ratio",
+    }
 
 
 def test_a_rework_result_names_its_original_and_keeps_the_lineage(env):

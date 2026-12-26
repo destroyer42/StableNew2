@@ -26,7 +26,7 @@ TOOL_SLOTS = ("item.tools", "form.tools")
 
 #: Who contributes at each place. A new contributor is added here and in its own ``serves``.
 SERVING = {
-    "item.tools@rework": {"actions", "prompt", "replay", "usepicture", "say"},
+    "item.tools@rework": {"actions", "eyes", "prompt", "replay", "usepicture", "say"},
     "item.tools@clip": {"actions", "follow", "say"},
     "item.tools@continue": {"actions", "clips", "follow", "motionscene", "say"},
     "item.tools@again": {"clips", "say"},

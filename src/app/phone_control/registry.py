@@ -16,6 +16,7 @@ from src.app.phone_control import (
     clip_batch,
     clips,
     file_upload,
+    fix_eyes,
     follow,
     frame_still,
     item_settings,
@@ -80,6 +81,7 @@ ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
         "motion_scene": motion_scenes.HANDLER,  # MOTION-SCENE
         "replay_job": replay_job.HANDLER,  # PHONE-RERUN
         "use_picture": use_picture.HANDLER,  # PHONE-PICTURE-TOOLS
+        "fix_eyes": fix_eyes.HANDLER,  # EYE-REPAIR-PASS
         "storyboard_from_image": storyboards.HANDLER,  # PHONE-STORYBOARD
         "storyboard_from_clip": storyboards.HANDLER,
         "branch_take": storyboards.HANDLER,

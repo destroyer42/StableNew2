@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from typing import Any
 
+from src.pipeline import eye_repair
+
 UPSCALER_TILE_KEY = "upscaler_tile_size"
 FACE_RESTORER_KEY = "upscale_face_restorer"
 BATCH_REQUEST_KEY = "upscale_batch_request"
@@ -20,6 +22,13 @@ BATCH_UPCOMING_KEY = "upscale_batch_upcoming"
 BATCH_RESULTS_KEY = "upscale_batch_results"
 REDRAW_UPSCALER_KEY = "upscale_redraw_upscaler"
 HIRES_MODEL_KEY = "hr_second_pass_model"
+
+_EYE_CHOICES = (
+    eye_repair.KEY,
+    eye_repair.STRENGTH_KEY,
+    eye_repair.PROMPT_KEY,
+    eye_repair.NEGATIVE_KEY,
+)
 
 FACE_RESTORERS = ("CodeFormer", "GFPGAN")
 #: What the hires model list shows for "no other model"; saved configs may hold it as if it were a name.
@@ -34,7 +43,7 @@ def apply_card_choices(config: MutableMapping[str, Any], choices: Mapping[str, A
     """Lay one run's choices on a pack config, under the names the PC's stage cards save.
 
     ``choices`` go by ``upscale_mode``, ``upscaler``, ``UPSCALER_TILE_KEY``, ``FACE_RESTORER_KEY`` ("" switches it off)
-    and ``HIRES_MODEL_KEY`` ("" is the base model). What is not named stays as the config has it.
+    and ``HIRES_MODEL_KEY`` ("" is the base model), and the eye repair's by its own section keys. What is not named stays as the config has it.
     """
 
     if not choices:
@@ -52,6 +61,9 @@ def apply_card_choices(config: MutableMapping[str, Any], choices: Mapping[str, A
             upscale["face_restore_method"] = method
     if upscale:
         config["upscale"] = upscale
+    eyes = {key: choices[key] for key in _EYE_CHOICES if key in choices}
+    if eyes:
+        config["adetailer"] = {**(config.get("adetailer") or {}), **eyes}
     if HIRES_MODEL_KEY in choices:
         model = choices[HIRES_MODEL_KEY]
         txt2img = {**(config.get("txt2img") or {}), "hires_use_base_model": not model}

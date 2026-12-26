@@ -1,0 +1,45 @@
+{
+  "about": "EYE-REPAIR-PASS: repair only the eyes of a finished SDXL picture.",
+  "gateway_features": [
+    "fix_eyes"
+  ],
+  "actions": {
+    "fix_eyes": {
+      "media": "image",
+      "group": "extension",
+      "result": "control_result_fix_eyes"
+    }
+  },
+  "sections": {
+    "fix_eyes": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_result_fix_eyes": {
+      "description": "EYE-REPAIR-PASS: why a fix_eyes could not be prepared, as one plain sentence without a path.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_fix_eyes": {
+      "description": "EYE-REPAIR-PASS: said only by a PC that can repair the eyes of a finished picture. A phone offers Repair eyes only where this section exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offered"
+      ],
+      "properties": {
+        "offered": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

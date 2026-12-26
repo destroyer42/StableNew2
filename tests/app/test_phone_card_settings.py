@@ -193,7 +193,9 @@ def test_a_setting_without_its_stage_is_said_and_not_recorded(cards):
         == "Not used: Upscale tile size (Upscale is off); Hires model (Hires fix is off)."
     )
     assert any(line.startswith("Not used: Upscale tile size") for line in phone.lines)
-    assert not set(pack_stages.CARD_LABELS) & set(phone.resolved)
+    # The eye repair's switch is shown like the other switches; a value it does not use is not.
+    assert set(pack_stages.CARD_LABELS) & set(phone.resolved) == {"eye_repair"}
+    assert phone.resolved["eye_repair"]["value"] == "off"
 
 
 def test_a_model_without_a_second_pass_never_gets_a_hires_model(cards, monkeypatch):
@@ -210,8 +212,10 @@ def test_the_form_lists_by_name_and_presets_nothing(cards):
     [form] = run_pack.HANDLER.setting_sets(cards.context)
     found = {one["key"]: one for one in form["settings"] if one["key"] in pack_stages.CARD_LABELS}
 
-    assert list(found) == list(pack_stages.CARD_LABELS)
-    assert all("default" not in one and one["group"] == "advanced" for one in found.values())
+    assert set(found) == set(pack_stages.CARD_LABELS)
+    assert all("default" not in one for one in found.values())
+    # The eye repair's switch stands with the other switches.
+    assert [key for key, one in found.items() if one.get("group") != "advanced"] == ["eye_repair"]
     labels = {key: [one["label"] for one in item.get("choices", ())] for key, item in found.items()}
     assert labels["upscaler"] == ["4x-UltraSharp", "R-ESRGAN 4x+"]
     assert labels["upscale_face_restorer"] == ["Off", "CodeFormer", "GFPGAN"]

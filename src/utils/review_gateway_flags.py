@@ -79,6 +79,7 @@ DEVICE_GRANTS: Final = "device_grants"
 DEVICE_GRANT_QUEUE: Final = "device_grant_queue"
 FACE_MATCH: Final = "face_match"
 FACE_MODELS: Final = "face_models"
+FIX_EYES: Final = "fix_eyes"
 FOLLOW_SETTING: Final = "follow_setting"
 START_PICTURE: Final = "start_picture"
 CLIP_AGAIN_ENGINE: Final = "clip_again_engine"
@@ -191,6 +192,7 @@ ALL_FLAGS: Final = frozenset(
         DEVICE_GRANT_QUEUE,
         FACE_MATCH,
         FACE_MODELS,
+        FIX_EYES,
         FOLLOW_SETTING,
         START_PICTURE,
         CLIP_AGAIN_ENGINE,

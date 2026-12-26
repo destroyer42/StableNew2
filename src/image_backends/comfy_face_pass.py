@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from PIL import Image
@@ -21,6 +22,7 @@ from PIL import Image
 from src.image_backends.comfy_face_pass_sdxl import PassRules, SdxlPassRules
 from src.image_backends.comfy_sdxl_img2img import SdxlImg2ImgError, img2img_start_step
 from src.image_backends.comfy_sdxl_mapping import LoraRequest, SamplingMap
+from src.pipeline import eye_repair
 from src.pipeline.adetailer_localized import (
     LOCALIZED_ONLY,
     SCHEMA,
@@ -32,12 +34,12 @@ from src.pipeline.adetailer_localized import (
 )
 
 if TYPE_CHECKING:
-    from src.pipeline.face_pass_regions import Crop
+    from src.pipeline.face_pass_regions import Crop, Region
     from src.pipeline.stages.adetailer_request import PassArguments, PassPrompts
 
 COMPANION_VERSION = "comfy-facepass/1"
 _FILL_IN = "[PROMPT]"
-PASS_LABELS = {"face": "face pass", "hands": "hand pass"}
+PASS_LABELS = {"face": "face pass", "hands": "hand pass", eye_repair.LABEL: "eye repair"}
 _CORE_KEYS = frozenset(
     {
         *("ad_model", "ad_tab_enable", "ad_prompt", "ad_negative_prompt", "ad_confidence"),
@@ -96,6 +98,8 @@ def _setting_problems(args: Mapping[str, Any], rules: PassRules) -> list[str]:
     from src.pipeline.face_pass_detector import DetectorUnavailable, load_specs
 
     problems = list(schema_issues(args))
+    if args.get("ad_model") == eye_repair.DETECTOR:
+        return [*problems, *_eye_problems(args, rules)]
     try:
         if args.get("ad_model") not in load_specs():
             problems.append(f"detector {args.get('ad_model')!r} {rules.cannot}")
@@ -112,6 +116,15 @@ def _setting_problems(args: Mapping[str, Any], rules: PassRules) -> list[str]:
         if size:
             problems.append(size)
     problems.extend(rules.value_problems(args))
+    return problems
+
+
+def _eye_problems(args: Mapping[str, Any], rules: PassRules) -> list[str]:
+    if not getattr(rules, "repairs_eyes", False):
+        return [eye_repair.NOT_SDXL]
+    problems = list(rules.value_problems(args))
+    if any("<lora:" in str(args.get(f"ad_{part}prompt")).lower() for part in ("", "negative_")):
+        problems.append("its words take no LoRA")
     return problems
 
 
@@ -135,6 +148,8 @@ def plan_passes(
     if config.get("subseed_strength") or resized:
         # The variation node ignores the mask on a latent, so it would redraw the whole crop.
         problems.append("a variation seed cannot be combined with a mask; set the variation to 0")
+    general = bool(problems)
+    refused: list[str] = []
     plans: list[PassPlan] = []
     for label, args in passes.requested:
         where = PASS_LABELS.get(label, label)
@@ -154,6 +169,7 @@ def plan_passes(
         found.extend(text_problems)
         if found or values is None:
             problems.extend(f"{where}: {problem}" for problem in found)
+            refused.append(label)  # Forge has no eye repair, so it is no advice for that one
             continue
         plans.append(
             PassPlan(
@@ -174,7 +190,7 @@ def plan_passes(
         raise FacePassError(
             "The face and hand pass on the ComfyUI image backend cannot run this work: "
             + "; ".join(dict.fromkeys(problems))
-            + f". {rules.advice}"
+            + (f". {rules.advice}" if set(refused) - {eye_repair.LABEL} or general else ".")
         )
     return tuple(plans)
 
@@ -253,10 +269,15 @@ def validate_face_pass(
 
 
 def require_detector_files(settings: Mapping[str, Any]) -> None:
-    """The converted detector of every requested pass is on disk with its pinned SHA-256; refuses otherwise."""
+    """The detector of every requested pass, and the eye repair's upscaler, are on disk with their pinned SHA-256;
+    refuses otherwise."""
 
     from src.pipeline.face_pass_detector import DetectorUnavailable, load_specs, read_verified_model
 
+    if eye_repair.eye_repair_on(settings):
+        from src.image_backends.comfy_eye_enlarge import find_upscaler
+
+        find_upscaler()
     wanted = []
     if settings.get("enable_face_pass", True):
         wanted.append(settings.get("adetailer_model") or "face_yolov8n.pt")
@@ -350,6 +371,32 @@ def _boxes_record(detections: Sequence[Any], size: tuple[int, int], args: Mappin
     ]
 
 
+#: A picture so far -> the next redraw's region and crop, and what the record says about them.
+Cut = Callable[[Image.Image], "tuple[Region, Crop, dict[str, Any]]"]
+#: The same for the eyes of the face named ``face``.
+CutEyes = Callable[..., "tuple[Region, Crop, dict[str, Any]]"]
+
+
+def _region_cuts(
+    detections: Sequence[Any], size: tuple[int, int], args: Mapping[str, Any]
+) -> list[Cut]:
+    from src.pipeline.face_pass_regions import cut_crop, plan_regions
+
+    def cut(picture: Image.Image, region: Region) -> tuple[Region, Crop, dict[str, Any]]:
+        crop = cut_crop(
+            picture,
+            region,
+            blur=int(args.get("ad_mask_blur", 4)),
+            padding=int(args.get("ad_inpaint_only_masked_padding", 32)),
+        )
+        return region, crop, {}
+
+    regions = plan_regions(
+        [item.box for item in detections], [item.score for item in detections], size, args
+    )
+    return [partial(cut, region=region) for region in regions]
+
+
 def run_passes(
     original: Image.Image,
     plans: Sequence[PassPlan],
@@ -358,15 +405,17 @@ def run_passes(
     detect: Callable[[PassPlan, Image.Image], Sequence[Any]],
     redraw: Callable[[Redraw], tuple[Image.Image, dict[str, Any]]],
     check_cancelled: Callable[[str], None],
+    cut_eyes: CutEyes | None = None,
     latent_factor: int = 8,
     black_advice: str = "",
 ) -> PassRun:
     """Run each pass over its masks in turn; a later mask and a later pass work on the picture so far.
 
-    ``detect`` and ``redraw`` are the only outside calls. Any exception leaves the caller without a result.
+    ``detect``, ``cut_eyes`` (the eye repair's enlarged square) and ``redraw`` are the only outside calls. Any
+    exception leaves the caller without a result.
     """
 
-    from src.pipeline.face_pass_regions import cut_crop, paste_back, plan_regions
+    from src.pipeline.face_pass_regions import paste_back
 
     source = original.convert("RGB")
     current = source
@@ -376,21 +425,24 @@ def run_passes(
         args = plan.args
         check_cancelled(f"Cancelled before the {PASS_LABELS.get(plan.label, plan.label)} looked")
         detections = list(detect(plan, current))
-        regions = plan_regions(
-            [item.box for item in detections],
-            [item.score for item in detections],
-            current.size,
-            args,
-        )
+        eyes = plan.label == eye_repair.LABEL
+        cuts: list[Cut]
+        if eyes:
+            if cut_eyes is None:
+                raise FacePassError(eye_repair.NOT_COMFY)
+            boxes = eye_repair.faces_record(detections)
+            cuts = [partial(cut_eyes, face=face) for face in detections if face.refusal is None]
+        else:
+            boxes = _boxes_record(detections, current.size, args)
+            cuts = _region_cuts(detections, current.size, args)
+        regions: list[Region] = []
         masks: list[dict[str, Any]] = []
-        for index, region in enumerate(regions):
+        for index, cut in enumerate(cuts):
             check_cancelled(f"Cancelled before {plan.label} mask {index + 1}")
-            crop = cut_crop(
-                current,
-                region,
-                blur=int(args.get("ad_mask_blur", 4)),
-                padding=int(args.get("ad_inpaint_only_masked_padding", 32)),
-            )
+            region, crop, cut_record = cut(current)
+            regions.append(region)
+            if eyes:  # ComfyUI has just worked on the enlarged square
+                check_cancelled(f"Cancelled before {plan.label} mask {index + 1} was redrawn")
             job = Redraw(
                 plan, index, (seed + index) % 2**32, crop.image, latent_mask(crop, latent_factor)
             )
@@ -408,6 +460,7 @@ def run_passes(
                     "seed": job.seed,
                     "start_step": plan.start_step,
                     "steps_run": plan.steps - plan.start_step,
+                    **cut_record,
                     **report,
                 }
             )
@@ -423,7 +476,7 @@ def run_passes(
         records.append(
             {
                 "label": plan.label,
-                "boxes": _boxes_record(detections, current.size, args),
+                "boxes": boxes,
                 "steps": plan.steps,
                 "cfg_scale": plan.cfg,
                 "denoising_strength": plan.denoise,
@@ -432,6 +485,7 @@ def run_passes(
                 "approximations": list(plan.sampling.approximations),
                 "masks": masks,
                 **({"settings_not_used": dict(plan.not_used)} if plan.not_used else {}),
+                **({"note": eye_repair.result_note(boxes)} if eyes else {}),
             }
         )
     sampled = any(entry["mask_count"] for entry in reported)

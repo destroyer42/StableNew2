@@ -23,6 +23,7 @@ from src.image_backends.model_policy import (
     CONTROL_STEPS,
     CONTROL_VAE,
     FAMILY_IDEOGRAM4,
+    FAMILY_SDXL,
     STAGE_ADETAILER,
     STAGE_IMG2IMG,
     STAGE_UPSCALE,
@@ -57,6 +58,12 @@ FEATURES: Mapping[str, tuple[str, str | None]] = {
 }
 #: KLEIN-FACE-PASS: the off-by-default switch, shown for FLUX.2 Klein on ComfyUI only.
 KLEIN_FACE_PASS = "klein_face_pass"
+#: EYE-REPAIR-PASS: the eye repair's switch, strength and words, for SDXL only.
+EYE_REPAIR = "eye_repair"
+EYE_STRENGTH = "eye_strength"
+EYE_PROMPT = "eye_prompt"
+EYE_NEGATIVE = "eye_negative"
+EYE_KEYS = (EYE_REPAIR, EYE_STRENGTH, EYE_PROMPT, EYE_NEGATIVE)
 #: The variation seed's two rows, and the families whose engine starts from one seed only.
 _VARIATION_KEYS = ("subseed", "subseed_strength")
 _ONE_SEED_FAMILIES = (FAMILY_IDEOGRAM4,)
@@ -105,6 +112,9 @@ def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) 
                 fixed.append((key, value))
         elif key == KLEIN_FACE_PASS:
             if not klein:
+                hidden.append(key)
+        elif key in EYE_KEYS:
+            if policy.family != FAMILY_SDXL:
                 hidden.append(key)
         elif key in _VARIATION_KEYS:
             if policy.family in _ONE_SEED_FAMILIES:
@@ -177,6 +187,7 @@ def not_applied_text(labels: list[str]) -> str:
 
 __all__ = [
     "CONTROLS",
+    "EYE_KEYS",
     "FEATURES",
     "KLEIN_FACE_PASS",
     "STAGES",

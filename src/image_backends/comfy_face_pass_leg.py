@@ -12,11 +12,20 @@ import tempfile
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 
+from src.image_backends.comfy_eye_enlarge import (
+    Upscaler,
+    build_graph,
+    find_eyes,
+    find_upscaler,
+    graph_reference,
+    listed_name,
+)
 from src.image_backends.comfy_face_pass import (
     COMPANION_VERSION,
     FacePassError,
@@ -38,6 +47,7 @@ from src.image_backends.comfy_sdxl_img2img import (
     inspect_input_picture,
     upload_input_picture,
 )
+from src.pipeline import eye_repair
 from src.pipeline.adetailer_localized import (
     EXECUTION_MODE_KEY,
     LOCALIZED_ONLY,
@@ -69,12 +79,22 @@ class _RedrawSession:
         self._engine = engine
         self._folder = folder
         self._client: Any = None
+        self._upscaler: Upscaler | None = None
+        self._upscaler_name = ""
+        self._enlarged = 0
         self.claim: Any = None
         self.evidence: dict[str, Any] = {}
 
     @property
     def opened(self) -> bool:
         return self.claim is not None
+
+    def resolve_files(self) -> None:
+        """Find every file before ComfyUI is touched."""
+
+        self._engine.resolve_files(self._plans)
+        if any(plan.label == eye_repair.LABEL for plan in self._plans):
+            self._upscaler = self._backend._find_eye_upscaler()
 
     def _open(self) -> None:
         from src.image_backends import comfy_warm_reuse
@@ -94,9 +114,16 @@ class _RedrawSession:
             self._client,
             warm=warm,
             pid=backend._owned_running_pid(),
-            paths=engine.file_paths(),
+            paths=[*engine.file_paths(), *([self._upscaler.path] if self._upscaler else [])],
         )
         problems = engine.bind(info, self._plans)
+        if self._upscaler is not None:
+            self._upscaler_name, missing = listed_name(info, self._upscaler)
+            problems = [*problems, *missing]
+            self.evidence["eye_enlarge"] = {
+                "graph": graph_reference(),
+                "upscaler": self._upscaler_name,
+            }
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} face pass cannot run on this ComfyUI: "
@@ -118,7 +145,56 @@ class _RedrawSession:
             self._client, inspect_input_picture(path, picture.size), self._backend._temp_root
         )
 
+    def _prefix(self) -> str:
+        from src.image_backends.comfy_image_backend import _safe_component
+
+        job_part = _safe_component(self._request.job_id, "job")
+        return f"stablenew/{job_part}/{_safe_component(self._request.image_name, ADETAILER)}"
+
+    def enlarge(self, square: Image.Image) -> Image.Image:
+        """The square around a face at the redraw size, through the upscaler."""
+
+        if not self.opened:
+            self._open()
+        self._enlarged += 1
+        graph = build_graph(
+            image=self._upload(square, f"{eye_repair.LABEL}_{self._enlarged}_square.png"),
+            upscaler=self._upscaler_name,
+            prefix=self._prefix(),
+        )
+        size = (eye_repair.REDRAW_SIDE, eye_repair.REDRAW_SIDE)
+        what = f"the face of eye repair {self._enlarged}"
+        return self._run(graph, graph_reference(), size, what)[0]
+
     def redraw(self, job: Redraw) -> tuple[Image.Image, dict[str, Any]]:
+        if not self.opened:
+            self._open()
+        stem = f"{job.plan.label}_{job.index}"
+        graph = self._engine.build(
+            job.plan,
+            seed=job.seed,
+            size=job.image.size,
+            prefix=self._prefix(),
+            crop=self._upload(job.image, f"{stem}_crop.png"),
+            mask=self._upload(job.mask.convert("RGB"), f"{stem}_mask.png"),
+        )
+        redrawn, returned = self._run(
+            graph,
+            self._engine.graph_for(job.plan).reference(),
+            job.image.size,
+            f"{job.plan.label} mask {job.index + 1}",
+        )
+        return redrawn, {"prompt_id": returned, "submitted_graph_sha256": canonical_sha256(graph)}
+
+    def _run(
+        self,
+        graph: dict[str, dict[str, Any]],
+        reference: Mapping[str, Any],
+        size: tuple[int, int],
+        what: str,
+    ) -> tuple[Image.Image, str]:
+        """One prompt: its picture and its id."""
+
         from src.image_backends.comfy_image_backend import (
             ComfyImageExecutionError,
             _cancelled,
@@ -126,22 +202,9 @@ class _RedrawSession:
             _safe_component,
         )
 
-        if not self.opened:
-            self._open()
-        stem = f"{job.plan.label}_{job.index}"
-        job_part = _safe_component(self._request.job_id, "job")
-        name = _safe_component(self._request.image_name, ADETAILER)
-        graph = self._engine.build(
-            job.plan,
-            seed=job.seed,
-            size=job.image.size,
-            prefix=f"stablenew/{job_part}/{name}",
-            crop=self._upload(job.image, f"{stem}_crop.png"),
-            mask=self._upload(job.mask.convert("RGB"), f"{stem}_mask.png"),
-        )
         prompt_id = str(uuid.uuid4())
         if _cancelled(self._request.cancel_token):
-            _raise_cancelled(f"Cancelled before {job.plan.label} mask {job.index + 1} was queued")
+            _raise_cancelled(f"Cancelled before {what} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
         returned, entry = self._backend._run_prompt(
             self._pipeline,
@@ -150,11 +213,8 @@ class _RedrawSession:
             {
                 "prompt": graph,
                 "prompt_id": prompt_id,
-                "client_id": f"stablenew-{job_part}",
-                "extra_data": {
-                    "backend_id": self._backend.backend_id,
-                    **self._engine.graph_for(job.plan).reference(),
-                },
+                "client_id": f"stablenew-{_safe_component(self._request.job_id, 'job')}",
+                "extra_data": {"backend_id": self._backend.backend_id, **reference},
             },
             self._engine.profile,
         )
@@ -166,17 +226,19 @@ class _RedrawSession:
             raise ComfyImageExecutionError(
                 "unreadable_output", f"ComfyUI's redraw is unreadable: {exc}"
             ) from exc
-        if redrawn.size != job.image.size:
+        if redrawn.size != size:
             raise ComfyImageExecutionError(
                 "wrong_output_size",
                 f"ComfyUI returned a {redrawn.width}x{redrawn.height} redraw; "
-                f"{job.image.width}x{job.image.height} was requested",
+                f"{size[0]}x{size[1]} was requested",
             )
-        return redrawn, {"prompt_id": returned, "submitted_graph_sha256": canonical_sha256(graph)}
+        return redrawn, returned
 
 
 def _detector_calls(
-    load: Callable[[str], Any], used: dict[str, dict[str, Any]]
+    load: Callable[[str], Any],
+    used: dict[str, dict[str, Any]],
+    eyes: Callable[[Image.Image], Sequence[eye_repair.FaceEyes]],
 ) -> Callable[[PassPlan, Image.Image], Sequence[Any]]:
     """Detection for ``run_passes``; each detector is loaded once, and ``used`` gets its identity for the record."""
 
@@ -188,6 +250,9 @@ def _detector_calls(
 
     def detect(plan: PassPlan, picture: Image.Image) -> Sequence[Any]:
         name = str(plan.args["ad_model"])
+        if name == eye_repair.DETECTOR:
+            used[name] = {"model": "YuNet"}
+            return list(eyes(picture))
         if name not in loaded:
             loaded[name] = load(name)
             spec = loaded[name].spec
@@ -200,6 +265,16 @@ def _detector_calls(
         return list(found)
 
     return detect
+
+
+def _unchanged_reason(records: Sequence[Mapping[str, Any]]) -> str:
+    """Why the picture was kept as it is, for the passes that ran."""
+
+    reasons = [
+        entry["note"] if entry["label"] == eye_repair.LABEL else "no eligible face or hand mask"
+        for entry in records
+    ]
+    return "; ".join(dict.fromkeys(reasons))
 
 
 def _onnxruntime_version() -> str | None:
@@ -236,6 +311,16 @@ def _effectiveness(
         skipped_reason=skipped_reason,
     )
     for entry in records:
+        if entry["label"] == eye_repair.LABEL:
+            record["detection"][eye_repair.LABEL] = {
+                "detector": eye_repair.DETECTOR,
+                "requested": True,
+                "source": "stablenew_yunet",
+                "status": "observed",
+                "count": len(entry["boxes"]),
+                "reason": entry["note"] or None,
+            }
+            continue
         record["detection"][entry["label"]].update(
             source="stablenew_face_pass_yolo",
             status="observed",
@@ -250,6 +335,8 @@ class FacePassLegMixin:
 
     #: Tests replace this with a loader that needs no detector files.
     _face_detector_loader: Callable[[str], Any] | None = None
+    _find_eyes: Callable[[Image.Image], Sequence[eye_repair.FaceEyes]] = staticmethod(find_eyes)
+    _find_eye_upscaler: Callable[[], Upscaler] = staticmethod(find_upscaler)
 
     def _execute_face_pass(self: Any, pipeline: Any, request: Any) -> Any:
         """Validate, detect, redraw every mask, prove the composite, then publish; nothing is published before that."""
@@ -295,7 +382,6 @@ class FacePassLegMixin:
                 ),
             )  # fmt: skip
         plans = plan_passes(prompts, passes, rules=engine.rules)
-        engine.resolve_files(plans)
         requested_seed = prompts.config.get("seed")
         seed = (
             requested_seed
@@ -306,11 +392,17 @@ class FacePassLegMixin:
         session = _RedrawSession(self, pipeline, request, plans, engine, folder)
         detectors: dict[str, dict[str, Any]] = {}
         try:
+            session.resolve_files()
             run = run_passes(
                 original,
                 plans,
                 seed=seed,
-                detect=_detector_calls(self._face_detector_loader or load_detector, detectors),
+                detect=_detector_calls(
+                    self._face_detector_loader or load_detector, detectors, self._find_eyes
+                ),
+                cut_eyes=partial(
+                    eye_repair.cut_eyes, enlarge=session.enlarge, find=self._find_eyes
+                ),
                 redraw=session.redraw,
                 check_cancelled=check_cancelled,
                 latent_factor=engine.latent_factor,
@@ -333,7 +425,7 @@ class FacePassLegMixin:
                 **session.evidence,
             }
             if outcome.image is None:
-                reason = "no eligible face or hand mask"
+                reason = _unchanged_reason(run.passes)
                 return self._face_pass_unchanged(
                     request, source, reason,
                     {"comfy_facepass": block, "adetailer_localized": outcome.record},

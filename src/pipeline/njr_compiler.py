@@ -47,12 +47,14 @@ from src.pipeline.comfy_lora_negative import lora_and_negative_parts
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
 from src.pipeline.exact_lora_names import exact_lora_name_parts
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
+from src.pipeline.eye_repair import wants_eye_repair
 from src.pipeline.few_step_face_pass import FOLLOW_METADATA_KEY, follow_few_step_base
 from src.pipeline.image_engine_choice import (
     ENGINE_CHOICE_KEY,
     EngineChoice,
     ProvenFeature,
     choose_image_engine,
+    eye_repair_engine,
     followup_engine,
     image_engine_is_automatic,
     names_image_engine,
@@ -527,6 +529,9 @@ def _with_followup_engine(
         or stages[0] == "txt2img"
     ):
         return record
+    if wants_eye_repair(record):  # never Forge: the job's admission says what ComfyUI cannot do
+        eyes = eye_repair_engine(record, named=named)
+        return record if eyes is None else _with_engine(record, eyes)
     choice = followup_engine(
         thaw_json(workload.backend_options),
         record.base_model,

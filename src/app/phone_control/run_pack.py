@@ -305,7 +305,7 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
         "subseed_strength": txt2img.get(
             "subseed_strength", record.config.get("subseed_strength", 0)
         ),
-        "adetailer": "adetailer" in labels,
+        "adetailer": pack_stages.face_pass_ran(record),
         FACE_LORA: bool(
             (record.provenance.metadata or {}).get(adetailer_character_lora.PROVENANCE_KEY)
         ),
@@ -489,7 +489,7 @@ class RunPackHandler(ControlHandler):
                 overrides[key], moved = _step_size(int(value))
                 values[key] = overrides[key]
                 clamped |= {key} if moved else set()
-            elif key not in (*cards, klein_face.KEY):
+            elif key not in (*pack_stages.CARD_LABELS, klein_face.KEY):
                 overrides[key] = value
         try:
             typed = site_settings(overrides, resources)

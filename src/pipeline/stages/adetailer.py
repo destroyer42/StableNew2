@@ -18,6 +18,7 @@ from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.config import app_config
 from src.controller.runtime_state import CancellationError
 from src.pipeline import adetailer_character_lora as face_lora
+from src.pipeline import eye_repair
 from src.pipeline.adetailer_checkpoint import ADetailerCheckpointSelection
 from src.pipeline.adetailer_contract import schema_issues
 from src.pipeline.adetailer_effectiveness import build_effectiveness, response_infotexts
@@ -588,6 +589,8 @@ def run_adetailer(
     passes = build_pass_arguments(prompts, choice, image.width, image.height)
     if performance is not None:
         performance.passes = adetailer_passes(face=passes.face, hands=passes.hands, verified=None)
+    if passes.eyes:
+        raise _adetailer_refusal(f"{eye_repair.NOT_COMFY}.")
     if _passes_rejected(passes):
         return None
     if not passes.requested:
