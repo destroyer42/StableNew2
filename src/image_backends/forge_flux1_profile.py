@@ -247,10 +247,11 @@ FLUX_VARIANT_REFUSALS: Mapping[str, str] = {
     ),
     VARIANT_FLUX2_KLEIN_4B: (
         "Only the exact qualified flux-2-klein-4b-fp8.safetensors runs under the FLUX.2 Klein 4B profile. This file has "
-        "the Klein 4B layout but is not that file, so it is refused before generation."
+        "the Klein 4B layout but is not that file, so it has not been tested here. It will be tried anyway."
     ),
     VARIANT_FLUX_UNRECOGNIZED: (
-        "This FLUX transformer's layout matches no StableNew profile, so it is refused before generation."
+        "This FLUX transformer's layout matches no StableNew profile, so it has not been tested here. "
+        "It will be tried anyway."
     ),
 }
 

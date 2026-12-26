@@ -25,6 +25,7 @@ from src.pipeline.setting_sources import (
     Source,
     same,
 )
+from src.pipeline.unread_settings import BY as UNREAD_BY
 from src.pipeline.unread_settings import LABELS as UNREAD_LABELS
 
 SHORT_LINES = 8
@@ -111,8 +112,7 @@ def _value(name: str, value: Any) -> str:
 def _line(name: str, source: Source, visible: bool, page: str) -> str:
     label = _LABELS.get(name, name)
     if source.unused:
-        by = "picture engine" if name in UNREAD_LABELS else "model"
-        return f"{label}: not used by this {by}"
+        return f"{label}: not used by {UNREAD_BY.get(name, 'this model')}"
     if isinstance(
         source.value, tuple
     ):  # LoRA names are asset names: a count in hidden-content mode
@@ -167,8 +167,8 @@ def _agree(left: Source, right: Source) -> bool:
 def _rank(source: Source) -> int | None:
     """The line's place in the short list, ``None`` when only "Show all" names it."""
 
-    if source.unused:
-        return 0
+    if source.unused:  # before the replaced values: a fixed recipe alone can fill the short list
+        return -1
     if source.layer not in _SHORT_ORDER:
         return None
     if source.value is False and not source.was:  # a switch that is off and was never on
