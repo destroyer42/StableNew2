@@ -83,6 +83,14 @@ that would materially change behavior, data safety, runtime ownership,
 compatibility, security, supported hardware/platform scope, or irreversible
 shared external state.
 
+**Prefer a real test to an opinion** (owner's standing decision). Where running
+something can settle a question, run it, within the limits in section 5, and
+record the result in the PR or the document that answers the question.
+
+**Rating sets are about six items** (owner's standing decision). Use more only
+when a set has to show that one side is better than the other, and as many as
+its pass rule needs. What each item must show: `src/video/rating_set_rules.py`.
+
 Classify work as Narrow, Standard, or Architectural. If discovery proves a
 higher class, stop and recommend escalation instead of silently broadening
 scope. Every authored PR or bounded work package records its execution class, a

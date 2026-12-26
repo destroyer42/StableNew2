@@ -133,3 +133,10 @@ def test_an_unreadable_module_still_runs_everything(tmp_path: Path) -> None:
         ["src/broken.py"], event="pull_request", root=tmp_path, active=["tests/test_a.py"]
     )
     assert "could not read or parse" in str(result["fallback_reason"])
+
+
+def test_a_module_that_a_helper_only_names_in_a_string_is_followed() -> None:
+    """``setting_sources_cases`` patches the engine choice by name; the compiler it calls imports it."""
+
+    changed = ["src/pipeline/image_engine_choice.py"]
+    assert "tests/pipeline/test_setting_sources.py" in affected_tests.select(changed, active=ACTIVE)

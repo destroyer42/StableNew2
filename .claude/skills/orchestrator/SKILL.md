@@ -54,6 +54,7 @@ Do not ask again for any of these. The newest words in the state file win.
 | Weekly usage? | Start nothing new from 85% (2026-12-25). |
 
 Still ask first: any download, delete, install or changed default, and every row the roadmap marks `rob`.
+A model download or changed default that Rob has already authorized or approved is not asked again.
 
 ## 1. Take over
 
@@ -174,7 +175,7 @@ Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, w
 
 Any model download, delete or install; changing any default; opening the real job database; switching the ComfyUI runtime;
 anything the roadmap marks `rob`; any deploy, or closing or restarting the PC app, other than for a GPU run or an app and
-phone update as above.
+phone update as above. A model download or changed default he has already authorized or approved needs no second yes.
 
 ## Limits
 

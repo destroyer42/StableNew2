@@ -24,9 +24,9 @@
   },
   {
    "name": "windows only",
-   "ceiling": 124,
+   "ceiling": 126,
    "tool_ceiling": 180,
-   "note": "123 -> 124: START-ROUTE-LOG adds one test that reads the start facts of its own process from Windows; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)",
+   "note": "125 -> 126: +1 for tests/app/test_kept_output_copy.py, where the UNC name of a local folder needs Windows; the Windows lane runs it. 124 -> 125: +1 for tests/assets/test_cache_lock_new_file.py, which holds one byte of the new lock file; only Windows refuses a write to it, and the Windows lane runs it. 123 -> 124: START-ROUTE-LOG adds one test that reads the start facts of its own process from Windows; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)",
    "pattern": "windows|DPAPI|junction|suspended|real widget geometry"
   }
  ]

@@ -25,6 +25,7 @@ from typing import Any, Literal
 
 from src.image_backends.forge_zimage_profile import (
     normalize_zimage_rework,
+    turbo_lock_for,
     zimage_rework_adetailer_defaults,
     zimage_rework_notice_lines,
     zimage_stage_is_masked,
@@ -483,11 +484,18 @@ class ReprocessJobBuilder:
         if "adetailer" not in stages:
             return
         adetailer_cfg = config.setdefault("adetailer", {})
-        if isinstance(adetailer_cfg, dict):
-            adetailer_cfg["adetailer_prompt"] = prompt
-            adetailer_cfg["adetailer_negative_prompt"] = negative_prompt
-        config["adetailer_prompt"] = prompt
-        config["adetailer_negative_prompt"] = negative_prompt
+        # REWORK-LORA-WORDS: Z-Image's own face words may carry no LoRA tag, so a picture whose words do gives the pass
+        # none; it then runs on the job's prompt with its LoRAs, as the pass of a new picture does.
+        inherit = "<lora:" in prompt.lower() and turbo_lock_for(config.get("model")) is not None
+        for section in (adetailer_cfg, config):
+            if not isinstance(section, dict):
+                continue
+            if inherit:
+                section.pop("adetailer_prompt", None)
+                section.pop("ad_prompt", None)
+            else:
+                section["adetailer_prompt"] = prompt
+            section["adetailer_negative_prompt"] = negative_prompt
 
     @staticmethod
     def apply_image_edit_overrides(

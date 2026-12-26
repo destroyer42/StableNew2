@@ -1,16 +1,18 @@
-# Off-PC backup (USER-DATA-BACKUP, OFF-PC-COPY-2)
+# Off-PC backup (USER-DATA-BACKUP, OFF-PC-COPY-2, OUTPUT-COPY-RESTORE)
 
-Code: `copy_off_pc` in `src/app/user_data_backup.py` and `src/app/off_pc_copy.py`, run by `src/app/job_database_care.py`.
+Code: `copy_off_pc` in `src/app/user_data_backup.py` and `src/app/off_pc_copy.py`, and `src/app/kept_output_copy.py`, run by `src/app/job_database_care.py`.
 
 ## What is copied
 
 Engine Settings > **Off-PC backup folder**: an existing network share, external drive or synced folder. Empty is off. It
-gets three things, each on its own: one that fails does not stop the others.
+gets these things, each on its own: one that fails does not stop the others.
 
 - `StableNew-user-data\user-data-<UTC stamp>\`: the newest [user data copy](user_data_backup_restore.md), 1 kept.
 - `StableNew-motion-library\`: `library.json`, `managed\`, `thumbs\` and `library-versions\`.
 - `StableNew-job-database\jobs-<UTC stamp>.sqlite3`: the newest verified daily
   [job database backup](job_database_backup_restore.md), never the live database, 2 kept.
+- `StableNew-kept-outputs\`: the pictures and clips marked Keep or Favorite, only when that is
+  switched on: [copy and restore](kept_outputs.md).
 
 - A `.partial` file or folder is incomplete: never use it.
 - Nothing is copied while a job runs; a copy under way stops and starts again later. A missing folder is never created
