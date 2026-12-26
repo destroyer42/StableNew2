@@ -18,7 +18,7 @@ from typing import Any
 from src.generation_profiles.identity import ResolvedModel
 from src.learning import study_catalog
 from src.learning.evidence_autopilot import VARIABLES, ProposalPlan
-from src.learning.fixed_profile_proposals import SEED_INDEX
+from src.learning.fixed_profile_proposals import SEED_INDEX, value_text, variable_label
 from src.learning.intelligence_contracts import (
     ACTION_COMPLETE_RATINGS,
     ACTION_INVESTIGATE_EXECUTION,
@@ -247,14 +247,14 @@ def _plan_actions(
     found: list[tuple[int, NextAction]] = []
     suppressed: list[tuple[str, str]] = []
     blockers: list[str] = []
-    seed_offered = False
+    seeds_offered: set[str] = set()
     for position, proposal in enumerate(inputs.plan.proposals if inputs.plan else ()):
         doc = proposal.document
         variable = str(doc["variable"])
         reasons = [str(r) for r in doc.get("blocked_reasons", [])]
         by_seed = SEED_INDEX in doc
-        if proposal.runnable and by_seed and seed_offered:
-            continue  # one seed at a time; the next one follows when this one has run
+        if proposal.runnable and by_seed and variable in seeds_offered:
+            continue  # one seed per test at a time; the next follows when this one has run
         if proposal.runnable:
             matches = sorted(
                 (
@@ -290,7 +290,8 @@ def _plan_actions(
                             why = f"an equivalent controlled run is complete ({conclusion.status})"
                     suppressed.append((variable, f"Not proposed again: {why}."))
                     continue
-            seed_offered = seed_offered or by_seed
+            if by_seed:
+                seeds_offered.add(variable)
             severity, code = _coverage_severity(doc)
             images = int(doc["expected_images"])
             work = {
@@ -321,12 +322,14 @@ def _plan_actions(
                         inputs,
                         kind,
                         str(doc["proposal_id"]),
-                        f"Test {variable} alternatives ({', '.join(str(v) for v in doc['values'])}) "
+                        f"Test {variable_label(variable)} alternatives "
+                        f"({', '.join(value_text(v) for v in doc['values'])}) "
                         f"against the current baseline with {images} controlled images.",
                         why_lines,
                         [code, *(["equivalent_inconclusive"] if repeat else [])],
                         (
-                            f"Which {variable} value is better rated on this exact checkpoint, "
+                            f"Which {variable_label(variable)} value is better rated on this exact "
+                            "checkpoint, "
                             "under controlled conditions.",
                             code,
                         ),
