@@ -60,6 +60,12 @@ def segments(screen: Screen, name: str, arm: str) -> list[tuple[Path, int, int |
     return found
 
 
+def asked(hops: Sequence[Mapping[str, Any]]) -> str:
+    """What each new part was asked to show; both clips got the same words."""
+
+    return " ".join(f"Part {n}: {hop['prompt']}" for n, hop in enumerate(hops, start=1))[:2000]
+
+
 def build(
     screen: Screen,
     names: Sequence[str],
@@ -92,13 +98,20 @@ def build(
             "group": screen.cases[name]["group"],
             "clips": dict(zip("AB", arms, strict=True)),
         }
-        items.append({"item_id": item, "reference": f"sources/{item}.png", "clips": clips})
+        items.append(
+            {
+                "item_id": item,
+                "reference": f"sources/{item}.png",
+                "context": asked(screen.cases[name]["hops"]),
+                "clips": clips,
+            }
+        )
     spec = {
         "schema": "stablenew.rating-set.v1",
         "task_id": TASK_ID,
         "title": "A longer clip, made two ways: is it still the same person?",
         "kind": "scores",
-        "instructions": "Each item has one picture, the original, and two clips A and B. Each clip starts with the end of an earlier clip and goes on through new scenes. Watch each clip to the end and answer under it.",
+        "instructions": "Each item has one picture, the original, and two clips A and B. Each clip starts with the end of an earlier clip and goes on through new scenes. Watch each clip to the end and answer under it. Nothing was put in every clip on purpose.",
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "root": str(folder),
         "criteria": [
