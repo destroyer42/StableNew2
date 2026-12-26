@@ -83,6 +83,10 @@ that would materially change behavior, data safety, runtime ownership,
 compatibility, security, supported hardware/platform scope, or irreversible
 shared external state.
 
+**Prefer a real test to an opinion** (owner's standing decision). Where running
+something can settle a question, run it, within the limits in section 5, and
+record the result in the PR or the document that answers the question.
+
 Classify work as Narrow, Standard, or Architectural. If discovery proves a
 higher class, stop and recommend escalation instead of silently broadening
 scope. Every authored PR or bounded work package records its execution class, a
