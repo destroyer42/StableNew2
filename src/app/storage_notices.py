@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 _FAILING = {
     "missing": "the folder cannot be reached",
     "low_disk": "too little free space there",
+    "limit": "its size limit is reached",
     "failed": "copying failed",
     "no_backup": "no verified backup yet",
 }

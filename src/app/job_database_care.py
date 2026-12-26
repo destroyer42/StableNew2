@@ -14,9 +14,11 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
+from src.app.kept_output_copy import copy_kept_outputs_off_pc
 from src.app.off_pc_copy import copy_job_database_off_pc, copy_motion_library_off_pc
 from src.app.storage_notices import OffPcNotice, check_output_drive
 from src.app.user_data_backup import Source, back_up_user_data, copy_off_pc
@@ -56,6 +58,7 @@ _ALL_CLEAR = {
 
 # The parts of the off-PC copy, by the name the operator log uses.
 _USER_DATA, _LIBRARY, _DATABASE = "user data", "Motion Library", "job database"
+_KEPT = "kept pictures and clips"
 
 # BACKUP-OFF-DISK: the second drive for the daily copies. Tests set it to a temporary folder or None.
 OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
@@ -84,12 +87,15 @@ def schedule_job_database_care(
     off_pc: Callable[[], str] | None = None,
     library_root: Callable[[], str] | None = None,
     output_dir: Callable[[], str] | None = None,
+    kept_records: Callable[[], Path | None] | None = None,
 ) -> Callable[[], None]:
     """Check the database shortly after startup, then back it up when due; returns the call that stops it.
 
     ``user_data`` lists the files of the daily user data copy (USER-DATA-BACKUP); without it none is made.
     ``off_pc`` gives the folder outside this PC that also gets the newest one ("" when none is set). That folder also
     gets the newest verified database backup and, with ``library_root``, the Motion Library (OFF-PC-COPY-2).
+    ``kept_records`` gives the records that hold the Keep and Favorite marks, or None while the copy of those files is
+    switched off (OUTPUT-COPY-RESTORE).
     ``output_dir`` gives the output folder, whose drive is watched for free space; without it none is.
     """
 
@@ -237,14 +243,14 @@ def schedule_job_database_care(
                 "off_pc_off",
                 "No off-PC copy of the user data is set (Engine Settings > Off-PC backup folder).",
             )
-        elif outcome.status in ("missing", "low_disk", "failed", "no_backup"):
+        elif outcome.status in ("missing", "low_disk", "limit", "failed", "no_backup"):
             if outcome.status == "failed":
                 off_pc_retry_at[part] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
             logger.warning("Off-PC %s copy not made: %s", part, outcome.detail)
             tell_once(key + outcome.detail, f"Off-PC {part} copy not made: {outcome.detail}")
         else:  # recent, waiting, busy, cancelled: routine
             logger.debug("Off-PC %s copy: %s (%s)", part, outcome.status, outcome.detail)
-        if part == _LIBRARY and outcome.status in ("made", "recent") and outcome.detail:
+        if part in (_LIBRARY, _KEPT) and outcome.status in ("made", "recent") and outcome.detail:
             tell_once(f"off_pc_note:{outcome.detail}", f"Off-PC {part} copy: {outcome.detail}")
 
     def off_pc_parts(folder: str) -> list[tuple[str, Callable[[], BackupOutcome]]]:  # worker
@@ -264,6 +270,17 @@ def schedule_job_database_care(
                 )
             )
         parts.append((_DATABASE, lambda: copy_job_database_off_pc(database, folder, **options)))
+        if kept_records is not None:  # last: the others come first when room is short
+            records = kept_records()
+            library = library_root() if library_root is not None else ""
+            if records is None:  # switched off: an earlier failure is over
+                off_pc_retry_at.pop(_KEPT, None)
+            parts.append(
+                (
+                    _KEPT,
+                    lambda: copy_kept_outputs_off_pc(database, folder, records, library, **options),
+                )
+            )
         return parts
 
     def start_off_pc() -> None:  # Tk thread, after the daily copy

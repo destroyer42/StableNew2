@@ -194,6 +194,7 @@
     "docs/runbooks/eval_plans.md": 7913,
     "docs/runbooks/fault_drills.md": 3709,
     "docs/runbooks/job_database_backup_restore.md": 2392,
+    "docs/runbooks/kept_output_copy_restore.md": 2377,
     "docs/runbooks/live_update_headless.md": 1091,
     "docs/runbooks/managed_comfy_runtime.md": 10404,
     "docs/runbooks/managed_forge_runtime.md": 17727,

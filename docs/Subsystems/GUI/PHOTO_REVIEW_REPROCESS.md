@@ -354,6 +354,8 @@ decision; nothing here queues anything or adds a store.
 - **Clips.** Listed and decided like images (the folder limit counts both), with their own lanes and
   reasons. Tools that need an image are off and say why (`review_clip_rules_v2.py`).
 
+Files marked Keep or Favorite can be copied off the PC and [restored](../../runbooks/kept_output_copy_restore.md).
+
 ## 4. Batch operations (Queue-side "Batches" view)
 
 A batch is not a stored entity. It is derived from `provenance.metadata` frozen into each job.
