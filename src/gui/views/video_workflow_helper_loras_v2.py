@@ -88,8 +88,14 @@ class HelperLorasPanel(ttk.Frame):
         labels = [_NONE, *helpers]
         for combo in self.helper_combos:
             combo.configure(values=labels)
+        missing = self._projection["missing_defaults"]
+        absent = (
+            f"The usual pair is not filled in: {', '.join(missing)} not found in ComfyUI's loras folders. "
+            if missing
+            else ""
+        )
         self.note_var.set(
-            "Added after the lightx2v speed LoRAs, which stay at 1.0. Strength "
+            f"{absent}Added after the lightx2v speed LoRAs, which stay at 1.0. Strength "
             f"{self._projection['minimum']:g} to {self._projection['maximum']:g} (0 skips that half); "
             f"each half's two strengths add to at most {self._projection['combined_maximum']:g}. "
             "Single clips, Continue a clip and sequences whose every segment's engine takes them."
