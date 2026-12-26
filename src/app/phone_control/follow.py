@@ -33,7 +33,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import engine_info, follow_finishing, follow_lines, motion_harvest
+from src.app.phone_control import (
+    engine_info,
+    follow_finishing,
+    follow_lines,
+    follow_scene,
+    motion_harvest,
+)
 from src.app.phone_control.clip_assembly import Clip, assemble, batch_descriptor, distinct, short
 from src.app.phone_control.engine_info import engine_info_section
 from src.app.phone_control.plan import (
@@ -114,6 +120,8 @@ _DETAILS: Final = {
     "movement_changed": "source_changed",
     "prepare_failed": "compile_failed",
     "frame_failed": "compile_failed",
+    "setting_missing": "choice_unavailable",
+    "setting_changed": "source_changed",
     "cancelled": "app_shutting_down",
 }
 _NOT_IN_A_NAME: Final = re.compile(r"[\\/\x00-\x1f\x7f-\x9f]+")
@@ -301,6 +309,7 @@ class FollowHandler(ControlHandler):
                 build_every=60.0,
                 feature=FEATURE,
             ),
+            follow_scene.section_source(),
             # PHONE-ENGINE: what the engine sheet says about each engine (a gateway that lists ``engine_info``).
             SectionSource(
                 lambda: (
@@ -355,6 +364,7 @@ class FollowHandler(ControlHandler):
         if not clip and suffix not in _IMAGE_SUFFIXES:
             raise ActionRefused("operation_unsupported")
         job = _clip_job(context, path) if clip else ""
+        setting, options = follow_scene.take(context, options, refusal)
         vary, wanted = _arms(options)
         batch_id = str(uuid.uuid4())
         clips: list[Clip] = []
@@ -366,7 +376,9 @@ class FollowHandler(ControlHandler):
             if why := follow_finishing.refusal(engine.spec, ask.values, whole=ask.whole):
                 hint = {**follow_set(engine), "hint": why}
                 raise ActionRefused("setting_invalid", settings=hint)
-            done = self._prepared(context, engine, path, digest, clip, job, ask)
+            # with a setting the clip starts from a new picture, so it is lined up with that one, later
+            plain = ask if setting is None else replace(ask, align=ALIGN_NONE)
+            done = self._prepared(context, engine, path, digest, clip, job, plain)
             name = self._name(context, done.prepared.binding["asset_id"], ask.asset_id)
             batch = batch_descriptor(vary, position, len(wanted), batch_id)
             try:
@@ -380,8 +392,20 @@ class FollowHandler(ControlHandler):
                 )
             )
             details.append((ask, done, name))
+            if setting is not None:
+                clips[-1] = follow_scene.first_the_still(
+                    context,
+                    setting,
+                    done,
+                    self._form(engine, done, ask, arm_seed),
+                    clips[-1],
+                    refusal,
+                    lined=ask.align == ALIGN_FIT,
+                )
         distinct(clips)
-        compiled = assemble(clips, vary, self._tail(details, vary, clip), title="Follow a movement")
+        tail = self._tail(details, vary, clip, setting is not None)
+        compiled = assemble(clips, vary, tail, title="Follow a movement")
+        compiled = follow_scene.as_still(compiled) if setting else compiled
         extra: dict[str, Any] = {}
         if clip:
             ask, done, _name = details[0]
@@ -530,6 +554,22 @@ class FollowHandler(ControlHandler):
         words = "" if asset is None else _NOT_IN_A_NAME.sub(" ", scrub_text(asset.display_name, 80))
         return " ".join(words.split()) or "Movement"
 
+    @staticmethod
+    def _form(engine: FollowEngine, done: _Done, ask: _Ask, seed: int) -> dict[str, Any]:
+        form = follow_form(
+            done.prepared.engine or engine,
+            done.prepared,
+            prompt=str(ask.values.get("prompt") or ""),
+            preset_id=ask.preset,
+            seed=seed,
+            smooth=bool(ask.values.get("smooth", True)),
+            requested_seconds=ask.seconds,
+            pinned=frozenset(name for name in ("seed", "smooth") if name in ask.values),
+        )
+        form.pop("interpolation", None)  # the finishing choices say the whole of it
+        form.update(follow_finishing.fields(ask.values))
+        return form
+
     def _build(
         self,
         context: ControlContext,
@@ -544,20 +584,7 @@ class FollowHandler(ControlHandler):
             prepared.engine or engine
         )  # ANIM-LONG: the pose-cache version when it was asked for
         self._library_still_holds(context, ask, prepared)
-        form = follow_form(
-            engine,
-            prepared,
-            prompt=str(ask.values.get("prompt") or ""),
-            preset_id=ask.preset,
-            seed=seed,
-            smooth=bool(ask.values.get("smooth", True)),
-            requested_seconds=ask.seconds,
-            pinned=frozenset(
-                name for key, name in (("seed", "seed"), ("smooth", "smooth")) if key in ask.values
-            ),
-        )
-        form.pop("interpolation", None)  # the finishing choices say the whole of it
-        form.update(follow_finishing.fields(ask.values))
+        form = self._form(engine, done, ask, seed)
         assert context.output_root is not None
         try:
             if prepared.whole is not None:
@@ -686,21 +713,24 @@ class FollowHandler(ControlHandler):
             return f"Frame at {ask.frame_s:.2f} s"
         return FRAME_LABELS[FRAME_LAST]
 
-    def _tail(self, details: list[tuple[_Ask, _Done, str]], vary: str, clip: bool) -> list[str]:
+    def _tail(
+        self, details: list[tuple[_Ask, _Done, str]], vary: str, clip: bool, scene: bool
+    ) -> list[str]:
         """The summary lines every clip of the request shares; what differs by the varied setting is left to
         ``Varies:``."""
 
         ask, done, name = details[0]
         prepared = done.prepared
-        lines: list[str] = []
+        lines: list[str] = [*follow_scene.SCENE_LINES] if scene else []
         if clip:
             lines.append(follow_lines.start_line(ask, done))
-        else:
+        elif not scene:
             lines.append("Starts from this picture.")
         if vary != "motion_asset":
             lines.append(follow_lines.movement_line(prepared, name))
             if vary != "align":
-                lines.append(follow_lines.fit_line(prepared))
+                later = scene and ask.align == ALIGN_FIT
+                lines.append(follow_lines.LINED_LATER if later else follow_lines.fit_line(prepared))
         words = " ".join(str(ask.values.get("prompt") or "").split())
         lines.append(
             f"Appearance words: “{short(words)}”"

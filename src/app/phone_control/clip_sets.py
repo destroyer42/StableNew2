@@ -50,6 +50,7 @@ LABELS: Final[Mapping[str, str]] = {
     "motion_asset": "Movement",  # PM-3: Follow a movement
     "align": "Line up",
     "frame": "Start picture",
+    "setting_library_id": "Setting picture",
     "workflow_id": "Engine",
     "duration_seconds": "Length",
     "preset": "Motion preset",

@@ -29,7 +29,10 @@
             "align_unsupported",
             "fit_failed",
             "prepare_failed",
-            "frame_failed"
+            "frame_failed",
+            "setting_missing",
+            "setting_changed",
+            "setting_unusable"
           ]
         },
         "why": {

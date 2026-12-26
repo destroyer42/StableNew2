@@ -13,8 +13,9 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { finishingControls } from "../../core/finishing.js";
 import { tickBox } from "../../core/parts.js";
 import { askFollow } from "./ask.js";
-import { ALIGN, MAX_VARIANTS, NAME, draft, engine, find, finishingOffered, keep, lengths, motionUrl, movements, plain, request, secondsText, variantProblem } from "./model.js";
+import { ALIGN, MAX_VARIANTS, NAME, SETTING, chosenSetting, draft, engine, find, finishingOffered, keep, lengths, motionUrl, movements, plain, request, secondsText, settingOffered, variantProblem } from "./model.js";
 import { pickStart } from "./pick.js";
+import { settingSheet } from "./setting.js";
 
 const WORDS_MAX = 2000;
 const CLEAN = /[\u0000-\u001f\u007f]+/g;
@@ -111,7 +112,7 @@ function variantsSheet(held, done) {
     el("h2", { text: "Try variations" }),
     el("div", { class: "chips", role: "group", "aria-label": "Variations" }, [
       button("None", () => set(""), { "aria-pressed": String(held.vary === "") }),
-      button("Fit and not lined up", () => set("align"), { "aria-pressed": String(held.vary === "align") }),
+      button("Fit and not lined up", () => set("align"), { "aria-pressed": String(held.vary === "align"), hook: "follow.vary-align" }),
     ]),
     el("p", { class: "muted", text: `Or choose 2 to ${MAX_VARIANTS} movements:` }),
     list,
@@ -189,6 +190,9 @@ function screen(view) {
           ),
           "motion.length",
         ),
+        settingOffered()
+          ? helped(button(held.setting ? "Setting ✓" : "Setting", () => settingSheet(held.setting, (setting) => change({ setting })), { hook: "follow.setting" }), "motion.setting")
+          : null,
         button(held.words ? "Words ✓" : "Words", () => wordsSheet(held, (words) => change({ words }))),
         button(held.seed === null ? "Seed" : `Seed ${held.seed}`, () => seedSheet(held, (seed) => change({ seed }))),
         finishingOffered()
@@ -197,7 +201,7 @@ function screen(view) {
               "motion.finishing",
             )
           : null,
-        button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change)),
+        button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change), { hook: "follow.variations" }),
       ].filter(Boolean),
     );
   }
@@ -206,7 +210,7 @@ function screen(view) {
     error.textContent = variantProblem(held);
     if (error.textContent) return;
     if (clip) start.pause();
-    askFollow(item, request(held, clip ? shownTime(start) : 0), () => closeSheet());
+    askFollow(item, request(held, clip ? shownTime(start) : 0), () => closeSheet(), Boolean(chosenSetting(held)));
   });
   const node = el("div", { class: "triage follow" }, [stage, error, movementRow, controls, el("div", { class: "actions follow-actions" }, [check])]);
   show("Follow a movement", true, node);
@@ -219,7 +223,7 @@ export async function showFollow(view) {
   await loadScopes();
   if (!view.alive()) return;
   if (!canQueue()) return nothing("This phone may not queue work on the PC.");
-  await Promise.all([refreshSection(NAME), refreshSection("motions"), refreshSection("settings")]);
+  await Promise.all([refreshSection(NAME), refreshSection("motions"), refreshSection("settings"), refreshSection(SETTING)]);
   if (!view.alive()) return;
   if (!engine()) return nothing("The PC does not offer Follow a movement yet.");
   if (!movements().length) return nothing("There are no movements yet. Harvest one from a clip first.");

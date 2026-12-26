@@ -133,12 +133,15 @@ const FOLLOW_REFUSALS = {
   prepare_failed: "The PC could not prepare the movement. Try another movement or a shorter length.",
   frame_failed: "The PC could not take a picture from this clip.",
   source_changed: "The picture or clip changed on the PC.",
+  setting_missing: "The setting picture is not on the PC any more. Choose another.",
+  setting_changed: "The setting picture changed on the PC since you chose it. Choose it again.",
 };
 
 // The phone's words for a refused follow, or "" when the answer is not about one.
 export function followRefusal(answer) {
   const found = answer.receipt?.result?.follow_motion;
   if (found?.code === "fit_failed") return `The PC could not line the movement up with this picture${found.why ? `: ${found.why}` : "."}`;
+  if (found?.code === "setting_unusable") return `The PC cannot make the picture in this setting${found.why ? `: ${found.why}` : "."}`;
   const code = found?.code || (answer.action === "follow_motion" ? answer.receipt?.detail : "");
   return FOLLOW_REFUSALS[code] || "";
 }
