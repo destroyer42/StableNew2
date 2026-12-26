@@ -275,7 +275,9 @@ def test_the_page_opens_from_analytics_and_from_learn(phone, gateway) -> None:
 
 
 def test_when_the_pc_has_no_test_the_page_gives_the_pcs_reason(phone, gateway) -> None:
-    reason = "This model's profile fixes its steps and CFG; only the seed and the prompt can change."
+    reason = (
+        "This model's profile fixes its steps and CFG; only the seed and the prompt can change."
+    )
     sections = copy.deepcopy(SECTIONS)
     for section in sections:
         for model in section["body"].get("models", []):
