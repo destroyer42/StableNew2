@@ -71,7 +71,10 @@ class RegistryShaLookup:
                             continue
                     elif checkpoint_key(location.path.name) != key:
                         continue
-                    if registry.verified_sha256(location.path) != record.sha256:
+                    current = registry.verified_sha256(location.path)
+                    if current != record.sha256:
+                        if current is not None:
+                            continue  # an old row of a file since replaced (a folder link keeps both spellings)
                         if is_gone(location.path):
                             continue  # moved or deleted since it was hashed: says nothing about a present file
                         return None

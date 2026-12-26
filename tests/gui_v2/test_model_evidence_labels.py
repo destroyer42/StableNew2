@@ -8,9 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.assets.registry import AssetRegistry
+from src.assets.registry import AssetKind, AssetRegistry
 from src.generation_profiles.identity import ModelIdentityResolver, RegistryShaLookup
 from src.gui.views import model_evidence_window as module
+from src.gui.views.model_evidence_rows import recorded_evidence
 from src.gui.views.model_evidence_window import ModelEvidenceWindow, assess_row
 from src.image_backends.model_policy import (
     ControlPolicy,
@@ -19,8 +20,10 @@ from src.image_backends.model_policy import (
     policy_for_profile,
 )
 from src.learning.evidence_autopilot import SUBSEED_BLOCK_REASON
+from src.learning.model_facts import Answer, Fact, KeepRate, ModelFactsReport, ModelRecord
 from src.learning.probe_verdict import RUNS_YES, ProbeVerdict
 from tests.assets.checkpoint_fixtures import checkpoint
+from tests.assets.test_registry_linked_library_900 import _moved_library
 from tests.learning_v2.test_evidence_autopilot_800 import context as context_fixture
 
 KLEIN = "flux-2-klein-4b-fp8.safetensors"
@@ -265,3 +268,131 @@ def test_the_probe_of_an_exact_profile_never_asks_for_a_hash(tk_root, monkeypatc
     window._probe()
     assert "fixed executable profile" in window.status.get()
     window._close()
+
+
+def test_an_old_row_of_a_file_behind_a_folder_link_is_not_a_second_file(tmp_path):
+    webui, cache, model = _moved_library(tmp_path)  # hashed, then moved behind a link
+    model.write_bytes(model.read_bytes() + b"replaced")  # the same file, downloaded again
+    AssetRegistry(webui, cache_path=cache).refresh(checkpoint_paths=[model.resolve()])
+    registry = AssetRegistry(webui, cache_path=cache)
+    old_rows = registry.cached_snapshot().records_for(AssetKind.CHECKPOINT)
+    assert len(old_rows) == 2  # the stale row written under the old path is still there
+    resolver = ModelIdentityResolver(
+        family_lookup=RegistryFamilyLookup(registry), sha_lookup=RegistryShaLookup(registry)
+    )
+    assessed = _assess(model.name, resolver)
+    assert assessed.hashed and "share this name" not in assessed.next_step
+    assert resolver.file_sha256(model.name) == registry.verified_sha256(model)
+
+
+@pytest.mark.parametrize("planning", [None, "baseline"])
+def test_a_family_only_the_file_header_knows_is_shown(tmp_path, planning):
+    context = context_fixture.__wrapped__(tmp_path)
+    assessed = assess_row(
+        _row("m.safetensors", family="sdxl"),
+        resolver=ModelIdentityResolver(
+            family_lookup=lambda _n: None, sha_lookup=lambda _n: "a" * 64
+        ),
+        catalog=context.catalog,
+        planning=(context.baseline, context.resources) if planning else None,
+    )
+    assert assessed.family == "sdxl (file header)"
+    assert "file header says sdxl" in assessed.next_step
+
+
+@pytest.mark.parametrize(
+    "profile",
+    # A profile matched by file structure (FLUX.1, Qwen 20B) still needs the bytes; an exact one does not.
+    [p for p in _exact_profiles() if policy_for_profile(p).exact_identity_authority],
+    ids=lambda p: str(p.reference().get("id", "")) + "-" + str(p.reference().get("revision", "")),
+)
+def test_an_unhashed_exact_profile_is_not_asked_for_a_byte_check(tmp_path, profile):
+    context = context_fixture.__wrapped__(tmp_path)
+    resolver = _profile_resolver(profile, None)
+    for planning in (None, (context.baseline, context.resources)):
+        assessed = assess_row(
+            _row("m.safetensors", identity_status="pending", sha256=None),
+            resolver=resolver,
+            catalog=context.catalog,
+            planning=planning,
+        )
+        assert assessed.identity == "Known model" and assessed.next_step
+        assert "Verify" not in assessed.next_step and "identity" not in assessed.next_step
+
+
+@pytest.mark.parametrize("setting", [{"loras": ["x"]}, {"lora_strengths": [{"name": "x"}]}])
+def test_a_lora_that_blocks_every_row_is_said_once_above_the_table(tk_root, monkeypatch, setting):
+    monkeypatch.setattr(module, "capture_resources", lambda _c: {})
+    owner = ttk.Frame(tk_root)
+    owner._on_open_experiment_library = lambda: None
+    owner.learning_controller = _Controller({"txt2img": dict(setting)}, {})
+    window = ModelEvidenceWindow(owner)
+    window.update()
+    assert window.shared_block.winfo_manager()
+    assert "LoRA" in str(window.shared_label.cget("text"))
+    assert not window.clear_block_button.winfo_manager()  # the button only clears the seed setting
+    window._close()
+
+
+def test_a_row_waiting_only_for_the_lora_says_so_without_repeating_it(tmp_path, monkeypatch):
+    context = context_fixture.__wrapped__(tmp_path)
+    baseline = {**context.baseline}
+    baseline["txt2img"] = {**baseline["txt2img"], "loras": ["x"]}
+    assessed = assess_row(
+        _row("test.safetensors"),
+        resolver=SimpleNamespace(resolve=lambda _n: context.target),
+        catalog=context.catalog,
+        planning=(baseline, context.resources),
+    )
+    text = "\n".join((*assessed.lines, assessed.next_step))
+    assert "Adapter" not in text and "LoRA switched on" not in text
+
+
+def _record(**answers):
+    return ModelRecord(key="m", name="m", sha256="a" * 64, **answers)
+
+
+def _fact(value, source, scope="file"):
+    return Fact(value, source, scope=scope)
+
+
+def test_saved_recipes_and_ratings_stand_in_for_the_probe_advice(tk_root, monkeypatch):
+    owner = ttk.Frame(tk_root)
+    owner._on_open_experiment_library = lambda: None
+    window = ModelEvidenceWindow(owner)
+    row = _row("m.safetensors", family="sd1")
+    record = _record(
+        best_settings=Answer((_fact({}, "saved recipe, custom: mine"),)),
+        ratings=Answer((_fact({}, "model catalogue: set"), _fact({}, "model catalogue: set"))),
+    )
+    window.census = {"assets": [row]}
+    window._history_state = "unavailable"
+    window._assessments = {
+        row["relative"]: module.RowAssessment(
+            "Verified", "sd1", 0, "sd1 is not qualified: run a probe.", probe_advice=True
+        )
+    }
+    window.page_host.facts = ModelFactsReport((record,))
+    window._render_assets()
+    step = window.tree.item(window.tree.get_children()[0], "values")[-1]
+    assert "a saved recipe, 2 ratings" in step and "run a probe" not in step
+    window.tree.selection_set(window.tree.get_children()[0])
+    window._render_details()
+    assert "a saved recipe, 2 ratings" in window.details.get("1.0", "end")
+    window._close()
+
+
+def test_only_evidence_about_this_file_counts():
+    record = _record(
+        best_settings=Answer(
+            (
+                _fact({}, "saved recipe, custom: all sdxl", "family"),
+                _fact({}, "saved recipe, research: built in"),
+                _fact("euler", "your probe verdict"),
+            )
+        ),
+        ratings=Answer((_fact({}, "model catalogue: set", "family"),)),
+    )
+    assert recorded_evidence(record) == ""
+    decided = _record(keep_rate=Answer((_fact(KeepRate(3, 2, 0, True), "keep and delete"),)))
+    assert recorded_evidence(decided) == "5 keep or delete decisions"
