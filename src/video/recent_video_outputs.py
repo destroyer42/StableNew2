@@ -165,6 +165,8 @@ def discover_recent_video_outputs(
     for entry in entries:
         if len(found) >= wanted:
             break
+        if str(entry.job_id).startswith("nightly-"):  # the nightly check's clips are never rated
+            continue
         output = recent_output_from_entry(entry, is_file=is_file)
         if output is not None:
             found.append(output)

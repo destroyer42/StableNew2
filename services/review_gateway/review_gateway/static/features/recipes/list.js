@@ -4,6 +4,7 @@
 
 import { helped } from "../../core/controls.js";
 import { el, show } from "../../core/dom.js";
+import { dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton } from "../../core/flow.js";
 import { segmented } from "../../core/kit/segmented.js";
 import { route } from "../../core/router.js";
@@ -95,6 +96,8 @@ function starter() {
 function renamer(recipe, place) {
   const name = el("input", { type: "text", "aria-label": "New name", maxlength: "60", value: recipe.name, autocomplete: "off" });
   const ask = el("div", {});
+  const draft = `recipe-rename:${recipe.id}`;
+  const typed = keepText(draft, { name });
   const send = () => {
     const named = name.value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
     if (!named || /[\\/]/.test(named) || named === recipe.name) return;
@@ -113,10 +116,10 @@ function renamer(recipe, place) {
         code === "settings_stale"
           ? [el("button", { type: "button", class: "grow", text: "Load theirs", onclick: async () => { await sync(true); route(); } })]
           : null,
-      done: () => route(), // the screen again, with the PC's new name
+      done: () => (dropDraft(draft), route()), // the screen again, with the PC's new name
     });
   };
-  place.replaceChildren(name, el("div", { class: "sheet-actions" }, [checkButton(send)]), ask);
+  place.replaceChildren(...(typed.line ? [typed.line] : []), name, el("div", { class: "sheet-actions" }, [checkButton(send)]), ask);
 }
 
 function deleter(recipe, place) {

@@ -10,7 +10,7 @@ import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { draftId, draftLine, dropDraft, heldDraft, keepDraft } from "../../core/drafts.js";
+import { draftId, draftLine, dropDraft, heldDraft, keepDraft, keepText } from "../../core/drafts.js";
 import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
 import { withInfo } from "../../core/helpinfo.js";
 import { t } from "../../core/labels.js";
@@ -242,18 +242,21 @@ function editor(state) {
   };
   const edit = EDITS.has(state.mode);
   const positive = field(state, "positive");
+  const negative = edit ? null : field(state, "negative");
+  const boxes = [["positive", positive], ["negative", negative]].filter(([, node]) => node);
+  const typed = keepText(`${draftOf(state.item)}#${kindOf(state.mode)}`, Object.fromEntries(boxes.map(([name, node]) => [name, node.querySelector("textarea")])), { base: state.base });
   const startOver = () => (dropDraft(draftOf(state.item)), openEditor(state.item));
   const node = sheet(
     heading(),
     stepLine(0, { away: state.away }),
-    state.reopened ? draftLine(startOver) : null,
+    state.reopened ? draftLine(startOver) : typed.line,
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     edit ? withInfo(el("p", { class: "muted", text: ABOUT[state.mode] }), HELP[state.mode]) : el("p", { class: "muted", text: ABOUT[state.mode] }),
     edit && state.hint ? el("p", { class: "muted", "data-hook": "prompt.hint", text: state.hint }) : null,
     positive,
     edit ? null : loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
-    edit ? null : field(state, "negative"),
+    negative,
     state.cut ? el("p", { class: "muted", text: "A prompt is too long to show whole; editing it replaces all of it." }) : null,
     kleinEngine(state),
     adjust && adjust.node,

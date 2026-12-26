@@ -7,6 +7,7 @@
 import { aiState, askAi, keptAge, keptAsk, resumeAi } from "../../core/aiask.js";
 import { bus } from "../../core/bus.js";
 import { el, toast } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { checkName } from "../../core/flow.js";
 
 const MAX_WORDS = 300;
@@ -85,9 +86,12 @@ function wordsBox(context, panel, again) {
     placeholder: "What did you want? e.g. more contrast, keep the face",
     "aria-label": "What did you want?",
   });
-  const go = () => void askAi(askOf(context, "rework_advice", panel, again, plain(input.value).slice(0, MAX_WORDS)));
+  const draft = draftId(context.item, `assist-${context.target}`);
+  const typed = keepText(draft, { words: input });
+  const go = () => (dropDraft(draft), void askAi(askOf(context, "rework_advice", panel, again, plain(input.value).slice(0, MAX_WORDS))));
   panel.ask = null;
   panel.replaceChildren(
+    ...(typed.line ? [typed.line] : []),
     el("label", { class: "assist-words" }, [el("span", { text: "What did you want? (optional)" }), input]),
     el("p", {
       class: "muted",

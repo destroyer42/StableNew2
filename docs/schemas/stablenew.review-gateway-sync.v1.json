@@ -12261,6 +12261,79 @@
         }
       }
     },
+    "control_use_taken": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/control-use): the PC has stored this batch; the gateway drops it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "batch"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "control_use_taken"
+        },
+        "batch": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "control_use_batch": {
+      "description": "Gateway to PC (GET /sync/v1/control-use): fixed control names and a count a day, held until the PC says it has them. batch is empty when nothing waits. Never which phone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "batch",
+        "counts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "control_use_batch"
+        },
+        "batch": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "counts": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "name",
+              "count"
+            ],
+            "properties": {
+              "day": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 81
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
+          }
+        }
+      }
+    },
     "device_grant": {
       "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) or 'queue' scope, exactly one of the two. seq rises with each change of that phone and scope on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. 'queue' is sent only to a gateway that lists device_grant_queue. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
       "type": "object",

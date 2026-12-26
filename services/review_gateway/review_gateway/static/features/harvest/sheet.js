@@ -6,6 +6,7 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { harvestRefusal, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { goButton, laterButton, notSent, queueForLater, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 
@@ -117,6 +118,13 @@ export function harvestSheet(cut, after) {
   );
   const alive = () => document.getElementById("sheet") === node;
   name.addEventListener("input", () => (typed = true));
+  const draft = draftId(cut.item, `harvest-${cut.first}-${cut.last}`);
+  const kept = keepText(draft, { name, movement: other }, { base: { name: name.value, movement: "" } });
+  if (other.value) {
+    label = "other";
+    other.hidden = false;
+  }
+  if (kept.line) name.before(kept.line);
   drawChips();
 
   async function exchange(params) {
@@ -172,6 +180,7 @@ export function harvestSheet(cut, after) {
       const { recordId, answer } = found;
       const summary = answer.receipt?.action_summary;
       if (answer.state === "applied") {
+        dropDraft(draft);
         after.saved();
         return showSaved(answer.receipt.result.motion_harvest, typed, after);
       }
@@ -191,6 +200,7 @@ export function harvestSheet(cut, after) {
 
   // "queue": the PC checks and harvests it when the request arrives. The marks stay until it is saved.
   function later() {
+    dropDraft(draft);
     queueForLater({ control: "motion_harvest", target }, members());
   }
 
