@@ -12,9 +12,14 @@ Off until Engine Settings > **Also copy the pictures and clips marked Keep or Fa
   only its own `.stablenew.partial` files. `kept-files.json` itself is rewritten when a mark changes.
 - Not copied: files beside a picture or clip (manifests, frames), a file that is no longer where it was marked, and a file
   whose bytes changed after the mark. The app log gives the counts of the last two.
-- Limit: 300 GB for this part. It starts only when everything still to copy fits and the drive then still has room for the
-  next copies of the database, user data and Motion Library, plus 11 GB. Otherwise it copies nothing; the app log gives
-  the figures and the phone's status line shows it. More room, or switching it off, ends that.
+- Limit: 300 GB for this part. It starts only when everything still to copy fits and at least 10 GB then stays free for the
+  other backups. Otherwise it copies nothing; the app log gives the figures and the phone's status line shows it. More
+  room, or switching it off, ends that.
+- Warning before the folder is full: under 10 GB free, or under one month of growth when that is more. The month is what
+  was marked in the last 30 days. The app log and the phone say how much is free and how long it lasts.
+- One pass by hand, with the switch on or off: `python -m tools.copy_kept_outputs --share "<off-PC backup folder>"
+  --records "<learning_records.jsonl>" --database "<job database>"`. It needs the app open and its queue not paused, and
+  stops when a job starts. The database is only named, never opened.
 
 ## Bring one file back
 

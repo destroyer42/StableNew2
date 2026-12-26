@@ -15,40 +15,26 @@ import shutil
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from src.app.off_pc_copy import (
-    KEEP_OFF_PC_DATABASES,
-    OFF_PC_DATABASE_FOLDER_NAME,
-    OFF_PC_LIBRARY_FOLDER_NAME,
     PART_SUFFIX,
     _publish,
     _put_bytes,
     _remove_file,
-    _unchanged,
 )
 from src.app.user_data_backup import (
-    FOLDER_NAME,
-    KEEP_OFF_PC_COPIES,
-    OFF_PC_FOLDER_NAME,
-    OFF_PC_FREE_BYTES,
     _Cancelled,
     _copy_bytes,
     _is_link,
     _JobStarted,
     _long,
     _off_pc_destination,
-    _read_manifest,
     _watch,
-    copies,
 )
-from src.queue.job_database_backup import (
-    BackupOutcome,
-    all_verified_backups,
-    backup_folder,
-    verified_backups,
-)
+from src.queue.job_database_backup import BackupOutcome
 
 KEPT_SETTING = "kept_output_off_pc_enabled"
 KEPT_FOLDER_NAME = "StableNew-kept-outputs"
@@ -56,7 +42,9 @@ LIST_NAME = "kept-files.json"
 LIST_SCHEMA = "stablenew.kept-files.v1"
 FILES_FOLDER_NAME = "files"
 LIMIT_BYTES = 300_000_000_000  # the owner's limit for this part, 25 December 2026
-GROWTH_BYTES = 10_000_000_000  # left free besides what the other copies need today: they grow
+KEEP_FREE_BYTES = 10_000_000_000  # always left free for the other backups
+MONTH_DAYS = 30.0
+MIN_RATE_DAYS = 7.0  # marks younger than this say little about a month
 MAX_FAILURES = (
     5  # then the pass ends: on a share that went away every further file would fail slowly too
 )
@@ -78,6 +66,13 @@ class Mark:
     mark: str
     path: str
     decided_at: str
+
+
+@dataclass(frozen=True)
+class KeptOutcome(BackupOutcome):
+    """An outcome that also knows the room left: ``filling_up`` is the warning, or "" when there is enough."""
+
+    filling_up: str = ""
 
 
 def kept_copy_enabled() -> bool:
@@ -126,7 +121,6 @@ def copy_kept_outputs_off_pc(
     database: Path,
     folder: str,
     records_path: Path | None,
-    library_root: str = "",
     *,
     job_running: Callable[[], bool] = lambda: False,
     closing: Callable[[], bool] = lambda: False,
@@ -134,11 +128,11 @@ def copy_kept_outputs_off_pc(
 ) -> BackupOutcome:
     """Copy the marked files that are not in ``folder`` yet; ``records_path`` is None while the copy is switched off.
 
-    Nothing is written unless everything still to copy fits below ``LIMIT_BYTES`` and leaves the other parts their room.
+    Nothing is written unless everything still to copy fits below ``LIMIT_BYTES`` and leaves ``KEEP_FREE_BYTES`` free for the other backups.
     """
 
     if records_path is None:
-        return BackupOutcome("waiting", "the copy of kept pictures and clips is switched off")
+        return KeptOutcome("waiting", "the copy of kept pictures and clips is switched off")
     chosen = _off_pc_destination(database, folder, job_running, closing, off_disk_dir)
     if isinstance(chosen, BackupOutcome):
         return chosen
@@ -147,7 +141,8 @@ def copy_kept_outputs_off_pc(
     target = chosen / KEPT_FOLDER_NAME
     files = target / FILES_FOLDER_NAME
     stop = _watch(closing, job_running)
-    copied = absent = changed = reserve = 0
+    copied = absent = changed = 0
+    reserve = KEEP_FREE_BYTES
     try:
         marks = read_marks(records_path)
         listed = read_list(target)
@@ -157,12 +152,14 @@ def copy_kept_outputs_off_pc(
         for part in parts:  # left by a crash; their room counts as free
             _remove_file(part)
         wanted, absent, changed = _still_to_copy(marks, entries, there, stop)
+        sizes = {name[:64]: size for name, size in there.items()}
+        sizes.update((name[:64], info.st_size) for _path, info, name in wanted)
+        month = _month_bytes(marks, sizes)
         if wanted or entries != listed:
             data = _list_bytes(entries)
             needed = sum(info.st_size for _path, info, _name in wanted)
-            reserve = room_for_others(database, chosen, library_root, off_disk_dir)
-            reserve += GROWTH_BYTES + OFF_PC_FREE_BYTES + 2 * len(data)
-            if refused := _refusal(chosen, sum(there.values()), needed, reserve):
+            reserve += 2 * len(data)  # the list is written anew before the old one goes
+            if refused := _refusal(chosen, sum(there.values()), needed, reserve, month):
                 return refused
             target.mkdir(exist_ok=True)  # never parents: a share that went away is not made again
             files.mkdir(exist_ok=True)
@@ -173,9 +170,11 @@ def copy_kept_outputs_off_pc(
         for path, info, name in wanted:
             if stop():
                 raise _Cancelled
-            if shutil.disk_usage(chosen).free < info.st_size + reserve:
-                return BackupOutcome(
-                    "low_disk", f"{folder} filled up during the copy; {copied} files were copied"
+            if (free := shutil.disk_usage(chosen).free) < info.st_size + reserve:
+                return KeptOutcome(
+                    "low_disk",
+                    f"{folder} filled up during the copy; {copied} files were copied",
+                    filling_up=_filling_up(free, month),
                 )
             try:
                 if _put_kept(path, files / name[:2] / name, stop, info.st_mtime_ns):
@@ -189,6 +188,7 @@ def copy_kept_outputs_off_pc(
                     break
         if failed:
             return BackupOutcome("failed", f"not copied to {folder}: {', '.join(failed)}")
+        filling_up = _filling_up(shutil.disk_usage(chosen).free, month)
     except _Cancelled:
         return BackupOutcome("cancelled", "StableNew is closing")
     except _JobStarted:
@@ -201,7 +201,7 @@ def copy_kept_outputs_off_pc(
         notes.append(f"{absent} marked files are no longer where they were marked")
     if changed:
         notes.append(f"{changed} files changed after they were marked and are not copied")
-    return BackupOutcome("made" if copied else "recent", "; ".join(notes), target)
+    return KeptOutcome("made" if copied else "recent", "; ".join(notes), target, filling_up)
 
 
 def _still_to_copy(
@@ -235,53 +235,69 @@ def _still_to_copy(
     return wanted, absent, changed
 
 
-def _refusal(chosen: Path, held: int, needed: int, reserve: int) -> BackupOutcome | None:
-    """Why nothing may be copied now: this part's own limit, or the room the other copies need."""
+def _refusal(
+    chosen: Path, held: int, needed: int, reserve: int, month: float
+) -> KeptOutcome | None:
+    """Why nothing may be copied now: this part's own limit, or the room kept free for the other backups."""
 
+    free = shutil.disk_usage(chosen).free
+    filling_up = _filling_up(free, month)
     if held + needed > LIMIT_BYTES:
-        return BackupOutcome(
+        return KeptOutcome(
             "limit",
             f"the marked files need {(held + needed) / 1e9:.1f} GB and the limit is {LIMIT_BYTES / 1e9:.0f} GB",
+            filling_up=filling_up,
         )
-    free = shutil.disk_usage(chosen).free
     if free < needed + reserve:
-        return BackupOutcome(
+        return KeptOutcome(
             "low_disk",
             f"{chosen} has {free / 1e9:.1f} GB free; the marked files need {needed / 1e9:.1f} GB "
-            f"and {reserve / 1e9:.1f} GB must stay free for the other copies",
+            f"and {reserve / 1e9:.1f} GB must stay free for the other backups",
+            filling_up=filling_up,
         )
     return None
 
 
-def room_for_others(
-    database: Path, chosen: Path, library_root: str, off_disk_dir: Path | None
-) -> int:
-    """What the other three parts may still write below ``chosen``, each making its new copy before an old one goes."""
+def _month_bytes(marks: Mapping[str, Mark], sizes: Mapping[str, int]) -> float:
+    """How much a month of marking adds: the files marked in the last 30 days, scaled up while the marks are younger."""
 
-    backups = all_verified_backups(database, off_disk_dir)
-    size = (backups[0].path if backups else database).stat().st_size
-    held = [
-        item.path.stat().st_size
-        for item in verified_backups(database, chosen / OFF_PC_DATABASE_FOLDER_NAME)
-    ]
-    room = max(size, (KEEP_OFF_PC_DATABASES + 1) * size - sum(held))
+    now = _now()
+    ages = {digest: _age_days(item.decided_at, now) for digest, item in marks.items()}
+    known = {digest: age for digest, age in ages.items() if age is not None}
+    span = min(MONTH_DAYS, max(MIN_RATE_DAYS, max(known.values(), default=0.0)))
+    recent = sum(
+        sizes.get(digest, 0)
+        for digest, age in known.items()
+        if marks[digest].mark and age <= MONTH_DAYS
+    )
+    return recent * MONTH_DAYS / span
 
-    homes = [backup_folder(database)] + ([off_disk_dir.parent] if off_disk_dir else [])
-    if made := sorted(item for home in homes for item in copies(home / FOLDER_NAME)):
-        size = sum(item["size"] for item in _read_manifest(made[-1][1])["files"])
-        room += max(1, KEEP_OFF_PC_COPIES + 1 - len(copies(chosen / OFF_PC_FOLDER_NAME))) * size
 
-    if library_root:
-        from src.video.motion_library.store import MANAGED_DIR, THUMBS_DIR
+def _age_days(decided_at: str, now: datetime) -> float | None:
+    try:
+        then = datetime.fromisoformat(decided_at)
+    except ValueError:
+        return None
+    if then.tzinfo is not None:
+        then = then.astimezone().replace(tzinfo=None)
+    return (now - then).total_seconds() / 86_400
 
-        for sub in (MANAGED_DIR, THUMBS_DIR):
-            source = Path(library_root) / sub
-            copy = chosen / OFF_PC_LIBRARY_FOLDER_NAME / sub
-            for path in source.iterdir() if source.is_dir() else ():
-                info = _long(path).stat()
-                if not _unchanged(info, _long(copy / path.name)):
-                    room += info.st_size
-    return room
+
+def _now() -> datetime:
+    return datetime.now()
+
+
+def _filling_up(free: int, month: float) -> str:
+    """The warning before the share is full, or ""; it goes to the phone, so it names no path."""
+
+    if free >= max(KEEP_FREE_BYTES, month):
+        return ""
+    text = f"The off-PC backup folder is filling up: {free / 1e9:.1f} GB free."
+    if month > 0:
+        days = free / month * MONTH_DAYS
+        lasts = f"{days:.0f} days" if days < 60 else f"{days / MONTH_DAYS:.0f} months"
+        text += f" Kept files add about {month / 1e9:.1f} GB a month, so it lasts about {lasts}."
+    return text
 
 
 def read_list(target: Path) -> dict[str, dict[str, Any]]:

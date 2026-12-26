@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
-from src.app.kept_output_copy import copy_kept_outputs_off_pc
+from src.app.kept_output_copy import KeptOutcome, copy_kept_outputs_off_pc
 from src.app.off_pc_copy import copy_job_database_off_pc, copy_motion_library_off_pc
 from src.app.storage_notices import OffPcNotice, check_output_drive
 from src.app.user_data_backup import Source, back_up_user_data, copy_off_pc
@@ -234,6 +234,12 @@ def schedule_job_database_care(
         off_pc_notice.note(
             part, outcome.status, source_damaged=part == _DATABASE and damaged.is_set()
         )
+        if isinstance(outcome, KeptOutcome):
+            off_pc_notice.note_room(outcome.filling_up)
+            if outcome.filling_up:
+                tell_once("off_pc_filling_up", outcome.filling_up)
+            else:
+                told.discard("off_pc_filling_up")
         if outcome.status == "made":
             for said in [said for said in told if said.startswith(key) or said == "off_pc_off"]:
                 told.discard(said)
@@ -272,13 +278,12 @@ def schedule_job_database_care(
         parts.append((_DATABASE, lambda: copy_job_database_off_pc(database, folder, **options)))
         if kept_records is not None:  # last: the others come first when room is short
             records = kept_records()
-            library = library_root() if library_root is not None else ""
             if records is None:  # switched off: an earlier failure is over
                 off_pc_retry_at.pop(_KEPT, None)
             parts.append(
                 (
                     _KEPT,
-                    lambda: copy_kept_outputs_off_pc(database, folder, records, library, **options),
+                    lambda: copy_kept_outputs_off_pc(database, folder, records, **options),
                 )
             )
         return parts

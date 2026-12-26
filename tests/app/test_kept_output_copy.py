@@ -6,13 +6,14 @@ import hashlib
 import json
 import os
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from src.app import job_database_care as care
 from src.app import kept_output_copy as kept
-from src.app.off_pc_copy import OFF_PC_DATABASE_FOLDER_NAME, OFF_PC_LIBRARY_FOLDER_NAME, PART_SUFFIX
+from src.app.off_pc_copy import PART_SUFFIX
 from src.app.storage_notices import OffPcNotice
 from src.photo_optimize.paths import io_path
 from tests.app.test_job_database_care import (
@@ -26,7 +27,7 @@ from tests.app.test_user_data_backup import (
     _write,
     no_acl_change,  # noqa: F401 - autouse fixture: no icacls
 )
-from tools import restore_kept_output
+from tools import copy_kept_outputs, restore_kept_output
 
 ROOMY = 400_000_000_000
 
@@ -41,10 +42,15 @@ class Pc:
         self.output = tmp_path / "output"
         self.share = _share(tmp_path)
         self.target = self.share / kept.KEPT_FOLDER_NAME
-        self.library = ""
 
     def decide(
-        self, path: Path, disposition: str, *, favorite: bool = False, digest: str = ""
+        self,
+        path: Path,
+        disposition: str,
+        *,
+        favorite: bool = False,
+        digest: str = "",
+        at: str = "2026-12-25T10:00:00",
     ) -> str:
         digest = digest or _sha(path.read_bytes())
         facts = {
@@ -55,7 +61,7 @@ class Pc:
         }
         if favorite:
             facts["review_favorite"] = True
-        row = {"run_id": "r", "timestamp": "2026-12-25T10:00:00", "metadata": facts}
+        row = {"run_id": "r", "timestamp": at, "metadata": facts}
         with open(self.records, "a", encoding="utf-8") as stream:
             stream.write(json.dumps(row) + "\n")
         return digest
@@ -64,9 +70,7 @@ class Pc:
         return self.decide(_write(self.output / name, data), disposition, **kwargs)
 
     def copy(self, **kwargs):
-        return kept.copy_kept_outputs_off_pc(
-            self.database, str(self.share), self.records, self.library, **kwargs
-        )
+        return kept.copy_kept_outputs_off_pc(self.database, str(self.share), self.records, **kwargs)
 
     def files(self) -> dict[str, bytes]:
         folder = self.target / kept.FILES_FOLDER_NAME
@@ -277,37 +281,96 @@ def test_a_job_or_closing_stops_the_copy_and_the_next_pass_goes_on(pc, monkeypat
     assert set(pc.files()) == {f"{digest}.png" for digest in digests}
 
 
-def test_it_copies_nothing_unless_the_other_copies_keep_their_room(pc, tmp_path, monkeypatch):
+def test_it_copies_nothing_unless_room_stays_free_for_the_other_backups(pc, monkeypatch):
     pc.make("a.png", b"x" * 500)
-    monkeypatch.setattr(kept, "GROWTH_BYTES", 10_000)
-    monkeypatch.setattr(kept, "OFF_PC_FREE_BYTES", 0)
-    library = tmp_path / "library"
-    _write(library / "managed" / "clip.mp4", b"c" * 2000)
-    pc.library = str(library)
-
-    def others() -> int:
-        return kept.room_for_others(pc.database, pc.share, pc.library, None)
-
-    assert (
-        others() == 3 * 1000 + 2000
-    )  # two database copies and the one being written, and the library
     listing = 2 * len(kept._list_bytes(kept._updated({}, kept.read_marks(pc.records))))
-    enough = 500 + 5000 + 10_000 + listing
+    enough = 500 + 10_000_000_000 + listing
 
     _free(monkeypatch, enough - 1)
     outcome = pc.copy()
-    assert outcome.status == "low_disk" and "must stay free for the other copies" in outcome.detail
+    assert outcome.status == "low_disk" and "must stay free for the other backups" in outcome.detail
     assert _tree(pc.share) == {}
 
     _free(monkeypatch, enough)
     assert pc.copy().status == "made"
 
-    # What the others have there already is not kept free a second time.
-    shutil.copytree(library, pc.share / OFF_PC_LIBRARY_FOLDER_NAME)
-    for day in (1, 2):
-        name = f"jobs-202601{day:02d}T000000Z.sqlite3"
-        _write(pc.share / OFF_PC_DATABASE_FOLDER_NAME / name, b"d" * 1000)
-    assert others() == 1000
+
+def test_it_warns_before_the_share_is_full(pc, monkeypatch):
+    monkeypatch.setattr(kept, "_now", lambda: datetime(2026, 12, 26, 10))
+    monkeypatch.setattr(kept, "KEEP_FREE_BYTES", 1000)
+    # The first mark is ten days old: 2,000 bytes in ten days is 6,000 a month.
+    pc.make("old.png", b"o" * 1000, at="2026-12-16T10:00:00")
+    pc.make("new.png", b"n" * 1000, at="2026-12-25T10:00:00")
+    _free(monkeypatch, 6000)
+    assert pc.copy().filling_up == ""
+
+    _free(monkeypatch, 5999)
+    assert "lasts about 30 days" in pc.copy().filling_up
+
+    # Marks from before the last 30 days are no growth; then only the fixed floor counts.
+    monkeypatch.setattr(kept, "_now", lambda: datetime(2027, 6, 1))
+    _free(monkeypatch, 1000)
+    assert pc.copy().filling_up == ""
+    _free(monkeypatch, 999)
+    text = pc.copy().filling_up
+    assert "filling up" in text and "lasts" not in text
+
+
+def test_the_month_counts_only_marked_files_with_a_readable_time(monkeypatch):
+    monkeypatch.setattr(kept, "_now", lambda: datetime(2026, 12, 31))
+    marks = {
+        "a": kept.Mark("a", "keep", "", "2026-12-30T00:00:00"),
+        "b": kept.Mark("b", "", "", "2026-01-01T00:00:00"),
+        "c": kept.Mark("c", "keep", "", "2026-02-01T00:00:00"),
+        "d": kept.Mark("d", "keep", "", "no time"),
+    }
+    assert kept._month_bytes(marks, dict.fromkeys("abcd", 100)) == 100
+    assert kept._month_bytes({}, {}) == 0
+    assert kept._age_days("2026-12-30T00:00:00+00:00", kept._now()) == pytest.approx(1, abs=0.6)
+
+
+def test_the_filling_up_notice_stands_beside_a_failure_and_ends_with_the_folder():
+    notice = OffPcNotice()
+    text = kept._filling_up(12_300_000_000, 19_000_000_000)
+    assert "12.3 GB free" in text and "19.0 GB a month" in text and "19 days" in text
+    notice.note_room(text)
+    assert _off_pc_notice() == text
+    notice.note("job database", "failed")
+    assert "copying failed" in (_off_pc_notice() or "") and text in (_off_pc_notice() or "")
+    notice.note("job database", "made")
+    assert _off_pc_notice() == text
+    notice.note_room("")
+    assert _off_pc_notice() is None
+    notice.note_room(text)
+    notice.note("user data", "off")
+    assert _off_pc_notice() is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "stops"),
+    [
+        ((200, {"paused": False, "running": None}), False),
+        ((200, {"paused": True, "running": None}), True),
+        ((200, {"paused": False, "running": {"id": "j"}}), True),
+        ((500, {"error": "x"}), True),
+        ((200, {}), True),
+        (copy_kept_outputs.NotRunning("closed"), True),
+    ],
+)
+def test_the_hand_command_runs_only_while_the_open_queue_is_free(
+    pc, monkeypatch, capsys, answer, stops
+):
+    def call(*_args, **_kwargs):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(copy_kept_outputs, "call", call)
+    pc.make("a.png", b"good")
+    places = ["--share", str(pc.share), "--records", str(pc.records)]
+    code = copy_kept_outputs.main([*places, "--database", str(pc.database)])
+    assert (code, bool(pc.files())) == ((1, False) if stops else (0, True))
+    assert ("busy" if stops else "made") in capsys.readouterr().out
 
 
 def test_the_size_limit_counts_what_is_there(pc, monkeypatch):
@@ -406,13 +469,16 @@ def test_the_care_pass_runs_it_only_when_switched_on_and_clears_its_notice(
     monkeypatch.setattr(
         care, "copy_job_database_off_pc", lambda *_a, **_k: care.BackupOutcome("recent")
     )
-    assert "kept pictures and clips copy not made" in app.tick()
+    log = app.tick()
+    assert "kept pictures and clips copy not made" in log and "folder is filling up" in log
+    assert "folder is filling up" in (_off_pc_notice() or "")
     assert "kept pictures and clips: too little free space there" in (_off_pc_notice() or "")
     assert not pc.target.exists()
 
     switch[0] = None
     app.tick()
     assert "kept pictures" not in (_off_pc_notice() or "")
+    assert "filling up" not in (_off_pc_notice() or "")
 
     switch[0] = pc.records
     _free(monkeypatch, ROOMY)

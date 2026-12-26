@@ -299,9 +299,10 @@ class EngineSettingsDialog(ttk.Frame):
         ttk.Label(
             paths_frame,
             text=(
-                "Off until you switch it on. Copies while no job runs, up to 300 GB, and only when enough room stays "
-                "free there for the other backups; otherwise it copies nothing and the app log says why. A copied file "
-                "stays there when you delete it here or take its mark back."
+                "Off until you switch it on. Copies while no job runs, up to 300 GB, and only when at least 10 GB "
+                "stays free there for the other backups; otherwise it copies nothing and the app log says why. It "
+                "warns before that folder is full. A copied file stays there when you delete it here or take its "
+                "mark back."
             ),
             style="Muted.TLabel",
             wraplength=420,
