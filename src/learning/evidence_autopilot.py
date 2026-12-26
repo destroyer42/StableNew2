@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.generation_profiles.contract import SETTING_KEYS, validate_settings
@@ -25,11 +25,18 @@ from src.learning.evidence_proposals import (
     propose,
 )
 from src.learning.fixed_profile_proposals import (
+    SEED_INDEX,
     fixed_profile,
+    fixed_reason,
+    lora_documents,
+    lora_weight_comparable,
     offered_by_own_runtime,
     project_baseline,
     step_documents,
+    value_text,
+    variable_label,
 )
+from src.learning.lora_variant import lora_variant_from_value
 from src.learning.model_capabilities import project_learning_capabilities
 
 GENERATOR = "evidence-autopilot/1"
@@ -261,14 +268,20 @@ def _fixed_proposals(
     if raw.get("subseed_strength"):
         problems.append(SUBSEED_BLOCK_REASON)
     proposals = []
-    for index, fields in enumerate(step_documents(target, baseline, problems)):
+    for fields in (
+        *step_documents(target, baseline, problems),
+        *lora_documents(target, baseline, problems),
+    ):
+        index = fields[SEED_INDEX]
+        label = variable_label(fields["variable"])
         doc = {
             "contract": CONTRACT_V2,
             "identity": identity,
             "catalog_revision": context.catalog.revision,
             "evidence_refs": [],
             "name": f"{identity['display_name']}: "
-            f"{' vs '.join(map(str, fields['values']))} steps, seed {index + 1}",
+            f"{' vs '.join(map(value_text, fields['values']))}"
+            f"{'' if label == 'LoRA weight' else f' {label}'}, seed {index + 1}",
             "rubric": list(RUBRIC),
             "decision_criteria": DECISION,
             "required_evidence": list(REQUIRED_EVIDENCE),
@@ -323,6 +336,17 @@ class EvidenceProposalPlanner:
         coverage = {c.field: c for c in catalog.coverage(target.identity, variant=context.variant)}
         gaps = evidence_gaps(catalog, target, variant=context.variant)
         proposals = _fixed_proposals(context, baseline, resources, identity, gaps, core)
+        if (
+            not proposals
+            and fixed_profile(target) is not None
+            and lora_weight_comparable(target.policy)
+        ):
+            gaps = tuple(
+                replace(gap, reason=fixed_reason(target.policy, no_lora_fits=True))
+                if gap.variable == "recipe"
+                else gap
+                for gap in gaps
+            )
         for gap in (
             ()
             if proposals
@@ -519,11 +543,12 @@ def explicit_values(experiment: Any) -> list[Any] | None:
     variable = variable_name(experiment.variable_under_test)
     if variable != proposal["variable"]:
         raise ValueError("Proposal variable changed; replan or clone as an ordinary experiment")
-    field = dict(VARIABLES).get(variable)
     values = proposal["values"]
-    if not field or not 2 <= len(values) <= 4:
+    weights = variable == "lora_strength" and all(map(lora_variant_from_value, values))
+    if not (weights or dict(VARIABLES).get(variable)) or not 2 <= len(values) <= 4:
         raise ValueError("Unsupported explicit proposal alternatives")
-    _validate_values(variable, values)
+    if not weights:
+        _validate_values(variable, values)
     return copy.deepcopy(list(values))
 
 
@@ -552,7 +577,8 @@ def describe(proposal: ExperimentProposal) -> str:
     )
     return (
         f"{d['name']}\n\nQuestion: {d['objective']}\nWhy: {d['priority_reason']}\n"
-        f"Controlled variable: {d['variable']}\nAlternatives: {d['values']}\n"
+        f"Controlled variable: {variable_label(d['variable'])}\n"
+        f"Alternatives: {', '.join(map(value_text, d['values']))}\n"
         f"Images: {d['expected_images']}\nStatus: {d['status']}\n"
         + "\n".join(d.get("blocked_reasons", []))
         + f"\n\nEvidence:\n{sources or '  No qualifying alternate claim.'}\n"
