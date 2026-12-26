@@ -64,6 +64,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
+  smooth.input.dataset.hook = "clips.smooth";
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
   const end = endPicker(); // PHONE-END-PICTURE: only for a start and end image engine
