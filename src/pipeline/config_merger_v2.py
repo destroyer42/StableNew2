@@ -26,6 +26,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from src.pipeline import adetailer_character_lora, eye_repair, klein_face_pass
 from src.pipeline.adetailer_checkpoint import (
     CHECKPOINT_SELECTION_KEY,
     ADetailerCheckpointSelection,
@@ -100,6 +101,17 @@ class HiresOverrides:
     steps: int | None = None
 
 
+#: What the ADetailer card saves only when it is switched on or changed: a missing key means off, or the standard value.
+_SAVED_WHEN_SET = (
+    adetailer_character_lora.KEY,
+    klein_face_pass.KEY,
+    eye_repair.KEY,
+    eye_repair.STRENGTH_KEY,
+    eye_repair.PROMPT_KEY,
+    eye_repair.NEGATIVE_KEY,
+)
+
+
 @dataclass
 class ADetailerOverrides:
     """ADetailer override settings."""
@@ -161,6 +173,8 @@ class ADetailerOverrides:
     face_mode_profiles: dict[str, Any] | None = None
     replace_face_mode: bool = False
     checkpoint_selection: ADetailerCheckpointSelection | None = None
+    #: The ``_SAVED_WHEN_SET`` keys the card has; ``None`` when the overrides do not come from a card.
+    saved_when_set: dict[str, Any] | None = None
 
     @classmethod
     def from_stage_config(cls, adetailer_config: dict[str, Any]) -> ADetailerOverrides | None:
@@ -177,6 +191,11 @@ class ADetailerOverrides:
             face_mode=adetailer_config.get("face_mode"),
             face_mode_profiles=adetailer_config.get("face_mode_profiles"),
             replace_face_mode=True,
+            saved_when_set={
+                key: adetailer_config[key]
+                for key in _SAVED_WHEN_SET
+                if adetailer_config.get(key) is not None
+            },
             checkpoint_selection=ADetailerCheckpointSelection.from_config(adetailer_config),
             enabled=_first_defined(
                 adetailer_config.get("adetailer_enabled"),
@@ -578,6 +597,11 @@ class ConfigMergerV2:
             merged["face_mode"] = override_adetailer.face_mode
         if override_adetailer.face_mode_profiles is not None:
             merged["face_mode_profiles"] = deepcopy(override_adetailer.face_mode_profiles)
+
+        if override_adetailer.saved_when_set is not None:
+            for key in _SAVED_WHEN_SET:
+                merged.pop(key, None)
+            merged.update(override_adetailer.saved_when_set)
 
         if override_adetailer.checkpoint_selection is not None:
             merged[CHECKPOINT_SELECTION_KEY] = override_adetailer.checkpoint_selection.to_dict()
