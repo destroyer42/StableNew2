@@ -9,6 +9,7 @@ import { pcAway, sendRequest, summaryView, waitFor } from "./ask.js";
 import { refusalText } from "./catalog.js";
 import { describeSettings, remembered } from "./controls.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
+import { dropItemDrafts } from "./drafts.js";
 import { t } from "./labels.js";
 import { QUEUE_KEY, changeList, flush } from "./outbox.js";
 
@@ -157,6 +158,7 @@ export async function checkWithPc({
       const said = done(summary, answer.receipt);
       return say(said.title, 0, said.text, (said.buttons || []).filter(Boolean));
     }
+    if (answer.reason_code === "unknown_item") (admitted?.items || (request?.library_id ? [request] : [])).forEach(dropItemDrafts);
     if (!summary || (answer.state !== "applied" && answer.reason_code !== "summary_changed")) return refused(answer);
     const name = outcome(summary);
     const confirm = (event) => {
