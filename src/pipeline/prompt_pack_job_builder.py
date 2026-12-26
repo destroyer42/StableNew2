@@ -228,7 +228,13 @@ class PromptPackNormalizedJobBuilder(
         targets: list[_PreparedPrompt] = []
         if self._lora_selection_policy:
             for prompt in prepared:
-                policy = evidence.policy_for(self._selected_model_name(prompt.source_config))
+                # The same rules its words are written with: the engine's and the face pass's profile count here too.
+                policy, _twin = words_policy(
+                    evidence,
+                    self._selected_model_name(prompt.source_config),
+                    prompt.source_config,
+                    prompt.intent.loras,
+                )
                 if applies(policy):
                     if hasattr(review, "validate"):
                         review.validate()
@@ -530,7 +536,8 @@ class PromptPackNormalizedJobBuilder(
             policy,
             lora_resolver=evidence.lora_evidence,
             optimizer_enabled=self._optimizer_enabled(prepared.source_config),
-            lora_selection=None if twin else prepared.selection,  # judged for `model`
+            # Without a LoRA the empty choice was judged for `model`, not for its ComfyUI twin.
+            lora_selection=None if twin and not prepared.intent.loras else prepared.selection,
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )

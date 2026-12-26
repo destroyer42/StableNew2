@@ -6,7 +6,10 @@ import pytest
 
 from src.contracts import PackJobEntry
 from src.image_backends.comfy_klein_lora import klein_comfy_lora_selection
-from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE
+from src.image_backends.comfy_klein_profile import (
+    KLEIN_COMFY_MODEL_NAME,
+    LATEST_KLEIN_COMFY_PROFILE,
+)
 from src.image_backends.forge_klein_lora import KleinLoraDecision
 from src.image_backends.forge_klein_profile import latest_klein_profile
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
@@ -549,3 +552,32 @@ def test_distinct_rows_share_assessment_and_keep_independent_choices(tmp_path):
     ]
     assert "second authored row" in records[1].positive_prompt
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("model", [KLEIN, KLEIN_COMFY_MODEL_NAME])
+@pytest.mark.parametrize(
+    "table,expected", [({}, []), ({"lora_ok": S.COMPATIBLE}, [("lora_ok", 0.7)])]
+)
+def test_a_listed_lora_and_the_negative_words_reach_comfyui(
+    tmp_path, monkeypatch, model, table, expected
+):
+    """KLEIN-PACK-LORA-LIST: ComfyUI fixed in Settings, with Forge's file or ComfyUI's own chosen."""
+
+    for module in ("src.image_backends.image_backend_types", "src.pipeline.engine_words"):
+        monkeypatch.setattr(f"{module}.configured_image_backend_id", lambda: "comfyui")
+    monkeypatch.setattr("src.pipeline.image_admission.require_image_admission", lambda _job: None)
+    builder, entry, _ = make_builder(tmp_path, model=model, table=table)
+    [record] = builder.build_jobs([entry])
+    selection = plain(record.provenance.metadata["klein_lora_selection"])
+
+    assert record.base_model == KLEIN_COMFY_MODEL_NAME
+    assert [(tag.name, tag.weight) for tag in record.lora_tags] == expected
+    assert "config negative" in record.negative_prompt and "blurry" in record.negative_prompt
+    assert selection["profile_ref"] == LATEST_KLEIN_COMFY_PROFILE.reference()
+    problems, _decisions, tags = klein_comfy_lora_selection(
+        LATEST_KLEIN_COMFY_PROFILE,
+        record.positive_prompt,
+        resolver=resolve(table),
+        selection=selection,
+    )
+    assert problems == [] and [(tag.name, tag.weight) for tag in tags] == expected

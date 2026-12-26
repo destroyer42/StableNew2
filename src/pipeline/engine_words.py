@@ -34,18 +34,18 @@ def comfy_twin_name(
 ) -> str | None:
     """The ComfyUI model whose word rules apply, or ``None`` when the job keeps its own model's.
 
-    ``for_comfy``: under Automatic, answer as if ComfyUI is picked. A job with a LoRA keeps its own model's rules:
-    its LoRA choice is judged for that model, and it loses its negative words as on Forge.
+    ``for_comfy``: under Automatic, answer as if ComfyUI is picked. Automatic sends a job with a LoRA to Forge, so such a
+    job keeps its own model's rules there; with ComfyUI fixed it gets ComfyUI's, and its LoRA is chosen by them too.
     """
 
     name = str(model or "")
-    if loras or "klein" not in name.lower() or required_backend_for_model(name) is not None:
+    if "klein" not in name.lower() or required_backend_for_model(name) is not None:
         return None
     options = source_config.get("backend_options")
     if names_image_engine(options):
         engine = resolve_image_backend_id(options)
     elif image_engine_is_automatic():
-        if not for_comfy:
+        if loras or not for_comfy:
             return None
         engine = COMFY_IMAGE_BACKEND_ID
     else:
