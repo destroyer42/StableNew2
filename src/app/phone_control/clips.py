@@ -27,6 +27,7 @@ from typing import Any, Final
 
 from src.app.phone_control import (
     clip_again,
+    clip_camera,
     clip_end,
     clip_files,
     clip_helpers,
@@ -378,6 +379,7 @@ def make_clip(
     asked, file_picks = clip_files.split(
         asked
     )  # VIDEO-10A-PHONE: Motion Library picks, never paths
+    asked, camera_picks = clip_camera.split(asked)  # UNI3C-MORE-MOVES
     values, clamped = checked(
         "make_video",
         make_video_set(
@@ -423,8 +425,9 @@ def make_clip(
     if ltx:
         form[LTX_LORAS_KEY] = ltx  # the PC form's own key: frozen with the file's hash
     files = clip_files.resolve(context.video, engine.spec, file_picks)
-    if files:  # the PC form's own key: admission hashes each file, dispatch checks it again
-        form["operator_controls"] = files
+    camera = clip_camera.controls("make_video", engine.spec, camera_picks, SETTINGS_VERSION)
+    if files or camera:  # the PC form's own key: admission hashes each file, dispatch checks it
+        form["operator_controls"] = {**files, **camera}
     assert context.output_root is not None  # default_engine
     built, require_current = build_phone_clip(
         context.output_root, path, digest, engine.spec, form, batch=batch, end_digest=end_sha
@@ -448,6 +451,9 @@ def make_clip(
     if ltx:
         values["ltx_lora"] = shown["ltx_lora"] = clip_ltx_lora.text(ltx)
         was["ltx_lora"] = (clip_ltx_lora.NO_LORA, "")
+    if camera:
+        values["camera"] = shown["camera"] = clip_camera.text(camera)
+        was["camera"] = ("none", "")
     clip_helpers.show_varied(vary, given, helpers, values, shown, was)
     identity = (
         "make_video",
@@ -462,6 +468,7 @@ def make_clip(
         *(("end", end_sha) if end_sha else ()),
         *((str(helpers),) if helpers else ()),
         *(("ltx_lora", str(ltx)) if ltx else ()),
+        *(("camera", clip_camera.text(camera)) if camera else ()),
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
         *(
             (key, str(values[key]))

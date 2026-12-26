@@ -67,6 +67,7 @@ from src.video.comfy_sequence_release import release_or_hold_for_sequence
 from src.video.comfy_stall import clip_stall_watch, prompt_stalled, prompt_state
 from src.video.comfy_start_control import attach_only, manager_base_url
 from src.video.comfy_warm_family import claim_key
+from src.video.conditioning_inputs import resolve_conditioning_inputs
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
 from src.video.frames_out import (
@@ -315,34 +316,6 @@ def _dedupe_paths(values: list[str]) -> list[str]:
         seen.add(text)
         deduped.append(text)
     return deduped
-
-
-def _contains_locator(payload: Any, locator: str) -> bool:
-    needle = str(locator or "").strip().lower()
-    if not needle:
-        return False
-    if isinstance(payload, Mapping):
-        for key, value in payload.items():
-            if needle in str(key).lower() or _contains_locator(value, needle):
-                return True
-        return False
-    if isinstance(payload, (list, tuple, set)):
-        return any(_contains_locator(item, needle) for item in payload)
-    return needle in str(payload).lower()
-
-
-def _has_model_inventory(payload: Any) -> bool:
-    if isinstance(payload, Mapping):
-        for key, value in payload.items():
-            normalized = str(key or "").strip().lower()
-            if normalized in {"models", "checkpoints", "loras", "vae"}:
-                return True
-            if _has_model_inventory(value):
-                return True
-        return False
-    if isinstance(payload, (list, tuple, set)):
-        return any(_has_model_inventory(item) for item in payload)
-    return False
 
 
 # While a queued prompt is confirmed alive on the Comfy server, the backend reports bounded
@@ -1223,61 +1196,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         request: VideoExecutionRequest,
         object_info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        stage_config = _mapping_dict(request.stage_config)
-        camera_intent = _mapping_dict(stage_config.get("camera_intent"))
-        controlnet = _mapping_dict(stage_config.get("controlnet"))
-        depth_input = _mapping_dict(stage_config.get("depth_input"))
-
-        requires_depth_map = any(
-            binding.source_field == "stage_config.depth_input.resolved_path"
-            for binding in spec.input_bindings
-        )
-        if not requires_depth_map:
-            return {
-                "camera_intent": camera_intent,
-                "controlnet": controlnet,
-                "depth_input": depth_input,
-            }
-
-        selected_controlnet_model = str(controlnet.get("model") or "depth").strip() or "depth"
-        controlnet.setdefault("model", selected_controlnet_model)
-        self._ensure_controlnet_model_available(
-            spec=spec,
-            controlnet_model=selected_controlnet_model,
-            object_info=object_info,
-        )
-        depth_resolution = self._depth_map_resolver.resolve(
-            source_image_path=request.input_image_path,
-            depth_input=depth_input,
-            output_dir=request.output_dir,
-        )
-        depth_input.update(depth_resolution.to_stage_config())
-        stage_config["camera_intent"] = camera_intent
-        stage_config["controlnet"] = controlnet
-        stage_config["depth_input"] = depth_input
-        request.stage_config = stage_config
-        return {
-            "camera_intent": camera_intent,
-            "controlnet": controlnet,
-            "depth_input": depth_input,
-        }
-
-    def _ensure_controlnet_model_available(
-        self,
-        *,
-        spec: Any,
-        controlnet_model: str,
-        object_info: Mapping[str, Any] | None = None,
-    ) -> None:
-        payload = dict(object_info or {})
-        if not payload or not _has_model_inventory(payload):
-            return
-        locator = str(controlnet_model or "").strip() or "depth"
-        if _contains_locator(payload, locator):
-            return
-        raise RuntimeError(
-            f"Workflow '{spec.workflow_id}' missing required Comfy ControlNet model/checkpoint '{locator}'. "
-            "Install the required ControlNet model, refresh ComfyUI model inventory, and restart ComfyUI before running the conditioned video_workflow stage."
+        return resolve_conditioning_inputs(
+            spec, request, object_info, depth_resolver=self._depth_map_resolver
         )
 
     def release_for_sequence(
