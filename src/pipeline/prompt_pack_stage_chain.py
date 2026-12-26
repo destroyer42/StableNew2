@@ -55,6 +55,9 @@ class PromptPackStageChain:
                 extra["denoising_strength"] = data.get("denoising_strength") or data.get(
                     "adetailer_denoise"
                 )
+            if stage == "img2img":
+                # The card saves a size only when one is set (0 is none).
+                extra.update({key: data.get(key) or None for key in ("width", "height")})
             if stage == "adetailer":
                 extra.update(
                     {
