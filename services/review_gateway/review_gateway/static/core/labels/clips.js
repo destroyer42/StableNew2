@@ -4,6 +4,7 @@ export const clips =
   /* labels:begin */
   {
     "about_engine": "About this engine",
+    "more": "More settings", "more_changed": "More settings ({count} changed)",
     "suggested": "Suggested: {list}.",
     "not_set": "Not set: {list}.",
     "motion_only": "this PC takes only the motion words",

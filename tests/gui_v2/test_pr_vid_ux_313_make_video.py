@@ -354,7 +354,7 @@ def test_advanced_values_survive_collapse_and_are_announced(env) -> None:
     tab.smooth_var.set(True)
     drive(tab).set_text(tab.negative_prompt_text, "blurry")
     # A collapsed Settings editor says it holds the operator's own values (PR-VID-UX-360).
-    assert "modified" in tab.advanced_section.header_text()
+    assert "2 changed" in tab.advanced_section.header_text()
     summary = drive(tab).run_summary.summary_var.get()
     assert "seed 123" in summary and "smoothed" in summary
 

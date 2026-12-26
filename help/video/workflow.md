@@ -6,7 +6,7 @@ what: "Which recipe makes the clip."
 when: "Change it when you need a different kind of clip or a control the current one lacks, not just for more or less motion."
 cost: "Each engine takes its own time and graphics memory; see the estimate beside Length."
 watch_out: "A three-stage way of making a clip, with an extra first pass, can fault when the person turns: boxes and flashing. The app's three-stage motion versions were not checked."
-where: "PC: Video Workflow tab. Phone: Engine, when you make a clip or make one again."
+where: "PC: Video Workflow tab. Phone: Engine, when you make a clip or make one again. Less used clip settings are under More settings on both."
 settings:
   - id: video.workflow.motion
     name: Motion profile

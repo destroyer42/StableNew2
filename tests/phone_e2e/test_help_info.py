@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import hook
+from tests.phone_e2e.harness import hook, open_more
 from tests.phone_e2e.sizes import LANDSCAPE, SIZES, viewport
 from tests.phone_e2e.test_engine_info import open_make_a_clip
 
@@ -30,6 +30,7 @@ FORM = """() => [...document.querySelectorAll('#sheet input, #sheet select, #she
 
 def changed_form(phone, gateway) -> Any:
     open_make_a_clip(phone, gateway, info=False)
+    open_more(phone)
     phone.locator("#sheet textarea").first.fill("a quiet street")
     hook(phone, "clips.upscale").select_option("relayvsr")
     hook(phone, "clips.deflicker").check()

@@ -27,6 +27,7 @@ import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
 import { ltxLoraPicker } from "./ltx_lora.js";
 import { motionLines } from "./lines.js";
+import { moreSettings } from "./more.js";
 import { cut, nearest, seconds } from "../../core/applied.js";
 
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
@@ -63,6 +64,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
+  smooth.input.dataset.hook = "clips.smooth";
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
   const end = endPicker(); // PHONE-END-PICTURE: only for a start and end image engine
@@ -93,6 +95,7 @@ function makeSheet(item, batch = null, done = () => {}) {
         helperCatalog() && helperVariants(helpers, helperCatalog()),
       );
 
+  let more = null; // the "More settings" fold, drawn with the fields below
   const fillEngines = () => {
     const kept = picker.value || standard.id;
     picker.replaceChildren(
@@ -132,6 +135,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     tries.sync();
     noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
     total.textContent = count(batch ? many : tries.key() ? Math.max(tries.values().length, 1) : 1);
+    more?.count();
   }
   showAll.input.addEventListener("change", () => {
     fillEngines();
@@ -239,24 +243,42 @@ function makeSheet(item, batch = null, done = () => {}) {
     report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
     ltxLora.apply(wanted, report, suggested);
     tries.sync();
+    more.count();
   };
+  // What the PC keeps under Advanced and Finish. The count is of the ones that differ from their default and would be sent.
+  const moreChanged = () =>
+    [
+      showAll.input.checked,
+      Boolean(negative) && !negative.disabled && Boolean(cleanLine(negative.value)),
+      seed.read() !== undefined,
+      Object.keys(helpers.settings()).length > 0,
+      Object.keys(ltxLora.settings()).length > 0,
+    ].filter(Boolean).length + Object.keys(finishing.settings(smooth.input.checked)).length;
+  more = moreSettings(
+    [
+      helped(showAll.node, "video.engine.experimental"),
+      negative && helped(field("Negative prompt", negative, negativeNote), "video.workflow.negative"),
+      field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
+      ...finishing.nodes,
+      helped(helpers.node, "video.helpers"),
+      helped(ltxLora.node, "video.ltx_lora"),
+    ],
+    moreChanged,
+  );
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
     helped(field("Engine", picker), "video.workflow"),
     ...slots.render("clip.engine", { item, engineId: () => chosen().id }), // PHONE-ENGINE: About this engine
-    helped(showAll.node, "video.engine.experimental"),
     warnings,
     helped(field("Length", length.node, line), "video.workflow.frame_count"),
     helped(field("Motion preset", preset), "video.motion_preset"),
     field("Motion words", motion),
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
-    negative && helped(field("Negative prompt", negative, negativeNote), "video.workflow.negative"),
-    field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
-    helped(smooth.node, "video.smoothing"),
-    ...finishing.nodes,
+    helped(smooth.node, "video.smoothing"), // in view on the PC too
     files.node,
     helped(end.node, "video.workflow.end_anchor"),
-    helped(helpers.node, "video.helpers"), helped(ltxLora.node, "video.ltx_lora"), ltxLora.note,
+    more.node,
+    ltxLora.note,
     noHelpers,
     tries.node,
     total,
@@ -291,7 +313,10 @@ function makeSheet(item, batch = null, done = () => {}) {
     return frame(null, "clip_batch", `Make ${many} clips`, fields, read, suggested, hooks);
   }
   // What a recipe does not hold, but a refused request may ask for.
-  const restore = (wanted, report) => finishing.restore(wanted).forEach((key) => report.fill(key, ""));
+  const restore = (wanted, report) => {
+    finishing.restore(wanted).forEach((key) => report.fill(key, ""));
+    more.count();
+  };
   frame(item, "make_video", "Make a clip", fields, read, suggested, { values: held, apply, restore, tries });
 }
 
