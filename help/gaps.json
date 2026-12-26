@@ -1532,6 +1532,9 @@
   "services/review_gateway/review_gateway/static/features/create/packs.js": {
    "phone search Find a pack": "A search box; its list shows at once what it does"
   },
+  "services/review_gateway/review_gateway/static/features/help/screen.js": {
+   "phone search help.search": "A search box; its list shows at once what it does"
+  },
   "services/review_gateway/review_gateway/static/features/models/screen.js": {
    "phone search find": "A search box; its list shows at once what it does"
   },

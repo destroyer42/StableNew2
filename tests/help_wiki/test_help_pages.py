@@ -161,6 +161,12 @@ def test_the_adetailer_facts_are_the_cards_numbers() -> None:
         assert (profile[face_name], profile[hands_name]) == (numbers[key].face, numbers[key].hands)
 
 
+def test_the_phone_is_told_that_a_page_is_a_draft(pages: Path) -> None:
+    path = pages / "faces" / "example.md"
+    path.write_text(DRAFT, encoding="utf-8")
+    assert build.page_data(load_pages(pages)["faces.example"])["draft"] is True
+
+
 def test_the_phone_file_holds_the_same_words_as_the_pc_reads() -> None:
     text = (build.STATIC_HELP / "video.js").read_text(encoding="utf-8")
     rows = dict(re.findall(r'^  "([\w.]+)": (\{.*\}),$', text, re.MULTILINE))

@@ -1,0 +1,7 @@
+/* HELP-WIKI HW-6: the Help place under More. */
+.help-search input { width: 100%; min-height: 44px; margin-bottom: var(--s2); padding: 0 var(--s3); }
+.help-page { overflow-wrap: anywhere; }
+.help-page h3 { margin: var(--s4) 0 var(--s1); font-size: var(--text-m); }
+.help-page ul { margin: var(--s1) 0; padding-left: var(--s4); }
+.help-page p[data-help] { scroll-margin-top: 4.5rem; }
+.help-page button { display: block; width: 100%; min-height: 44px; margin-bottom: var(--s2); }
