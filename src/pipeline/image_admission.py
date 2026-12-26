@@ -59,6 +59,8 @@ from src.image_backends.comfy_zimage_profile import (
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.image_backends.model_policy import FAMILY_FLUX2_KLEIN, resolve_model_policy
+from src.image_backends.model_policy_types import FAMILY_SDXL, FAMILY_UNKNOWN
+from src.pipeline.eye_repair import NOT_COMFY, NOT_SDXL, wants_eye_repair
 from src.pipeline.njr_core_v26 import thaw_json
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,25 @@ logger = logging.getLogger(__name__)
 IMAGE_STAGE_NAMES = frozenset({"txt2img", "img2img", "adetailer", "upscale"})
 
 StageModelSelector = Callable[..., "str | None"]
+
+
+def eye_repair_refusal(record: Any) -> str:
+    """EYE-REPAIR-PASS: why this job's eye repair cannot run with its model or engine ("" when it can, or is off).
+
+    The model comes first: another engine would not help a picture of another family.
+    """
+
+    if not wants_eye_repair(record):
+        return ""
+    model = str(getattr(record, "base_model", "") or "")
+    policy = resolve_model_policy(model, family_lookup=model_policy.RegistryFamilyLookup())
+    if policy.family not in (
+        FAMILY_SDXL,
+        FAMILY_UNKNOWN,
+    ):  # an unknown one: ComfyUI's own check says so
+        return f"{NOT_SDXL}, and this picture's model is {policy.display_name}."
+    engine = resolve_image_backend_id(thaw_json(getattr(record, "backend_options", None) or {}))
+    return "" if engine == COMFY_IMAGE_BACKEND_ID else f"{NOT_COMFY}."
 
 
 def require_image_plan(
@@ -86,6 +107,8 @@ def require_image_plan(
         return ""
     options = thaw_json(getattr(njr, "backend_options", {}))
     backend_id = resolve_image_backend_id(options)
+    if refusal := eye_repair_refusal(njr):
+        raise ValueError(refusal)
     if not (
         runs_comfy_edit(options, image_stages)
         or runs_sdxl_img2img(options, getattr(njr, "base_model", None), image_stages)

@@ -218,7 +218,8 @@ def _snapshot(record) -> bytes:
 
 
 def test_the_adjustable_actions_are_exactly_the_rework_actions():
-    assert set(SETTINGS) == set(REWORK_ACTIONS)
+    # EYE-REPAIR-PASS: fix_eyes has its own handler and form (phone_control/fix_eyes.py).
+    assert set(SETTINGS) == set(REWORK_ACTIONS) - {"fix_eyes"}
 
 
 @pytest.mark.parametrize("name", BASELINES)

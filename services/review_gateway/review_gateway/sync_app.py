@@ -100,6 +100,8 @@ PAGE_LIMIT = 500
 #: its ``result.replay_job``, the ``not_registered`` detail and the ``replay`` section.
 #: ``use_picture`` (PHONE-PICTURE-TOOLS): the ``use_picture`` item action (a new picture guided by this one's pose,
 #: outlines, depth or face), its ``result.use_picture`` and the ``use_picture`` section.
+#: ``fix_eyes`` (EYE-REPAIR-PASS): the ``fix_eyes`` item action (repair only a picture's eyes), its ``result.fix_eyes``
+#: and the ``fix_eyes`` section.
 #: ``paint_part`` (PHONE-PICTURE-TOOLS slice 2): the ``paint_part`` section and ``params.drawing`` (what was painted over
 #: a picture, as strokes) on ``use_picture``.
 #: ``motion_scene`` (MOTION-SCENE): the ``motion_scene_save`` control (save a clip's whole movement), the

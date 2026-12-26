@@ -13,7 +13,9 @@ from collections.abc import Mapping, Sequence
 from operator import itemgetter
 from typing import Any
 
+from src.app.phone_control import fix_eyes
 from src.app.phone_control.descriptors import MAX_CHOICES, choice_entry, entry
+from src.pipeline import eye_repair
 from src.pipeline.card_settings import (
     FACE_RESTORER_KEY,
     FACE_RESTORERS,
@@ -22,6 +24,12 @@ from src.pipeline.card_settings import (
     USE_BASE_MODEL_LABEL,
 )
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.prompting.pack_model_settings import (
+    EYE_NEGATIVE,
+    EYE_PROMPT,
+    EYE_REPAIR,
+    EYE_STRENGTH,
+)
 from src.utils.picker_order import in_picker_order
 
 _NAMES = {
@@ -41,6 +49,14 @@ CARD_LABELS = {
     UPSCALER_TILE_KEY: "Upscale tile size",
     FACE_RESTORER_KEY: "Upscale face restore",
     HIRES_MODEL_KEY: "Hires model",
+    **fix_eyes.LABELS,
+}
+#: EYE-REPAIR-PASS: phone key -> the face pass section's own.
+_EYES = {
+    EYE_REPAIR: eye_repair.KEY,
+    EYE_STRENGTH: eye_repair.STRENGTH_KEY,
+    EYE_PROMPT: eye_repair.PROMPT_KEY,
+    EYE_NEGATIVE: eye_repair.NEGATIVE_KEY,
 }
 _MODES = {"batch": "In batches", "single": "One at a time", "img2img": "Redraw (img2img)"}
 _OFF = "off"
@@ -77,6 +93,7 @@ def card_entries(
         return entry(key, CARD_LABELS[key], kind, help=help_text, group="advanced", **more)
 
     return [
+        *fix_eyes.pack_entries(),
         made(
             MODE,
             "choice",
@@ -131,7 +148,7 @@ def card_choices(values: dict[str, Any], models: Mapping[str, str], model: str) 
         cards[HIRES_MODEL_KEY] = "" if chosen == model else chosen
         if chosen == model:
             values[HIRES_MODEL_KEY] = BASE
-    return cards
+    return {_EYES.get(key, key): value for key, value in cards.items()}
 
 
 def drop_unused(
@@ -139,7 +156,8 @@ def drop_unused(
 ) -> list[str]:
     """The asked card settings whose stage or pass the job (``ran``) does not have, taken out of ``values``."""
 
-    unused = [key for key in cards if ran[key] is None]
+    phone_keys = {own: key for key, own in _EYES.items()}
+    unused = [key for key in (phone_keys.get(one, one) for one in cards) if ran[key] is None]
     for key in unused:
         values.pop(key, None)
     return unused
@@ -149,7 +167,7 @@ def card_values(record: NormalizedJobRecord) -> dict[str, Any]:
     """What a compiled job runs with, in the form's words; ``None`` where the job has no such stage or pass."""
 
     txt2img = _txt2img(record)
-    found: dict[str, Any] = dict.fromkeys(CARD_LABELS)
+    found: dict[str, Any] = {**dict.fromkeys(CARD_LABELS), **fix_eyes.pack_values(record)}
     stage = next((one for one in record.stage_chain if one.stage_type == "upscale"), None)
     if stage is not None and stage.enabled:
         extra = stage.extra or {}
@@ -166,11 +184,22 @@ def card_values(record: NormalizedJobRecord) -> dict[str, Any]:
     return found
 
 
+def face_pass_ran(record: NormalizedJobRecord) -> bool:
+    """Whether the job has the face pass stage for more than the eye repair."""
+
+    return "adetailer" in record.stage_chain_labels and not eye_repair.runs_alone(
+        eye_repair.record_section(record)
+    )
+
+
 def unused_line(keys: Sequence[str]) -> str:
     """ "Not used: Upscaler (Upscale is off)." for card settings whose stage or pass the run does not have."""
 
     parts = []
-    upscale = [CARD_LABELS[key] for key in keys if key != HIRES_MODEL_KEY]
+    eyes = [CARD_LABELS[key] for key in keys if key in _EYES]
+    if eyes:
+        parts.append(f"{', '.join(eyes)} ({eye_repair.SWITCH_LABEL} is off)")
+    upscale = [CARD_LABELS[key] for key in keys if key != HIRES_MODEL_KEY and key not in _EYES]
     if upscale:
         parts.append(f"{', '.join(upscale)} (Upscale is off)")
     if HIRES_MODEL_KEY in keys:
@@ -193,7 +222,11 @@ def _job_stages(record: NormalizedJobRecord) -> list[str]:
     refiner = str(txt2img.get("refiner_checkpoint") or "").strip()
     found: list[str] = []
     for stage in record.stage_chain_labels:
-        found.append(_NAMES.get(stage, stage.replace("_", " ")))
+        eyes = eye_repair.record_section(record) if stage == "adetailer" else {}
+        if not eye_repair.runs_alone(eyes):
+            found.append(_NAMES.get(stage, stage.replace("_", " ")))
+        if eye_repair.eye_repair_on(eyes):
+            found.append(eye_repair.SWITCH_LABEL)
         if stage != "txt2img":
             continue
         # Both are passes inside txt2img, not stages of their own.
@@ -219,6 +252,7 @@ __all__ = [
     "card_entries",
     "card_values",
     "drop_unused",
+    "face_pass_ran",
     "stages_line",
     "unused_line",
     "upscaler_names",

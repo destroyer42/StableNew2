@@ -64,6 +64,7 @@ from src.image_backends.operation_compatibility import (
     OperationNotSupportedError,
     OperationProblem,
 )
+from src.pipeline.eye_repair import SWITCH_LABEL, wants_eye_repair
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, WorkloadKind, thaw_json
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 from src.utils import reused_model
@@ -334,6 +335,41 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     return None
 
 
+#: EYE-REPAIR-PASS: no other engine has it, so a job that asks for it is not weighed against the proven list.
+_EYES_ON_COMFY = EngineChoice(
+    COMFY_IMAGE_BACKEND_ID, f"ComfyUI, because {SWITCH_LABEL} runs only there."
+)
+
+
+def _eye_repair_choice(on_comfy: NormalizedJobRecord) -> EngineChoice:
+    """ComfyUI, or a refusal that says why ComfyUI cannot take the job: Forge could not repair the eyes either."""
+
+    refusal = _comfy_refusal(on_comfy)
+    if refusal is None:
+        return _EYES_ON_COMFY
+    model = str(on_comfy.base_model or "This job")
+    message = (
+        f"{SWITCH_LABEL} runs only on ComfyUI, which cannot take this job: {refusal.rstrip('.')}"
+    )
+    raise OperationNotSupportedError(
+        OperationAssessment(model, False, (OperationProblem(STAGE_UNSUPPORTED, message),))
+    )
+
+
+def eye_repair_engine(record: NormalizedJobRecord, *, named: bool) -> EngineChoice | None:
+    """ComfyUI for an eye repair on an existing picture that would run elsewhere; ``None`` keeps the job's engine.
+
+    A Forge or A1111 chosen by hand, for this job or in Settings, is kept: the job's admission then says why not.
+    """
+
+    engine = resolve_image_backend_id(thaw_json(record.workload.backend_options))
+    if engine == COMFY_IMAGE_BACKEND_ID or named:
+        return None
+    if not image_engine_is_automatic() and configured_image_backend_id() != COMFY_IMAGE_BACKEND_ID:
+        return None
+    return _EYES_ON_COMFY
+
+
 def choose_image_engine(
     record: NormalizedJobRecord,
     *,
@@ -357,6 +393,8 @@ def choose_image_engine(
     label = _ENGINE_WORDS.get(webui, webui)
     reference = (record.workload.backend_options.get("image") or {}).get("model_profile")
     zimage = zimage_comfy_twin(model, reference)
+    if wants_eye_repair(record):
+        return _eye_repair_choice(stamp(record, _EYES_ON_COMFY))
     if zimage is not None and zimage.model_name != ZIMAGE_COMFY_FP8_V2.model_name:
         return EngineChoice(webui, f"{label}, because this Z-Image file is not proven on ComfyUI.")
     if reference and zimage is None and klein_comfy_twin(model, reference) is None:
@@ -701,6 +739,7 @@ __all__ = [
     "ProvenFeature",
     "choose_image_engine",
     "features_used",
+    "eye_repair_engine",
     "followup_engine",
     "followup_engine_id",
     "image_engine_is_automatic",

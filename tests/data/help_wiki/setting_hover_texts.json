@@ -303,6 +303,22 @@
   "face_mode": {
    "id": "faces.adetailer.face_mode",
    "text": "Single Face retains one eligible region without identifying the intended subject. Multiple Faces keeps eligible regions separate and may still introduce identity drift. Auto selects a profile for each compiled prompt and falls back to Multiple Faces when the subject count is uncertain."
+  },
+  "enable_eye_pass": {
+   "id": "faces.eye_repair",
+   "text": "Finds the eyes and redraws only them, at a large size, then puts them back. The\nrest of the picture stays as it is.\n\nTurn it on when the eyes are crossed or their pupils are odd while the face is\nfine. Leave it off when the eyes already look right.\n\nAdds time for each face, and new eyes can look a little different.\n\nA strong repair can change the eye colour. It works only with SDXL models on\nComfyUI.\n\nF1: more"
+  },
+  "adetailer_eyes_denoise": {
+   "id": "faces.eye_repair.strength",
+   "text": "How much the eyes may change. Raise it if they are still wrong, lower it if they\nlook like someone else's.\n\nA strong repair can change the eye colour. Name the colour in the words to keep\nit.\n\nF1: more"
+  },
+  "adetailer_eyes_prompt": {
+   "id": "faces.eye_repair.prompt",
+   "text": "What the eyes should look like. If you leave it empty, the standard words are\nused. Adding the person's age or eye colour can help.\n\nF1: more"
+  },
+  "adetailer_eyes_negative_prompt": {
+   "id": "faces.eye_repair.negative",
+   "text": "What the eyes should not look like. If you leave it empty, the standard words\nare used. Take out glasses for a person who wears them.\n\nF1: more"
   }
  },
  "svd": {

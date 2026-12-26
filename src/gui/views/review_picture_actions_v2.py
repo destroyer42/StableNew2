@@ -37,14 +37,30 @@ def add_picture_actions(tab: Any, actions: Any) -> None:
         label="Outpaint (Extend Canvas)...",
         command=lambda: tab._open_outpaint_editor(shown=True),
     )
+    tab.edit_image_menu.add_command(label="Repair eyes...", command=lambda: open_eye_repair(tab))
     tab.edit_image_button.configure(menu=tab.edit_image_menu)
     actions.add(tab.edit_image_button)
     attach_tooltip(
         tab.edit_image_button,
         "Inpaint part of the image shown (paint a mask) or extend its canvas (outpaint). Each opens an editor "
-        "with its own frozen preview; nothing is queued until you add the prepared job there.",
+        "with its own frozen preview; nothing is queued until you add the prepared job there. "
+        "Repair eyes redraws only the eyes.",
     )
     add_frame_action(tab, actions)
+
+
+def open_eye_repair(tab: Any) -> None:
+    from src.gui.eye_repair_dialog import EyeRepairDialog
+
+    path = tab._shown_tool_path("Repair eyes")
+    if path is None:
+        return
+    if tab.app_controller is None:
+        messagebox.showwarning(
+            "Repair eyes", "The application controller is unavailable.", parent=tab
+        )
+        return
+    EyeRepairDialog(tab, source_path=path, controller=tab.app_controller)
 
 
 def open_use_picture(tab: Any) -> None:

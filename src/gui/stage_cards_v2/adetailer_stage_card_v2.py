@@ -13,6 +13,7 @@ from typing import Any
 from src.assets.hidden_checkpoints import visible_checkpoints
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
+from src.gui.stage_cards_v2.eye_repair_tab import EyeRepairTab
 from src.gui.theme_v2 import (
     BODY_LABEL_STYLE,
     DARK_CHECKBUTTON_STYLE,
@@ -136,6 +137,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.enable_face_pass_var = tk.BooleanVar(value=FRESH_PASS_DEFAULTS["enable_face_pass"])
         self.keep_character_lora_var = tk.BooleanVar(value=False)  # LORA-ID-08: off unless chosen
         self.klein_face_pass_var = tk.BooleanVar(value=False)  # KLEIN-FACE-PASS: off unless chosen
+        self.eyes = EyeRepairTab(master)  # EYE-REPAIR-PASS: off unless chosen
         self._legacy_unsupported: dict[str, Any] = {}
         self._legacy_notes: list[str] = []
         self._detector_options_known = False
@@ -416,6 +418,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._build_face_tab(face_tab)
         self._build_hand_tab(hand_tab)
         self._build_prompt_tab(prompt_tab)
+        self.eyes.build(self, notebook, SURFACE_FRAME_STYLE)
         for variable in (
             self.face_model_var,
             self.hands_model_var,
@@ -836,7 +839,8 @@ class ADetailerStageCardV2(BaseStageCardV2):
             )
         except tk.TclError:
             pass
-        if not (self.enable_face_pass_var.get() or self.enable_hands_pass_var.get()):
+        passes = (self.enable_face_pass_var, self.enable_hands_pass_var, self.eyes.enabled_var)
+        if not any(switch.get() for switch in passes):
             lines.append(
                 "No correction will run: both passes are off, so ADetailer sends no request."
             )
@@ -870,7 +874,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             lines.append(f"{label} pass: on, detector {name or '(none)'}{note}")
             for issue in schema_issues(self._pass_argument_view(hands)):
                 lines.append(f"  ! {label} pass setting the extension would reject: {issue}")
-        lines.extend(f"Note: {note}" for note in self._legacy_notes)
+        lines += [self.eyes.summary(), *(f"Note: {note}" for note in self._legacy_notes)]
         return "\n".join(lines)
 
     def _refresh_effective_summary(self) -> None:
@@ -1197,6 +1201,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         )
         self.keep_character_lora_var.set(adetailer_character_lora.keep_character_lora(cfg))
         self.klein_face_pass_var.set(klein_face_pass.klein_face_pass_on(cfg))
+        self.eyes.load(cfg)
         self.hands_model_var.set(
             str(
                 cfg.get("adetailer_hands_model")
@@ -1279,7 +1284,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             config[adetailer_character_lora.KEY] = True
         if self.klein_face_pass_var.get():
             config[klein_face_pass.KEY] = True
-        return config
+        return {**config, **self.eyes.section()}
 
     def _raw_config(self) -> dict[str, Any]:
         checkpoint = self._normalize_stage_model_override(self.stage_model_override_var.get())
@@ -1405,6 +1410,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             self.hands_dilate_erode_var,
             self.hands_mask_blur_var,
             self.hands_merge_var,
+            *self.eyes.variables(),
         ]
 
     def apply_webui_resources(self, resources: dict[str, Any] | None) -> None:

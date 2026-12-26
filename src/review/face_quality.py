@@ -197,8 +197,8 @@ def assess_face(image: np.ndarray, row: np.ndarray) -> FaceFinding:
     return FaceFinding(box, conf, bool(scored), flags, scores)
 
 
-def assess_image(image: np.ndarray) -> tuple[FaceFinding, ...]:
-    """Assess a decoded BGR picture; faces sorted largest first, at most :data:`MAX_FACES`."""
+def find_faces(image: np.ndarray) -> list[np.ndarray]:
+    """YuNet's rows for a decoded BGR picture, in its own pixels: largest first, at most :data:`MAX_FACES`."""
     if image is None or image.ndim != 3 or image.shape[2] != 3 or min(image.shape[:2]) < 1:
         raise ValueError("image must be a decoded BGR array")
     detector = _load_detector()
@@ -215,14 +215,19 @@ def assess_image(image: np.ndarray) -> tuple[FaceFinding, ...]:
     except cv2.error as exc:
         raise ValueError("face detector could not read this picture") from exc
     if faces is None:
-        return ()
+        return []
     rows = sorted((r for r in faces if len(r) == 15), key=lambda r: -float(r[2] * r[3]))[:MAX_FACES]
     out = []
     for row in rows:
         scaled = np.array(row, dtype=np.float64)
         scaled[0:14] /= scale
-        out.append(assess_face(image, scaled))
-    return tuple(out)
+        out.append(scaled)
+    return out
+
+
+def assess_image(image: np.ndarray) -> tuple[FaceFinding, ...]:
+    """Assess a decoded BGR picture; faces sorted largest first, at most :data:`MAX_FACES`."""
+    return tuple(assess_face(image, row) for row in find_faces(image))
 
 
 def assess_path(path: str | Path) -> tuple[FaceFinding, ...]:

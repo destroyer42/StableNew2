@@ -26,6 +26,7 @@ PHONE_ACTIONS = frozenset(
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
+        "fix_eyes",
         "motion_scene",
         "use_picture",
     }
@@ -118,6 +119,7 @@ SECTION_NAME = re.compile(
     r"|clip_rated"
     r"|face_match"
     r"|face_models"
+    r"|fix_eyes"
     r"|follow_setting"
     r"|lora_labels"
     r"|model_pages"
@@ -164,6 +166,7 @@ CONTROL_SECTIONS = (
     "clip_rated",
     "face_match",
     "face_models",
+    "fix_eyes",
     "motion_scenes",
     "paint_part",
     "recipe_extras",
@@ -243,6 +246,7 @@ FEATURES = (
     "device_grant_queue",
     "face_match",
     "face_models",
+    "fix_eyes",
     "follow_setting",
     "start_picture",
     "clip_again_engine",

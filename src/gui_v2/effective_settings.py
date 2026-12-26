@@ -18,6 +18,7 @@ from typing import Any
 
 from src.gui.view_contracts import config_source_contract as contract
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
+from src.pipeline.eye_repair import eye_repair_on
 from src.pipeline.hires_steps_limit import HIRES_STEPS_SETTING
 from src.pipeline.setting_source_lines import SourceLines, source_lines
 
@@ -186,6 +187,8 @@ def _adetailer_summary(job: Any) -> str:
     ):
         value = ("all eligible" if limit == 0 else f"up to {limit}") if enabled else "off"
         passes.append(f"{role} {value}")
+    if eye_repair_on(settings):
+        passes.append("eyes on")
     scope = (
         "localized only: detected regions change, the rest of the image is preserved"
         if settings.get("adetailer_execution_mode") == "localized_only"

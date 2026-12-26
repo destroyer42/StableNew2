@@ -9,6 +9,7 @@ import pytest
 
 from src.image_backends.sdxl_turbo_recipe import SDXL_TURBO_SETTINGS
 from src.pipeline.adetailer_checkpoint import CHECKPOINT_SELECTION_KEY, ADetailerCheckpointSelection
+from src.pipeline.eye_repair import eye_arguments
 from src.pipeline.few_step_face_pass import (
     FOLLOW_METADATA_KEY,
     few_step_base,
@@ -132,3 +133,13 @@ def test_a_locked_family_is_left_to_its_lock():
 def test_no_face_pass_means_nothing_to_do():
     stage = {"stage_type": "txt2img", "enabled": True, "model": TURBO, **RECIPE}
     assert follow_few_step_base({"model": TURBO}, [stage]) is None
+
+
+def test_the_eye_repair_follows_too_but_only_while_it_is_on():
+    _, stages = _build(TURBO, RECIPE, {**FACE, "enable_eye_pass": True})
+    eyes = eye_arguments(stages["adetailer"].extra)
+    assert (eyes["ad_steps"], eyes["ad_cfg_scale"], eyes["ad_sampler"]) == (4, 1.0, "Euler a")
+    _, stages = _build(TURBO, RECIPE, FACE)
+    assert not [key for key in stages["adetailer"].extra if key.startswith("adetailer_eyes_")]
+    _, stages = _build(SDXL, ORDINARY, {**FACE, "enable_eye_pass": True})
+    assert eye_arguments(stages["adetailer"].extra)["ad_steps"] == 14

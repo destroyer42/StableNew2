@@ -48,6 +48,7 @@ request. Buttons do not need any.
 - [ADetailer denoise](faces/adetailer-denoise.md): How strongly ADetailer redraws the face or hand it found. Low keeps the original, high makes a new one.
 - [ADetailer mask blur](faces/adetailer-mask.md): Softens the edge of the redrawn area, so the repair blends into the picture.
 - [ADetailer only masked](faces/adetailer-inpaint.md): Only masked redraws just the area around the found face or hand, not the whole picture.
+- [Repair eyes](faces/eye-repair.md): Finds the eyes and redraws only them, at a large size, then puts them back. The rest of the picture stays as it is.
 - [InstantID strength](faces/instantid.md): How strongly the face picture pulls the face toward that person.
 - [CFG](image/cfg.md): Classifier-free guidance: how hard the model follows the prompt.
 - [Img2img denoise](image/denoise.md): How far img2img may move away from the source picture.

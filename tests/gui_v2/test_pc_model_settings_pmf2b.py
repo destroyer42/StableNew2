@@ -24,6 +24,7 @@ from src.image_backends.model_policy import (
 )
 from src.pipeline.resolution_layer import PackPromptIntent, adapt_pack_intent, render_pack_intent
 from src.prompting.pack_model_settings import (
+    EYE_KEYS,
     STAGES,
     fixed_text,
     panel_keys,
@@ -102,6 +103,9 @@ def pc_hidden(pc) -> set[str]:
         found.add("face_lora")
     if "adetailer" in found or not shown(pc.cards.adetailer_card._klein_face_widgets[0]):
         found.add("klein_face_pass")
+    eyes = pc.cards.adetailer_card.eyes.frame
+    if "adetailer" in found or pc.cards.adetailer_card._notebook.tab(eyes, "state") == "hidden":
+        found |= set(EYE_KEYS)
     if "upscale" in found:
         found |= UPSCALE_CARD
     return found

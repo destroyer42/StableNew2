@@ -35,6 +35,7 @@ def test_edit_image_menu_is_in_the_always_visible_review_actions(workflow, tmp_p
     assert _labels(tab.edit_image_menu) == [
         "Inpaint (Edit Mask)...",
         "Outpaint (Extend Canvas)...",
+        "Repair eyes...",
     ]
 
 

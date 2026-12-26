@@ -32,6 +32,7 @@ from src.controller.app_controller_services.pack_run_settings import (
     run_extras_fit,
 )
 from src.controller.app_controller_services.switched_model_extras import switched_model_texts
+from src.controller.eye_repair_job import prepare_eye_repair
 from src.controller.klein_edit_job import prepare_klein_edit
 from src.controller.masked_edit_service import MaskEditSettings, prepare_mask_edit
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
@@ -43,7 +44,7 @@ from src.controller.review_batch_service import (
     review_output_dir,
 )
 from src.controller.scene_clip_service import prepare_scene_still
-from src.pipeline import adetailer_character_lora, klein_face_pass
+from src.pipeline import adetailer_character_lora, eye_repair, klein_face_pass
 from src.pipeline.card_settings import apply_card_choices
 from src.pipeline.drawn_strokes import draw_mask
 from src.pipeline.face_pass_detector import installed_detectors
@@ -218,6 +219,12 @@ class PhonePreviewHost:
         if not stages.get("txt2img", True) or max(command.slots) >= len(prompts):
             raise SiteOutputError("image_preview_required")
         stages = {**stages, **dict(command.stages)}
+        choices = dict(command.card_choices)
+        eyes_alone = bool(choices.get(eye_repair.KEY)) and not stages.get("adetailer")
+        if (
+            eyes_alone
+        ):  # EYE-REPAIR-PASS: it is a pass of that stage, and does not ask for the others
+            stages["adetailer"] = True
         run_settings = decide_run_settings(
             run_context, pack.path, saved_config, draft_config, command.overrides
         )
@@ -233,7 +240,9 @@ class PhonePreviewHost:
         )
         if trail is not None:
             _note_typed(trail, command, config_snapshot, draft_config.global_prompt_policy)
-        apply_card_choices(config_snapshot, dict(command.card_choices))
+        apply_card_choices(config_snapshot, choices)
+        if eyes_alone:
+            config_snapshot["adetailer"].update(eye_repair.ALONE)
         for key, chosen_value in (
             (adetailer_character_lora.KEY, command.keep_face_lora),
             (klein_face_pass.KEY, command.klein_face_pass),
@@ -606,6 +615,13 @@ class PhonePreviewHost:
 
         preview = prepare_scene_still(self._app, path, setting, request)
         return self._one_edit(preview, path, digest)
+
+    def compile_gateway_eyes(self, path: Path, digest: str, **asked: Any) -> PhonePreviewInput:
+        """EYE-REPAIR-PASS: Review's eye repair of exactly the image at ``path``; ``EyeRepairRefused`` says why not."""
+
+        app = self._app
+        fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["adetailer"])))
+        return self._one_edit(prepare_eye_repair(app, path, fallback, **asked), path, digest)
 
     def compile_gateway_klein_edit(
         self,

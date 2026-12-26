@@ -230,6 +230,7 @@ def test_the_lists_of_the_pc_and_the_schema_are_the_same():
         "follow_motion",
         "replay_job",
         "use_picture",
+        "fix_eyes",  # EYE-REPAIR-PASS: why the eyes of this picture cannot be repaired
         "motion_scene",  # MOTION-SCENE: why a saved movement cannot run with this picture
         "storyboard_from_image",
         "storyboard_from_clip",

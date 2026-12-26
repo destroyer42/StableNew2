@@ -87,6 +87,8 @@ export const create =
       "fix_face": "Draw the face again, in more detail.",
       "fix_hands": "Draw the hands again.",
       "fix_both": "Do both in one go.",
+      "eyes_title": "Repair eyes",
+      "fix_eyes": "Draw only the eyes again. SDXL pictures, on ComfyUI.",
       "prompt_edit": "Change the words and make it again.",
       "make_video": "Make this picture move.",
       "continue_clip": "Go on from this clip's last frame.",
