@@ -748,6 +748,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan_animate2_drive_i2v_v1@1.9.0": "aa762688880410e65461c5576fe66b96e3eb2d3d93c9cf11578f61fa59d9c238",
         "wan_animate2_prompt_i2v_v1@1.4.0": "b322c566e0a220d7f930589aa2c31c240bc8f55b7c03420e9ede000d7b62c254",
         "wan_animate2_prompt_i2v_v1@1.5.0": "6ae0d29c3efa7787cdd9227b0b0c3192f18e99dda2193b0a69d815ea5ff2eb4e",
+        # UNI3C-MORE-MOVES: pinned from its first registration.
+        "wan22_i2v_a14b_camera_v1@1.0.0": "740a9c9b225e3b069e332f2785e8975bafa23647abfca23e610cfb1bddc3ee4b",
     }
     actual = {}
     for spec in REGISTRY.list_specs_for_backend("comfy"):

@@ -37,6 +37,7 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
     OUTPUT_ROUTE_TESTING,
 )
+from src.video import camera_guide
 from src.video.clip_finishing import (
     FINISHING_KEY,
     UPSCALE_RELAYVSR,
@@ -455,6 +456,8 @@ class VideoWorkflowNjrBuilder:
             if driving.suffix.lower() not in _DRIVING_VIDEO_SUFFIXES:
                 allowed = ", ".join(sorted(_DRIVING_VIDEO_SUFFIXES))
                 return False, f"Driving video must be a video file ({allowed}): {driving}"
+        if camera_guide.declared(spec) and camera_guide.depth_model_dir() is None:
+            return False, camera_guide.missing_depth_message()
         input_bindings = getattr(spec, "input_bindings", ()) or ()
         requires_depth_input = any(
             getattr(binding, "source_field", None) == "stage_config.depth_input.resolved_path"

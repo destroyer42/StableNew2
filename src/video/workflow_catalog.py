@@ -22,6 +22,7 @@ from src.video.workflow_catalog_ltx25 import build_ltx25_specs
 from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
 from src.video.workflow_catalog_ltx25_lora import build_ltx25_lora_specs
 from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
+from src.video.workflow_catalog_wan_a14b_camera import build_wan_a14b_camera_specs
 from src.video.workflow_catalog_wan_a14b_long import build_wan_a14b_long_specs
 from src.video.workflow_catalog_wan_a14b_motion import build_wan_a14b_motion_specs
 from src.video.workflow_catalog_wan_a14b_svi import build_wan_a14b_svi_specs
@@ -62,6 +63,7 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         *build_wan_a14b_long_specs(),
         *build_wan_a14b_svi_specs(),
         *build_wan_a14b_ttm_specs(),  # VIDEO-10A: experimental Time-to-Move
+        *build_wan_a14b_camera_specs(),  # UNI3C-MORE-MOVES: experimental camera moves
         *build_wan_a14b_svi_pro_specs(),  # VIDEO-05A: experimental SVI 2.0 Pro
         *build_hunyuan15_specs(),
         *build_ltx25_specs(),
