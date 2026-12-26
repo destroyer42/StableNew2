@@ -26,7 +26,7 @@ def test_the_camera_engine_asks_for_the_move_and_sends_it(phone, gateway) -> Non
     open_action(phone, "Make clip")
     expect(hook(phone, "clips.camera")).to_be_hidden()
 
-    phone.get_by_label("Engine", exact=True).select_option(CAMERA)
+    phone.locator(f"#sheet select:has(option[value='{CAMERA}'])").select_option(CAMERA)
     move, far = hook(phone, "clips.camera-move"), hook(phone, "clips.camera-far")
     move.select_option("dolly_out")
     far.select_option("2")
