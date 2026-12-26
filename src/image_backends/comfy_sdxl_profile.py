@@ -228,6 +228,7 @@ def require_sdxl_checkpoint(model_name: Any, family_lookup: FamilyLookup | None 
 
     from src.image_backends.model_policy import (
         EVIDENCE_REGISTRY,
+        FAMILY_QWEN_IMAGE,
         FAMILY_SDXL,
         RegistryFamilyLookup,
         resolve_model_policy,
@@ -239,6 +240,14 @@ def require_sdxl_checkpoint(model_name: Any, family_lookup: FamilyLookup | None 
     policy = resolve_model_policy(name, family_lookup=family_lookup or RegistryFamilyLookup())
     if policy.family == FAMILY_SDXL and policy.evidence == EVIDENCE_REGISTRY:
         return
+    if policy.family == FAMILY_QWEN_IMAGE:
+        # A renamed Qwen-Image 20B file is routed by the structure lookup that application startup installs.
+        # Work prepared without it lands here, although the file itself is classified.
+        raise SdxlComfyError(
+            f"'{name}' is a Qwen-Image model ({policy.display_name}), not an SDXL checkpoint, but this work was not "
+            "set up to run it as Qwen-Image. Queue it again from the app. A tool outside the app has to run "
+            "the app's startup model lookup first."
+        )
     if policy.family in ("unknown", "") or policy.evidence != EVIDENCE_REGISTRY:
         raise SdxlComfyError(
             f"'{name}' is not a registry-classified SDXL checkpoint, so the ComfyUI image backend will not run it "

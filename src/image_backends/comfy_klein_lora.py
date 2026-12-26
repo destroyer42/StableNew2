@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from src.image_backends.comfy_klein_profile import KleinComfyProfile
+from src.image_backends.comfy_klein_profile import KleinComfyProfile, klein_comfy_twin
 from src.image_backends.comfy_qwen_image_lora import _header_shapes, strip_lora_tags
 from src.image_backends.forge_klein_lora import (
     KLEIN_4B_RULE,
@@ -25,6 +25,7 @@ from src.image_backends.forge_klein_lora import (
     frozen_selection_problems,
     is_undecided_klein_value,
 )
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V3
 
 #: The transformer's hidden size (``double_blocks.0.img_attn.qkv`` of the pinned file takes 3072 inputs). Black Forest
 #: Labs' published ``flux2`` model code gives 3072 for Klein 4B, 4096 for Klein 9B and 6144 for FLUX.2 [dev].
@@ -42,6 +43,20 @@ def selection_from_config(config: Any) -> Any:
 
     metadata = config.get("metadata") if isinstance(config, Mapping) else None
     return metadata.get("klein_lora_selection") if isinstance(metadata, Mapping) else None
+
+
+def _selection_reference(profile: KleinComfyProfile, selection: Any) -> Mapping[str, Any]:
+    """The profile the pack's choice must name: this one, or the Forge Klein 4B profile that this one runs for.
+
+    A pack makes its choice before the engine is picked, so it names Forge's profile. Both engines judge a LoRA by the same
+    rule (``KLEIN_4B_RULE``), and the file, strength and hash are still checked against fresh evidence.
+    """
+
+    chosen = selection.get("profile_ref") if isinstance(selection, Mapping) else None
+    forge_file = KLEIN_PROFILE_V3.transformer.filename
+    if isinstance(chosen, Mapping) and klein_comfy_twin(forge_file, chosen) is not None:
+        return dict(chosen)
+    return profile.reference()
 
 
 def klein_comfy_lora_selection(
@@ -64,7 +79,11 @@ def klein_comfy_lora_selection(
         rule=KLEIN_4B_RULE,
     )
     problems = [problem.replace("Forge", "ComfyUI") for problem in problems]
-    problems.extend(frozen_selection_problems(selection, profile.reference(), decisions, tags))
+    problems.extend(
+        frozen_selection_problems(
+            selection, _selection_reference(profile, selection), decisions, tags
+        )
+    )
     if tags and not strip_lora_tags(prompt):
         problems.append("the prompt has no text besides its LoRA tags")
     return problems, decisions, tags

@@ -26,6 +26,7 @@ LOADER_FOLDERS = {
     "DualCLIPLoader": "text_encoders",
     "VAELoader": "vae",
     "LoraLoaderModelOnly": "loras",
+    "ModelPatchLoader": "model_patches",
     "CLIPVisionLoader": "clip_vision",
     "LatentUpscaleModelLoader": "latent_upscale_models",
 }

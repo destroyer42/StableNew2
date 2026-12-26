@@ -5,7 +5,10 @@ import copy
 import pytest
 
 from src.contracts import PackJobEntry
+from src.image_backends.comfy_klein_lora import klein_comfy_lora_selection
+from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE
 from src.image_backends.forge_klein_lora import KleinLoraDecision
+from src.image_backends.forge_klein_profile import latest_klein_profile
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2
@@ -83,6 +86,31 @@ def test_zero_or_one_verified_adapter_automatic(tmp_path, table, expected):
     assert path.read_bytes() == before
     assert record.provenance.metadata["prompt_adaptation"]["complete"] is True
     ForgeWebUIImageBackend(lora_resolver=resolve(table)).validate_njr_intent(record, ["txt2img"])
+
+
+@pytest.mark.parametrize("table", [{}, {"lora_ok": S.COMPATIBLE}])
+def test_the_choice_made_for_forges_klein_holds_on_comfyui(tmp_path, table):
+    """KLEIN-V8-PROOF: a pack chooses before the engine is picked, so its choice names Forge's profile."""
+
+    builder, entry, _ = make_builder(tmp_path, table=table)
+    record = builder.build_jobs([entry])[0]
+    manifest = plain(record.provenance.metadata["klein_lora_selection"])
+    assert manifest["profile_ref"] == latest_klein_profile().reference()
+
+    def problems(selection):
+        return klein_comfy_lora_selection(
+            LATEST_KLEIN_COMFY_PROFILE,
+            record.positive_prompt,
+            resolver=resolve(table),
+            selection=selection,
+        )[0]
+
+    assert problems(manifest) == []
+    other = {**manifest, "profile_ref": {**manifest["profile_ref"], "id": "another_model"}}
+    assert "differs from execution profile" in problems(other)[0]
+    if table:
+        wrong = {**manifest, "selected": {**manifest["selected"], "sha256": "b" * 64}}
+        assert problems(wrong)
 
 
 @pytest.mark.parametrize(

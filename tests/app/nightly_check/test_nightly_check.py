@@ -8,11 +8,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from src.api.webui_display_facts import WebUIDisplayFacts
 from src.app.nightly_check import compose, jobs
 from src.app.nightly_check.service import NightlyCheck
 from src.controller.webui_outage_coordinator import WebUIHealth
+from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME, validate_klein_comfy_njr
 from src.queue.job_model import JobStatus
 from tests.queue.test_comfy_forge_coldstart_handoff import (
     Stack,
@@ -173,9 +175,9 @@ def test_a_missing_lora_is_a_named_result_and_the_next_job_still_runs(tmp_path) 
 
 
 def test_names_are_picked_from_what_is_installed() -> None:
-    offered = ["base_xl_inpaint", "dream_xl", "klein-4b"]
+    offered = ["base_xl_inpaint", "dream_xl", "klein-4b-comfy"]
     assert jobs.pick({}, "sdxl_forge_model", offered, "model") == "dream_xl"
-    assert jobs.pick({}, "klein_model", offered, "model") == "klein-4b"
+    assert jobs.pick({}, "klein_model", offered, "model") == "klein-4b-comfy"
     with pytest.raises(jobs.Missing, match="no model"):
         jobs.pick({}, "zimage_model", offered, "model")
     with pytest.raises(jobs.Missing, match="not known"):
@@ -313,12 +315,35 @@ def test_the_checks_files_are_outside_the_output_root(tmp_path, monkeypatch) -> 
     assert not check.output_root.is_relative_to(root.resolve())
 
 
+def test_the_picture_a_job_recorded_is_found(tmp_path, monkeypatch) -> None:
+    """A picture job names its files as variants, a clip job in its metadata; the check reads both."""
+
+    monkeypatch.setattr(
+        "src.review.archive.configured_output_root", lambda manager: tmp_path / "output"
+    )
+    queue = Queue()
+    picture, clip = tmp_path / "made.png", tmp_path / "made.mp4"
+    Image.new("RGB", (64, 64), "green").save(picture)
+    clip.write_bytes(b"clip")
+    queue.entries["picture"] = SimpleNamespace(
+        result={"success": True, "variants": [{"path": str(picture)}], "metadata": {}}
+    )
+    queue.entries["clip"] = SimpleNamespace(
+        result={"variants": [], "metadata": {"video_primary_artifact": {"primary_path": str(clip)}}}
+    )
+    check = compose.build_nightly_check(
+        SimpleNamespace(job_service=queue), folder=tmp_path / "state"
+    )
+    assert check._outputs_of("picture") == [str(picture)]
+    assert check._outputs_of("clip") == [str(clip)]
+
+
 def test_each_job_names_the_engine_it_is_there_to_prove(tmp_path, monkeypatch) -> None:
     """ "Automatic" would move SDXL to ComfyUI, and the Forge job would then prove nothing about Forge."""
 
     monkeypatch.setattr(jobs, "image_record", lambda job_id, out, **options: options)
     installed = jobs.Installed(
-        lambda: ["dream_xl", "klein-4b", "z_image"], lambda: ["detail"], lambda: ["style-xl"]
+        lambda: ["dream_xl", "klein-4b-comfy", "z_image"], lambda: ["detail"], lambda: ["style-xl"]
     )
     steps = jobs.six_jobs({}, installed, tmp_path, lambda job_id: None)
     engines = {
@@ -333,3 +358,14 @@ def test_each_job_names_the_engine_it_is_there_to_prove(tmp_path, monkeypatch) -
         "zimage": "",
         "forge-off": "comfyui",
     }
+
+
+def test_the_klein_job_is_one_that_comfyui_takes(tmp_path) -> None:
+    """Klein is listed twice, once for each engine; the Forge entry was picked and the job failed at its start."""
+
+    offered = ["flux-2-klein-4b-fp8 [abc].safetensors", KLEIN_COMFY_MODEL_NAME]
+    installed = jobs.Installed(lambda: offered, lambda: [], lambda: [])
+    steps = {item.key: item for item in jobs.six_jobs({}, installed, tmp_path, lambda job_id: None)}
+    record = steps["klein"].build("nightly-klein")
+    validate_klein_comfy_njr(record)
+    assert record.base_model == KLEIN_COMFY_MODEL_NAME

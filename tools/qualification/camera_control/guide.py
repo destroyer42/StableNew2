@@ -14,46 +14,28 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-NEAR, FAR = 1.0, 2.0
-VERTICAL_FOV_DEGREES = 50.0
-#: Camera travel over the clip, as a share of the distance to the subject (dolly, truck) or in degrees (orbit, low angle).
-DOLLY, TRUCK = 0.35, 0.25
+#: The depth and point-render steps are the app's (UNI3C-MORE-MOVES); this adds the orbit and low-angle paths.
+from src.video.camera_guide import (
+    DOLLY,
+    TRUCK,
+    depth_from_disparity,
+    eased_share,
+    pivot_of,
+    render,
+)
+from src.video.camera_guide import (
+    estimate_disparity as app_disparity,
+)
+
+#: Camera travel over the clip in degrees (orbit, low angle); dolly and truck travel are the app's.
 ORBIT_DEGREES, LOW_DEGREES = 30.0, 22.0
 DEPTH_MODEL = Path("D:/StableNew-Assets/a1111-models/StableNewAux/depth-anything-v2-small-hf")
 
 
 def estimate_disparity(picture: Image.Image, model_dir: Path = DEPTH_MODEL) -> np.ndarray:
-    """Relative inverse depth (larger is nearer), the picture's size. CPU only."""
+    """The app's depth step, with this harness's model folder."""
 
-    import torch
-    from transformers import AutoImageProcessor, AutoModelForDepthEstimation
-
-    processor = AutoImageProcessor.from_pretrained(model_dir, local_files_only=True)
-    model = AutoModelForDepthEstimation.from_pretrained(model_dir, local_files_only=True).eval()
-    inputs = processor(images=picture.convert("RGB"), return_tensors="pt")
-    with torch.no_grad():
-        predicted = model(**inputs).predicted_depth
-    sized = torch.nn.functional.interpolate(
-        predicted.unsqueeze(1), size=picture.size[::-1], mode="bicubic", align_corners=False
-    )
-    return sized.squeeze().numpy().astype(np.float32)
-
-
-def depth_from_disparity(disparity: np.ndarray) -> np.ndarray:
-    """Depth between :data:`NEAR` and :data:`FAR` from a relative disparity (outliers clipped)."""
-
-    low, high = np.percentile(disparity, (1, 99))
-    share = np.clip((disparity - low) / max(float(high - low), 1e-6), 0.0, 1.0)
-    return 1.0 / (1.0 / FAR + share * (1.0 / NEAR - 1.0 / FAR))
-
-
-def pivot_of(depth: np.ndarray) -> float:
-    """The distance to what is in the middle of the picture."""
-
-    height, width = depth.shape
-    return float(
-        np.median(depth[height * 3 // 10 : height * 7 // 10, width * 3 // 10 : width * 7 // 10])
-    )
+    return app_disparity(picture, model_dir)
 
 
 def _look_at(centre: np.ndarray, target: np.ndarray) -> np.ndarray:
@@ -69,8 +51,7 @@ def camera_path(move: str, count: int, pivot: float) -> list[tuple[np.ndarray, n
     target = np.array([0.0, 0.0, pivot])
     path = []
     for index in range(count):
-        t = index / max(count - 1, 1)
-        share = t * t * (3 - 2 * t)
+        share = eased_share(index, count)
         rotation = np.eye(3)
         if move in ("dolly_in", "dolly_out"):
             sign = 1.0 if move == "dolly_in" else -1.0
@@ -90,38 +71,6 @@ def camera_path(move: str, count: int, pivot: float) -> list[tuple[np.ndarray, n
             raise ValueError(f"no camera path for {move!r}")
         path.append((rotation, centre))
     return path
-
-
-def render(
-    colours: np.ndarray, depth: np.ndarray, rotation: np.ndarray, centre: np.ndarray
-) -> np.ndarray:
-    """The picture's points seen from a camera; nearer points cover farther ones, holes are black."""
-
-    height, width = depth.shape
-    focal = height / (2.0 * math.tan(math.radians(VERTICAL_FOV_DEGREES) / 2.0))
-    u, v = np.meshgrid(np.arange(width), np.arange(height))
-    points = np.stack(
-        [(u - (width - 1) / 2) / focal * depth, (v - (height - 1) / 2) / focal * depth, depth],
-        axis=-1,
-    ).reshape(-1, 3)
-    seen = (points - centre) @ rotation
-    front = seen[:, 2] > 0.05
-    seen, source = seen[front], colours.reshape(-1, 3)[front]
-    x = seen[:, 0] / seen[:, 2] * focal + (width - 1) / 2
-    y = seen[:, 1] / seen[:, 2] * focal + (height - 1) / 2
-    # each point covers a 2x2 block, so a slightly enlarged view has no pin holes
-    base_x, base_y = np.rint(x).astype(int), np.rint(y).astype(int)
-    offsets = ((0, 0), (0, 1), (1, 0), (1, 1))
-    px = np.concatenate([base_x + dx for dx, _ in offsets])
-    py = np.concatenate([base_y + dy for _, dy in offsets])
-    exact = np.repeat([1, 0, 0, 0], len(base_x))
-    # written far to near, and at one depth a point's own pixel after its neighbours' blocks
-    order = np.lexsort((exact, -np.tile(seen[:, 2], len(offsets))))
-    px, py, source = px[order], py[order], np.tile(source, (len(offsets), 1))[order]
-    inside = (px >= 0) & (px < width) & (py >= 0) & (py < height)
-    out = np.zeros_like(colours)
-    out[py[inside], px[inside]] = source[inside]
-    return out
 
 
 def write_guide_frames(

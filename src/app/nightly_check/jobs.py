@@ -25,7 +25,7 @@ CLIP_PROMPT = "steam rises slowly from a ceramic teapot, the camera holds still"
 NAME_PATTERNS: Mapping[str, str] = {
     "sdxl_forge_model": r"xl(?!.*(inpaint|refiner))",
     "sdxl_comfy_model": r"xl(?!.*(inpaint|refiner))",
-    "klein_model": r"klein.*4b",
+    "klein_model": r"klein.*4b.*comfy",  # the ComfyUI entry: the job names that engine, and Forge's entry refuses it
     "zimage_model": r"z[_ -]?image",
     "lora": "",
     "embedding": "xl",

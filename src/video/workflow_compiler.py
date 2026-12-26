@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from src.video.camera_guide import apply_mirror
 from src.video.ltx25_loras import LTX_LORAS_KEY, apply_ltx_loras
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, apply_helper_loras
@@ -197,6 +198,10 @@ class WorkflowCompiler:
             payload["prompt"] = _drop_absent_optional_nodes(
                 payload.get("prompt") or {}, optional_nodes, compiled_inputs
             )
+        # UNI3C-MORE-MOVES: a move made from the mirrored picture flips it in and the frames back out.
+        controls = (request.stage_config or {}).get("operator_controls")
+        if "camera_guide" in payload:
+            payload["prompt"] = apply_mirror(spec, payload.get("prompt") or {}, controls)
         # WAN-LORA: the job's frozen helper slots, chained after the fixed speed LoRAs.  Absent, nothing changes.
         helpers = (request.stage_config or {}).get(HELPER_LORAS_KEY)
         if helpers:

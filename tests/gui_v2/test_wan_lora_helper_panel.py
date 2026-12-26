@@ -6,8 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video.wan_helper_loras import missing_default_files
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
 from tests.helpers.video_tab_driver import drive, drive_part
 
@@ -132,3 +134,44 @@ def test_queue_does_not_ask_for_a_new_clips_untouched_defaults(env) -> None:
     drive(tab).queue()
 
     assert queued == [1]
+
+
+def test_the_pair_is_not_filled_in_while_a_file_is_not_on_the_pc(env, monkeypatch) -> None:
+    folder = env.path / "loras"
+    folder.mkdir()
+    folders = {"loras": (folder,)}
+    monkeypatch.setattr("src.video.ltx25_loras.loras_folders", lambda *_a: folders["loras"])
+    panel = env.tab.helper_loras_panel
+    names = missing_default_files()
+    assert len(names) == 4
+
+    panel.new_clip()
+    panel.apply(env.tab._workflow_map[RECOMMENDED_ID])
+    assert "helper_loras" not in env.tab.get_video_workflow_state(for_submission=True)
+    assert names[0] in panel.note_var.get()
+
+    folders["loras"] = (env.path / "not there",)  # proves nothing, so the pair stays
+    panel.apply(env.tab._workflow_map[RECOMMENDED_ID])
+    assert env.tab.get_video_workflow_state(for_submission=True)["helper_loras"] == PAIR
+    assert panel.note_var.get().startswith("Added after")
+
+
+def test_a_file_of_another_size_counts_as_missing_and_the_right_ones_do_not(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr("src.video.ltx25_loras.loras_folders", lambda *_a: (tmp_path,))
+    files = [item for helper in WAN_HELPER_LORAS[:2] for item in (helper.high, helper.low)]
+    monkeypatch.setattr(
+        "src.video.wan_helper_loras.WAN_HELPER_LORAS",
+        tuple(
+            helper._replace(
+                high=helper.high._replace(size_bytes=3), low=helper.low._replace(size_bytes=3)
+            )
+            for helper in WAN_HELPER_LORAS
+        ),
+    )
+    for item in files:
+        (tmp_path / item.name).write_bytes(b"abc")
+    assert missing_default_files() == ()
+    (tmp_path / files[1].name).write_bytes(b"ab")
+    assert missing_default_files() == (files[1].name,)

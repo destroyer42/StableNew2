@@ -170,11 +170,19 @@ def details_text(report: IntelligenceReport) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def no_test_reason(action: NextAction) -> str:
+    """Why there is no test, in one sentence: the one both the PC and the phone show."""
+
+    return next(iter((*action.blockers, *action.reasons)), "No supported experiment is available.")
+
+
 def build_view(report: IntelligenceReport) -> NextTestView:
     primary = report.actions.primary
     ready = [a for a in report.actions.actions if a.executable]
     if primary is None:
         status = "Nothing to suggest."
+    elif primary.kind == ACTION_NO_SAFE_EXPERIMENT:
+        status = no_test_reason(primary)
     elif primary.executable:
         status = f"Ready: {len(ready)} action(s) can be opened now."
     elif primary.eligibility == ELIGIBILITY_OPERATOR:

@@ -35,7 +35,7 @@ def comfy_twin_name(
     """The ComfyUI model whose word rules apply, or ``None`` when the job keeps its own model's.
 
     ``for_comfy``: under Automatic, answer as if ComfyUI is picked. A job with a LoRA keeps its own model's rules:
-    ``on_fixed_engine`` refuses it, and the twin's rules would drop the LoRA instead.
+    its LoRA choice is judged for that model, and it loses its negative words as on Forge.
     """
 
     name = str(model or "")

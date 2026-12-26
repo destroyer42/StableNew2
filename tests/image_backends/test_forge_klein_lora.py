@@ -412,3 +412,40 @@ def test_a_mismatch_line_means_the_adapter_was_not_applied() -> None:
     seen = observe_lora_consumption([MISMATCH], "flux2-klein-4b-lora-old-gods")
 
     assert seen["consumed"] is False and "mismatch" in seen["line"].lower()
+
+
+# --- SILENT-SETTINGS-LEFT: installed names that differ only in capitals are never guessed --------
+
+
+@pytest.mark.parametrize("same_bytes", [True, False], ids=["copies", "different-files"])
+@pytest.mark.parametrize("asked", ["MYSTYLE", " mystyle"])
+def test_zimage_names_that_differ_only_in_capitals_are_refused_as_unclear(
+    tmp_path, same_bytes, asked
+):
+    first = _write_lora(tmp_path, "MyStyle", {"ss_base_model_version": "zimage_turbo"})
+    second = _write_lora(tmp_path, "other/myStyle", {"ss_base_model_version": "zimage_turbo"})
+    if same_bytes:
+        second.write_bytes(first.read_bytes())
+    registry = AssetRegistry(tmp_path, cache_path=tmp_path / "cache.json")
+    resolver = RegistryLoraResolver(registry, rule=lora_module.ZIMAGE_TURBO_RULE)
+
+    decision = resolver(asked)
+
+    assert not decision.runnable
+    assert decision.reason == (
+        f"'{asked.strip()}' is unclear: the installed names 'MyStyle' and 'myStyle' differ only in "
+        "capitals, so rename one of the files"
+    )
+    record, _reason = resolver.record_for(asked)
+    assert record is None or lora_module.forge_spelling(record, asked.strip()) is None
+
+
+def test_zimage_exact_name_of_one_of_two_identical_copies_is_still_admitted(tmp_path):
+    first = _write_lora(tmp_path, "MyStyle", {"ss_base_model_version": "zimage_turbo"})
+    second = _write_lora(tmp_path, "other/myStyle", {"ss_base_model_version": "zimage_turbo"})
+    second.write_bytes(first.read_bytes())
+    registry = AssetRegistry(tmp_path, cache_path=tmp_path / "cache.json")
+    resolver = RegistryLoraResolver(registry, rule=lora_module.ZIMAGE_TURBO_RULE)
+
+    assert resolver("MyStyle").runnable
+    assert resolver("myStyle").runnable

@@ -281,12 +281,12 @@ def test_a_model_known_by_family_only_still_offers_a_lora_without_a_label():
     assert fit.problems(MODEL, RecipeExtras(loras=(("silent", 1.0),))) == []
 
 
-def test_a_recipe_of_klein_on_comfyui_says_that_it_takes_no_loras(world):
+def test_a_recipe_of_klein_on_comfyui_takes_loras(world):
     saved = world.service.save_custom("Comfy", KLEIN_COMFY_MODEL_NAME, {"steps": 4})
     body = _section(world).body
     model = body["models"][body["recipes"][saved.profile_id]["model"]]
-    assert model["takes_loras"] is False and model["loras"] == []
-    assert "This model takes no LoRAs." in model["notes"]
+    assert model["takes_loras"] is True  # KLEIN-V8-PROOF
+    assert "This model takes no LoRAs." not in model["notes"]
 
 
 def test_what_has_no_room_is_counted_and_shared_fairly(world):

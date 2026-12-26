@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from src.app.nightly_check.jobs import Installed, Missing, Step, six_jobs, wan_clip_record
 from src.app.nightly_check.service import SETTING_KEY, NightlyCheck
+from src.queue.job_model import JobStatus
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,7 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
         return six_jobs(read_names(home), installed, out, clip)
 
     def outputs_of(job_id: str) -> list[str]:
+        from src.review.review_lineage import resolve_result_images
         from src.video.storyboard_cuts import read_job
         from src.video.storyboard_import import recorded_output_paths
 
@@ -115,7 +118,11 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
         result = getattr(entry, "result", None) or getattr(
             read_job(repository, job_id), "result", None
         )
-        return list(recorded_output_paths(result))
+        clips = recorded_output_paths(result)  # a clip job's own record; a picture job has none
+        if clips or not isinstance(result, Mapping):
+            return clips
+        when = getattr(entry, "created_at", None) or datetime.now(UTC)
+        return list(resolve_result_images(job_id, JobStatus.COMPLETED, when, result).images)
 
     commit: list[str] = []
 
