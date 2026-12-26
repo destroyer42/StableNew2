@@ -7,7 +7,7 @@ export const core =
     "review": "Review", "cancel": "Close", "close": "Close", "try_again": "Try again", "batch": "Batch",
     "and": " and ", "show_more": "Show more", "saved_list": "saved list", "saved_list_age": "saved list, {age}",
     "help": {
-      "about": "About {name}", "read_more": "Read more", "settings": "Settings", "measured": "Measured", "where": "Where it is",
+      "about": "About {name}", "draft": "This page is a draft: an older text that has not been rewritten yet.", "read_more": "Read more", "settings": "Settings", "measured": "Measured", "where": "Where it is",
       "related": "Related", "links": "Outside pages", "checked": "Checked {date}"
     },
     "reason": {

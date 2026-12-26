@@ -30,8 +30,10 @@ def page_data(page: HelpPage) -> dict[str, Any]:
     """What the phone needs of a page, in the order its sheet shows it."""
 
     header = page.header
+    draft = {"draft": True} if header.get("draft") is True else {}
     return {
         **_short(page.entry, header),
+        **draft,
         "settings": [
             _short(row, data)
             for row, data in zip(page.settings, header.get("settings") or [], strict=True)

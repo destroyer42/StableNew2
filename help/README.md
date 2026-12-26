@@ -42,6 +42,7 @@ request. Buttons do not need any.
 
 <!-- pages:begin (python tools/help_wiki.py build) -->
 
+- [Help on the phone](app/help.md): Search and read the help pages of the app on this phone.
 - [The angle pictures](characters/angles.md): The same face from seven sides, made from the front picture by an edit model. The approved ones become the character's views.
 - [The character and its reference pictures](characters/reference.md): Who the character is, in a few fixed words, and the pictures that show how they look.
 - [ADetailer face pass](faces/adetailer.md): Finds faces after the picture is made and redraws them for more detail.

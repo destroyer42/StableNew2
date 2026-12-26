@@ -78,22 +78,32 @@ function longer(blocks) {
 }
 
 const paragraphs = (lines) => lines.map((text) => el("p", { text }));
+const named = (one) => {
+  const node = el("p", {}, [el("strong", { text: one.name })]);
+  node.dataset.help = one.id; // where the Help place scrolls to for a setting's address
+  return node;
+};
 
-function whole(entry, page) {
+// The entry and its page behind a help id; undefined for one this phone's help does not know.
+export const lookup = (id) => entries.get(id);
+
+// The rest of a page, after its short words. ``open`` shows a related page: in the sheet, or at its address.
+export function whole(entry, page, open = fill) {
   const related = page.related.filter((id) => entries.has(id));
   const about = entry === page ? [] : [heading(page.name), ...paragraphs(page.lines)];
   const settings = page.settings.filter((one) => one !== entry);
   return [
+    ...(page.draft ? [el("p", { class: "muted", text: t("core.help.draft"), hook: "core.help-draft" })] : []),
     ...about,
     ...longer(page.blocks),
     ...(settings.length ? [heading(t("core.help.settings"))] : []),
-    ...settings.flatMap((one) => [el("p", {}, [el("strong", { text: one.name })]), ...paragraphs(one.lines)]),
+    ...settings.flatMap((one) => [named(one), ...paragraphs(one.lines)]),
     ...(page.measured.length ? [heading(t("core.help.measured")), list(page.measured.map((text) => [el("span", { text })]))] : []),
     heading(t("core.help.where")),
     el("p", { text: page.where }),
     ...(related.length ? [heading(t("core.help.related"))] : []),
     ...related.map((id) => {
-      const node = el("button", { type: "button", text: entries.get(id).entry.name, hook: "core.help-related", onclick: () => fill(id) });
+      const node = el("button", { type: "button", text: entries.get(id).entry.name, hook: "core.help-related", onclick: () => open(id) });
       node.dataset.help = id;
       return node;
     }),
