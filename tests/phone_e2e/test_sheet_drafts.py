@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import RUN, hook, open_action, ready
 from tests.phone_e2e.sizes import PHONE, SIZES, viewport
 from tests.phone_e2e.test_batch_clips import select
+from tests.phone_e2e.test_batch_tweak import open_sheet
 from tests.phone_e2e.test_batch_tweak import start as start_batch
 from tests.phone_e2e.test_clip_helpers import make_sheet
 from tests.phone_e2e.test_form_drafts import PROMPT
@@ -63,8 +64,7 @@ def test_words_for_several_pictures_are_there_after_a_reload(phone, gateway) -> 
 
     def open_words(tiles) -> None:
         select(phone, tiles, 2)
-        hook(phone, "core.do").click()
-        phone.locator(".do-entry", has_text="Add words").click()
+        open_sheet(phone, 2)
 
     open_words(tiles)
     box.fill(TYPED)
@@ -85,7 +85,7 @@ def test_a_reason_for_deleting_several_is_there_after_a_reload(phone, gateway) -
 
     def open_delete() -> None:
         select(phone, picture_tiles, 2)
-        phone.get_by_role("button", name="Delete ▾").click()
+        hook(phone, "inbox.select-delete").click()
 
     open_delete()
     note.fill(TYPED)
