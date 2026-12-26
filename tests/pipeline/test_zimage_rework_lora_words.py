@@ -53,7 +53,11 @@ def compiled(tmp_path: Path, model: str, stages: tuple[str, ...], words: str):
 @pytest.mark.parametrize("stages", CHAINS, ids=["face pass", "img2img+face pass"])
 @pytest.mark.parametrize("engine,model", ENGINES, ids=["forge", "comfyui"])
 def test_the_rework_is_admitted_and_its_face_pass_runs_on_the_pictures_words(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine: str, model: str, stages: tuple[str, ...]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    engine: str,
+    model: str,
+    stages: tuple[str, ...],
 ) -> None:
     monkeypatch.setattr(
         "src.image_backends.image_backend_types.configured_image_backend_id", lambda: engine
