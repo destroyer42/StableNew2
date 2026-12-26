@@ -11,6 +11,7 @@ import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
@@ -20,11 +21,13 @@ from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
 from src.conditioning.openpose import new_declaration
 from src.image_backends import (
     ImageBackendRegistry,
+    exact_model_profile,
     forge_controlnet,
     forge_controlnet_units,
     forge_webui_backend,
 )
 from src.image_backends.comfy_klein_profile import KLEIN_COMFY_MODEL_NAME
+from src.image_backends.comfy_sdxl_assets import ResolvedModelFile
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
@@ -143,11 +146,20 @@ def _comfy_sdxl(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -
     return _run(record, tmp_path, backend, client)
 
 
-def _comfy_klein(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+def _comfy_klein(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     size = (record.config["width"], record.config["height"])
     info = klein_variation._with_node(nag_info())
+    lora = klein.write_lora(tmp_path / f"{LORA}.safetensors", klein.GOOD)
+    info["LoraLoaderModelOnly"] = {"input": {"required": {"lora_name": [[lora.name]]}}}
     client = klein.FakeComfyClient(info=info, stats=system_stats(), image_size=size)
     backend, manager = klein.make_backend(tmp_path, client)
+    backend._lora_resolver = klein.decide()
+    # The runner's own check of a LoRA typed in the text reads the saved list of the machine.
+    monkeypatch.setattr(
+        exact_model_profile, "RegistryLoraResolver", lambda *_a, **_k: klein.decide()
+    )
+    found = ResolvedModelFile("lora", LORA, lora.name, str(lora), "a" * 64)
+    backend._sdxl_assets = SimpleNamespace(resolve=lambda _kind, _name: found)
     manager.launched_owned_nodes = load_owned_nodes()
     return _run(record, tmp_path, backend, client)
 
@@ -207,6 +219,8 @@ GROUPS: Mapping[str, Group] = {
     "aesthetic.": Group(
         {"aesthetic.enabled": True, "aesthetic.embedding": "some_look"}, "aesthetic"
     ),
+    # Beside use_refiner this older switch changes nothing; what counts is a job that has only this one.
+    "txt2img.refiner_enabled": Group({}, "refiner"),
     "txt2img.refiner_": Group(REFINER, "refiner"),
     "txt2img.use_refiner": Group(REFINER, "refiner"),
     "pipeline.refiner_": Group(REFINER, "refiner"),
@@ -226,11 +240,12 @@ GROUPS: Mapping[str, Group] = {
             "randomization.wildcards.enabled": True,
             "randomization.prompt_sr.enabled": True,
             "row.subject_template": "a lantern on a __place__",
-        }
+        },
+        "randomization",
     ),
-    "randomization_enabled": Group(VARIANTS),
-    "max_variants": Group(VARIANTS),
-    "seed": Group(VARIANTS),
+    "randomization_enabled": Group(VARIANTS, "prompt variants"),
+    "max_variants": Group(VARIANTS, "prompt variants"),
+    "seed": Group(VARIANTS, "prompt variants"),
 }
 
 #: Settings whose other value cannot be guessed from the default, or that need another setting beside them.
@@ -365,80 +380,8 @@ NOT_A_PICTURE_SETTING: Mapping[str, str] = {
     "global_prompt_policy_source": "the app's own record",
 }
 
-EVERY = ("sdxl-forge", "sdxl-comfyui", "klein4b-forge", "klein4b-comfyui")
 #: (leg, setting) -> why it is lost today. A finding, not a permission: a repair makes the entry fail, and it goes.
-KNOWN_GAPS: Mapping[tuple[str, str], str] = {
-    (leg, path): why
-    for legs, why, paths in (
-        (
-            EVERY,
-            "copied into the job (prompt_pack_record_payload.py), but a queued job takes its matrix from the pack file "
-            "and nothing reads the rest",
-            """randomization.enabled randomization.seed randomization.matrix.enabled randomization.matrix.limit
-            randomization.matrix.mode randomization.matrix.raw_text randomization.matrix.slots
-            randomization.prompt_sr.enabled randomization.prompt_sr.mode randomization.prompt_sr.raw_text
-            randomization.prompt_sr.rules randomization.wildcards.enabled randomization.wildcards.mode
-            randomization.wildcards.raw_text randomization.wildcards.tokens""",
-        ),
-        (
-            EVERY,
-            "the planner (_build_randomizer_plan) gives the variants nothing to vary, so there is always one job",
-            "randomization_enabled max_variants seed",
-        ),
-        (
-            EVERY,
-            "written into the job's record; no engine code reads it",
-            "pipeline.loop_type pipeline.variant_mode",
-        ),
-        (
-            EVERY,
-            "the planner takes LoRAs from the pack's row and never reads this list",
-            "lora_strengths",
-        ),
-        (
-            EVERY,
-            "the planner does not copy it into the job (prompt_pack_record_payload.py), so no engine can use or refuse it",
-            "txt2img.hypernetwork txt2img.hypernetwork_strength txt2img.styles",
-        ),
-        (
-            ("sdxl-comfyui",),
-            "ComfyUI loads LoRAs beside the prompt, so their place in it means nothing; the job does not say so",
-            "prompt_optimizer.preserve_lora_relative_order",
-        ),
-        (
-            ("sdxl-forge", "sdxl-comfyui"),
-            "only the general prompt optimizer settings are copied into the job",
-            "txt2img.prompt_optimizer",
-        ),
-        (
-            ("sdxl-forge", "klein4b-comfyui"),
-            "the planner reads use_refiner, refiner_checkpoint and refiner_switch_at; this one stays behind unseen",
-            """txt2img.refiner_enabled txt2img.refiner_model_name txt2img.refiner_switch_steps
-            pipeline.refiner_compare_mode""",
-        ),
-        (
-            ("sdxl-forge", "klein4b-forge", "klein4b-comfyui"),
-            "copied into the job; no engine code reads the section",
-            "refiner",
-        ),
-        (
-            ("klein4b-forge", "klein4b-comfyui"),
-            "a style made for another model is left out with a line in the log only (_resolve_style_lora)",
-            "style_lora",
-        ),
-        (
-            ("klein4b-comfyui",),
-            "the request never carries it to the Klein check that would refuse it (comfy_klein_leg.py)",
-            """aesthetic.enabled aesthetic.embedding aesthetic.fallback_prompt aesthetic.learning_rate aesthetic.mode
-            aesthetic.slerp aesthetic.slerp_angle aesthetic.steps aesthetic.text aesthetic.text_is_negative
-            aesthetic.weight global_positive_prompt pipeline.apply_global_positive_txt2img txt2img.clip_skip
-            txt2img.restore_faces txt2img.tiling txt2img.use_refiner txt2img.refiner_checkpoint
-            txt2img.refiner_switch_at""",
-        ),
-    )
-    for leg in legs
-    for path in paths.split()
-}
+KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
 
 KLEIN_BASE = {
     "txt2img.steps": KLEIN_PROFILE_V1.steps,
