@@ -39,7 +39,10 @@ def test_the_fold_starts_closed_counts_what_changed_and_is_remembered(phone, gat
     expect(phone.get_by_label("Upscale", exact=True)).to_be_hidden()
     open_more(phone)
     expect(phone.get_by_label("Upscale", exact=True)).to_be_visible()
-    wait_for(lambda: phone.evaluate("localStorage.getItem('rg.clip_more')") == "1", what="the fold remembered")
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.clip_more')") == "1",
+        what="the fold remembered",
+    )
     phone.reload()
     ready(phone)
     open_action(phone, "Make clip")

@@ -10,7 +10,17 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, open_more, pair, png, sha, wait_for
+from tests.phone_e2e.harness import (
+    RUN,
+    SCHEMA_VERSION,
+    hook,
+    open_action,
+    open_more,
+    pair,
+    png,
+    sha,
+    wait_for,
+)
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine, latest
 from tests.phone_e2e.test_continue_clip import actions
