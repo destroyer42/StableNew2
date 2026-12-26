@@ -86,6 +86,11 @@ _STAGE_NAMES = {
     "img2img": "Rework",
     "adetailer": "ADetailer fix",
     "upscale": "Upscale",
+    "animatediff": "Clip",
+    "svd_native": "Clip",
+    "video_workflow": "Clip",
+    "movie_assembly": "Movie",
+    "train_lora": "Training",
 }
 
 
@@ -93,6 +98,10 @@ def _words(value: str, limit: int) -> str:
     """Display text: paths cut to their last part, and no slash at all (the schema refuses them)."""
 
     return scrub_text(value, limit).replace("/", "-").replace("\\", "-")
+
+
+def _stage_name(stage: str) -> str:
+    return _STAGE_NAMES.get(stage, stage)
 
 
 def record_of(snapshot: Mapping[str, Any] | None) -> NormalizedJobRecord | None:
@@ -113,7 +122,7 @@ def describe(record: NormalizedJobRecord | None) -> tuple[str, str]:
 
     if record is None:
         return "A job", ""
-    stages = [str(stage) for stage in record.stage_chain_labels]
+    stages = [_stage_name(str(stage)) for stage in record.stage_chain_labels]
     kind = record.source.kind
     if kind is SourceKind.PROMPT_PACK and record.prompt_pack_name:
         label = f"Pack “{record.prompt_pack_name}” · row {record.prompt_pack_row_index + 1}"
@@ -126,14 +135,15 @@ def describe(record: NormalizedJobRecord | None) -> tuple[str, str]:
     elif kind is SourceKind.LEARNING:
         label = "Learning test"
     else:
-        label = " + ".join(_STAGE_NAMES.get(stage, stage) for stage in stages) or "A job"
+        label = " + ".join(stages) or "A job"
     model = PureWindowsPath(str(record.base_model or "")).name
     # QUEUE-JOB-DETAILS: the same size and amount words as the PC Queue row (a clip's checkpoint is empty)
+    path = " → ".join(stages)
     detail = " · ".join(
         part
         for part in (
             worker_words(chosen_worker(record)),
-            " → ".join(stages),
+            "" if path == label else path,  # a clip is not "Clip · Clip"
             model,
             size_and_amount(record),
         )
@@ -216,7 +226,11 @@ def _running_stage(status: Any) -> str:
     phase = phase_of_detail(getattr(status, "stage_detail", None))
     if phase is None:
         # Only for a chain: the one stage of a single-stage job is already in its detail.
-        return f"{status.current_stage} · {position}" if status.current_stage and chain else ""
+        return (
+            f"{_stage_name(status.current_stage)} · {position}"
+            if status.current_stage and chain
+            else ""
+        )
     eta = getattr(status, "eta_seconds", None)
     left = f"~{status.get_eta_display()} left" if eta is not None and eta >= 0 else ""
     return " · ".join(part for part in (phase.replace("/", " of "), left, position) if part)
