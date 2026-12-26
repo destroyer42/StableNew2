@@ -340,6 +340,12 @@ def _image_recipe(value: dict[str, Any], roots: _Roots) -> s.ImageRecipeIntent:
     recipe = _text(value["recipe"], "recipe", s.MAX_RECIPE_NAME)
     if "/" in recipe or "\\" in recipe:
         raise _invalid("recipe is a name or id, not a path")
+    if "face_pass" in value:
+        if type(value["face_pass"]) is not bool:
+            raise _invalid("face_pass must be true or false")
+        if value["face_pass"] and "source" in value:
+            raise _invalid("face_pass is for new pictures: it takes no source")
+        extra["face_pass"] = value["face_pass"]
     extra.update(_image_edit(value, roots))
     return s.ImageRecipeIntent(
         recipe=recipe,
