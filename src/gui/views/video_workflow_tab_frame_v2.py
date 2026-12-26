@@ -1939,8 +1939,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
     def _queue_block_reason(self) -> str:
         """Why the selected workflow cannot be queued yet, or an empty string."""
-
-        driver_reason = self._driver_block_reason() or self.driver_card.scene.block_reason()
+        scene = getattr(getattr(self, "driver_card", None), "scene", None)  # not built yet at start
+        driver_reason = self._driver_block_reason() or (scene.block_reason() if scene else "")
         if driver_reason:
             return driver_reason
         two_shot = self._two_shot()
