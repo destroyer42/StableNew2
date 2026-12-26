@@ -34,8 +34,8 @@ POSE_MODEL = ComfyModelAsset(
     "model_patch",
     MODEL_FOLDER,
     "Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors",
-    0,  # PIN
-    "PIN",
+    2_016_627_488,
+    "3ea098db9bd145be525c7e2366920b6d76c5ffd46b3d7aa8169bbc943fdaee35",
 )
 RATED_STRENGTH = 1.0
 NODE_CLASSES = ("LoadImage", "ModelPatchLoader", "ZImageFunControlnet")
