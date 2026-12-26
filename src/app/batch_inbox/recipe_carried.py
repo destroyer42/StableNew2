@@ -23,6 +23,23 @@ _STAGE_FIELDS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 _PHONE_STAGE_KEYS = {"denoise": "denoising_strength"}
 
 
+#: A phone recipe's own face-pass switch.
+FACE_PASS_KEY = "adetailer"
+#: What the face pass a batch asks for runs: the face only. The stage's own defaults supply the rest.
+FACE_PASS_SECTION: Mapping[str, Any] = {
+    "adetailer_enabled": True,
+    "enable_face_pass": True,
+    "enable_hands_pass": False,
+}
+
+
+def asks_face_pass(recipe: Any, intent: ImageRecipeIntent) -> bool:
+    """Whether this job was asked to run the face pass: the intent says so, or a new-picture recipe does."""
+
+    saved = dict(getattr(recipe, "phone_values", None) or {}).get(FACE_PASS_KEY) is True
+    return intent.face_pass or (saved and not intent.source)
+
+
 def same_setting(key: str, asked: Any, got: Any) -> bool:
     if key == "vae":
         asked, got = ("" if str(v or "").strip().lower() in _NO_VAE else v for v in (asked, got))
@@ -59,9 +76,16 @@ def check_carried(recipe: Any, intent: ImageRecipeIntent, record: NormalizedJobR
         if not same_setting(key, value, got):
             refuse(f"setting {_WORDS.get(key, key)} = {value!r}", f"; it would run {got!r}")
 
+    if asks_face_pass(recipe, intent) and not any(
+        item.stage_type == "adetailer" for item in record.stage_chain
+    ):
+        refuse("face pass")
+
     for key, value in dict(getattr(recipe, "phone_values", None) or {}).items():
         if value is None or value is False or value == "":
             continue  # switched off: there is nothing to lose
+        if key == FACE_PASS_KEY and value is True and asks_face_pass(recipe, intent):
+            continue  # checked above; over a source it is not asked, so it is refused below
         held = _PHONE_STAGE_KEYS.get(key)
         if held is None or not same_setting(key, value, extra.get(held)):
             refuse(f"recipe's setting {key} = {value!r}")
@@ -82,4 +106,10 @@ def check_carried(recipe: Any, intent: ImageRecipeIntent, record: NormalizedJobR
         refuse("negative prompt")
 
 
-__all__ = ["check_carried", "same_setting"]
+__all__ = [
+    "FACE_PASS_KEY",
+    "FACE_PASS_SECTION",
+    "asks_face_pass",
+    "check_carried",
+    "same_setting",
+]

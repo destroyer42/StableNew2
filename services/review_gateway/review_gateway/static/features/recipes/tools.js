@@ -3,6 +3,7 @@
 
 import { bus } from "../../core/bus.js";
 import { settingsFor } from "../../core/catalog.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { canQueue } from "../../core/session.js";
 import { el, toast } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
@@ -82,6 +83,8 @@ function saver(target, item, descriptors, read) {
   const draw = () => {
     editing = true;
     const name = el("input", { type: "text", "data-hook": "recipes.save-name", "aria-label": "Recipe name", maxlength: String(MAX_NAME), placeholder: "Name, such as Soft skin", autocomplete: "off" });
+    const draft = item?.library_id ? draftId(item, `recipe-save-${target}`) : `recipe-save-${target}`;
+    const typed = keepText(draft, { name });
     const source = sourceOf(target, item);
     const what = valuesLine(target, saveable(read()), descriptors);
     const line = el("p", { class: "muted", text: saves(what) });
@@ -114,12 +117,14 @@ function saver(target, item, descriptors, read) {
         params,
         confirmText: "Save",
         done: (result) => {
+          dropDraft(draft);
           place.replaceChildren(el("p", { class: "muted", text: `Saved “${result.name}”. It is under More › Recipes.` }));
         },
       });
     };
     place.replaceChildren(
       el("p", { class: "recipe-for", text: `For ${FORMS[target] || target}${item?.display?.model && !isClipForm(target) ? ` · ${item.display.model}` : ""}` }),
+      ...(typed.line ? [typed.line] : []),
       name,
       line,
       source && what ? el("p", { class: "muted", text: "The rest comes from this picture's settings used." }) : null,

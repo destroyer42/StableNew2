@@ -20,6 +20,7 @@ from .sync_app import build_sync_app
 from .timing_store import TimingStore
 from .upload_store import UploadStore
 from .uploader import Uploader
+from .use_store import UseStore
 
 
 class Gateway:
@@ -41,6 +42,7 @@ class Gateway:
         self.timings = TimingStore(settings.data_dir / "timing.sqlite3", clock)
         self.pushes = PushStore(settings.data_dir / "push.sqlite3", clock)
         self.push_key = VapidKey(settings.data_dir / KEY_FILE)  # made when a phone first asks
+        self.uses = UseStore(settings.data_dir / "control_use.sqlite3", clock)
 
     def phone_app(self) -> Starlette:
         release = self.settings.release_dir or running_release()
@@ -55,6 +57,7 @@ class Gateway:
             uploads=self.uploads,
             pushes=self.pushes,
             push_key=self.push_key,
+            uses=self.uses,
         )
 
     def sync_app(self) -> Starlette:
@@ -74,6 +77,7 @@ class Gateway:
             self.uploads,
             self.pushes,
             self.push_key,
+            self.uses,
         )
 
     def uploader(self) -> Uploader:
@@ -99,4 +103,5 @@ class Gateway:
             **self.timings.retention(),
             **self.motions.retention(),
             **self.pushes.retention(),
+            **self.uses.retention(),
         }

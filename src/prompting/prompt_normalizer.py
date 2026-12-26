@@ -26,8 +26,10 @@ def build_dedupe_key(text: str) -> str:
     # cosmetic wrappers, even without an explicit numeric weight.
     if any(char in normalized for char in "()[]<>"):
         return normalized
-    normalized = normalized.replace("_", " ")
-    normalized = normalized.replace("-", " ")
+    # The words name an embedding bare, so "bad_hands" may be a file and "bad hands" is not. An underscore always
+    # counts, and a hyphen does when the chunk is one name ("bad-hands-5", but not "long-haired woman").
+    if " " in normalized:
+        normalized = normalized.replace("-", " ")
     normalized = re.sub(r"[\"'`]", "", normalized)
     normalized = _SPACE_PATTERN.sub(" ", normalized).strip()
     return normalized

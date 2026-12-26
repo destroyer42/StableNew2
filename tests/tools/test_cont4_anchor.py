@@ -606,7 +606,7 @@ def test_the_end_picture_survives_into_the_compiled_job_for_arm_b_and_is_absent_
 def _fake_encode(frames: list[Path], out: Path, fps: int) -> None:
     assert fps == 16
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(f"{len(frames)}:{frames[0].name}".encode())
+    out.write_bytes(f"{len(frames)}:{frames[0].name}:{out.name}".encode())
 
 
 def _built(

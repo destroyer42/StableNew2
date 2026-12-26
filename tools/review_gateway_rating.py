@@ -26,7 +26,12 @@ Rules for set makers (``src/video/rating_set_rules.py``):
     one reference with ``compose``.
   * A repair or edit set ("set_type", or ``--type``) shows the original as "reference" and asks "fixed" (did it fix
     it?) first, then which is better.
-  * The two pictures of a pair must differ visibly, or ``--near-identical "WHY"``. Clips are not measured.
+  * The two pictures or clips of a pair must differ visibly, or ``--near-identical "WHY"``. Clips are compared at two
+    frames a second.
+  * A new set needs ``--pass-rule "win: ...; need: how many wins; tie: ..."`` and
+    ``--pilot-note "opened: ITEM, ITEM; seen: ..."`` (two finished items opened before the rest were made). The note is
+    kept for the scoring session (``tools/rating_inbox.py read``) and is never in the set. A study builder takes both
+    from ``<root>/<task_id>.rules.json``: ``{"pass_rule": "...", "pilot_note": "..."}``.
 
 ``--prepared`` (every registering command) holds the set back: the app opens the next one by itself while fewer than
 three registered sets are open, lowest ``--order`` first, by default after those already prepared. Its files are checked
@@ -412,7 +417,16 @@ def _parser() -> argparse.ArgumentParser:
             default="",
             help="what every picture has on purpose (a LoRA's look, a trigger word), or: none",
         )
-        sub.add_argument("--pass-rule", default="", help="what passes (text)")
+        sub.add_argument(
+            "--pass-rule",
+            default="",
+            help='required for a new set: "win: ...; need: how many wins; tie: ..."',
+        )
+        sub.add_argument(
+            "--pilot-note",
+            default="",
+            help='required for a new set, never shown in it: "opened: ITEM, ITEM; seen: ..."',
+        )
         sub.add_argument("--no-prompt", default="", help="why the set has no prompt to show")
         sub.add_argument("--type", choices=SET_TYPES, default="", help="a repair or edit set")
         sub.add_argument("--near-identical", default="", help="why a pair may look the same")
@@ -587,6 +601,8 @@ def main(argv: list[str] | None = None) -> int:
             on_purpose=args.on_purpose,
             no_prompt=args.no_prompt,
             near_identical=args.near_identical,
+            pass_rule=args.pass_rule,
+            pilot_note=args.pilot_note,
         )
         _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:

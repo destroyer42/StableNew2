@@ -25,7 +25,8 @@ def pairwise_folder(tmp_path: Path) -> Path:
     rows = ["pair,case_id,clip_a,clip_b,fidelity_better,stability_better,motion_better,notes"]
     for pair in ("p01", "p02"):
         for letter in "AB":
-            (root / "pairwise_blind" / f"{pair}_{letter}.mp4").write_bytes(b"clip")
+            clip = root / "pairwise_blind" / f"{pair}_{letter}.mp4"
+            clip.write_bytes(f"clip {letter}".encode())
         rows.append(
             f"{pair},case_{pair},pairwise_blind/{pair}_A.mp4,pairwise_blind/{pair}_B.mp4,,,,"
         )
@@ -99,7 +100,7 @@ def test_a_score_folder_registers_against_its_runs_ratings_and_pick(tmp_path: Pa
     (root / "sources" / "c01.png").write_bytes(b"png")
     clips = {}
     for letter, arm in (("A", "secret_arm_x"), ("B", "secret_arm_y")):
-        (root / "clips" / f"c01_{letter}.mp4").write_bytes(b"clip")
+        (root / "clips" / f"c01_{letter}.mp4").write_bytes(f"clip {letter}".encode())
         clips[f"c01_{letter}"] = {
             "case_id": "case_one",
             "arm_id": arm,

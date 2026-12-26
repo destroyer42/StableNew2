@@ -14,6 +14,7 @@ import {
   unavailableText,
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
 import { checkButton, goButton, notSent, outcomeName, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
@@ -83,6 +84,7 @@ function askWords(item, action) {
     if (wanted.target === action && typeof wanted.values?.motion === "string") input.value = wanted.values.motion;
   };
   if (tools.length) bus.on("form:apply", applied);
+  const typed = keepText(draftId(item, action), { words: input });
   const go = () => {
     // One line of plain text: the PC refuses control characters, so they never leave the phone.
     const text = input.value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
@@ -97,6 +99,7 @@ function askWords(item, action) {
     el("h2", { text: label }),
     stepLine(0),
     el("p", { class: "muted", text: hint }),
+    typed.line,
     input,
     ...tools,
     error,
@@ -202,6 +205,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     return fail(`Not possible: ${refusalText(answer)}`);
   }
   if (answer.step === "confirm" && answer.state === "applied") {
+    dropDraft(draftId(item, action));
     // PHONE-STORYBOARD: a new Storyboard is saved on the PC and queues nothing.
     const saved = answer.receipt.result?.[action]?.title;
     if (saved) {

@@ -3,6 +3,7 @@
 // has, and "Apply to N" makes N ordinary decisions that one Undo takes back.
 
 import { el, toast } from "../../core/dom.js";
+import { batchId } from "../../core/drafts.js";
 import { LABELS, t } from "../../core/labels.js";
 import { finalOf, groupChoices, isHeld, isStageGroup, membersOf } from "../../core/groups.js";
 import { defaultLane, holdLists, keepMembers, standing } from "../../core/lanefree.js";
@@ -54,6 +55,7 @@ export function selectBar(items, redraw, shown) {
     decisionSheet({
       verdict,
       media: [...new Set(chosen.map(mediaOf))],
+      draft: batchId("why", chosen),
       count: chosen.length,
       max: MAX_APPLY,
       warnings: warnings.map((warning) => warning.text),

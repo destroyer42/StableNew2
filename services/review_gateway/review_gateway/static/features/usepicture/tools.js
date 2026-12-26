@@ -10,6 +10,7 @@ import { bus } from "../../core/bus.js";
 import { refusalText, section } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { backButton, checkButton, checkWithPc, notSent, queueForLater, stepLine } from "../../core/flow.js";
 import { actionCard } from "../../core/kit/card.js";
 import { drawOn } from "../../core/kit/draw.js";
@@ -122,6 +123,8 @@ function form(item, state) {
     state.words = words.value;
     error.textContent = "";
   });
+  const draft = draftId(item, `usepicture-${state.tool}`);
+  const typed = keepText(draft, { words }, { base: { words: "" } });
   const go = () => {
     if (part && !state.drawing) return (error.textContent = t("usepicture.part_paint"));
     if (!state.words.trim()) return (error.textContent = t(part ? "usepicture.part_needed" : "usepicture.words_needed"));
@@ -129,7 +132,7 @@ function form(item, state) {
     const settings = { ...state.values, tool: state.tool, positive: state.words };
     if (state.model) settings.checkpoint = state.model;
     const params = { settings, ...(set ? { settings_version: set.settings_version } : {}), ...(part ? { drawing: state.drawing } : {}) };
-    if (away) queueForLater(requestFor(item), params);
+    if (away) (dropDraft(draft), queueForLater(requestFor(item), params));
     else check(item, state, params);
   };
   const usual = away ? "usepicture.words_away" : state.words ? "usepicture.words_hint" : "";
@@ -138,6 +141,7 @@ function form(item, state) {
     head(item, nameOf(state.tool)),
     stepLine(0, { away }),
     part ? painter(item, state) : null,
+    typed.line,
     el("label", { class: "usepicture-field" }, [el("span", { text: t(part ? "usepicture.part_words" : "usepicture.words") }), words]),
     hint ? el("p", { class: "muted", text: t(hint) }) : null,
     modelField(state),
@@ -156,9 +160,9 @@ function check(item, state, params) {
     slow: state.tool === PART ? "" : t("usepicture.making"), // a map takes the PC some seconds
     admitted: { items: [item], action: ACTION },
     request,
-    later: () => queueForLater(request, params),
+    later: () => (dropDraft(draftId(item, `usepicture-${state.tool}`)), queueForLater(request, params)),
     back,
     refused: (answer) => say(item, state.tool, whyNot(answer), back),
-    done: () => ({ title: nameOf(state.tool), text: t("usepicture.queued") }),
+    done: () => (dropDraft(draftId(item, `usepicture-${state.tool}`)), { title: nameOf(state.tool), text: t("usepicture.queued") }),
   });
 }

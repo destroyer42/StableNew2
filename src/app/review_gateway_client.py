@@ -48,6 +48,7 @@ ROUTES = {
     "device_revocations": "/sync/v1/device-revocations",
     "device_grants": "/sync/v1/device-grants",
     "push": "/sync/v1/push",
+    "control_use": "/sync/v1/control-use",
     "immich_receipts": "/sync/v1/immich-receipts",
     "deploy_requests": "/sync/v1/deploy-requests",
     "deploy_status": "/sync/v1/deploy-status",
@@ -566,6 +567,25 @@ class GatewayClient:
         if type(phones) is not int or phones < 0 or not isinstance(reply.get("allowed"), bool):
             return None
         return phones, reply["allowed"]
+
+    def control_use(self) -> tuple[str, list[tuple[str, str, int]]] | None:
+        """CONTROL-USE-COUNT: the phones' counts that wait, as ``(batch, [(day, name, count)])``. ``None`` when none
+        wait, from a gateway without the route, or an answer that is not one."""
+
+        response = self._call("GET", ROUTES["control_use"])
+        if response.status in (404, 405):
+            return None
+        reply = self._json(self._require(response, 200))
+        try:
+            batch = reply["batch"]
+            counts = [(one["day"], one["name"], one["count"]) for one in reply["counts"]]
+        except (KeyError, TypeError):
+            return None
+        return (batch, counts) if isinstance(batch, str) and batch else None
+
+    def control_use_taken(self, batch: str) -> None:
+        payload = {"schema_version": SCHEMA_VERSION, "type": "control_use_taken", "batch": batch}
+        self._require(self._post("control_use", payload), 200)
 
     # -- deploy (DEPLOY-2, operator tool only; the sync worker never calls these) ----------------------------------
 

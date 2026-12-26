@@ -237,6 +237,7 @@ FEATURES = (
     "clip_ltx_lora",
     "clip_end_picture",
     "clip_times",
+    "control_use",
     "device_grants",
     "device_grant_queue",
     "face_match",
