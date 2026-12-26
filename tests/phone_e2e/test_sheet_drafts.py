@@ -12,9 +12,9 @@ from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_batch_tweak import start as start_batch
 from tests.phone_e2e.test_clip_helpers import make_sheet
 from tests.phone_e2e.test_form_drafts import PROMPT
-from tests.phone_e2e.test_review_lanes_triage import start as start_triage
 from tests.phone_e2e.test_prompt_edit import POSITIVE, open_review, prepared, unanswered
 from tests.phone_e2e.test_rendition_cache import revoke
+from tests.phone_e2e.test_review_lanes_triage import start as start_triage
 from tests.phone_e2e.test_say import in_sheet, picture
 
 TYPED = "a blue heron at dawn"
