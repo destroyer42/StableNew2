@@ -70,6 +70,7 @@ from src.pipeline.prompt_pack_builder_parts import (
     _align_adetailer_enablement,
     _mapping_dict,
     _PreparedPrompt,
+    note_recipe_values,
 )
 from src.pipeline.prompt_pack_conditioning import PromptPackConditioning
 from src.pipeline.prompt_pack_parser import PackRow
@@ -410,8 +411,10 @@ class PromptPackNormalizedJobBuilder(
             swap_unsupported_values(executable_config, normalizations)
         # The one model compile-policy evaluation of this prompt (nested shape). Its flat projection, per record, is
         # applied in ``_build_jobs_for_entry``; the policy does not run again.
+        asked = copy.deepcopy(executable_config)
         policy = compile_model_policy(executable_config)
         merged_config = policy.project_nested()
+        note_recipe_values(asked, merged_config, normalizations, composed=bool(global_positive))
         stage_flags = self._normalize_stage_flags(
             merged_config.get("pipeline", {}),
             entry.stage_flags or {},

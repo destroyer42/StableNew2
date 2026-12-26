@@ -136,6 +136,7 @@ COVERED_BY = {
     "comfy_nodes/": (
         "tests/image_backends/test_comfy_seed_variation.py",
         "tests/image_backends/test_comfy_sdxl_variation_seed.py",
+        "tests/pipeline/test_asked_equals_sent.py",
         "tests/system/test_managed_comfy_runtime.py",
         "tests/tools/test_cont5_identity.py",
         "tests/video/test_attention_guidance_node.py",
