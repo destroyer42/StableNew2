@@ -861,7 +861,7 @@ def test_sitting_command_registers_in_the_folder_the_phone_reads(
     monkeypatch.setattr(sittings_mod, "neutral_encode", _fake_encode)
     args = argparse.Namespace(root=str(tmp_path), register=True, repeat=False)
     assert cli.cmd_sitting(plan, args) == 0
-    registered = sorted(p.name for p in phone.iterdir())
+    registered = sorted(p.name for p in phone.glob("*.json"))
     assert registered == [
         f"{plan['sitting']['pairs']['task_id']}.json",
         f"{plan['sitting']['singles']['task_id']}.json",

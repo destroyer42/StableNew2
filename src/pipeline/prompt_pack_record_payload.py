@@ -18,6 +18,7 @@ from src.pipeline.prompt_pack_builder_parts import (
     _mapping_dict,
     _txt2img_hires_enabled,
 )
+from src.pipeline.unread_settings import note_not_carried
 
 
 class PromptPackRecordPayload:
@@ -32,6 +33,7 @@ class PromptPackRecordPayload:
         merged_config: dict[str, Any],
         resolved_actors: list[dict[str, Any]],
         resolved_style_lora: dict[str, Any] | None,
+        from_matrix: bool = False,
     ) -> dict[str, Any]:
         data = _mapping_dict(merged_config)
         metadata = copy.deepcopy(_mapping_dict(data.get("metadata")))
@@ -53,6 +55,7 @@ class PromptPackRecordPayload:
             metadata["story_plan"] = copy.deepcopy(story_plan)
         if resolved_style_lora:
             metadata["style_lora"] = copy.deepcopy(resolved_style_lora)
+        note_not_carried(data, metadata, from_matrix=from_matrix)
         return metadata
 
     def _build_config_payload(

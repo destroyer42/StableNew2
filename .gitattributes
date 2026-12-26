@@ -7,3 +7,5 @@ comfy_nodes/stablenew/*.py text eol=lf
 # The Mac helpers are pinned by SHA-256 of their LF bytes.
 tools/mac_node/stablenew_mac_node.py text eol=lf
 tools/mac_node/stablenew_mac_image.py text eol=lf
+# The orchestrator's shell helpers must run in bash on a Windows checkout too.
+tools/orchestrator/*.sh text eol=lf

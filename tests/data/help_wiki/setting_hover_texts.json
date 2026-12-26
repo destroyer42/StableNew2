@@ -420,6 +420,10 @@
    "id": "video.workflow",
    "text": "Chooses the authored workflow recipe that will drive the video job. This is the main intent selector, so change it when the clip structure or supported capabilities need to change, not just when you want more or less motion."
   },
+  "scene_picture": {
+   "id": "motion.setting",
+   "text": "A picture of a place. First the person of your start picture is put there in a\nnew picture, then the clip starts from that picture.\n\nOptional, for one clip. If the new picture fails or is cancelled, no clip is\nmade. Without a setting the clip starts from your own picture.\n\nF1: more"
+  },
   "end_anchor": {
    "id": "video.workflow.end_anchor",
    "text": "Optional image that the sequence should move toward. Use it only for workflows designed to honor end-state guidance."

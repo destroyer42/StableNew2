@@ -5,7 +5,7 @@ import { bus } from "../../core/bus.js";
 import { recipesEditable, section } from "../../core/catalog.js";
 import { helped } from "../../core/controls.js";
 import { el } from "../../core/dom.js";
-import { draftId, dropDraft, heldDraft } from "../../core/drafts.js";
+import { batchId, draftId, dropDraft, heldDraft } from "../../core/drafts.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
@@ -281,11 +281,13 @@ function makeSheet(item, batch = null, done = () => {}) {
     smooth: (value) => (smooth.input.checked = value === true),
   };
   if (batch) {
+    const draft = batchId("make_video", batch);
     const queued = () => {
+      dropDraft(draft);
       lines?.clear();
       done();
     };
-    const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, queued), context: { batch: many, lines } };
+    const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, queued), context: { batch: many, lines }, draft };
     return frame(null, "clip_batch", `Make ${many} clips`, fields, read, suggested, hooks);
   }
   // What a recipe does not hold, but a refused request may ask for.
@@ -318,7 +320,10 @@ const CLIP_BATCH = {
 export function openClipBatch(items, action, done) {
   const [open, name, arrival] = CLIP_BATCH[action];
   const lines = motionLines(items, action, "clip"); // PHONE-BATCH-MOTION: no wire change, each clip is its own request
+  const draft = batchId(action, items);
+  const sent = (...args) => (dropDraft(draft), done(...args));
+  const kept = (item, form, title, fields, read, fill, hooks) => frame(item, form, title, fields, read, fill, { ...hooks, draft });
   const ask = (params, back) =>
-    queueClips({ items, action, done, back, name, arrival, lines, found: { settings: params.settings, version: params.settings_version, recipe: params.recipe } });
-  open(items, frame, ask, lines);
+    queueClips({ items, action, done: sent, back, name, arrival, lines, found: { settings: params.settings, version: params.settings_version, recipe: params.recipe } });
+  open(items, kept, ask, lines);
 }

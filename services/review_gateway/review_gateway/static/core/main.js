@@ -22,6 +22,7 @@ import { goBack } from "./select.js";
 import { showBadges, startChip } from "./unsent.js";
 import { LOST, startUp, useSaved } from "./start.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
+import { countControls } from "./usecount.js";
 
 const REFRESH_MS = 20000;
 const FELL_MS = 1000;
@@ -52,6 +53,7 @@ function keepSaved() {
 async function start() {
   followTaps(); // PHONE-NOTIFY: first, or a tap on a notification while the app starts is lost
   applyPrefs();
+  countControls(); // CONTROL-USE-COUNT: names and counts only
   keepSaved();
   await openOutbox(); // PHONE-UX-23: what waits on the phone, before any list is drawn
   openDownloads(); // PHONE-UX-24: nothing waits for it

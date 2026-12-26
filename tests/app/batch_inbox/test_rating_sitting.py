@@ -42,7 +42,7 @@ def clips(tmp_path: Path) -> dict[str, str]:
     for name in ("j1", "j2", "j3", "j4"):
         path = tmp_path / "outputs" / f"{name}.mp4"
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(b"clip")
+        path.write_bytes(f"clip {name}".encode())  # clips with the same bytes are left out
         found[name] = str(path)
     return found
 

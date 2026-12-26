@@ -5,6 +5,7 @@
 import { bus } from "../../core/bus.js";
 import { helped, helpedKey } from "../../core/controls.js";
 import { el, show } from "../../core/dom.js";
+import { dropDraft, keepText } from "../../core/drafts.js";
 import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
 import { allRecipes, askPc, forLine, isRecipeList, recipeById, saveable, sameName, sync } from "./book.js";
@@ -142,6 +143,11 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     return Object.fromEntries([...kept, ...now]);
   };
   const opened = JSON.stringify(read());
+  // Words typed here are kept until saved (core/drafts.js), for the revision they were typed over: a recipe the PC
+  // changed since starts from the PC's words.
+  const draft = recipe ? `recipe-${copy ? "copy" : "edit"}:${recipe.id}@${recipe.revision}` : `recipe-new:${target}`;
+  const boxes = [name, ...fields.flatMap((field) => field.inputs || [])].filter((box) => box.tagName === "TEXTAREA" || box.type === "text");
+  const typed = keepText(draft, Object.fromEntries(boxes.map((box) => [box.getAttribute("aria-label"), box])));
   const formChanged = () => tidy(name.value) !== recipe?.name || JSON.stringify(read()) !== opened;
   const dirty = () => formChanged() || place.childNodes.length > 0 || Boolean(extras?.changed());
   const taken = (named, except) =>
@@ -164,7 +170,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
         settled = false;
         return editing ? conflict(code) : null;
       },
-      done: (result) => void arrive(body, result),
+      done: (result) => (dropDraft(draft), void arrive(body, result)),
     });
 
   const send = () => {
@@ -260,6 +266,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     ...[
       notice ? el("p", { class: "recipe-notice", role: "status", text: notice }) : null,
       banner,
+      typed.line,
       recipe ? el("p", { class: "muted", text: forLine(recipe) }) : null,
       el("div", { class: "setting" }, [el("span", { class: "setting-name", text: "Name" }), name]),
       ...fields.map((field) => field.node),

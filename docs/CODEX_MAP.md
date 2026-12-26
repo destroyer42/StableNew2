@@ -34,13 +34,14 @@ Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.
 | Learning, Model Evidence | `docs/Subsystems/Learning/LEARNING.md`; `src/learning/`, `learning_controller.py` |
 | AI Assist | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
 | GUI views and state | `src/gui/views/`, `app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
-| Crash-safe state files | `src/utils/atomic_io.py` (every store) |
+| Crash-safe state files | `src/utils/atomic_io.py` |
 | GUI background work | `src/utils/bounded_work_pool.py`, `lru_cache.py`, `background_work.py` |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
-| Qualification (operator) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
-| Host re-baseline (operator) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
-| Identity screen (operator) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); proposed [edits](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
-| Limit records (never read by `src/`) | `tools/diagnostics/limit_records.py` |
+| Orchestration | [traps](ai/workflows/ORCHESTRATOR_TRAPS.md), `tools/orchestrator/` |
+| Qualification | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
+| Host re-baseline | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
+| Identity screen | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); proposed [edits](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
+| Limit records | `tools/diagnostics/limit_records.py` |
 
 ## Controller decomposition
 
@@ -50,8 +51,8 @@ Ratcheted ones only shrink.
 
 ## Documentation authority
 
-`AGENTS.md`, `STATUS.md`, this map, then the right section of `docs/ARCHITECTURE_v2.6.md` and
+`AGENTS.md`, `STATUS.md`, this map, then sections of `docs/ARCHITECTURE_v2.6.md` and
 `docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
 ([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
 [1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md)
-[6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md) [11](roadmap/research/review_2026-12-25.md)). Git history: last resort.
+[6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md) [11](roadmap/research/review_2026-12-25.md)).

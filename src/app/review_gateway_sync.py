@@ -73,6 +73,8 @@ from src.app.review_gateway_store import (
     SyncLedger,
     normalize_phone_address,
 )
+from src.app.review_gateway_use import READ_EVERY as USE_READ_SECONDS
+from src.app.review_gateway_use import take_phone_use
 from src.app.site_media_files import SiteOutputError
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils.thread_registry import get_thread_registry
@@ -146,6 +148,7 @@ QUEUE_GRANTS_FEATURE = gateway_flags.DEVICE_GRANT_QUEUE
 #: PHONE-NOTIFY: the gateway says how many phones get notifications and has a switch for all of them.
 PUSH_FEATURE = gateway_flags.PUSH_SWITCH
 PUSH_READ_SECONDS = 60.0
+USE_FEATURE = gateway_flags.CONTROL_USE
 OUTBOX_WAIT = 25.0
 #: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
 #: many readers): the next read is then ``ACTION_FOLLOW_INTERVAL`` later, never at once.
@@ -365,6 +368,7 @@ class ReviewGatewaySync:
         self._features_known = False
         self._gateway_lacks_grants = False
         self._push_read_at = -PUSH_READ_SECONDS
+        self._use_read_at = -USE_READ_SECONDS
         #: PHONE-UPLOAD: fetches and checks the phone's files on a thread of its own.
         self.uploads = UploadFetcher(ledger, self._stopped)
         self._busy = busy
@@ -705,6 +709,7 @@ class ReviewGatewaySync:
                 self._read_records(client)
             self._pull_immich(client)
             self._sync_push(client)
+            self._sync_use(client)
             self._send_status(client)
             self._send_catalog(client)
             if self._rework_ends is not None:
@@ -898,6 +903,16 @@ class ReviewGatewaySync:
                 notify_allowed=answer[1] if answer else True,
                 notify_wanted=None if settled else status.notify_wanted,
             )
+
+    def _sync_use(self, client: GatewayClient) -> None:
+        """CONTROL-USE-COUNT: take the phones' control counts now and then."""
+
+        if (
+            USE_FEATURE in self._gateway_features
+            and self._monotonic() - self._use_read_at >= USE_READ_SECONDS
+        ):
+            self._use_read_at = self._monotonic()
+            take_phone_use(client)
 
     def _acknowledge(
         self,

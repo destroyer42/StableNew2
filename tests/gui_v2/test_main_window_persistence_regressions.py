@@ -168,12 +168,16 @@ def test_save_ui_state_preserves_existing_learning_payload_when_tab_returns_none
     assert saved["tabs"]["selected_index"] == 1
 
 
-def test_save_ui_state_preserves_operator_readiness_dismissal(tmp_path: Path) -> None:
+def test_save_ui_state_preserves_operator_readiness_dismissal_and_column_widths(
+    tmp_path: Path,
+) -> None:
+    tables = {"job_history": {"widths": {"name": 300}, "locked": True}}
     store = UIStateStore(tmp_path / "ui_state.json")
     store.save_state(
         {
             "operator_readiness": {"intro_dismissed": True},
             "window": {"geometry": "1100x700+50+50", "state": "normal"},
+            "table_columns": tables,
         }
     )
 
@@ -191,6 +195,7 @@ def test_save_ui_state_preserves_operator_readiness_dismissal(tmp_path: Path) ->
     saved = store.load_state()
     assert saved is not None
     assert saved["operator_readiness"] == {"intro_dismissed": True}
+    assert saved["table_columns"] == tables
 
 
 def test_save_ui_state_persists_photo_optimize_selection(tmp_path: Path) -> None:
