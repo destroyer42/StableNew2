@@ -108,6 +108,7 @@ class Screen:
     def inputs_and_graph(self, job: plan_mod.Job) -> tuple[list[Path], dict[str, Any]]:
         """Files to put in ComfyUI's input folder, and the graph that reads them."""
 
+        self.layout.inputs.mkdir(parents=True, exist_ok=True)
         if job.kind == plan_mod.PARENT:
             start = self.picture(job.case)
             return [start], graphs.today_graph(
