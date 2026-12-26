@@ -483,7 +483,6 @@ def on_fixed_engine(
     if not _is_forge_name_for_comfy(record):
         return record
     from src.image_backends.exact_model_profile import comfy_twin_profile
-    from src.pipeline.comfy_lora_negative import version_for_lora_and_negative
     from src.pipeline.image_admission import require_image_admission
 
     model = str(record.base_model)
@@ -491,7 +490,6 @@ def on_fixed_engine(
     if twin is None:
         kind = "Klein" if "klein" in model.lower() else "Z-Image"
         raise _model_refusal(model, f"StableNew has no ComfyUI version of this {kind} model")
-    twin = version_for_lora_and_negative(twin, record)
     # A prompt tag would reach ComfyUI's Klein only to be refused at run time.
     if not twin.max_loras and ("txt2img", "lora") in features_used(record):
         raise _model_refusal(model, "its Klein takes no LoRA")
