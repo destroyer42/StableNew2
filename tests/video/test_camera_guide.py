@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -115,7 +116,12 @@ def test_the_guide_video_is_made_at_the_clip_size_and_truck_right_is_a_mirrored_
         seen.append(np.asarray(picture))
         return _flat_depth(picture)
 
-    monkeypatch.setattr(camera_guide, "estimate_disparity", estimate)
+    def encode(*, frame_paths, output_dir, stem, **_kwargs):  # the hosted runner has no FFmpeg
+        video = Path(output_dir) / f"{stem}.mp4"
+        video.write_bytes(b"mp4")
+        return SimpleNamespace(video_path=str(video))
+
+    monkeypatch.setattr(camera_guide, "encode_frames_out", encode)
     video = camera_guide.make_guide_video(
         _picture(tmp_path),
         {"camera_move": "truck_right"},
