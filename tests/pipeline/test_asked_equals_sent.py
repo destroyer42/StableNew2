@@ -21,6 +21,7 @@ from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT
 from src.conditioning.openpose import new_declaration
 from src.image_backends import (
     ImageBackendRegistry,
+    exact_model_profile,
     forge_controlnet,
     forge_controlnet_units,
     forge_webui_backend,
@@ -145,7 +146,7 @@ def _comfy_sdxl(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -
     return _run(record, tmp_path, backend, client)
 
 
-def _comfy_klein(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+def _comfy_klein(record: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     size = (record.config["width"], record.config["height"])
     info = klein_variation._with_node(nag_info())
     lora = klein.write_lora(tmp_path / f"{LORA}.safetensors", klein.GOOD)
@@ -153,6 +154,10 @@ def _comfy_klein(record: Any, tmp_path: Path, _monkeypatch: pytest.MonkeyPatch) 
     client = klein.FakeComfyClient(info=info, stats=system_stats(), image_size=size)
     backend, manager = klein.make_backend(tmp_path, client)
     backend._lora_resolver = klein.decide()
+    # The runner's own check of a LoRA typed in the text reads the saved list of the machine.
+    monkeypatch.setattr(
+        exact_model_profile, "RegistryLoraResolver", lambda *_a, **_k: klein.decide()
+    )
     found = ResolvedModelFile("lora", LORA, lora.name, str(lora), "a" * 64)
     backend._sdxl_assets = SimpleNamespace(resolve=lambda _kind, _name: found)
     manager.launched_owned_nodes = load_owned_nodes()
