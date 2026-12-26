@@ -107,6 +107,15 @@ def build_v2_app(
         attach_input_retention(
             getattr(app_controller, "job_service", None), get_thread_registry().spawn
         )
+        # COMPOSE-SCENE-FORM: a finished setting still queues the clip it was made for.
+        from src.controller.scene_clip_service import attach_scene_clips
+
+        attach_scene_clips(
+            getattr(app_controller, "job_service", None),
+            app_controller.get_video_workflow_controller,
+            get_thread_registry().spawn,
+            app_controller._append_log,
+        )
 
         # --- BEGIN PR-CORE1-D21A: Diagnostics/Watchdog wiring ---
         # The watchdog observes the Tk heartbeat that MainWindowV2 installs, so it is attached
