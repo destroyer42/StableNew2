@@ -12,7 +12,7 @@ gets these things, each on its own: one that fails does not stop the others.
 - `StableNew-job-database\jobs-<UTC stamp>.sqlite3`: the newest verified daily
   [job database backup](job_database_backup_restore.md), never the live database, 2 kept.
 - `StableNew-kept-outputs\`: the pictures and clips marked Keep or Favorite, only when that is
-  switched on: [copy and restore](kept_output_copy_restore.md).
+  switched on: [copy and restore](kept_outputs.md).
 
 - A `.partial` file or folder is incomplete: never use it.
 - Nothing is copied while a job runs; a copy under way stops and starts again later. A missing folder is never created
