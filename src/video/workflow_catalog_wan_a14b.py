@@ -1011,6 +1011,7 @@ def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
         (WAN_A14B_ID, "1.9.0"),  # VIDEO-LIMITS-WARN: 1.8.0 with longer clips and more sizes
         (WAN_A14B_ID, "1.13.0"),  # VIDEO-LIMITS-A14B-OLD: 1.6.0 with longer clips and more sizes
         (WAN_A14B_ID, "1.14.0"),  # VIDEO-LIMITS-A14B-OLD: 1.7.0 with longer clips and more sizes
+        (WAN_A14B_ID, "1.16.0"),  # WAN-THREE-PASS-CLEAN: 1.9.0 with a finer first pass
     }:
         return "baseline"
     return None

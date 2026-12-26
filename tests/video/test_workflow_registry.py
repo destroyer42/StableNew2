@@ -103,6 +103,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_i2v_a14b_4step_v1", "1.13.0"),  # VIDEO-LIMITS-A14B-OLD
         ("wan22_i2v_a14b_4step_v1", "1.14.0"),  # VIDEO-LIMITS-A14B-OLD
         ("wan22_i2v_a14b_4step_v1", "1.15.0"),  # VIDEO-05A
+        ("wan22_i2v_a14b_4step_v1", "1.16.0"),  # WAN-THREE-PASS-CLEAN
         ("wan22_i2v_a14b_4step_v1", "1.2.0"),
         ("wan22_i2v_a14b_4step_v1", "1.3.0"),
         ("wan22_i2v_a14b_4step_v1", "1.4.0"),  # LIMITS-VIDEO: the longer-length revision

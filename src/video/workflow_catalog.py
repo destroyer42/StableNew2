@@ -23,7 +23,10 @@ from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
 from src.video.workflow_catalog_ltx25_lora import build_ltx25_lora_specs
 from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
 from src.video.workflow_catalog_wan_a14b_long import build_wan_a14b_long_specs
-from src.video.workflow_catalog_wan_a14b_motion import build_wan_a14b_motion_specs
+from src.video.workflow_catalog_wan_a14b_motion import (
+    build_wan_a14b_motion_specs,
+    build_wan_a14b_three_pass_clean_spec,
+)
 from src.video.workflow_catalog_wan_a14b_svi import build_wan_a14b_svi_specs
 from src.video.workflow_catalog_wan_a14b_svi_pro import build_wan_a14b_svi_pro_specs
 from src.video.workflow_catalog_wan_a14b_ttm import build_wan_a14b_ttm_specs
@@ -73,6 +76,8 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
     copied = (*revised, *build_comfy_048_specs(revised))
     copied = (*copied, *build_animate2_frames_specs(copied))
     warned = (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
+    # WAN-THREE-PASS-CLEAN: copies the three-pass version that has the longer clips and the seven sizes.
+    warned = (*warned, build_wan_a14b_three_pass_clean_spec(warned))
     # VIDEO-LORA-LTX25: the LoRA versions copy the newest LTX-2.5 versions, so they come last.
     marked = mark_validated_on_comfy_048((*warned, *build_ltx25_lora_specs(warned)))
     # VIDEO-ADAPT-130: reviewed graphs beside their approved baseline, so they follow its approval.

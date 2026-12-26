@@ -101,6 +101,7 @@ def test_the_arms_are_registered_beside_the_approved_1_0_0_as_experimental_versi
         "1.13.0",  # VIDEO-LIMITS-A14B-OLD
         "1.14.0",  # VIDEO-LIMITS-A14B-OLD
         "1.15.0",  # VIDEO-05A
+        "1.16.0",  # WAN-THREE-PASS-CLEAN
         "1.2.0",
         "1.3.0",
         "1.4.0",

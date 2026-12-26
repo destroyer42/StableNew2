@@ -3250,6 +3250,74 @@
     },
     {
       "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.16.0",
+      "runtime": "comfyui",
+      "requalify": "comfyui-0.48.2-2026-12-20",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_wan_a14b_motion.py",
+        "date": "2026-12-26",
+        "kind": "offline_only",
+        "note": "WAN-THREE-PASS-CLEAN: 1.9.0 with an 18-step first pass; its limits are 1.9.0's. The graph ran 4 clips of 81 frames, no other length."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 241 frames; longer than 121 frames warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "V9",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
       "id": "wan21_wanmove_i2v_v1",
       "version": "1.0.0",
       "runtime": "comfyui",
