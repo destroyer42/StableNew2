@@ -15,7 +15,9 @@ LONG_TEXT = "Sampler DPM++ 2M: from the Pipeline page (the pack says automatic) 
 
 @pytest.mark.gui
 @pytest.mark.parametrize("first_text", ["", "Off"])
-def test_blank_or_short_label_keeps_the_compact_cap_when_its_text_arrives(tk_root: tk.Tk, first_text: str) -> None:
+def test_blank_or_short_label_keeps_the_compact_cap_when_its_text_arrives(
+    tk_root: tk.Tk, first_text: str
+) -> None:
     keep_hit_testable(tk_root)
     tk_root.deiconify()
     tk_root.geometry("500x400")
