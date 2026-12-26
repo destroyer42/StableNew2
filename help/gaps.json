@@ -1180,7 +1180,6 @@
    "Text plan_view"
   ],
   "src/gui/views/video_workflow_controls_panel_v2.py": [
-   "Entry variable",
    "Text text_widget"
   ],
   "src/gui/views/video_workflow_driver_card_v2.py": [

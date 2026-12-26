@@ -39,6 +39,7 @@ ALWAYS = {
     "wan_animate2_drive_i2v_v1",
     "wan22_fun_control_5b_canny_i2v_v1",
     "ltx25_distilled_i2v_v1",  # a standard option by the owner's decision of 2026-11-28; never recommended
+    "wan22_i2v_a14b_camera_v1",  # UNI3C-MORE-MOVES: the only engine with a chosen camera move
 }
 
 

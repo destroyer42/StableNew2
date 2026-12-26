@@ -188,6 +188,14 @@ _DRIVER_STRENGTHS: Final = (
 )
 
 
+#: UNI3C-MORE-MOVES: shown only for the engine that declares them.
+_CAMERA_CONTROLS: Final = (
+    _engine_control("camera_move", "Camera move", "camera_move"),
+    _engine_control("camera_distance", "How far", "camera_distance"),
+    _engine_control("camera_speed", "How fast", "camera_speed"),
+)
+
+
 def _length_and_size(*controls: MakeControl, title: str = "Length and size") -> MakeCard:
     return MakeCard("length_size", title, controls)
 
@@ -239,7 +247,10 @@ MAKE_MODES: Final[tuple[MakeMode, ...]] = (
         (
             _source("Source image", _C("source_image", "Source image"), _SEVERAL),
             _what_happens("What happens", _MOVEMENT, *_WORDS),
-            _STANDARD_LENGTH_CARD,
+            replace(
+                _STANDARD_LENGTH_CARD,
+                controls=(*_STANDARD_LENGTH_CARD.controls, *_CAMERA_CONTROLS),
+            ),
             _TRY_VARIANTS,
             _RUN,
         ),

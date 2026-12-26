@@ -115,8 +115,9 @@ def test_refused_carries_the_products_reason(spec: Spec):
     out = cells(run_probe(spec, full_inventory(spec), {}))
     cell = out["flux1.img2img"]
     assert cell.outcome == REFUSED and "img2img" in cell.reason
-    refused = out["flux2_klein.lora"]
-    assert refused.outcome == REFUSED and "unsupported" in refused.reason
+    assert (
+        out["flux2_klein.lora"].outcome == MISSING
+    )  # taken since KLEIN-V8-PROOF; no Klein LoRA is installed here
     assert out["wan22_a14b.audio"].outcome == REFUSED
 
 

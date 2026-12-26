@@ -130,6 +130,7 @@ WAN_A14B_CROP_WARNED_IDS = frozenset(
         WAN_A14B_FULL_PICTURE_ID,
         WAN_A14B_FULL_PICTURE_STANDARD_ID,
         WAN_A14B_FLF_ID,
+        "wan22_i2v_a14b_camera_v1",
     }
 )
 # ComfyUI 0.38.0 comfy_extras/nodes_model_advanced.py: ModelAttentionBackend(model, attention).  The combo lists

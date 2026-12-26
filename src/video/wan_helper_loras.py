@@ -122,17 +122,53 @@ def accepts_helper_loras(spec: Any) -> bool:
     return identity in HELPER_WORKFLOWS
 
 
+def _starts_with_defaults(spec: Any) -> bool:
+    # The desktop passes its picker record, which carries the length projection, not the spec's policy.
+    frames = getattr(spec, "frame_count", None) or frame_count_policy(spec) or {}
+    return accepts_helper_loras(spec) and frames.get("default") == DEFAULT_HELPER_FRAMES
+
+
+def missing_default_files() -> tuple[str, ...]:
+    """The default helpers' files no ComfyUI ``loras`` folder on this PC holds, by name and size.
+
+    Cheap, for a form: the hash is checked before the job runs (``helper_file_issues``). Folders that cannot be read,
+    or of which none exists, prove nothing, so then nothing counts as missing.
+    """
+
+    from src.video.ltx25_loras import loras_folders
+
+    try:
+        folders = [folder for folder in loras_folders(None, "Helper LoRA") if folder.is_dir()]
+    except (OSError, ValueError):
+        return ()
+    if not folders:
+        return ()
+
+    def held(folder: Path, item: WanHelperFile) -> bool:
+        try:
+            return (folder / item.name).stat().st_size == item.size_bytes
+        except OSError:
+            return False
+
+    files = [
+        item
+        for helper in WAN_HELPER_LORAS[:MAX_HELPER_SLOTS]
+        for item in (helper.high, helper.low)
+        if item is not None
+    ]
+    return tuple(item.name for item in files if not any(held(folder, item) for folder in folders))
+
+
 def default_helper_slots(spec: Any) -> list[dict[str, Any]]:
     """What a NEW clip's helper slots start with, on the PC and the phone: the first two built-in helpers at their own
-    strengths, on a workflow that takes helpers and starts at ``DEFAULT_HELPER_FRAMES``; else nothing.
+    strengths, on a workflow that takes helpers and starts at ``DEFAULT_HELPER_FRAMES``; else nothing. Nothing either
+    while one of their files is not on this PC: such a clip would be refused after it is queued.
 
     The forms prefill it and the operator can change it. Nothing else applies it: a job, recipe or saved form that
     names no helper still has none.
     """
 
-    # The desktop passes its picker record, which carries the length projection, not the spec's policy.
-    frames = getattr(spec, "frame_count", None) or frame_count_policy(spec) or {}
-    if not accepts_helper_loras(spec) or frames.get("default") != DEFAULT_HELPER_FRAMES:
+    if not _starts_with_defaults(spec) or missing_default_files():
         return []
     return [
         {"helper": item.helper_id, **dict.fromkeys(HALVES, item.default_strength)}
@@ -151,6 +187,7 @@ def helper_lora_projection(spec: Any) -> dict[str, Any] | None:
         "maximum": HELPER_STRENGTH_MAX,
         "combined_maximum": HELPER_COMBINED_MAX,
         "default_slots": default_helper_slots(spec),
+        "missing_defaults": missing_default_files() if _starts_with_defaults(spec) else (),
         "helpers": [
             {
                 "id": item.helper_id,
@@ -401,6 +438,7 @@ __all__ = [
     "helper_file_issues",
     "helper_lora_projection",
     "helper_slots",
+    "missing_default_files",
     "resolve_helper_loras",
     "unlisted_helper_files",
     "verified_record",

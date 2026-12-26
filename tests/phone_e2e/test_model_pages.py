@@ -272,3 +272,22 @@ def test_the_page_opens_from_analytics_and_from_learn(phone, gateway) -> None:
     phone.evaluate("location.hash = '#/create/tests'")
     hook(phone, "learn.models").click()
     expect(hook(phone, "models.row")).to_have_count(4)
+
+
+def test_when_the_pc_has_no_test_the_page_gives_the_pcs_reason(phone, gateway) -> None:
+    reason = (
+        "This model's profile fixes its steps and CFG; only the seed and the prompt can change."
+    )
+    sections = copy.deepcopy(SECTIONS)
+    for section in sections:
+        for model in section["body"].get("models", []):
+            if model["name"] == "Alpha One":
+                nothing = {"title": "No test now", "state": "Not available now.", "ready": False}
+                model["next"] = {"status": reason, "cards": [{**nothing, "purpose": "p"}]}
+    publish(gateway, sections)
+    publish_learning(gateway, learning_body())
+    paired(phone, gateway, "#/models")
+    row(phone, "alpha one").click()
+
+    expect(hook(phone, "models.no-test")).to_have_text(reason)
+    expect(hook(phone, "models.on-pc")).to_have_count(0)

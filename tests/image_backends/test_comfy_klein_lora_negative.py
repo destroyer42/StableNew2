@@ -33,10 +33,9 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, latest_klein_profile
 from src.image_backends.model_policy import policy_for_profile
-from src.pipeline.comfy_lora_negative import lora_and_negative_parts, version_for_lora_and_negative
+from src.pipeline.comfy_lora_negative import lora_and_negative_parts
 from src.pipeline.image_engine_choice import (
     ENGINE_CHOICE_KEY,
-    OperationNotSupportedError,
     on_fixed_engine,
 )
 from src.pipeline.job_builder_v2 import JobBuilderV2
@@ -114,7 +113,7 @@ def engine_setting(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
     return str(request.param)
 
 
-def test_version_8_takes_both_and_selecting_the_model_still_freezes_version_5() -> None:
+def test_version_8_takes_both_and_selecting_the_model_freezes_it() -> None:
     assert V8.supports_negative_prompt and V8.max_loras == 1 and not V8.supports_face_pass
     assert replace(
         V8,
@@ -123,7 +122,7 @@ def test_version_8_takes_both_and_selecting_the_model_still_freezes_version_5() 
         qualification_status=KLEIN_COMFY_PROFILE_V5.qualification_status,
         max_loras=0,
     ) == (KLEIN_COMFY_PROFILE_V5)
-    assert LATEST_KLEIN_COMFY_PROFILE is KLEIN_COMFY_PROFILE_V5
+    assert LATEST_KLEIN_COMFY_PROFILE is V8
     assert policy_for_profile(V8).feature("lora").supported
     assert [profile.version for profile in KLEIN_COMFY_PROFILES] == list(range(1, 9))
     for profile in KLEIN_COMFY_PROFILES:
@@ -195,10 +194,10 @@ def test_a_new_job_with_both_freezes_version_8(engine_setting: str) -> None:
 @pytest.mark.parametrize(
     ("prompt", "negative"), [(TAGGED, ""), ("A lantern", NEGATIVE), ("A lantern", "")]
 )
-def test_a_job_without_both_keeps_version_5(
+def test_a_new_job_without_both_freezes_version_8_too(
     engine_setting: str, prompt: str, negative: str
 ) -> None:
-    assert frozen(compiled(prompt, negative)) == KLEIN_COMFY_PROFILE_V5.reference()
+    assert frozen(compiled(prompt, negative)) == V8.reference()
 
 
 def test_a_lora_that_does_not_fit_is_refused_before_the_queue(
@@ -212,7 +211,7 @@ def test_a_lora_that_does_not_fit_is_refused_before_the_queue(
         compiled()
 
 
-def test_forges_name_with_comfyui_fixed_gets_version_8_only_for_both(
+def test_forges_name_with_comfyui_fixed_gets_version_8(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     admitted = []
@@ -225,8 +224,8 @@ def test_forges_name_with_comfyui_fixed_gets_version_8_only_for_both(
     assert frozen(moved) == V8.reference() and moved.base_model == KLEIN_COMFY_MODEL_NAME
     assert len(admitted) == 1
     lora_only = replace(forge, workload=replace(forge.workload, negative_prompt=""))
-    with pytest.raises(OperationNotSupportedError, match="takes no LoRA"):
-        on_fixed_engine(lora_only, rename=_with_model, stamp=lambda item: item)
+    moved = on_fixed_engine(lora_only, rename=_with_model, stamp=lambda item: item)
+    assert frozen(moved) == V8.reference()
 
 
 def test_a_stored_job_and_another_frozen_version_stay_as_they_are() -> None:
@@ -253,12 +252,3 @@ def test_a_job_automatic_placed_and_a_pack_with_its_own_lora_choice_are_left_alo
         metadata = {**thaw_json(old.provenance.metadata), **extra}
         noted = replace(old, provenance=replace(old.provenance, metadata=metadata))
         assert lora_and_negative_parts(noted) == {}
-
-
-def test_only_the_version_a_selection_freezes_is_replaced() -> None:
-    record = compiled()
-    assert version_for_lora_and_negative(KLEIN_COMFY_PROFILE_V5, record) is V8
-    assert version_for_lora_and_negative(KLEIN_COMFY_PROFILE_V7, record) is KLEIN_COMFY_PROFILE_V7
-    assert version_for_lora_and_negative(KLEIN_PROFILE_V1, record) is KLEIN_PROFILE_V1
-    plain = compiled("A lantern")
-    assert version_for_lora_and_negative(KLEIN_COMFY_PROFILE_V5, plain) is KLEIN_COMFY_PROFILE_V5

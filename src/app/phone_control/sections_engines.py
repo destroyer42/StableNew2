@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, TypeVar
 
-from src.app.phone_control import clip_end, clip_files, clip_helpers, clip_ltx_lora
+from src.app.phone_control import clip_camera, clip_end, clip_files, clip_helpers, clip_ltx_lora
 from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_end_specs, phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
@@ -24,6 +24,7 @@ from src.controller.video_workflow_controller import VideoWorkflowController
 from src.utils import review_gateway_flags as gateway_flags
 from src.utils import shared_ranges as ranges
 from src.utils.picker_order import in_picker_order
+from src.video import camera_guide
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
@@ -295,6 +296,8 @@ def engines_section(
             item.spec
         ):  # VIDEO-10A-PHONE: said in the existing list, no new member
             entry["supports"] = [*entry["supports"], clip_files.SUPPORTS_TOKEN]
+        if camera_guide.declared(item.spec):  # UNI3C-MORE-MOVES: the same list, no new member
+            entry["supports"] = [*entry["supports"], clip_camera.SUPPORTS_TOKEN]
     if found is not None:
         for entry, item in zip(entries, catalog.engines, strict=True):
             entry["helpers"] = accepts_helper_loras(item.spec)

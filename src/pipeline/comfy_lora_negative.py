@@ -1,8 +1,9 @@
-"""KLEIN-COMFY-NEG-LORA: the Klein (ComfyUI) version of a new picture that has both a LoRA and negative words.
+"""KLEIN-COMFY-NEG-LORA: a new Klein (ComfyUI) picture whose saved setting still names version 5.
 
-Selecting the model freezes version 5, which takes negative words and refuses a LoRA. A new text-to-image job that has both,
-and whose engine the user picked, freezes version 8 instead. Every other job keeps the version it had: one with only one of
-the two, one that Automatic placed, one with another version already frozen, and every stored record.
+Selecting the model freezes version 8, which takes a LoRA and negative words. A setting saved before that names version 5,
+which refuses a LoRA. A new text-to-image job from it that has both, and whose engine the user picked, freezes version 8
+instead. Every other job keeps the version it had: one with only one of the two, one that Automatic placed, one with another
+version already frozen, and every stored record.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from src.image_backends.comfy_klein_lora import selection_from_config
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_LORA_NEGATIVE_PROFILE,
-    LATEST_KLEIN_COMFY_PROFILE,
+    KLEIN_COMFY_PROFILE_V5,
     is_klein_comfy_model_name,
 )
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID, resolve_image_backend_id
@@ -40,14 +41,6 @@ def has_lora_and_negative(record: NormalizedJobRecord) -> bool:
     return chosen is None and selection_from_config(thaw_json(workload.config)) is None
 
 
-def version_for_lora_and_negative(profile: Any, record: NormalizedJobRecord) -> Any:
-    """``profile``, or the version that takes both when ``profile`` is what selecting Klein freezes and the job has both."""
-
-    if profile == LATEST_KLEIN_COMFY_PROFILE and has_lora_and_negative(record):
-        return KLEIN_COMFY_LORA_NEGATIVE_PROFILE
-    return profile
-
-
 def lora_and_negative_parts(record: NormalizedJobRecord) -> dict[str, Any]:
     """The record parts that freeze that version when it applies; empty for any other record."""
 
@@ -59,7 +52,7 @@ def lora_and_negative_parts(record: NormalizedJobRecord) -> dict[str, Any]:
     image = options.get("image")
     if (
         not isinstance(image, Mapping)
-        or image.get("model_profile") != LATEST_KLEIN_COMFY_PROFILE.reference()
+        or image.get("model_profile") != KLEIN_COMFY_PROFILE_V5.reference()
         or resolve_image_backend_id(options) != COMFY_IMAGE_BACKEND_ID
         or (recorded_engine_choice(record) or {}).get("mode") == "automatic"
         or not has_lora_and_negative(record)
@@ -69,4 +62,4 @@ def lora_and_negative_parts(record: NormalizedJobRecord) -> dict[str, Any]:
     return {"workload": replace(record.workload, backend_options=options)}
 
 
-__all__ = ["has_lora_and_negative", "lora_and_negative_parts", "version_for_lora_and_negative"]
+__all__ = ["has_lora_and_negative", "lora_and_negative_parts"]

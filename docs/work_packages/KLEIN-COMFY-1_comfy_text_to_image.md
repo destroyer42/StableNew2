@@ -53,4 +53,4 @@ LoRA on the Comfy profile; the face-detail pass; editing through `ReferenceLaten
 
 Profile version 7 adds the face and hand pass (`comfy_klein_face_pass.py`; graphs and the reason for the method in
 `comfy_klein_face_graphs.py`). It is frozen only when a job has the face pass and `adetailer_klein_face_pass` on; the default
-stays version 5. The GPU trial is `tools/qualification/comfy_facepass` with `--klein-cases`.
+is version 8, which has no face pass. The GPU trial is `tools/qualification/comfy_facepass` with `--klein-cases`.

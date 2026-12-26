@@ -11,6 +11,7 @@ import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
 import { againBatchSheet } from "./again_batch.js";
 import { askBatch } from "./batch.js";
+import { cameraPicker } from "./camera.js";
 import { queueClips } from "./clipbatch.js";
 import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
@@ -68,6 +69,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
   const end = endPicker(); // PHONE-END-PICTURE: only for a start and end image engine
+  const camera = cameraPicker(); // UNI3C-MORE-MOVES: only for the camera engine
   const helpers = helperPicker(helperCatalog());
   const ltxLora = ltxLoraPicker(ltxLoraCatalog());
   const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
@@ -127,6 +129,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     helpers.show(allTake, running.length ? running : [engine]); // a new clip's default helpers come with them
     ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
+    camera.show(engine);
     const ends = endsOnPicture(engine);
     end.show(ends);
     for (const box of [preset, motion]) box.disabled = ends; // the PC's start and end form has neither
@@ -172,7 +175,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const ending = end.settings();
     if (ending.problem) return ending;
     if (endsOnPicture(chosen()) && tries.key() === "workflow_id") return { problem: t("clips.end_no_engines") };
-    const found = ready({ ...values(), ...filed.settings, ...ending.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, motion);
+    const found = ready({ ...values(), ...filed.settings, ...camera.settings(), ...ending.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, motion);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -276,6 +279,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
     helped(smooth.node, "video.smoothing"), // in view on the PC too
     files.node,
+    helped(camera.node, "video.camera_move"),
     helped(end.node, "video.workflow.end_anchor"),
     more.node,
     ltxLora.note,
@@ -315,6 +319,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   // What a recipe does not hold, but a refused request may ask for.
   const restore = (wanted, report) => {
     finishing.restore(wanted).forEach((key) => report.fill(key, ""));
+    camera.restore(wanted, report);
     more.count();
   };
   frame(item, "make_video", "Make a clip", fields, read, suggested, { values: held, apply, restore, tries });

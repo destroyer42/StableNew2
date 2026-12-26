@@ -339,6 +339,8 @@ def test_a_cancel_the_app_was_left_during_is_shown_at_the_next_visit(phone, gate
 
     # The app is closed inside the six seconds: whatever went out, nobody is there for the PC's answer.
     phone.goto("about:blank")
+    # What went out on leaving may reach the gateway after the page is gone: let it land before the PC answers it.
+    phone.wait_for_timeout(1000)
     for record in controls(gateway):
         answer(gateway, record, "Cancel a waiting job")
     phone.goto(gateway.url)
