@@ -3,9 +3,9 @@
  "groups": [
   {
    "name": "ffmpeg",
-   "ceiling": 416,
+   "ceiling": 424,
    "tool_ceiling": 3,
-   "note": "414 -> 416: +2 for tests/video/test_container_metadata.py, which tags real clips with long settings; the ffmpeg lane runs them. 409 -> 414: +5 for tests/video/test_animate2_finish_prepared_motion.py, which prepares real movement clips; the ffmpeg lane runs them. 403 -> 409: +6 for tests/app/test_phone_follow_finishing.py, whose fixture makes a real clip; the ffmpeg lane runs them. 401 -> 403: +2 for tests/gui_v2/test_review_save_frame.py, which saves frames from real clips; the ffmpeg lane runs them. 398 -> 401: +3 for tests/video/test_cut_sound.py, which cuts and joins real clips with sound; the ffmpeg lane runs them. 396 -> 398: +2 for tests/app/test_phone_upload_media.py, which makes real HDR clips and sees them refused; the ffmpeg lane runs them. 389 -> 399: +9 for tests/app/test_ready_made_movements.py and +1 for tests/app/test_phone_motion_previews.py, which draw and cut real clips; the ffmpeg lane runs them. 383 -> 389: +2 because 383 was set from a run without the tool tests, which skip three more (hosted run 51235586509: 385 in the whole census); +4 for tests/video/test_movie_assembly_sound.py, which joins real clips; the ffmpeg lane runs them",
+   "note": "416 -> 424: +8 for tests/app/test_phone_follow_scene.py, whose fixture makes a real clip; the ffmpeg lane runs them. 414 -> 416: +2 for tests/video/test_container_metadata.py, which tags real clips with long settings; the ffmpeg lane runs them. 409 -> 414: +5 for tests/video/test_animate2_finish_prepared_motion.py, which prepares real movement clips; the ffmpeg lane runs them. 403 -> 409: +6 for tests/app/test_phone_follow_finishing.py, whose fixture makes a real clip; the ffmpeg lane runs them. 401 -> 403: +2 for tests/gui_v2/test_review_save_frame.py, which saves frames from real clips; the ffmpeg lane runs them. 398 -> 401: +3 for tests/video/test_cut_sound.py, which cuts and joins real clips with sound; the ffmpeg lane runs them. 396 -> 398: +2 for tests/app/test_phone_upload_media.py, which makes real HDR clips and sees them refused; the ffmpeg lane runs them. 389 -> 399: +9 for tests/app/test_ready_made_movements.py and +1 for tests/app/test_phone_motion_previews.py, which draw and cut real clips; the ffmpeg lane runs them. 383 -> 389: +2 because 383 was set from a run without the tool tests, which skip three more (hosted run 51235586509: 385 in the whole census); +4 for tests/video/test_movie_assembly_sound.py, which joins real clips; the ffmpeg lane runs them",
    "pattern": "ffmpeg|ffprobe"
   },
   {
@@ -24,9 +24,9 @@
   },
   {
    "name": "windows only",
-   "ceiling": 124,
+   "ceiling": 126,
    "tool_ceiling": 180,
-   "note": "123 -> 124: START-ROUTE-LOG adds one test that reads the start facts of its own process from Windows; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)",
+   "note": "125 -> 126: +1 for tests/app/test_kept_output_copy.py, where the UNC name of a local folder needs Windows; the Windows lane runs it. 124 -> 125: +1 for tests/assets/test_cache_lock_new_file.py, which holds one byte of the new lock file; only Windows refuses a write to it, and the Windows lane runs it. 123 -> 124: START-ROUTE-LOG adds one test that reads the start facts of its own process from Windows; the Windows lane runs it. 302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)",
    "pattern": "windows|DPAPI|junction|suspended|real widget geometry"
   }
  ]

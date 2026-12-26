@@ -37,8 +37,10 @@ from src.image_backends.comfy_klein_profile import (
 )
 from src.image_backends.comfy_qwen_edit import (
     QwenEditProfile,
+    edit_setting_from_njr,
     require_qwen_edit_files,
     runs_qwen_edit,
+    verify_edit_setting,
 )
 from src.image_backends.comfy_qwen_edit import edit_source_from_njr as qwen_source_from_njr
 from src.image_backends.comfy_qwen_edit import verify_edit_source as verify_qwen_source
@@ -208,6 +210,7 @@ def _require_fixed_recipe(
         qwen_profile = resolve_model_profile(options)
         assert isinstance(qwen_profile, QwenEditProfile)
         verify_qwen_source(qwen_source_from_njr(qwen_profile, record))
+        verify_edit_setting(edit_setting_from_njr(record))
         require_qwen_edit_files(qwen_profile)
         return
     if runs_ideogram46_edit(options, stage_names):

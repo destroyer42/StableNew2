@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from tools.qualification.bernini_trial.run import Layout
 from tools.qualification.cont6_three_in_a_row import plan as cont6_plan
 from tools.qualification.svi_gate2 import graphs, sitting
 from tools.qualification.svi_gate2 import plan as plan_mod
+from tools.qualification.svi_gate2.run import Screen
 from tools.qualification.svi_gate2.verdict import CHALLENGER, CONTROL, gate2
 
 RULE = cont6_plan.load_plan()["verdict"]
@@ -91,3 +93,13 @@ def test_the_key_stays_closed_until_every_answer_is_in(tmp_path: Path):
     }
     (folder / "rating_set.json").write_text(json.dumps(spec), encoding="utf-8")
     assert len(sitting.read(folder, keys)["unanswered"]) == 2 * len(sitting.questions())
+
+
+def test_a_latent_job_is_the_first_to_need_the_inputs_folder(tmp_path: Path):
+    parent = tmp_path / "parent.mp4"
+    parent.write_bytes(b"clip")
+    screen = Screen(plan_mod.load(), Layout(tmp_path / "root"), tmp_path, tmp_path)
+    screen.results["jobs"]["profile_turn__parent"] = {"status": "completed", "clip": str(parent)}
+    job = next(j for j in plan_mod.jobs(screen.plan) if j.job_id == "profile_turn__latent")
+    files, _ = screen.inputs_and_graph(job)
+    assert files[0].read_bytes() == b"clip"

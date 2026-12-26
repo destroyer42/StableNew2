@@ -39,11 +39,11 @@ class ApplicationRuntimeCoordinator:
                 app_state.set_auto_run_queue(
                     bool(getattr(job_controller, "auto_run_enabled", False))
                 )
-                app_state.set_is_queue_paused(
-                    bool(getattr(job_controller, "is_queue_paused", False))
-                )
                 app_state.queue_pause_words = lambda: words_of(
                     getattr(job_service, "job_queue", None)
+                )
+                app_state.set_is_queue_paused(
+                    bool(getattr(job_controller, "is_queue_paused", False))
                 )
             except Exception:
                 pass

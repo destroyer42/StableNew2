@@ -1539,8 +1539,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if self._driver_host is not None:
             self._driver_host.release()  # a restored form is shown as saved, never re-prepared by itself
         if hasattr(self, "driver_card"):
-            self.driver_card.two_shot.reset()  # VUX-9f: a restore or re-run is one clip until asked
-            self.driver_card.whole_driver.reset()  # ANIM-LONG: and neither long nor cached until asked
+            self.driver_card.reset_options()  # a restore, re-run or new task is one plain clip until asked
             self._apply_cache_variant()
         self.select_view(VIEW_EVALUATE if state.get("view") == VIEW_EVALUATE else VIEW_CREATE)
         if "show_media" in state:
@@ -1895,7 +1894,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 parts.append(f"joins {joins} Storyboard")
         if self.smooth_var.get():
             parts.append("smoothed" if self._rife_found else "not smoothed: RIFE not found")
-        parts.extend(self.finish_panel.summary())
+        parts.extend([*self.driver_card.scene.summary(), *self.finish_panel.summary()])
         parts.extend(self.helper_loras_panel.summary())
         parts.extend(self.ltx_lora_panel.summary())
         if route == ROUTE_VARIANTS:
@@ -1940,8 +1939,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
     def _queue_block_reason(self) -> str:
         """Why the selected workflow cannot be queued yet, or an empty string."""
-
-        driver_reason = self._driver_block_reason()
+        scene = getattr(getattr(self, "driver_card", None), "scene", None)  # not built yet at start
+        driver_reason = self._driver_block_reason() or (scene.block_reason() if scene else "")
         if driver_reason:
             return driver_reason
         two_shot = self._two_shot()
@@ -2371,14 +2370,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return
         # Advanced speaks for what it holds: the seed, the things to avoid and the engine's own settings.
         words = CONTROL_FIELD_PREFIX + MOTION_PROMPT_CONTROL
-        modified = bool(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) or any(
+        # UXM-08: the header counts them, as the phone's "More settings" does.
+        changed = len(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) + sum(
             field.startswith(CONTROL_FIELD_PREFIX) and field != words for field in self._pins.pinned
         )
-        helpers = getattr(self, "helper_loras_panel", None)
-        modified = modified or (helpers is not None and helpers.value() is not None)
-        lora = getattr(self, "ltx_lora_panel", None)
-        modified = modified or (lora is not None and lora.value() is not None)
-        section.set_status("modified" if modified else "", active=modified)
+        for name in ("helper_loras_panel", "ltx_lora_panel"):
+            panel = getattr(self, name, None)
+            changed += panel is not None and panel.value() is not None
+        section.set_status(f"{changed} changed" if changed else "", active=bool(changed))
         finish = ", ".join(self.finish_panel.summary())
         self.finish_section.set_status(finish, active=bool(finish))
         keyframes: list[str] = []
@@ -2468,8 +2467,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.alignment_host.discard()
             if self._driver_host is not None:
                 self._driver_host.release()
-            self.driver_card.two_shot.reset()
-            self.driver_card.whole_driver.reset()
+            self.driver_card.reset_options()  # a restore, re-run or new task is one plain clip until asked
         if task_id == TASK_FOLLOW_CLIP:
             if previous != TASK_FOLLOW_CLIP and self._driver_host is not None:
                 self._driver_host.requested_seconds = preset_duration_seconds(
@@ -3980,6 +3978,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 "Choose a source image first: Change… or Latest output in the Source card, or Make Video from "
                 "Review, History or the Pipeline preview."
             )
+            return
+        if self.driver_card.scene.queue_instead(source_image_path):
             return
         two_shot = self._two_shot()
         if two_shot.active:

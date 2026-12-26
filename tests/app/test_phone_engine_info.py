@@ -319,7 +319,11 @@ def test_the_section_is_published_only_to_a_gateway_that_lists_the_feature(
     sources = handler.section_sources(context)
 
     [mine] = [source for source in sources if source.feature == "engine_info"]
-    assert {source.feature for source in sources} == {"follow_motion", "engine_info"}
+    assert {source.feature for source in sources} == {
+        "follow_motion",
+        "follow_setting",
+        "engine_info",
+    }
     assert engine_info.FEATURE == "engine_info"
     [section] = list(mine.build())
     assert section.name == "engine_info"

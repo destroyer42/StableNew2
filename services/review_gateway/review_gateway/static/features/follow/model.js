@@ -19,10 +19,16 @@ export const motionUrl = (digest) => (DIGEST.test(digest || "") ? `/motion-media
 export const settingsVersion = () => settingsFor(ACTION)?.version ?? 1;
 
 export const ALIGN = { fit: "Fit to the picture", none: "Not lined up" };
-const EMPTY = { item: null, movement: "", align: "fit", frame: "last", seconds: 0, words: "", seed: null, finishing: {}, vary: "", varied: [], from: "" };
+const EMPTY = { item: null, movement: "", align: "fit", frame: "last", seconds: 0, words: "", seed: null, finishing: {}, setting: null, vary: "", varied: [], from: "" };
 
 // An older PC lists no finishing keys for this action: nothing is offered and nothing is sent.
 export const finishingOffered = () => Boolean(settingsFor(ACTION)?.settings?.some((setting) => setting.key === "upscale"));
+
+// COMPOSE-SCENE-FORM: the PC says whether it can put the person into a setting picture first. An older or unready one does
+// not: nothing is offered and nothing is sent.
+export const SETTING = "follow_setting";
+export const settingOffered = () => section(SETTING)?.body?.offered === true;
+export const chosenSetting = (held) => (settingOffered() ? held.setting : null);
 
 export const draft = () => ({ ...EMPTY, ...readSetting(DRAFT, {}) });
 export const keep = (changes) => writeSetting(DRAFT, { ...draft(), ...changes });
@@ -55,6 +61,8 @@ export function request(held, at) {
   if (held.words) settings.prompt = held.words;
   if (held.seed !== null) settings.seed = held.seed;
   if (finishingOffered()) Object.assign(settings, held.finishing);
+  const setting = chosenSetting(held);
+  if (setting) Object.assign(settings, { setting_library_id: setting.library_id, setting_sha256: setting.sha256 });
   const params = { settings, settings_version: settingsVersion() };
   if (held.vary === "align") {
     delete settings.align;
@@ -67,7 +75,8 @@ export function request(held, at) {
   return params;
 }
 
-export const variantProblem = (held) =>
-  held.vary === "motion_asset" && (held.varied.length < 2 || held.varied.length > MAX_VARIANTS)
-    ? `Choose 2 to ${MAX_VARIANTS} movements to try.`
-    : "";
+export function variantProblem(held) {
+  if (held.vary && chosenSetting(held)) return "A setting picture makes one clip. Remove it, or choose no variations.";
+  const few = held.vary === "motion_asset" && (held.varied.length < 2 || held.varied.length > MAX_VARIANTS);
+  return few ? `Choose 2 to ${MAX_VARIANTS} movements to try.` : "";
+}

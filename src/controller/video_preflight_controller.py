@@ -6,8 +6,9 @@ It queues nothing and starts or stops no process; the gates live in ``src/video/
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from src.video.rife_runtime import find_rife_executable
@@ -20,10 +21,11 @@ from src.video.workflow_preflight import (
 
 
 class VideoPreflightControllerMixin:
-    """Requires ``_workflow_registry`` and ``_preflight_probes`` (a probe factory, or ``None`` for the app's)."""
+    """Requires ``_workflow_registry``, ``_njr_builder`` and ``_preflight_probes`` (a factory, or ``None`` for the app's)."""
 
     _app_controller: Any
     _workflow_registry: Any
+    _njr_builder: Any
     _preflight_probes: Callable[[], PreflightProbes] | None
 
     def workflow_preflight(
@@ -41,6 +43,14 @@ class VideoPreflightControllerMixin:
             config_manager=getattr(self._app_controller, "_config_manager", None),
         )
         return evaluate_workflow_preflight(spec, probes())
+
+    def check_video_workflow_job(
+        self, *, source_image_path: str | Path, form_data: Mapping[str, Any]
+    ) -> None:
+        """Build the job ``form_data`` would submit and let it go: raises what submitting it would. Nothing is queued."""
+
+        form = {name: value for name, value in form_data.items() if name != "source_lineage"}
+        self._njr_builder.build_job(form, self._njr_builder.freeze_inputs(source_image_path, form))
 
     def rife_available(self) -> bool:
         """Whether RIFE smoothing can run here: the discovery the NJR builder uses at admission."""

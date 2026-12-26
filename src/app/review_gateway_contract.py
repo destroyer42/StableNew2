@@ -527,6 +527,7 @@ SECTION_NAME = re.compile(
     r"|clip_rated"
     r"|face_match"
     r"|face_models"
+    r"|follow_setting"
     r"|lora_labels"
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"

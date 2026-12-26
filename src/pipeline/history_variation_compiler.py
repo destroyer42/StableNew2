@@ -44,6 +44,7 @@ from src.pipeline.njr_compiler import (
 )
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
+from src.pipeline.unread_settings import NOT_CARRIED_KEY
 from src.prompting.pack_lora_selection import SELECTION_METADATA_KEY
 from src.queue.batch_membership import ACTIVE_BATCH_KEYS
 from src.utils import shared_ranges as ranges
@@ -55,7 +56,12 @@ _SUPPORTED_SOURCE_KINDS = frozenset(
     {SourceKind.PROMPT_PACK, SourceKind.CLI, SourceKind.HISTORY_REPLAY}
 )
 #: Metadata that describes how the *source* prompt was authored/adapted; it is stale for an edited prompt.
-_STALE_PROVENANCE_KEYS = ("prompt_adaptation", "source_prompt_intent", SELECTION_METADATA_KEY)
+_STALE_PROVENANCE_KEYS = (
+    "prompt_adaptation",
+    "source_prompt_intent",
+    SELECTION_METADATA_KEY,
+    NOT_CARRIED_KEY,  # what the parent's settings held; a variation is compiled from the finished job
+)
 _STALE_WORKLOAD_KEYS = ("source_prompt_intent",)
 _PACK_INTENT_KEYS = ("prompt_pack_id", "plan_origin", "story_plan", "adaptive_refinement")
 

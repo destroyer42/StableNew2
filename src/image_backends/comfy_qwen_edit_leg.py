@@ -25,8 +25,10 @@ from src.image_backends.comfy_qwen_edit import (
     check_qwen_edit_installation,
     frozen_qwen_edit_profile,
     probe_qwen_edit_graph,
+    qwen_edit_setting,
     qwen_edit_source,
     resolve_qwen_edit_plan,
+    verify_edit_setting,
     verify_edit_source,
 )
 from src.image_backends.comfy_warm_reuse import JobTimings
@@ -85,6 +87,8 @@ class QwenEditLegMixin:
 
         profile, source, plan = self._validate_qwen_edit_request(request)
         verify_edit_source(source)
+        setting = qwen_edit_setting(request.stage_config)
+        verify_edit_setting(setting)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         timings = JobTimings()
@@ -110,6 +114,8 @@ class QwenEditLegMixin:
             "mode": MODE_SINGLE_REFERENCE_EDIT,
             "source": {"name": source.name, **source.to_dict()},
         }
+        if setting is not None:
+            evidence["setting"] = {"name": setting.name, **setting.to_dict()}
         try:
             result = self._execute_qwen_edit_on_runtime(
                 pipeline, request, profile, source, plan, evidence, timings, warm_runtime=claim.warm
@@ -159,12 +165,17 @@ class QwenEditLegMixin:
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "img2img")
         with timings.part("upload"):
-            [image] = self._upload_klein_references(client, (source,))  # type: ignore[attr-defined]
+            setting = qwen_edit_setting(request.stage_config)
+            pictures = (source,) if setting is None else (source, setting)
+            image, *others = self._upload_klein_references(client, pictures)  # type: ignore[attr-defined]
         evidence["source"]["comfy_name"] = image
+        if others:
+            evidence["setting"]["comfy_name"] = others[0]
         prompt_graph = build_edit_graph(
             profile,
             prompt=str(request.prompt).strip(),
             image=image,
+            setting=others[0] if others else None,
             width=plan.width,
             height=plan.height,
             seed=plan.seed,
