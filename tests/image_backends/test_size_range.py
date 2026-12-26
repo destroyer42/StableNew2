@@ -78,6 +78,9 @@ def test_a_new_version_is_the_old_one_plus_the_sizes(old, new, rule) -> None:
 
 def test_new_work_gets_the_versions_with_the_sizes() -> None:
     assert forge.latest_klein_profile() is forge.KLEIN_PROFILE_V3
-    assert comfy.LATEST_KLEIN_COMFY_PROFILE is comfy.KLEIN_COMFY_PROFILE_V5
+    assert comfy.LATEST_KLEIN_COMFY_PROFILE is comfy.KLEIN_COMFY_PROFILE_V8
+    assert (
+        comfy.KLEIN_COMFY_PROFILE_V8.size_range == comfy.KLEIN_COMFY_PROFILE_V5.size_range == KLEIN
+    )
     assert comfy.KLEIN_COMFY_EDIT_PROFILE is comfy.KLEIN_COMFY_PROFILE_V6
     assert ideogram.LATEST_IDEOGRAM46_PROFILE is ideogram.IDEOGRAM46_PROFILE_V4

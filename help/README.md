@@ -76,6 +76,7 @@ request. Buttons do not need any.
 - [Rating History](ratings/history.md): Every set ever sent to the phone to rate, newest first, and what came of it in one sentence.
 - [To Rate](ratings/to-rate.md): The sets of clips and pictures the app wants your opinion on, with the questions for each. The PC and the phone show the same sets.
 - [Pictures and Clips](recipes/tabs.md): Shows one kind of recipe at a time: Pictures or Clips.
+- [Camera move](video/camera-move.md): Makes the camera travel in a new clip: dolly in or out, or truck left or right, with how far and how fast.
 - [Clip upscale](video/clip_upscale.md): Doubles the width and height of a finished clip.
 - [Start from](video/continue.md): Which frame of the clip the new part starts from.
 - [Deflicker](video/deflicker.md): Reduces quick changes in brightness from one frame to the next in a finished clip.

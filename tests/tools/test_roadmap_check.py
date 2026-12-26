@@ -129,6 +129,15 @@ def test_merged_work_still_listed_is_found_by_commit_subject() -> None:
     assert roadmap_check.merged_but_open(rows, subjects) == ["VIDEO-01B (#880)"]
 
 
+def test_digest_names_a_row_that_waits_on_closed_work() -> None:
+    waiting = f"| VIDEO-02A | Next step | waits | AUDIT-21C and a free GPU | {PROMPT} |"
+    still_open = roadmap_check.parse(_roadmap(TWO, waiting))
+    closed = roadmap_check.parse(_roadmap(waiting, closed=("| AUDIT-21C | PR 900 |",)))
+
+    assert "Waits on closed work" not in roadmap_check.digest(still_open, [])
+    assert "VIDEO-02A (closed: AUDIT-21C)." in roadmap_check.digest(closed, [])
+
+
 def test_digest_reads_the_named_commit_not_the_working_tree(tmp_path: Path) -> None:
     def git(*args: str) -> str:
         return subprocess.run(

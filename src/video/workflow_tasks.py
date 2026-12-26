@@ -136,6 +136,9 @@ def _is_eligible(task_id: str, record: Mapping[str, Any]) -> bool:
         return _accepts_driving_clip(record)
     if _accepts_driving_clip(record):
         return False
+    # UNI3C-MORE-MOVES: a chain carries no operator controls per segment, so it cannot run an engine that has them.
+    if task_id in (TASK_CONTINUE, TASK_SEQUENCE) and record.get("operator_controls"):
+        return False
     if task_id == TASK_SEQUENCE:
         return bool(_visibility(record).get("frame_count", False))
     return task_id in _TASK_IDS

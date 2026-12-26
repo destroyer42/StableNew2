@@ -111,6 +111,27 @@ def settings(tmp_path: Path) -> dict[str, Any]:
     return found
 
 
+def card_controls(write: Callable[..., Any]) -> list[tuple[str, ...]]:
+    """The keys each control of a stage card saves, read from the card's own code: one entry per control.
+
+    A control saved under two names (``mask_blur`` and ``ad_mask_blur``) is one entry: both change together.
+    """
+
+    found: dict[str, list[str]] = {}
+    for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(write)))):
+        pairs: list[tuple[Any, ast.expr]] = []
+        if isinstance(node, ast.Dict):
+            pairs = list(zip(node.keys, node.values, strict=True))
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Subscript):
+            pairs = [(node.targets[0].slice, node.value)]
+        for key, value in pairs:
+            # A value that is a name of the whole section ({"img2img": payload}) is not a control.
+            if isinstance(key, ast.Constant) and not isinstance(value, ast.Dict):
+                if not (isinstance(value, ast.Name) and value.id == "payload"):
+                    found.setdefault(ast.unparse(value), []).append(key.value)
+    return [tuple(keys) for keys in found.values()]
+
+
 def changed_value(default: Any) -> Any:
     """Another value of a switch or a number; ``None`` when only a table can say what another value is."""
 

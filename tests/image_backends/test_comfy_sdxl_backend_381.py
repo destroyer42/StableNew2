@@ -22,7 +22,7 @@ from src.image_backends import ImageBackendRegistry, ImageExecutionRequest, mode
 from src.image_backends import image_backend_types as backend_types
 from src.image_backends.comfy_image_backend import ComfyImageBackend, ComfyImageUnavailable
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
-from src.image_backends.comfy_sdxl_profile import SdxlComfyError
+from src.image_backends.comfy_sdxl_profile import SdxlComfyError, require_sdxl_checkpoint
 from src.image_backends.forge_klein_lora import RegistryLoraResolver
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.pipeline_runner import PipelineRunner
@@ -375,6 +375,23 @@ def test_a_model_the_registry_cannot_classify_is_refused_at_compile_time_with_th
     )
     with pytest.raises(SdxlComfyError, match="not a registry-classified SDXL checkpoint"):
         JobBuilderV2(time_fn=lambda: 1, id_fn=lambda: "refused").build_jobs(base_config=_config())
+
+
+def test_a_classified_qwen_file_without_the_startup_lookup_is_refused_as_qwen_not_as_unclassified() -> (
+    None
+):
+    lookup = Mock(
+        return_value=CompatibilityProfile(
+            CompatibilityStatus.RESOLVED,
+            ModelFamily.QWEN_IMAGE,
+            (),
+            checkpoint_architecture="qwen_image_20b_fp8",
+        )
+    )
+    with pytest.raises(SdxlComfyError) as refused:
+        require_sdxl_checkpoint("renamed_qwen_20b.safetensors", family_lookup=lookup)
+    assert "is a Qwen-Image model" in str(refused.value)
+    assert "registry-classified" not in str(refused.value)
 
 
 def test_the_default_setting_leaves_the_forge_route_unchanged(

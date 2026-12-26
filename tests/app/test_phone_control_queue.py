@@ -544,7 +544,7 @@ def test_the_section_shows_running_waiting_and_finished_with_no_prompt(env):
 
     running = body["running"]
     assert (running["job"], running["stopping"]) == ("touch-up", False)
-    assert running["stage"] == "txt2img · stage 1 of 2" and running["started_at"].endswith("Z")
+    assert running["stage"] == "New image · stage 1 of 2" and running["started_at"].endswith("Z")
     assert running["label"] == "Pack “Test Pack” · row 1"
     assert [(job["job"], job["priority"]) for job in body["queued"]] == [
         ("running", "normal"),
@@ -732,6 +732,17 @@ def _comfy_clip(job_id: str):
         stage_chain=[make_stage_config("video_workflow")],
         config={"video_workflow": {"video_execution": {"backend_id": "comfy"}}},
     )
+
+
+def test_a_job_shows_plain_stage_names_and_a_clip_is_named_once(env):
+    env.jobs.submit_njrs([_comfy_clip("clip")], SubmissionPolicy())
+    env.add("image")
+
+    clip, image = body_of(env)["queued"]
+
+    assert clip["label"] == "Clip" and "video_workflow" not in clip["detail"]
+    assert "Clip" not in clip["detail"]
+    assert "New image" in image["detail"] and "txt2img" not in image["detail"]
 
 
 def test_the_startup_hold_says_waiting_for_forge_only_while_an_image_job_waits(env):

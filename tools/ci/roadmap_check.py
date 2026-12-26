@@ -279,6 +279,17 @@ def close_merged(root: Path, ref: str | None, apply: bool) -> int:
     return 0
 
 
+def stale_waits(roadmap: Roadmap) -> list[str]:
+    """``ID (closed: OTHER)`` for every ``waits`` row whose "Waits on" names a row that is closed."""
+
+    found = []
+    for row in roadmap.open:
+        done = [name for name in _ID.findall(row.waits) if name in roadmap.closed]
+        if row.state == "waits" and done:
+            found.append(f"{row.id} (closed: {', '.join(done)})")
+    return found
+
+
 def digest(roadmap: Roadmap, subjects: Sequence[str] | None) -> str:
     by_state: dict[str, list[str]] = {state: [] for state in STATES}
     for row in roadmap.open:
@@ -295,6 +306,10 @@ def digest(roadmap: Roadmap, subjects: Sequence[str] | None) -> str:
         lines.append(
             f"Commits on main since it was reconciled: {len(subjects)}. Named there but still open here: "
             + (", ".join(merged) + " (close them, or say what is left)." if merged else "none.")
+        )
+    if stale := stale_waits(roadmap):
+        lines.append(
+            "Waits on closed work, make it ready or say why not: " + ", ".join(stale) + "."
         )
     lines.append("Waiting on Rob: " + (", ".join(by_state["rob"]) or "none") + ".")
     lines.append("Ready for a free slot: " + (", ".join(by_state["ready"]) or "none") + ".")

@@ -163,13 +163,12 @@ def test_with_forge_or_automatic_the_forge_name_is_kept(engine: dict, setting: s
     ("payload", "words"),
     [
         (made_on_forge(KLEIN_9B), "no ComfyUI version of this Klein model"),
-        (made_on_forge(prompt="a lantern <lora:glow:0.8>"), "takes no LoRA"),
         (made_on_forge(steps=8), "runs exactly 4 steps"),
         (made_on_forge(cfg_scale=3.5), "runs exactly CFG 1"),
         (made_on_forge(width=830), "size 830x1024 is not supported"),
         (made_on_forge(stage="img2img"), "cannot edit a picture"),
     ],
-    ids=["9b", "lora", "steps", "cfg", "size", "edit"],
+    ids=["9b", "steps", "cfg", "size", "edit"],
 )
 def test_what_comfyui_cannot_take_keeps_the_name_and_says_why(
     engine: dict, payload: dict[str, Any], words: str
@@ -177,6 +176,11 @@ def test_what_comfyui_cannot_take_keeps_the_name_and_says_why(
     model, note = phone_recipe(payload)
     assert model == payload["stage_manifest"]["model"]
     assert words in note and "picture engine" in note and note.count(". ") == 0
+
+
+def test_a_recorded_lora_goes_to_the_comfyui_entry(engine: dict) -> None:
+    # KLEIN-V8-PROOF: selecting Klein on ComfyUI freezes the version that takes a LoRA.
+    assert phone_recipe(made_on_forge(prompt="a lantern <lora:glow:0.8>")) == (COMFY, "")
 
 
 def test_a_recorded_negative_prompt_goes_to_the_comfyui_entry(engine: dict) -> None:

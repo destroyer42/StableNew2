@@ -9,6 +9,10 @@ A workflow opts into an operator-visible control by declaring BOTH an input bind
     # "integer": true refuses a value that is not whole and freezes it as an int.
     {"name": "pose_prompt", "kind": "text", "label": "Motion Prompt",
      "fallback_field": "prompt", "help": "..."}
+    {"name": "camera_move", "kind": "choice", "label": "Camera move", "default": "a",
+     "choices": [["a", "First"], ["b", "Second"]], "help": "..."}
+    # A number with "limits_by": "<choice name>" and "limits": {value: {"maximum": n, "default": n}} takes the chosen
+    # value's maximum, and its default when left empty.
 
 The values are validated and frozen at admission into ``stage_config["operator_controls"]`` (the
 immutable NJR), so the compiler binds them to the exact graph inputs and replay reproduces them.
@@ -29,6 +33,7 @@ OPERATOR_CONTROLS_KEY = "operator_controls"
 ORDERED_PAIRS_KEY = "operator_control_ordered_pairs"
 KIND_NUMBER = "number"
 KIND_TEXT = "text"
+KIND_CHOICE = "choice"
 FILE_VIDEO = "video"
 SHA_SUFFIX = "_sha256"
 
@@ -69,7 +74,7 @@ def operator_controls(spec: Any) -> list[dict[str, Any]]:
             continue
         name = str(entry.get("name") or "").strip()
         kind = str(entry.get("kind") or "").strip()
-        if not name or name not in declared or kind not in (KIND_NUMBER, KIND_TEXT):
+        if not name or name not in declared or kind not in (KIND_NUMBER, KIND_TEXT, KIND_CHOICE):
             continue
         control: dict[str, Any] = {
             "name": name,
@@ -89,9 +94,17 @@ def operator_controls(spec: Any) -> list[dict[str, Any]]:
                     control["integer"] = True
             except (KeyError, TypeError, ValueError):
                 continue
+            if entry.get("limits_by"):
+                control["limits_by"] = str(entry["limits_by"])
+                control["limits"] = {str(k): dict(v) for k, v in entry["limits"].items()}
             if control["minimum"] > control["maximum"] or not (
                 control["minimum"] <= control["default"] <= control["maximum"]
             ):
+                continue
+        elif kind == KIND_CHOICE:
+            choices = [[str(v), str(t)] for v, t in entry.get("choices") or ()]
+            control.update(choices=choices, default=str(entry.get("default") or ""))
+            if control["default"] not in [value for value, _ in choices]:
                 continue
         else:
             control["fallback_field"] = str(entry.get("fallback_field") or "")
@@ -191,6 +204,20 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
                         f"{label}: '{text}' could not be read. Nothing was queued."
                     ) from exc
             continue
+        if control["kind"] == KIND_CHOICE:
+            value = text or control["default"]
+            if value not in [known_value for known_value, _ in control["choices"]]:
+                allowed = ", ".join(shown for _, shown in control["choices"])
+                raise ValueError(f"{label} must be one of: {allowed}.")
+            resolved[name] = value
+            continue
+        if control.get("limits_by"):
+            # The choice is declared before the number that follows it, so it is already resolved.
+            chosen = str(resolved[control["limits_by"]])
+            own = control["limits"][chosen]
+            control = {**control, "maximum": own["maximum"], "default": own["default"]}
+            shown = dict(next(c for c in controls if c["name"] == control["limits_by"])["choices"])
+            label = f"{label} for {shown[chosen]}"
         if not text:
             resolved[name] = (
                 int(control["default"]) if control.get("integer") else control["default"]
@@ -221,10 +248,15 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
 def control_defaults(spec: Any) -> dict[str, Any]:
     """Declared numeric defaults (text controls have no fixed default)."""
 
-    return {c["name"]: c["default"] for c in operator_controls(spec) if c["kind"] == KIND_NUMBER}
+    return {
+        c["name"]: c["default"]
+        for c in operator_controls(spec)
+        if c["kind"] == KIND_NUMBER and not c.get("limits_by")
+    }
 
 
 __all__ = [
+    "KIND_CHOICE",
     "KIND_NUMBER",
     "KIND_TEXT",
     "OPERATOR_CONTROLS_KEY",

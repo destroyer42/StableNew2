@@ -111,10 +111,12 @@ function nextNodes(model, tested) {
     const text = next.title ? COPY.test : COPY.tests;
     return [el("p", { text: next.title || COPY.suggested }), el("button", { type: "button", class: "wide primary", hook: "models.test", text, onclick: go(next.hash) })];
   }
-  if (model.next?.cards.length && next?.reason !== "off") return [el("p", { hook: "models.on-pc", text: COPY.onPc })];
+  const ready = model.next?.cards.some((card) => card.ready);
+  if (ready && next?.reason !== "off") return [el("p", { hook: "models.on-pc", text: COPY.onPc })];
   const fixed = model.fixed.length ? `${fill(COPY.fixed, { names: model.fixed.join(", ") })} ` : "";
   const reasons = { off: COPY.noTests, "no picture": next?.text, none: fixed + COPY.noTest };
-  return [el("p", { hook: "models.no-test", text: reasons[next?.reason] || COPY.noTests })];
+  const why = model.next && !ready && next?.reason !== "off" ? model.next.status : reasons[next?.reason];
+  return [el("p", { hook: "models.no-test", text: why || COPY.noTests })];
 }
 
 function page(model, found, offline) {

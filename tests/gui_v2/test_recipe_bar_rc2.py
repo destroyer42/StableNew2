@@ -373,6 +373,21 @@ def test_an_empty_form_has_nothing_to_save(env):
     assert env.library.snapshot().entries == ()
 
 
+def test_a_recipe_saved_with_no_helpers_clears_a_new_clips_pair(env):
+    panel = env.tab.helper_loras_panel
+    panel.restore(None)
+    env.bar.save_as_recipe()
+    _settle(env)
+    recipe = env.library.snapshot().entries[0]
+    assert recipe.values["helper_1"] == "none"
+
+    panel.new_clip()
+    assert panel.value()
+    env.bar.apply_by_id(recipe.recipe_id)
+    _settle(env)
+    assert panel.value() is None
+
+
 def test_a_cancelled_or_bad_name_saves_nothing(env):
     env.answers.name = None
     env.bar.save_as_recipe()

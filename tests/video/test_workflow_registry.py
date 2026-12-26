@@ -38,6 +38,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         "wan22_i2v_a14b_4step_full_picture_standard_v1",
         "wan22_i2v_a14b_4step_full_picture_v1",
         "wan22_i2v_a14b_4step_v1",
+        "wan22_i2v_a14b_camera_v1",  # UNI3C-MORE-MOVES
         "wan22_i2v_a14b_flf_v1",  # V1 end frame
         "wan22_i2v_a14b_svi",
         "wan22_ti2v_5b_i2v_720p_v1",
@@ -111,6 +112,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_i2v_a14b_4step_v1", "1.7.0"),  # VIDEO-03A
         ("wan22_i2v_a14b_4step_v1", "1.8.0"),  # VIDEO-03A
         ("wan22_i2v_a14b_4step_v1", "1.9.0"),  # VIDEO-LIMITS-WARN
+        ("wan22_i2v_a14b_camera_v1", "1.0.0"),  # UNI3C-MORE-MOVES
         ("wan22_i2v_a14b_flf_v1", "1.0.0"),
         ("wan22_i2v_a14b_flf_v1", "1.1.0"),  # LIM-VIDEO full-picture sizes
         ("wan22_i2v_a14b_flf_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision

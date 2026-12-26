@@ -20,6 +20,7 @@ from functools import partial
 from tkinter import ttk
 from typing import Any
 
+from src.gui.help_tooltip import attach_help
 from src.gui.theme_v2 import style_text_widget
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.video_control_copy import (
@@ -113,9 +114,27 @@ class WorkflowControlsPanel(ttk.LabelFrame):
             text_widget.bind("<KeyRelease>", lambda _e: self._changed(name), add="+")
             self._texts[name] = text_widget
             widget = text_widget
+        elif control["kind"] == "choice":
+            label.grid(row=row, column=0, sticky="w", padx=(0, 8))
+            variable = tk.StringVar(value=dict(control["choices"])[control["default"]])
+            variable.trace_add("write", lambda *_a: self._changed(name))
+            widget = ttk.Combobox(
+                self,
+                textvariable=variable,
+                values=[text for _, text in control["choices"]],
+                state="readonly",
+                width=16,
+                style="Dark.TCombobox",
+            )
+            widget.grid(row=row, column=1, sticky="w")
+            attach_help(widget, "video.camera_move")  # the camera engine's is the only choice
+            help_text = ""
+            self._vars[name] = variable
         else:
             label.grid(row=row, column=0, sticky="w", padx=(0, 8))
-            default = to_shown(name, _format_default(control["default"]))
+            # A number whose default follows a choice starts empty: empty takes that choice's own.
+            follows = bool(control.get("limits_by"))
+            default = "" if follows else to_shown(name, _format_default(control["default"]))
             variable = tk.StringVar(value=default)
             variable.trace_add("write", lambda *_a: self._changed(name))
             widget = ttk.Entry(self, textvariable=variable, style="Dark.TEntry", width=12)
@@ -123,11 +142,7 @@ class WorkflowControlsPanel(ttk.LabelFrame):
             self._vars[name] = variable
             ttk.Label(
                 self,
-                text=(
-                    f"default {default} "
-                    f"(range {to_shown(name, _format_default(control['minimum']))} to "
-                    f"{to_shown(name, _format_default(control['maximum']))})"
-                ),
+                text=self._range_text(control, default),
                 style="Muted.TLabel",
             ).grid(row=row, column=2, sticky="w", padx=(8, 0))
         hint = control_hint(control)
@@ -138,6 +153,18 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         if help_text:
             attach_tooltip(label, help_text)
             attach_tooltip(widget, help_text)
+
+    def _range_text(self, control: dict[str, Any], default: str) -> str:
+        name = control["name"]
+        low = to_shown(name, _format_default(control["minimum"]))
+        if not control.get("limits_by"):
+            high = to_shown(name, _format_default(control["maximum"]))
+            return f"default {default} (range {low} to {high})"
+        other = next(c for c in self._controls if c["name"] == control["limits_by"])
+        each = ", ".join(
+            f"{text} {control['limits'][value]['maximum']:g}" for value, text in other["choices"]
+        )
+        return f"empty = usual. From {low}, most: {each}"
 
     def _take_path(self, name: str, path: str) -> None:
         self.set_values({name: path})
@@ -172,6 +199,9 @@ class WorkflowControlsPanel(ttk.LabelFrame):
                 values[name] = self._bound[name].get().strip()
             elif control["kind"] == "text":
                 values[name] = self._texts[name].get("1.0", "end").strip()
+            elif control["kind"] == "choice":
+                shown = self._vars[name].get()
+                values[name] = next((v for v, text in control["choices"] if text == shown), "")
             else:
                 values[name] = to_engine(name, self._vars[name].get())
         return values
@@ -193,6 +223,10 @@ class WorkflowControlsPanel(ttk.LabelFrame):
                     widget = self._texts[name]
                     widget.delete("1.0", "end")
                     widget.insert("1.0", str(values[name]))
+                elif control["kind"] == "choice":
+                    shown = dict(control["choices"]).get(str(values[name]))
+                    if shown:
+                        self._vars[name].set(shown)
                 else:
                     self._vars[name].set(to_shown(name, values[name]))
         finally:
@@ -207,6 +241,13 @@ class WorkflowControlsPanel(ttk.LabelFrame):
             name = control["name"]
             if control["kind"] == "text":
                 parts.append(f"{name}={'custom' if values[name] else 'same as prompt'}")
+                continue
+            if control["kind"] == "choice":
+                changed = "" if values[name] == control["default"] else " [changed]"
+                parts.append(f"{name}={values[name]}{changed}")
+                continue
+            if control.get("limits_by") and not values[name]:
+                parts.append(f"{name}=usual")
                 continue
             shown = values[name] or _format_default(control["default"])
             is_default = False
