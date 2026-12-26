@@ -48,13 +48,13 @@ def version_for_lora_and_negative(profile: Any, record: NormalizedJobRecord) -> 
     return profile
 
 
-def with_lora_and_negative(record: NormalizedJobRecord) -> NormalizedJobRecord:
-    """A new record with that version frozen when it applies; any other record is returned as it is."""
+def lora_and_negative_parts(record: NormalizedJobRecord) -> dict[str, Any]:
+    """The record parts that freeze that version when it applies; empty for any other record."""
 
     from src.pipeline.image_engine_choice import recorded_engine_choice
 
     if not is_klein_comfy_model_name(record.base_model):
-        return record
+        return {}
     options = thaw_json(record.workload.backend_options)
     image = options.get("image")
     if (
@@ -64,9 +64,9 @@ def with_lora_and_negative(record: NormalizedJobRecord) -> NormalizedJobRecord:
         or (recorded_engine_choice(record) or {}).get("mode") == "automatic"
         or not has_lora_and_negative(record)
     ):
-        return record
+        return {}
     options["image"] = {**image, "model_profile": KLEIN_COMFY_LORA_NEGATIVE_PROFILE.reference()}
-    return replace(record, workload=replace(record.workload, backend_options=options))
+    return {"workload": replace(record.workload, backend_options=options)}
 
 
-__all__ = ["has_lora_and_negative", "version_for_lora_and_negative", "with_lora_and_negative"]
+__all__ = ["has_lora_and_negative", "lora_and_negative_parts", "version_for_lora_and_negative"]

@@ -33,7 +33,7 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.forge_klein_lora import KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, latest_klein_profile
 from src.image_backends.model_policy import policy_for_profile
-from src.pipeline.comfy_lora_negative import version_for_lora_and_negative, with_lora_and_negative
+from src.pipeline.comfy_lora_negative import lora_and_negative_parts, version_for_lora_and_negative
 from src.pipeline.image_engine_choice import (
     ENGINE_CHOICE_KEY,
     OperationNotSupportedError,
@@ -236,21 +236,23 @@ def test_a_stored_job_and_another_frozen_version_stay_as_they_are() -> None:
         replayed = NormalizedJobRecord.from_dict(json.loads(json.dumps(stored.to_dict())))
         assert frozen(replayed) == profile.reference()
         if profile is not KLEIN_COMFY_PROFILE_V5:
-            assert with_lora_and_negative(stored) is stored
+            assert lora_and_negative_parts(stored) == {}
     with pytest.raises(KleinComfyProfileError, match="no negative prompt"):
         validate_klein_comfy_njr(with_reference(record, KLEIN_COMFY_PROFILE_V3), ["txt2img"])
 
 
 def test_a_job_automatic_placed_and_a_pack_with_its_own_lora_choice_are_left_alone() -> None:
     old = with_reference(compiled(), KLEIN_COMFY_PROFILE_V5)
-    assert frozen(with_lora_and_negative(old)) == V8.reference()
+    parts = lora_and_negative_parts(old)
+    assert list(parts) == ["workload"]
+    assert frozen(replace(old, **parts)) == V8.reference()
     for extra in (
         {ENGINE_CHOICE_KEY: {"mode": "automatic", "engine": "comfyui"}},
         {"klein_lora_selection": {"contract": "klein_lora_selection/1"}},
     ):
         metadata = {**thaw_json(old.provenance.metadata), **extra}
         noted = replace(old, provenance=replace(old.provenance, metadata=metadata))
-        assert with_lora_and_negative(noted) is noted
+        assert lora_and_negative_parts(noted) == {}
 
 
 def test_only_the_version_a_selection_freezes_is_replaced() -> None:

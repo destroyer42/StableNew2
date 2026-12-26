@@ -43,7 +43,7 @@ from src.pipeline.adetailer_localized import (
     stamp_fresh_execution_mode,
 )
 from src.pipeline.adetailer_profiles import compile_adetailer
-from src.pipeline.comfy_lora_negative import with_lora_and_negative
+from src.pipeline.comfy_lora_negative import lora_and_negative_parts
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
 from src.pipeline.exact_lora_names import exact_lora_name_parts
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
@@ -574,7 +574,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         _verify_frozen(record, draft.frozen)
     else:
         record = replace(record, **exact_lora_name_parts(record))
-        record = with_lora_and_negative(record)
+        record = replace(record, **lora_and_negative_parts(record))
     record = _with_sampling_lock(record, draft.requested_config)
     record = _with_few_step_face_pass(record)
     if draft.engine_unnamed:
@@ -609,7 +609,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
     record = replace(parent, job_id=change.job_id, **parts)
     record = replace(record, provenance=replace(record.provenance, app_version=app_version()))
     if change.fresh:
-        record = with_lora_and_negative(record)
+        record = replace(record, **lora_and_negative_parts(record))
         record = _with_sampling_lock(record, None)
         record = _with_few_step_face_pass(record)
         if (recorded_engine_choice(record) or {}).get("mode") == "automatic":
