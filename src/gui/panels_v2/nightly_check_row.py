@@ -9,7 +9,8 @@ from typing import Any
 
 from src.app.nightly_check.compose import check_of, set_enabled
 from src.gui.help_tooltip import attach_help
-from src.gui.theme_v2 import STATUS_LABEL_STYLE, SURFACE_FRAME_STYLE
+from src.gui.panels_v2.nightly_names_dialog import NightlyNamesDialog
+from src.gui.theme_v2 import SECONDARY_BUTTON_STYLE, STATUS_LABEL_STYLE, SURFACE_FRAME_STYLE
 
 REFRESH_MS = 30_000
 HELP_ID = "queue.nightly_check"
@@ -37,11 +38,17 @@ class NightlyCheckRow(ttk.Frame):
             style="Dark.TCheckbutton",
         )
         self.switch.pack(side="left")
-        self.line = ttk.Label(self, style=STATUS_LABEL_STYLE, justify="left", wraplength=360)
+        self.names_button = ttk.Button(
+            self, text="Models…", command=self._choose_names, style=SECONDARY_BUTTON_STYLE
+        )
+        self.names_button.pack(side="right", padx=(4, 0))
+        attach_help(self.names_button, HELP_ID)
+        self.line = ttk.Label(self, style=STATUS_LABEL_STYLE, justify="left", wraplength=300)
         self.line.pack(side="left", fill="x", expand=True)
         attach_help(self.switch, HELP_ID)
         attach_help(self.line, HELP_ID)
         self._after_id: str | None = None
+        self._dialog: NightlyNamesDialog | None = None
         self.bind("<Destroy>", self._stop, add="+")
         self._after_id = self.after(200, self._tick)
 
@@ -58,6 +65,15 @@ class NightlyCheckRow(ttk.Frame):
                 self.pack(fill="x", pady=(0, 4), before=self._anchor)
             else:
                 self.pack(fill="x", pady=(0, 4))
+
+    def _choose_names(self) -> None:
+        check = check_of(self.controller)
+        if check is None or check.names is None:
+            return
+        if self._dialog is not None and self._dialog.winfo_exists():
+            self._dialog.lift()
+            return
+        self._dialog = NightlyNamesDialog(self, check.names)
 
     def _toggle(self) -> None:
         if not set_enabled(self.controller, self.enabled_var.get()) and self._on_message:

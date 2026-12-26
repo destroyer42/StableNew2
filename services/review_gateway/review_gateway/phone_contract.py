@@ -69,6 +69,7 @@ PHONE_CONTROLS = frozenset(
         "character_plan",
         "lora_labels",
         "motion_scene_save",
+        "nightly_check",
         "pack_words_save",
         "file_upload",
         "recipe_extras",
@@ -123,6 +124,7 @@ SECTION_NAME = re.compile(
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
     r"|motion_scenes"
+    r"|nightly_check"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
@@ -251,6 +253,7 @@ FEATURES = (
     "model_pages",
     "model_next_tests",
     "motion_scene",
+    "nightly_check",
     "pack_fit",
     "pack_size_offer",
     "pack_settings",

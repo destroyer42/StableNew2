@@ -1,0 +1,247 @@
+{
+  "about": "NIGHTLY-RUN-PHONE: the nightly check's line, its switch and the models it uses.",
+  "gateway_features": [
+    "nightly_check"
+  ],
+  "controls": {
+    "nightly_check": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    }
+  },
+  "sections": {
+    "nightly_check": {}
+  },
+  "definitions": {
+    "section_body_nightly_check": {
+      "description": "NIGHTLY-RUN-PHONE: the PC's nightly check. line and failed are the PC's own words, with any full path taken out. names are the models, LoRA and embedding it uses: chosen is a choice's id, empty for automatic, and missing is the stored name when it is not installed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "line",
+        "failed",
+        "automatic",
+        "names"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "failed": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "automatic": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "names": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "chosen",
+              "missing",
+              "choices"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,31}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "chosen": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{16})?$"
+              },
+              "missing": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 501,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{16}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "control_params_nightly_check": {
+      "description": "NIGHTLY-RUN-PHONE: on and off switch the check; name keeps one of its models, with the setting's key and a choice id from the section (empty: automatic).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "on",
+            "off",
+            "name"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$"
+        },
+        "choice": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{16})?$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "act"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "const": "name"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "name",
+              "choice"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "choice"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_nightly_check": {
+      "description": "What happened, or, on a refusal, why, in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 400
+        }
+      }
+    }
+  }
+}

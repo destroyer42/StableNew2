@@ -16,6 +16,17 @@ export const queue =
     },
     "running_on": { "local": "On this PC", "mac": "On the Mac", "unreadable": "Its computer cannot be read" },
     "engine_last_ran": "last ran {age} ago",
+    "nightly": {
+      "on": "Nightly check: on",
+      "off": "Nightly check: off",
+      "turn_on": "Turn on",
+      "turn_off": "Turn off",
+      "names": "Choose models",
+      "names_title": "Models the nightly check uses",
+      "names_note": "Each choice is kept at once and used from the next check.",
+      "not_installed": "{name} (not installed)",
+      "saved": "Saved."
+    },
     "cancel": {
       "held": "Cancelling {job}",
       "row": "Being cancelled",

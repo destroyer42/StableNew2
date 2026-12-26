@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 from collections.abc import Callable
@@ -10,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from src.app.nightly_check.jobs import Installed, Missing, Step, six_jobs, wan_clip_record
+from src.app.nightly_check.names import NameBook, read_names
 from src.app.nightly_check.service import SETTING_KEY, NightlyCheck
 
 logger = logging.getLogger(__name__)
@@ -25,21 +25,6 @@ def default_folder() -> Path:
     if not local.is_absolute():
         raise OSError("Windows local application data is unavailable")
     return local / "StableNew" / "nightly-check"
-
-
-def read_names(folder: Path) -> dict[str, str]:
-    """The owner's chosen names (``names.json``); none, or an unreadable file, means every name is picked."""
-
-    try:
-        found = json.loads((folder / "names.json").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError):
-        logger.warning("names.json of the nightly check is unreadable", exc_info=True)
-        return {}
-    if not isinstance(found, dict):
-        return {}
-    return {str(key): value for key, value in found.items() if isinstance(value, str)}
 
 
 def check_of(app: Any) -> NightlyCheck | None:
@@ -84,6 +69,22 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
 
         return list(get_lora_scanner().scan_loras(read_only=True))
 
+    def shown_loras() -> list[tuple[str, str]]:
+        """The LoRAs the app's lists show now: SFW mode hides the rest."""
+
+        from src.gui_v2.lora_browser import visible_resource
+        from src.utils.lora_scanner import get_lora_scanner
+
+        state = getattr(app, "app_state", None)
+        mode = str(getattr(state, "content_visibility_mode", None) or "nsfw")
+        found = get_lora_scanner().scan_loras(read_only=True)
+        return [(name, name) for name, item in found.items() if visible_resource(item, mode)]
+
+    def helpers() -> list[tuple[str, str]]:
+        from src.video import wan_helper_loras
+
+        return [(item.helper_id, item.label) for item in wan_helper_loras.all_helpers()]
+
     def embeddings() -> list[str]:
         from src.utils.embedding_scanner import get_embedding_scanner
 
@@ -126,6 +127,23 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
             commit.append(app_commit(Path(__file__).resolve().parents[3]))
         return commit[0].removeprefix("unverified:")
 
+    def named(listed: Callable[[], list[str] | None]) -> Callable[[], list[tuple[str, str]]]:
+        return lambda: [(name, name) for name in listed() or ()]
+
+    model_choices = named(models)
+    book = NameBook(
+        home,
+        {
+            "sdxl_forge_model": model_choices,
+            "sdxl_comfy_model": model_choices,
+            "klein_model": model_choices,
+            "zimage_model": model_choices,
+            "lora": shown_loras,
+            "embedding": named(embeddings),
+            "wan_helper": helpers,
+        },
+    )
+
     return NightlyCheck(
         home,
         out,
@@ -135,6 +153,7 @@ def build_nightly_check(app: Any, *, folder: Path | None = None) -> NightlyCheck
         version=version,
         enabled=enabled,
         forge_off=forge_off,
+        names=book,
     )
 
 

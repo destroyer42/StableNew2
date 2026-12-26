@@ -25,6 +25,7 @@ from src.app.phone_control import (
     lora_labels,
     motion_harvest,
     motion_scenes,
+    nightly,
     pack_words,
     pose_set,
     prompt_edit,
@@ -64,6 +65,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "character_reference": character_reference.HANDLER,  # CTW-2
         "character_angles": character_angles.HANDLER,  # CTW-3
         "lora_labels": lora_labels.HANDLER,  # LORA-LABEL-IN-APP
+        "nightly_check": nightly.HANDLER,  # NIGHTLY-RUN-PHONE
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

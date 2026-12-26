@@ -87,6 +87,7 @@ LORA_LABELS: Final = "lora_labels"
 MODEL_PAGES: Final = "model_pages"
 MODEL_NEXT_TESTS: Final = "model_next_tests"
 MOTION_SCENE: Final = "motion_scene"
+NIGHTLY_CHECK: Final = "nightly_check"
 PACK_FIT: Final = "pack_fit"
 PACK_SIZE_OFFER: Final = "pack_size_offer"
 PACK_SETTINGS: Final = "pack_settings"
@@ -199,6 +200,7 @@ ALL_FLAGS: Final = frozenset(
         MODEL_PAGES,
         MODEL_NEXT_TESTS,
         MOTION_SCENE,
+        NIGHTLY_CHECK,
         PACK_FIT,
         PACK_SIZE_OFFER,
         PACK_SETTINGS,

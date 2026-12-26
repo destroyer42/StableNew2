@@ -288,6 +288,13 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "name",
         }
     ),
+    "nightly_check": frozenset(
+        {
+            "act",
+            "name",
+            "choice",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "row",
@@ -426,6 +433,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "item",
         }
     ),
+    "nightly_check": frozenset(
+        {
+            "",
+        }
+    ),
     "pack_words_save": frozenset(
         {
             "pack",
@@ -532,6 +544,7 @@ SECTION_NAME = re.compile(
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
     r"|motion_scenes"
+    r"|nightly_check"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
