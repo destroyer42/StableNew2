@@ -11,6 +11,7 @@ const CONTROL = "button, a, input, select, textarea, summary";
 
 let sentAt = 0;
 let busy = false;
+let leaving = false; // the page is closing or reloading
 
 function held() {
   try {
@@ -75,9 +76,12 @@ async function send() {
   }
 }
 
-// Sent with the app's own refresh, at most every few minutes, and when the page is put away.
+// Sent with the app's own refresh, at most every few minutes, and when the page is put away. A page on its way out sends
+// nothing: the answer could renew the sign-in cookie and be lost. Its counts wait on the phone for the next opening.
 export function countControls() {
   document.addEventListener("click", count, true);
-  document.addEventListener("visibilitychange", () => document.hidden && send());
+  window.addEventListener("pagehide", () => (leaving = true));
+  window.addEventListener("pageshow", () => (leaving = false));
+  document.addEventListener("visibilitychange", () => document.hidden && !leaving && send());
   bus.on("app:refresh", () => Date.now() - sentAt > EVERY_MS && send());
 }
