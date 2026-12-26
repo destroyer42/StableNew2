@@ -15,6 +15,8 @@ from src.video.motion_alignment_support import OUTCOME_ALIGNED, fallback_warning
 if TYPE_CHECKING:
     from src.app.phone_control.follow import _Ask, _Done
 
+#: With a setting picture: the clip starts from a new picture, so nothing can be lined up yet.
+LINED_LATER = "It is lined up with the new picture when that is ready."
 _ESTIMATE = "Takes about 7 minutes a clip on the GPU (an estimate)."
 
 

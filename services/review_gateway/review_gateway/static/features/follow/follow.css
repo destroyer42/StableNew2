@@ -42,3 +42,4 @@
 .follow-varied { flex-wrap: wrap; }
 .follow-modes { margin-bottom: var(--s2); }
 .follow-open button { width: 100%; }
+.follow-setting img { display: block; max-width: 40%; margin: 0 0 var(--s2); }

@@ -1,0 +1,24 @@
+{
+  "about": "COMPOSE-SCENE-FORM: whether Follow a movement takes a setting picture (a new picture is made first, then the clip from it).",
+  "gateway_features": [
+    "follow_setting"
+  ],
+  "sections": {
+    "follow_setting": {}
+  },
+  "definitions": {
+    "section_body_follow_setting": {
+      "description": "COMPOSE-SCENE-FORM: offered says whether this PC can put the person of the start picture into a setting picture first. While it is true, follow_motion takes the settings setting_library_id and setting_sha256 (both or neither, never with variants). Without the section, or while it is false, the phone shows no setting and sends none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offered"
+      ],
+      "properties": {
+        "offered": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

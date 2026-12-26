@@ -126,6 +126,8 @@ PAGE_LIMIT = 500
 #: ``queue_two_slots`` (FARM-2B-3): that section's ``two_slots`` (the setting for one job on each computer) and
 #: ``queue_op`` ``two_slots_on`` and ``two_slots_off`` (no target).
 #: ``queue_pause_note``: that section's ``pause_note`` (who paused the queue and since when).
+#: ``follow_setting`` (COMPOSE-SCENE-FORM): the ``follow_setting`` section (whether ``follow_motion`` takes a setting
+#: picture, ``setting_library_id`` and ``setting_sha256``).
 #: ``worker_choice`` (FARM-PHONE-WORKER-CHOICE): the ``worker_choice`` section, ``run_pack``'s ``worker`` (this PC or the
 #: Mac) and its ``result.run_pack.worker``.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
