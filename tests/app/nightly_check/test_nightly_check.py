@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from src.api.webui_display_facts import WebUIDisplayFacts
 from src.app.nightly_check import compose, jobs
@@ -311,6 +312,29 @@ def test_the_checks_files_are_outside_the_output_root(tmp_path, monkeypatch) -> 
         SimpleNamespace(job_service=Queue()), folder=tmp_path / "state"
     )
     assert not check.output_root.is_relative_to(root.resolve())
+
+
+def test_the_picture_a_job_recorded_is_found(tmp_path, monkeypatch) -> None:
+    """A picture job names its files as variants, a clip job in its metadata; the check reads both."""
+
+    monkeypatch.setattr(
+        "src.review.archive.configured_output_root", lambda manager: tmp_path / "output"
+    )
+    queue = Queue()
+    picture, clip = tmp_path / "made.png", tmp_path / "made.mp4"
+    Image.new("RGB", (64, 64), "green").save(picture)
+    clip.write_bytes(b"clip")
+    queue.entries["picture"] = SimpleNamespace(
+        result={"success": True, "variants": [{"path": str(picture)}], "metadata": {}}
+    )
+    queue.entries["clip"] = SimpleNamespace(
+        result={"variants": [], "metadata": {"video_primary_artifact": {"primary_path": str(clip)}}}
+    )
+    check = compose.build_nightly_check(
+        SimpleNamespace(job_service=queue), folder=tmp_path / "state"
+    )
+    assert check._outputs_of("picture") == [str(picture)]
+    assert check._outputs_of("clip") == [str(clip)]
 
 
 def test_each_job_names_the_engine_it_is_there_to_prove(tmp_path, monkeypatch) -> None:
