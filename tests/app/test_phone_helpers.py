@@ -110,6 +110,7 @@ def test_the_engines_section_publishes_the_catalog_only_when_asked() -> None:
     projection = helper_lora_projection(engine_catalog().default.spec)
     catalog = offered["helper_loras"]
     projection.pop("default_slots")  # said per engine, by a supports token
+    projection.pop("missing_defaults")  # the PC form says it in words
     assert {key: catalog[key] for key in projection} == projection
     assert catalog["step"] == 0.1
     assert f"{RECOMMENDED_ID} 1.1.0" in catalog["workflows"]

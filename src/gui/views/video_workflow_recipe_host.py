@@ -404,6 +404,7 @@ class VideoRecipeHost:
             deflicker=tab.finish_panel.deflicker_selected(),
             finishing_knobs=tab.finish_panel.finishing_knobs(),
             helpers=tuple(tab.helper_loras_panel.value() or ()),
+            helpers_offered=bool(tab.helper_loras_panel.projection),
             ltx_loras=tuple(tab.ltx_lora_panel.value() or ()),
             frame=tab.continue_panel.pick() if task == TASK_CONTINUE else "",
             unsaved=tuple(self._unsaved(task)),

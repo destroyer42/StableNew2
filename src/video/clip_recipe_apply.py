@@ -789,6 +789,9 @@ class _Plan:
         record = self.record
         projection = helper_lora_projection(SimpleNamespace(**record)) if record else None
         if projection is None:
+            slots_named = (f"helper_{number}" for number in range(1, MAX_HELPER_SLOTS + 1))
+            if all(given.get(key, "none") in ("none", None, "") for key in slots_named):
+                return  # "no helpers" is already so on an engine that takes none
             self.skip("helpers", "", "this engine takes no helper LoRAs")
             return
         spec = SimpleNamespace(**record)
@@ -992,6 +995,8 @@ class SaveFacts:
     finishing_knobs: Mapping[str, Any] = field(default_factory=dict)
     #: The helper slots in the panel's form (``[{"helper", "high", "low"}]``).
     helpers: Sequence[Mapping[str, Any]] = ()
+    #: The form offers helper slots, so an empty choice is "none" and is kept: a new clip starts with two.
+    helpers_offered: bool = False
     #: The LTX LoRA panel's slot (``[{"name", "strength", "sha256"}]``; no hash when it was just picked).
     ltx_loras: Sequence[Mapping[str, Any]] = ()
     #: ``sharpest`` or ``last`` when the Continue hand-off is one of those; empty otherwise (a chosen frame).
@@ -1143,6 +1148,8 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
     _keep_ltx_lora(facts, values)
     _keep_finishing(facts, keep, left)
     left.extend((name, "") for name in facts.unsaved)
+    if values and facts.helpers_offered and not facts.helpers:
+        values["helper_1"] = "none"
     return SavePlan(target, values, tuple(left))
 
 

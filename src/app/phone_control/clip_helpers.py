@@ -62,6 +62,7 @@ def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
         return None
     # The starting choice is per engine and said by ``DEFAULT_TOKEN``; the section's schema has no member for it.
     found.pop("default_slots", None)
+    found.pop("missing_defaults", None)
     return {
         **found,
         "step": STRENGTH_STEP,
