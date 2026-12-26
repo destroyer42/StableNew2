@@ -354,16 +354,16 @@ HISTORY_HEADINGS = {
     "status": "Status",
     "name": "Name",
 }
-# (initial width, minimum width) in pixels; sized so nothing is cut off at normal width.
+# Starting widths in pixels; the user's own widths replace them (widgets/table_column_widths.py).
 HISTORY_COLUMN_WIDTHS = {
-    "time": (96, 90),
-    "type": (84, 70),
-    "model": (170, 110),
-    "size": (80, 70),
-    "output": (80, 70),
-    "duration": (72, 64),
-    "status": (84, 76),
-    "name": (160, 100),
+    "time": 96,
+    "type": 84,
+    "model": 170,
+    "size": 80,
+    "output": 80,
+    "duration": 72,
+    "status": 84,
+    "name": 160,
 }
 
 

@@ -68,6 +68,7 @@ request. Buttons do not need any.
 - [Own words for a model](prompts/pack-row.md): Gives a pack row its own prompt and negative prompt for one model, in place of the basic words.
 - [Favorite recipe](prompts/recipe-extras.md): Makes this recipe its model's favorite. Only the favorite's added text and LoRAs are used when that model runs.
 - [What will run, and why](prompts/what-will-run.md): The settings the previewed pictures will really use, and what decided each one: the pack, the model's recipe, the Pipeline page or the model's own rules.
+- [Column widths in a table](queue/column-widths.md): Keeps the columns of the Job History table as wide as you made them, also after a restart.
 - [Nightly check](queue/nightly-check.md): Once a night when the queue is empty, and once after each app update, the PC makes six small pictures and clips and checks them. The line says how many worked.
 - [Use both computers at the same time](queue/two-slots.md): Lets the PC and the Mac each run one queue job at the same time. Off means one job in total, on either computer.
 - [Run this job on](queue/worker-choice.md): Chooses the computer that makes this one job: this PC, or the Mac. The next job is for this PC again.

@@ -409,7 +409,11 @@ def report(folder: Path, task_id: str) -> str:
             where = " ".join(filter(None, [answer.get("item_id"), answer.get("clip_id")]))
             arm = arms.get(answer.get("item_id", ""), {}).get(answer.get("clip_id", ""))
             lines.append(f"  {where}{f' [{arm}]' if arm else ''}: {answer['notes']}")
+    # What the set was registered with (``rating_set_rules``), shown here only: the set itself never holds it.
+    written = _load(folder / "rules" / f"{task_id}.json")
+    sidecar = {**written, **sidecar}
     for name, label in (
+        ("pilot_note", "Pilot note"),
         ("package", "Package"),
         ("report", "Report"),
         ("score_command", "Score with (not run)"),
