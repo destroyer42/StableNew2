@@ -2371,14 +2371,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return
         # Advanced speaks for what it holds: the seed, the things to avoid and the engine's own settings.
         words = CONTROL_FIELD_PREFIX + MOTION_PROMPT_CONTROL
-        modified = bool(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) or any(
+        # UXM-08: the header counts them, as the phone's "More settings" does.
+        changed = len(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) + sum(
             field.startswith(CONTROL_FIELD_PREFIX) and field != words for field in self._pins.pinned
         )
-        helpers = getattr(self, "helper_loras_panel", None)
-        modified = modified or (helpers is not None and helpers.value() is not None)
-        lora = getattr(self, "ltx_lora_panel", None)
-        modified = modified or (lora is not None and lora.value() is not None)
-        section.set_status("modified" if modified else "", active=modified)
+        for name in ("helper_loras_panel", "ltx_lora_panel"):
+            panel = getattr(self, name, None)
+            changed += panel is not None and panel.value() is not None
+        section.set_status(f"{changed} changed" if changed else "", active=bool(changed))
         finish = ", ".join(self.finish_panel.summary())
         self.finish_section.set_status(finish, active=bool(finish))
         keyframes: list[str] = []

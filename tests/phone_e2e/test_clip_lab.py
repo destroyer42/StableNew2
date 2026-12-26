@@ -16,6 +16,7 @@ from tests.phone_e2e.harness import (
     decisions,
     hook,
     open_action,
+    open_more,
     pair,
     release_held,
     sha,
@@ -128,6 +129,7 @@ def test_the_clip_lab_makes_two_variants_with_no_confirmation(phone, gateway) ->
     phone.get_by_role("button", name="2.1 s", exact=True).click()
     expect(phone.get_by_text("2.1 s · 33 frames at 16 fps")).to_be_visible()
 
+    open_more(phone)
     phone.get_by_label("Show experimental", exact=True).check()
     expect(phone.get_by_label("Engine", exact=True).locator("option")).to_have_count(2)
     expect(phone.get_by_label(SENTENCE)).to_have_count(0)

@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_more, pair, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, engine
 from tests.phone_e2e.test_recipe_editor import clip, publish_editor
 from tests.phone_e2e.test_review_lanes_triage import long_press
@@ -317,6 +317,7 @@ def test_with_the_pc_away_the_batch_waits_in_the_outbox_and_the_waiting_list_nam
     )  # the PC never polls: the gateway has not seen it
     ids = select(phone, tiles, 2)
     open_sheet(phone, 2)
+    open_more(phone)
     phone.get_by_label("Seed", exact=True).select_option("number")
     phone.get_by_label("Seed number").fill("0")
     hook(phone, "flow.check").click()

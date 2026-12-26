@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, open_more, pair, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_helpers import (
     TAKES,
@@ -281,6 +281,7 @@ def test_an_older_pc_has_the_list_as_it_was(phone, gateway) -> None:
 def test_a_clip_sheet_saves_everything_it_holds(phone, gateway) -> None:
     publish_editor(gateway, [clip(9, "Other", "continue_clip")])
     make_sheet(phone, gateway)
+    open_more(phone)
     box(phone, "Negative prompt").fill("grainy")
     pick(phone, 1, "helper-a")
     phone.get_by_role("button", name="Save as recipe").click()

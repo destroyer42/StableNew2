@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, pair, png, sha, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, open_more, pair, png, sha, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine, latest
 from tests.phone_e2e.test_continue_clip import actions
@@ -109,6 +109,7 @@ def make_sheet(phone, gateway, *, helpers: bool = True, vary: bool = True) -> No
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
+    open_more(phone)
 
 
 def again_sheet(phone, gateway, info: dict[str, Any]) -> None:
@@ -458,6 +459,7 @@ def test_a_new_clip_starts_with_the_pcs_default_helpers_and_they_can_be_changed(
     publish_engines(gateway, default=True)
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
+    open_more(phone)
     expect(slot(phone, 1)).to_have_value("helper-a")
     expect(slot(phone, 2)).to_have_value("helper-b")
     expect(strength(phone, 1, "high")).to_have_value("0.9")
@@ -481,6 +483,7 @@ def test_a_new_clips_default_helpers_can_be_taken_off(phone, gateway) -> None:
     publish_engines(gateway, default=True)
     reviewing(phone, gateway)
     open_action(phone, "Make clip")
+    open_more(phone)
     pick(phone, 1, "helper-b")  # it moves up: a helper is used once
     expect(slot(phone, 2)).to_have_value("none")
     pick(phone, 2, "none")

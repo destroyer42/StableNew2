@@ -480,6 +480,14 @@ def open_action(phone: Any, name: str) -> None:
     hook(phone, "triage.tool-sheet").get_by_role("button", name=name, exact=True).click()
 
 
+def open_more(phone: Any) -> None:
+    """UXM-08: unfold "More settings" on Make a clip, which the phone then remembers."""
+
+    fold = hook(phone, "clips.more").locator("xpath=..")
+    if fold.get_attribute("open") is None:
+        hook(phone, "clips.more").click()
+
+
 def release_held(phone: Any) -> None:
     """What leaving the page does: the decision still held for Undo is sent now (``pagehide``)."""
 
