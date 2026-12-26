@@ -77,6 +77,7 @@ from src.gui_v2.controlnet_guidance import (
     target_notice,
     unit_choice_label,
 )
+from src.image_backends.lora_weight_range import FAMILY_Z_IMAGE
 from src.utils.picker_order import in_picker_order, picker_key
 
 _NUMERIC = {
@@ -1047,6 +1048,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _model_hint(self, modality: str, recommended: str | None) -> str:
         label = modality_label(modality)
+        if getattr(self._target, "family", "") == FAMILY_Z_IMAGE:
+            return "Z-Image uses its own lite pose guide; there is no model to choose."
         if not self._loaded:
             return "Refresh to list the installed ControlNet models and check them against this purpose."
         if self._listing.error:

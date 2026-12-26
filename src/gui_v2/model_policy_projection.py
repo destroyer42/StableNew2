@@ -25,7 +25,11 @@ from src.image_backends.model_policy import (
     resolve_model_policy,
 )
 from src.image_backends.model_policy_lora import assess_lora_selection
-from src.image_backends.openpose_capability import OpenPoseTarget, assess_openpose_target
+from src.image_backends.openpose_capability import (
+    OpenPoseTarget,
+    assess_openpose_target,
+    assess_zimage_pose_target,
+)
 
 _BACKEND_LABELS = {"forge_webui": "Forge WebUI", "a1111_webui": "A1111 WebUI"}
 
@@ -135,7 +139,8 @@ def project_model_controls(
         blocking=blocking,
         lora_annotations=annotations,
         lora_blocking=lora_blocking,
-        openpose=assess_openpose_target(policy, backend_id),
+        openpose=assess_zimage_pose_target(policy, backend_id)
+        or assess_openpose_target(policy, backend_id),
     )
 
 

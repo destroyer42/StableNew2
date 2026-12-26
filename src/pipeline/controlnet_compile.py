@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.assets.controlnet_identity import IDENTITY_MODALITIES
 from src.conditioning.controlnet import FrozenControlNet, FrozenUnit, parse_units
 from src.conditioning.pose_advisories import assess_geometry
-from src.image_backends.openpose_capability import assess_openpose_target
+from src.image_backends.comfy_zimage_pose import (
+    POSE_MODEL,
+    RATED_STRENGTH,
+    pose_unit_problems,
+)
+from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.openpose_capability import (
+    assess_openpose_target,
+    assess_zimage_pose_target,
+)
 from src.pipeline.openpose_compile import (
     OpenPoseCompileError,
     controlnet_sdxl_target,
@@ -101,6 +110,61 @@ class CompiledUnits:
     target: dict[str, Any]
 
 
+def _compile_zimage_pose(
+    build: Any, active: list[Any], target: Any, *, label: str, **kwargs: Any
+) -> CompiledUnits:
+    """One pose unit on Z-Image: its own pinned guide, on ComfyUI, the map frozen like every other."""
+
+    from src.pipeline.image_engine_choice import image_engine_allows_comfy
+
+    if len(active) != 1 or active[0].modality != "openpose":
+        raise OpenPoseCompileError(f"{label}: Z-Image takes exactly one Pose / Body Position unit.")
+    if kwargs["backend_id"] != COMFY_IMAGE_BACKEND_ID and not image_engine_allows_comfy():
+        raise OpenPoseCompileError(
+            f"{label}: the Z-Image pose guide runs on ComfyUI only; set the picture engine to Automatic or ComfyUI."
+        )
+    settings = active[0].settings
+    problems = pose_unit_problems(settings)
+    if problems:
+        raise OpenPoseCompileError(f"{label}: {'; '.join(problems)}.")
+    frozen = build.freeze_pose_map(
+        replace(settings, model=POSE_MODEL.filename), label=f"{label} ControlNet unit 1 (openpose)"
+    )
+    warnings = []
+    if settings.weight != RATED_STRENGTH:
+        warnings.append(
+            PolicyWarning(
+                code=CODE_CONTROLNET_GEOMETRY,
+                subject=f"z-image pose strength {settings.weight:g}",
+                title=f"The Z-Image pose guide was rated at strength {RATED_STRENGTH:g}, not {settings.weight:g}.",
+                why="It passed at 1.0 and failed at 0.65: the pose was followed less.",
+                fix="Set the unit's strength to 1.",
+                source_gate="zimage_pose_strength",
+            )
+        )
+    if settings.model and settings.model != POSE_MODEL.filename:
+        warnings.append(
+            PolicyWarning(
+                code=CODE_CONTROLNET_GEOMETRY,
+                subject=f"z-image pose model {settings.model}",
+                title=f"'{settings.model}' is not used: Z-Image has its own pose guide.",
+                why=f"The guide is {POSE_MODEL.filename}.",
+                fix="Nothing to do; the saved choice stays for other models.",
+                source_gate="zimage_pose_model",
+            )
+        )
+    return CompiledUnits(
+        frozen=FrozenControlNet((FrozenUnit("openpose", frozen),)),
+        target={
+            "family": target.family,
+            "family_source": target.evidence,
+            "backend_id": COMFY_IMAGE_BACKEND_ID,
+            "stage": "txt2img",
+            **({"policy_warnings": [item.as_dict() for item in warnings]} if warnings else {}),
+        },
+    )
+
+
 def compile_units(
     build: Any, raw: Any, *, stage_names: tuple[str, ...], **kwargs: Any
 ) -> CompiledUnits | None:
@@ -112,6 +176,11 @@ def compile_units(
         raise OpenPoseCompileError(
             f"{kwargs['label']}: ControlNet requires the base txt2img stage."
         )
+    zimage = assess_zimage_pose_target(
+        kwargs["policy_for"](kwargs["model_name"]), kwargs["backend_id"]
+    )
+    if zimage is not None:
+        return _compile_zimage_pose(build, active, zimage, **kwargs)
     # N1b: an unclassified checkpoint is a warning (shown at Preview, accepted on Queue); observed runs outrank the
     # registry; a positively identified other family and a non-Forge backend stay real blocks.
     sdxl = controlnet_sdxl_target(

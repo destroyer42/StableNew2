@@ -18,7 +18,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
+from src.image_backends.image_backend_types import (
+    COMFY_IMAGE_BACKEND_ID,
+    FORGE_IMAGE_BACKEND_ID,
+)
+from src.image_backends.lora_weight_range import FAMILY_Z_IMAGE
 from src.image_backends.model_policy import (
     EVIDENCE_CONFLICTING,
     FAMILY_SDXL,
@@ -59,6 +63,27 @@ class OpenPoseTarget:
     @property
     def blocked(self) -> bool:
         return self.status == STATUS_UNSUPPORTED
+
+
+def assess_zimage_pose_target(
+    policy: ModelPolicy, backend_id: str | None
+) -> OpenPoseTarget | None:
+    """Z-Image's own answer (its lite pose guide on ComfyUI), or ``None`` for every other family.
+
+    The job's engine is settled when it is compiled: "Automatic" or ComfyUI runs it, a fixed Forge refuses it.
+    """
+
+    if policy.family != FAMILY_Z_IMAGE:
+        return None
+    if str(backend_id or "") not in (FORGE_IMAGE_BACKEND_ID, COMFY_IMAGE_BACKEND_ID):
+        return None
+    return OpenPoseTarget(
+        STATUS_SUPPORTED,
+        REASON_SUPPORTED,
+        "Z-Image takes one pose unit, on ComfyUI (picture engine Automatic or ComfyUI).",
+        policy.family,
+        policy.evidence,
+    )
 
 
 def assess_openpose_target(
@@ -128,4 +153,5 @@ __all__ = [
     "STATUS_UNSUPPORTED",
     "STATUS_UNVERIFIED",
     "assess_openpose_target",
+    "assess_zimage_pose_target",
 ]

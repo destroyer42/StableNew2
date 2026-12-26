@@ -425,6 +425,10 @@ def validate_zimage_comfy_njr(njr: Any, stage_names: list[str] | None = None) ->
         raise ZImageComfyProfileError(f"{name} takes no embeddings")
     if str(getattr(njr, "negative_prompt", "") or "").strip():
         raise ZImageComfyProfileError(f"{name} takes no negative prompt")
+    from src.image_backends.comfy_zimage_pose import frozen_pose_unit  # imports this module
+
+    if frozen_pose_unit(getattr(njr, "config", None)) is not None and "txt2img" not in stages:
+        raise ZImageComfyProfileError(f"{name} uses a pose guide only when it makes a new picture")
     tags = zimage_comfy_loras(profile, str(getattr(njr, "positive_prompt", "") or ""))
     written = {(tag.name, tag.weight) for tag in tags}
     for tag in getattr(njr, "lora_tags", None) or ():

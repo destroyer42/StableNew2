@@ -46,7 +46,9 @@ from src.conditioning.openpose import (
     RESIZE_MODES,
     OpenPoseSelection,
 )
+from src.image_backends.comfy_zimage_pose import pose_unit_problems
 from src.image_backends.forge_controlnet_units import MODEL_MODALITIES, model_problem
+from src.image_backends.lora_weight_range import FAMILY_Z_IMAGE
 from src.image_backends.openpose_capability import (
     REASON_CONFLICT,
     STATUS_UNSUPPORTED,
@@ -433,7 +435,12 @@ def describe_readiness(
                 blockers.append(_missing_picture(shown(unit.settings.asset), is_face))
         model = unit.settings.model
         key = name_key(model)
-        if not model:
+        if getattr(target, "family", "") == FAMILY_Z_IMAGE:
+            # Z-Image has one pose guide of its own, so there is no model to choose.
+            if unit.modality != "openpose":
+                blockers.append("Z-Image takes a Pose / Body Position unit only")
+            blockers.extend(pose_unit_problems(unit.settings))
+        elif not model:
             blockers.append("choose a ControlNet model")
         elif resources_loaded and not library_error:
             if counts[key] == 0:

@@ -13,10 +13,12 @@ import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from src.image_backends import comfy_warm_reuse
+from src.conditioning.openpose_snapshot import FrozenOpenPose
+from src.image_backends import comfy_warm_reuse, comfy_zimage_pose
 from src.image_backends.comfy_image_readiness import evaluate_floors, listed_option
 from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
@@ -89,6 +91,13 @@ def zimage_comfy_picture(
     picture = inspect_input_picture(path, size if all(size) else None)
     resolve_zimage_comfy_plan(profile, width=picture.width, height=picture.height, seed=0)
     return picture
+
+
+def _graph_reference(graph: ZImageComfyGraph, pose: Any) -> dict[str, str]:
+    reference = graph.reference()
+    if pose is None:
+        return reference
+    return {**reference, "id": reference["id"] + comfy_zimage_pose.GRAPH_SUFFIX}
 
 
 class ZImageComfyLegMixin:
@@ -193,6 +202,19 @@ class ZImageComfyLegMixin:
                 names.append(spelling)
         return names, problems
 
+    def _upload_pose_map(self, client: Any, prepared: comfy_zimage_pose.PreparedPoseMap) -> str:
+        with tempfile.TemporaryDirectory(dir=self._temp_root) as folder:  # type: ignore[attr-defined]
+            path = Path(folder) / prepared.upload_name
+            path.write_bytes(prepared.data)
+            stored = (
+                client.upload_image(path, expected_sha256=sha256(prepared.data).hexdigest()) or {}
+            )
+        name = str(stored.get("name") or "").strip()
+        if not name:
+            raise ZImageComfyProfileError("ComfyUI did not accept the pose map")
+        subfolder = str(stored.get("subfolder") or "").strip().strip("/\\")
+        return f"{subfolder}/{name}" if subfolder else name
+
     def _execute_zimage_comfy(
         self, pipeline: Any, request: ImageExecutionRequest
     ) -> ImageExecutionResult | None:
@@ -220,6 +242,12 @@ class ZImageComfyLegMixin:
         # As on Forge, a picture-to-picture stage has no variation seed.
         variation = {} if picture else seed_variation_of(request, getattr(self, "_rng", None))
         loras = self._zimage_comfy_lora_files(profile, str(request.prompt or ""))
+        # The pose guide is a text-to-image thing; a later stage of the same job works on its picture.
+        pose = (
+            comfy_zimage_pose.frozen_pose_unit(request.execution_config)
+            if picture is None
+            else None
+        )
         graph = (
             graph_for_zimage_comfy_profile(profile, len(loras))
             if picture is None
@@ -238,6 +266,9 @@ class ZImageComfyLegMixin:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} is not installed: {installation.summary}"
             )
+        if pose is not None and self._installation is None:  # type: ignore[attr-defined]
+            with timings.part("installation"):
+                comfy_zimage_pose.require_pose_file()
         warm_key = (self.backend_id, profile.profile_id)  # type: ignore[attr-defined]
         with timings.part("lease"):
             claim, transition = self._claim_and_prepare(warm_key)  # type: ignore[attr-defined]
@@ -250,6 +281,14 @@ class ZImageComfyLegMixin:
             **({"loras": loras} if loras else {}),
             **variation,
         }
+        if pose is not None:
+            evidence["pose"] = {
+                **pose.evidence(),
+                "model": comfy_zimage_pose.POSE_MODEL.filename,
+                "model_sha256": comfy_zimage_pose.POSE_MODEL.sha256,
+                "strength": pose.weight,
+                "resize_mode": pose.resize_mode,
+            }
         if picture is not None:
             strength = zimage_comfy_strength(profile, stage_settings(request.stage_config))
             evidence["img2img"] = {
@@ -267,6 +306,7 @@ class ZImageComfyLegMixin:
                 evidence,
                 timings,
                 picture=picture,
+                pose=pose,
                 warm_runtime=claim.warm,
             )
         except BaseException as exc:
@@ -286,6 +326,7 @@ class ZImageComfyLegMixin:
         timings: JobTimings,
         *,
         picture: InputPicture | None = None,
+        pose: FrozenOpenPose | None = None,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.image_backends.comfy_image_backend import ComfyImageUnavailable, _safe_component
@@ -307,6 +348,8 @@ class ZImageComfyLegMixin:
         files = evidence.get("loras", ())
         names, missing = self._zimage_comfy_listed(info, files)
         problems += missing
+        if pose is not None:
+            problems += comfy_zimage_pose.pose_probe(info)
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
@@ -336,10 +379,26 @@ class ZImageComfyLegMixin:
             prompt_graph = build_zimage_rework_graph(
                 profile, start_step=evidence["img2img"]["start_step"], picture=stored, **slots
             )
+        if pose is not None:
+            with timings.part("upload"):
+                prepared = comfy_zimage_pose.prepare_pose_map(pose, plan.width, plan.height)
+                stored_map = self._upload_pose_map(client, prepared)
+            prompt_graph = comfy_zimage_pose.with_pose(
+                prompt_graph,
+                picture=stored_map,
+                model_name=comfy_zimage_pose.POSE_MODEL.filename,
+                strength=pose.weight,
+            )
         prompt_graph = with_seed_variation(prompt_graph, evidence)
         with timings.part("generate"):
             returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
-                pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
+                pipeline,
+                request,
+                client,
+                profile,
+                prompt_graph,
+                _graph_reference(graph, pose),
+                job_part,
             )
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))  # type: ignore[attr-defined]
         try:
@@ -408,7 +467,7 @@ class ZImageComfyLegMixin:
             "requested_seed": plan.requested_seed if plan.requested_seed is not None else -1,
             "all_seeds": [plan.seed],
             "comfy_zimage": {
-                "graph": graph.reference(),
+                "graph": _graph_reference(graph, evidence.get("pose")),
                 "qualification_status": profile.qualification_status,
                 "shift": profile.shift,
                 **recipe,
@@ -443,7 +502,7 @@ class ZImageComfyLegMixin:
                 "backend_id": self.backend_id,  # type: ignore[attr-defined]
                 "executor": "comfy_image_backend",
                 "model_profile": profile.reference(),
-                "graph": graph.reference(),
+                "graph": _graph_reference(graph, evidence.get("pose")),
                 "prompt_id": evidence.get("prompt_id"),
             },
         )
