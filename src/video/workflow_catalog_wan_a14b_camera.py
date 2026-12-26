@@ -5,7 +5,11 @@ The approved 1.0.0 graph plus the stock ``ModelPatchLoader`` and one ``WanUni3CC
 truck left of the mirrored picture with the finished frames mirrored back.  Ratings of 24 and 25 December 2026 (two
 pictures, the research harness): dolly in, truck left and dolly out followed the request with the same person.
 
-NOT QUALIFIED: the app path (this graph, the speed control, truck right, readable words) has not been run on a GPU.  Its
+The 25 December trial also ran truck right by mirroring (6 of 6 clips went right, 3 pictures, 2 seeds) and speed 2 (dolly
+works; sideways covers 66% and 91% of the distance left, 75% and 74% right, 2 pictures, 1 seed each).  Speeds between 1 and 2, dolly in below 1x and words in
+the picture were not tried.
+
+NOT QUALIFIED: the app path (this graph) has not been run on a GPU.  Its
 own workflow id, so the picker lists it beside the approved engine; never recommended, per-job opt-in, no default
 changes and every earlier workflow stays byte-identical.
 """
@@ -48,7 +52,10 @@ _DISTANCE_HELP = (
     "Most: dolly in 1 (it can already cut the top of the head), dolly out 2.5, truck 0.65 (more pushes a close-up "
     "person out of the frame). Measured on two pictures."
 )
-_SPEED_HELP = "1 moves over the whole clip. 2 gets there in half the clip and then holds. Above 1 has not been tried."
+_SPEED_HELP = (
+    "1 moves over the whole clip. 2 gets there in half the clip and then holds; a sideways move then covers less "
+    "of the distance. Between 1 and 2 has not been tried."
+)
 
 
 def _controls() -> list[dict[str, Any]]:
