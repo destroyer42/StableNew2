@@ -43,6 +43,10 @@ GENERATOR = "evidence-autopilot/1"
 PLAN_CONTRACT = "qualification_proposal_plan/1"
 #: Blocks every checkpoint alike, so the catalog window says it once, above its table.
 SUBSEED_BLOCK_REASON = "Qualification needs a fixed common seed cohort without subseed variation."
+FIXED_LORA_BLOCK_REASON = (
+    "The Learning baseline has a LoRA switched on; remove it to plan this test."
+)
+LORA_BLOCK_REASON = "Adapters require their existing exact-compatibility controlled mode."
 VARIABLES = (
     ("cfg_scale", "cfg_scale"),
     ("steps", "steps"),
@@ -262,9 +266,7 @@ def _fixed_proposals(
         problems.append("This model's file is not in the current model list, so a test cannot run.")
     raw = context.baseline.get("txt2img") or {}
     if raw.get("loras") or raw.get("lora_strengths"):
-        problems.append(
-            "The Learning baseline has a LoRA switched on; remove it to plan this test."
-        )
+        problems.append(FIXED_LORA_BLOCK_REASON)
     if raw.get("subseed_strength"):
         problems.append(SUBSEED_BLOCK_REASON)
     proposals = []
@@ -467,9 +469,7 @@ class EvidenceProposalPlanner:
                     reasons.append(SUBSEED_BLOCK_REASON)
                 raw = context.baseline.get("txt2img") or {}
                 if raw.get("loras") or raw.get("lora_strengths"):
-                    reasons.append(
-                        "Adapters require their existing exact-compatibility controlled mode."
-                    )
+                    reasons.append(LORA_BLOCK_REASON)
                 if reasons:
                     doc["status"] = "blocked"
                     doc["blocked_reasons"] = list(

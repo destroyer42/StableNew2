@@ -31,6 +31,10 @@ REQUIRED_EVIDENCE = (
     "saved raw ratings with variability and exclusions",
 )
 
+ADAPTER_BLOCK_REASON = (
+    "Adapter recipe needs exact compatibility validation in its existing controlled mode."
+)
+
 
 @dataclass(frozen=True)
 class EvidenceGap:
@@ -260,9 +264,7 @@ def propose(
         or "<lora:" in prompt.lower()
         or "<lyco:" in prompt.lower()
     ):
-        reasons.append(
-            "Adapter recipe needs exact compatibility validation in its existing controlled mode."
-        )
+        reasons.append(ADAPTER_BLOCK_REASON)
     if section.get("model") != target.identity.display_name:
         reasons.append("Selected baseline checkpoint differs from the verified census identity.")
     config.setdefault("txt2img", {})["seed"] = seed

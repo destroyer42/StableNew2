@@ -23,7 +23,7 @@
     "src/gui/sidebar_panel_v2.py": 1659,
     "src/gui/views/experiment_design_panel.py": 2755,
     "src/gui/views/learning_tab_frame_v2.py": 2696,
-    "src/gui/views/model_evidence_window.py": 1920,
+    "src/gui/views/model_evidence_window.py": 1918,
     "src/gui/views/prompt_tab_frame_v2.py": 2560,
     "src/gui/views/recipes_tab_v2.py": 1627,
     "src/gui/views/review_tab_frame_v2.py": 3935,

@@ -61,9 +61,10 @@ from src.gui.views.model_evidence_rows import (
     CHECKPOINT_ROOT_LABEL,
     RowAssessment,
     assess_row,
+    clash_for,
     compare_with_history,
-    disagreeing_families,
     display_name,
+    shared_block,
 )
 from src.gui.views.model_page_host import ModelPageHost
 from src.gui.views.model_page_panel import ModelPagePanel
@@ -110,10 +111,6 @@ logger = logging.getLogger(__name__)
 #: persisted as it completes, so cancelling keeps the work done; these limits only stop a runaway pass.
 VERIFY_BUDGET = CensusBudget(max_assets=4096, max_hash_bytes=16 * 1024**4, max_seconds=24 * 3600.0)
 SCOPE_SELECTION, SCOPE_LIBRARY = "selection", "library"
-SHARED_BLOCK_TEXT = (
-    "Every experiment is blocked by one Learning setting: the variation seed strength is not 0, so the seed "
-    "cohort is not fixed. The rows below show only their own reasons."
-)
 
 
 class ModelEvidenceWindow(tk.Toplevel):
@@ -217,9 +214,8 @@ class ModelEvidenceWindow(tk.Toplevel):
             command=self._clear_shared_block,
         )
         self.clear_block_button.pack(side="right")
-        ttk.Label(self.shared_block, text=SHARED_BLOCK_TEXT, wraplength=900).pack(
-            side="left", fill="x"
-        )
+        self.shared_label = ttk.Label(self.shared_block, wraplength=900)
+        self.shared_label.pack(side="left", fill="x")
         self._search = search = ttk.Frame(self, padding=(6, 0))
         search.pack(fill="x")
         ttk.Label(search, text="Search").pack(side="left")
@@ -448,8 +444,13 @@ class ModelEvidenceWindow(tk.Toplevel):
     def _show_shared_block(
         self, planning: tuple[Mapping[str, Any], Mapping[str, Any]] | None
     ) -> None:
-        txt2img = (planning[0].get("txt2img") or {}) if planning else {}
-        if txt2img.get("subseed_strength", 0):
+        text, clearable = shared_block(planning)
+        self.shared_label.configure(text=text)
+        if clearable:
+            self.clear_block_button.pack(side="right", before=self.shared_label)
+        else:
+            self.clear_block_button.pack_forget()
+        if text:
             self.shared_block.pack(fill="x", before=self._search)
         else:
             self.shared_block.pack_forget()
@@ -549,10 +550,8 @@ class ModelEvidenceWindow(tk.Toplevel):
 
     def _assessed(self, assessed: dict[str, RowAssessment]) -> None:
         self._assessments = assessed
-        self._render_assets()
         self._update_summary_status()
-        if self._details_mode == "summary":
-            self._render_details()
+        self._redraw()
 
     def _history_ready(self, history: Any) -> None:
         if isinstance(history, Exception):
@@ -565,8 +564,11 @@ class ModelEvidenceWindow(tk.Toplevel):
             runs = sum(summary.total for summary in history.values())
             self._history_note = f"Past runs: {runs} jobs across {len(history)} checkpoint names."
         self._history_state = "ready"
-        self._render_assets()
         self._update_summary_status()
+        self._redraw()
+
+    def _redraw(self) -> None:
+        self._render_assets()
         if self._details_mode == "summary":
             self._render_details()
 
@@ -632,14 +634,17 @@ class ModelEvidenceWindow(tk.Toplevel):
             )
             return (identity, row.get("family", "unknown"), runs, last, "…", warning + "Assessing…")
         ready = "" if assessment.ready is None else str(assessment.ready)
+        evidence = self.page_host.evidence_for(row)
         verdict = self._verdicts.get(str(row.get("sha256") or ""))
         next_step = assessment.next_step
         family = assessment.family
+        if evidence and assessment.probe_advice:
+            next_step = f"Not qualified, but you already have {evidence}."
         if verdict is not None:
             next_step = f"Your verdict: {verdict.describe()[0]}. " + (
                 "" if assessment.ready else next_step
             )
-            clash = self._clash(row, assessment, verdict)
+            clash = clash_for(row, assessment, verdict)
             if clash:
                 family = f"{clash[0]}, verdict {clash[1]} (disagree)"
                 next_step = f"Header and verdict disagree: {clash[0]} or {clash[1]}. " + next_step
@@ -651,15 +656,6 @@ class ModelEvidenceWindow(tk.Toplevel):
             ready,
             warning + next_step,
         )
-
-    @staticmethod
-    def _clash(
-        row: Mapping[str, Any], assessment: RowAssessment | None, verdict: ProbeVerdict | None
-    ) -> tuple[str, str] | None:
-        header = str(row.get("family") or "unknown")
-        if header == "unknown" and assessment is not None:
-            header = assessment.family
-        return disagreeing_families(header, verdict)
 
     def _render_assets(self) -> None:
         selected_row = self._selected()
@@ -743,6 +739,8 @@ class ModelEvidenceWindow(tk.Toplevel):
                     "WHAT YOU CAN TEST ON THIS MODEL (from its policy and your Learning baseline; nothing is run)"
                 )
                 lines.extend("  " + line for line in assessment.can_test)
+        if evidence := self.page_host.evidence_for(row):
+            lines.extend(("", f"ALREADY RECORDED for this file: {evidence}."))
         lines.append("")
         lines.append("PAST RUNS (observational; never used as a recommendation)")
         history = self._history_for(row)
@@ -775,7 +773,7 @@ class ModelEvidenceWindow(tk.Toplevel):
             lines.append("")
             lines.append("YOUR PROBE VERDICT (advisory; changes nothing until you classify)")
             lines.extend("  " + line for line in verdict.describe())
-            clash = self._clash(row, assessment, verdict)
+            clash = clash_for(row, assessment, verdict)
             if clash:
                 lines.append(
                     f"  They disagree: the file header says {clash[0]}, your verdict says {clash[1]}."

@@ -9,11 +9,11 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from src.gui.views.model_evidence_rows import display_name
+from src.gui.views.model_evidence_rows import display_name, recorded_evidence
 from src.gui.views.model_page_panel import ModelPagePanel
 from src.gui_v2.model_page_view import (
     NEXT_PENDING,
@@ -88,6 +88,7 @@ class ModelPageHost:
             if isinstance(result, ModelFactsReport):
                 self.facts, self.note = result, missing
                 self.panel.draw_gaps(record_gaps(result))
+                self.window._redraw()
             else:
                 self.note = f"The facts could not be read ({type(result).__name__})."
             self.render()
@@ -105,6 +106,12 @@ class ModelPageHost:
         get_thread_registry().spawn(
             target=run, name="model-evidence-facts", purpose="read-only facts for the model page"
         )
+
+    def evidence_for(self, row: Mapping[str, Any]) -> str:
+        if self.facts is None:
+            return ""
+        name, digest = Path(row["relative"]).name, str(row.get("sha256") or "")
+        return recorded_evidence(select_record(self.facts, name, digest)[0])
 
     def render(self) -> None:
         row = self.window._selected()
