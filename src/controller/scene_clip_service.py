@@ -17,6 +17,7 @@ that is why the still carries a request and not a finished clip job, and why no 
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -43,6 +44,8 @@ MADE_SETTING: Final = "scene_clip_made"
 #: A clip that could not be queued is tried once more at the next start (a closing app refuses it too), then dropped.
 MAX_TRIES: Final = 2
 MADE_KEPT: Final = 500
+#: What reading or writing the job repository can raise (its own errors are ``RuntimeError``).
+_REPOSITORY_ERRORS: Final = (sqlite3.Error, OSError, RuntimeError, TypeError, ValueError)
 
 #: The words of the composed stills the owner rated, for any person.
 SCENE_INSTRUCTION: Final = (
@@ -210,8 +213,11 @@ class _ClipNotes:
                     self._memory[key] = value
                 else:
                     self._repository.set_setting(key, value)
-        except Exception:  # the clip matters more than the note about it
+        except _REPOSITORY_ERRORS:  # the clip matters more than the note about it
             log.warning("A setting still's clip note was not saved", exc_info=True)
+
+    def job(self, job_id: str) -> Any:
+        return None if self._repository is None else self._repository.get_job_model(job_id)
 
     def owed(self) -> list[str]:
         return list(self._read(OWED_SETTING, {}))
@@ -265,8 +271,7 @@ def attach_scene_clips(
     register = getattr(job_service, "register_completion_handler", None)
     if not callable(register):
         return
-    repository = getattr(job_service, "history_store", None)
-    notes = _ClipNotes(repository)
+    notes = _ClipNotes(getattr(job_service, "history_store", None))
     started: set[str] = set()
 
     def make(job: Any, request: Mapping[str, Any], still: Path) -> None:
@@ -322,7 +327,7 @@ def attach_scene_clips(
     def resume(job_ids: list[str]) -> None:
         for job_id in job_ids:
             try:
-                job = repository.get_job_model(job_id)
+                job = notes.job(job_id)
                 if job is None or scene_request_of(job) is None:
                     notes.drop(job_id)
                     continue
@@ -330,7 +335,7 @@ def attach_scene_clips(
                     "A clip was still waiting for its picture in the setting when StableNew closed."
                 )
                 finished(job, {"status": job.status})
-            except Exception:  # one unreadable job must not keep the others waiting
+            except _REPOSITORY_ERRORS:  # one unreadable job must not keep the others waiting
                 log.exception("A waiting setting still could not be read")
 
     register(finished)
