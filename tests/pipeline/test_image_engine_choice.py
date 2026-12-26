@@ -20,6 +20,7 @@ from src.assets.compatibility import (
 from src.controller.recipe_extras_service import preview_failed
 from src.gui_v2.history_compare_model import recipe_differences
 from src.image_backends import comfy_klein_graphs, model_policy
+from src.image_backends.comfy_klein_profile import KleinComfyProfileError
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.image_backends.operation_compatibility import (
@@ -518,7 +519,6 @@ def test_comfyui_fixed_translates_a_klein_prompt_pack_job(
         ({"model": "flux-2-klein-9b-fp8.safetensors"}, "no ComfyUI version"),
         ({"model": "flux-2-klein-4b-fp8-mine.safetensors"}, "no ComfyUI version"),
         ({"model": KLEIN, "width": 650, "height": 650}, "size 650x650 is not supported"),
-        ({"model": KLEIN, "prompt": "a cat <lora:detail:0.8>"}, "LoRA"),
     ],
 )
 def test_comfyui_fixed_refuses_what_it_cannot_run_and_says_why(
@@ -527,6 +527,11 @@ def test_comfyui_fixed_refuses_what_it_cannot_run_and_says_why(
     with pytest.raises(OperationNotSupportedError, match=words) as refused:
         pc_run(**changed)
     assert "Forge or Automatic. Nothing was queued" in str(refused.value)
+
+
+def test_comfyui_fixed_refuses_a_klein_lora_that_is_not_proven_to_fit(comfy_fixed: dict) -> None:
+    with pytest.raises(KleinComfyProfileError, match="LoRA 'detail' is not verified"):
+        pc_run(model=KLEIN, prompt="a cat <lora:detail:0.8>")
 
 
 def test_comfyui_fixed_refuses_missing_klein_files(

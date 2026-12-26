@@ -23,7 +23,7 @@ Version 4 (COMFY-KLEIN-EDIT part 2) is version 3 plus the edit of one picture, w
 
 Versions 5 and 6 (KLEIN-COMFY-SIZES) are versions 2 and 4 with any size FLUX.2 takes (``KLEIN_SIZE_RANGE``, which cites the
 maker) instead of only the two qualified ones. They send the same graphs, so they keep those graph versions. A model
-selection freezes version 5 and an explicit edit version 6; versions 1 to 4 keep their two sizes.
+selection froze version 5 until version 8, and an explicit edit freezes version 6; versions 1 to 4 keep their two sizes.
 
 Version 7 (KLEIN-FACE-PASS) is version 5 plus the app's face and hand pass on ComfyUI (``comfy_klein_face_pass``) and one
 LoRA, with or without a negative prompt. Only the pass's own switch reaches it (``klein_face_pass``), until its pictures have
@@ -31,7 +31,9 @@ been compared.
 
 Version 8 (KLEIN-COMFY-NEG-LORA) is version 5 plus one LoRA, with or without a negative prompt, and no face pass. Each case
 sends the graph an earlier version sends for it: 1.0.0 with neither, 1.1.0 with a negative, 1.2.0 with a LoRA and version
-7's 1.4.0 with both. Only a new job with both, on a hand-picked ComfyUI, freezes it (``src.pipeline.comfy_lora_negative``).
+7's 1.4.0 with both. A model selection freezes it since KLEIN-V8-PROOF: 19 pictures on the GPU were the same as those
+versions' pictures. A saved setting that names version 5 keeps it, unless its new job has both a LoRA and negative words
+(``src.pipeline.comfy_lora_negative``).
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -230,7 +232,7 @@ KLEIN_COMFY_PROFILE_V8 = replace(
     KLEIN_COMFY_PROFILE_V5,
     version=8,
     graph_version=KLEIN_COMFY_PROFILE_V7.graph_version,
-    qualification_status="lora_with_negative_not_yet_run",
+    qualification_status="same_picture_comparison_passed",
     max_loras=KLEIN_PROFILE_V2.max_loras,
 )
 KLEIN_COMFY_LORA_NEGATIVE_PROFILE = KLEIN_COMFY_PROFILE_V8
@@ -249,8 +251,9 @@ KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
     KLEIN_COMFY_PROFILE_V7,
     KLEIN_COMFY_PROFILE_V8,
 )
-#: What selecting the model freezes. Not the newest: V3, V4 and V6 to V8 need their own reference until their checks pass.
-LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V5
+#: What selecting the model freezes: V8, whose pictures equal V5's without a LoRA and V3's with one (19 pictures, 26
+#: December 2026). V3, V4, V6 and V7 still need their own reference.
+LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V8
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
 }
