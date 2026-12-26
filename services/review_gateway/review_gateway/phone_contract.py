@@ -118,6 +118,7 @@ SECTION_NAME = re.compile(
     r"|clip_rated"
     r"|face_match"
     r"|face_models"
+    r"|follow_setting"
     r"|lora_labels"
     r"|model_pages"
     r"|model_pages/[0-9]{1,2}"
@@ -237,10 +238,12 @@ FEATURES = (
     "clip_ltx_lora",
     "clip_end_picture",
     "clip_times",
+    "control_use",
     "device_grants",
     "device_grant_queue",
     "face_match",
     "face_models",
+    "follow_setting",
     "start_picture",
     "clip_again_engine",
     "lane_item_note",

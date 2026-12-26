@@ -33,6 +33,8 @@ from .timing_routes import sync_timing_routes
 from .timing_store import TimingStore
 from .upload_routes import sync_upload_routes
 from .upload_store import UploadStore
+from .use_routes import sync_use_routes
+from .use_store import UseStore
 from .wakeups import OUTBOX_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
@@ -126,6 +128,8 @@ PAGE_LIMIT = 500
 #: ``queue_two_slots`` (FARM-2B-3): that section's ``two_slots`` (the setting for one job on each computer) and
 #: ``queue_op`` ``two_slots_on`` and ``two_slots_off`` (no target).
 #: ``queue_pause_note``: that section's ``pause_note`` (who paused the queue and since when).
+#: ``follow_setting`` (COMPOSE-SCENE-FORM): the ``follow_setting`` section (whether ``follow_motion`` takes a setting
+#: picture, ``setting_library_id`` and ``setting_sha256``).
 #: ``worker_choice`` (FARM-PHONE-WORKER-CHOICE): the ``worker_choice`` section, ``run_pack``'s ``worker`` (this PC or the
 #: Mac) and its ``result.run_pack.worker``.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
@@ -166,6 +170,7 @@ PAGE_LIMIT = 500
 #: ``rating_history`` (TO-RATE-HISTORY): ``/sync/v1/rating-history``, the PC's list of every set it ever sent.
 #: ``push_switch`` (PHONE-NOTIFY): ``/sync/v1/push``, how many phones get notifications and the switch for all of them.
 #: ``setting_sources`` (UXM-05): an ``action_summary``'s ``settings_sources`` (what decided each setting of the run).
+#: ``control_use`` (CONTROL-USE-COUNT): ``/sync/v1/control-use``, the phones' control counts for the PC.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -209,6 +214,7 @@ def build_sync_app(
     uploads: UploadStore | None = None,
     pushes: PushStore | None = None,
     push_key: VapidKey | None = None,
+    uses: UseStore | None = None,
 ) -> Starlette:
     async def payload(request: Request, name: str) -> dict:
         body = await read_json(request)
@@ -394,6 +400,7 @@ def build_sync_app(
             *(sync_push_routes(pushes, push_key, store, payload) if pushes and push_key else []),
             *sync_rating_routes(ratings),
             *sync_timing_routes(timings),
+            *(sync_use_routes(uses, payload) if uses is not None else []),
             *(sync_motion_routes(motions) if motions is not None else []),
             *(sync_upload_routes(uploads) if uploads is not None else []),
             Route("/sync/v1/withdrawals", withdrawals, methods=["POST"]),

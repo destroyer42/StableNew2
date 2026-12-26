@@ -291,6 +291,59 @@ def test_any_part_of_the_app_can_make_the_job_with_one_call(tmp_path: Path) -> N
     assert not big.jobs and big.blocked[0].error.startswith("The picture to edit is 3000x3000;")
 
 
+def with_setting(tmp_path: Path) -> tuple[Path, Path, Any]:
+    person, place = (
+        picture(tmp_path / "person.png"),
+        picture(tmp_path / "place.png", (900, 500), "green"),
+    )
+    [job] = build(
+        tmp_path, item(person, **{QWEN_EDIT_METADATA_KEY: {"setting_picture": str(place)}})
+    )
+    return person, place, job
+
+
+def test_a_setting_is_the_first_picture_and_the_person_the_second(tmp_path: Path) -> None:
+    """The order of the rated composed stills; the job's source and size stay the person picture's."""
+
+    person, place, job = with_setting(tmp_path)
+    assert [Path(p) for p in job.input_image_paths] == [person]
+    frozen = qwen.edit_setting_from_njr(job)
+    assert frozen is not None and frozen.sha256 == sha(place)
+
+    client = EditClient()
+    run(tmp_path, job, client)
+    graph = client.payloads[0]["prompt"]
+    shown = {
+        key: hashlib.sha256(client.uploads[node["inputs"]["image"]]).hexdigest()
+        for key, node in graph.items()
+        if node["class_type"] == "LoadImage"
+    }
+    encode = next(
+        n["inputs"]
+        for n in graph.values()
+        if n["inputs"].get("image2") and n["inputs"].get("prompt")
+    )
+    names = [encode[slot][0] for slot in ("image1", "image2")]
+    seen = []
+    for name in names:  # through the scaling nodes back to the file
+        while graph[name]["class_type"] != "LoadImage":
+            name = graph[name]["inputs"]["image"][0]
+        seen.append(shown[name])
+    assert seen == [sha(place), sha(person)]
+
+
+def test_a_setting_that_changed_or_is_missing_is_refused(tmp_path: Path) -> None:
+    _person, place, job = with_setting(tmp_path)
+    picture(place, color="blue")
+    with pytest.raises(QwenEditProfileError, match="setting picture changed"):
+        require_image_admission(job)
+    controller = SimpleNamespace(extract_reprocess_baseline=lambda _path: {"model": "sdxl"})
+    gone = prepare_qwen_edit(
+        controller, picture(tmp_path / "p.png"), INSTRUCTION, setting=tmp_path / "gone.png"
+    )
+    assert not gone.jobs and "setting picture was not found" in gone.blocked[0].error
+
+
 # -- the run -------------------------------------------------------------------------------------------------------
 
 

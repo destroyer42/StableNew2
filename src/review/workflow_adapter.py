@@ -400,13 +400,18 @@ class ReviewWorkflowAdapter:
     def with_qwen_edit_request(
         source_metadata_by_image: dict[str, dict[str, Any]] | None,
         targets: list[Path],
+        *,
+        setting: Path | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Mark each target as an explicit Qwen edit of one picture (never inferred)."""
+        """Mark each target as an explicit Qwen edit of one picture (never inferred), in the place ``setting`` shows."""
 
         marked: dict[str, dict[str, Any]] = {}
         for target in targets:
             existing = (source_metadata_by_image or {}).get(str(target)) or {}
-            marked[str(target)] = {**existing, QWEN_EDIT_METADATA_KEY: True}
+            marked[str(target)] = {
+                **existing,
+                QWEN_EDIT_METADATA_KEY: {"setting_picture": str(setting)} if setting else True,
+            }
         return marked
 
     @staticmethod

@@ -851,6 +851,8 @@ class ConfigManager:
             "model_dir": str(Path("models")),
             # USER-DATA-BACKUP: a folder outside this PC for the newest daily copy; empty is off.
             "user_data_off_pc_dir": "",
+            # OUTPUT-COPY-RESTORE: kept pictures and clips go there too, only once the owner switches it on.
+            "kept_output_off_pc_enabled": False,
             "prompt_optimizer": dict(DEFAULT_PROMPT_OPTIMIZER_SETTINGS),
         }
 

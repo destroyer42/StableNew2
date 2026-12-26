@@ -6,6 +6,7 @@ import { bus } from "../../core/bus.js";
 import { PICKERS, REWORK, WORDS, actionLabel, settingsFor, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
+import { draftId, dropDraft, keepText } from "../../core/drafts.js";
 import { OFFER_AFTER_MS, laterButton, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
@@ -98,6 +99,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     ? el("input", { maxlength: "200", placeholder: words.placeholder, "aria-label": label, autocomplete: "off" })
     : null;
   if (input) input.value = extra.text || "";
+  const typed = input ? keepText(draftId(item, action), { words: input }) : null;
   const error = el("p", { class: "error", role: "alert" });
   const warnings = el("div", {});
   // PHONE-REWORK-KNOBS: what a rework may adjust, from the settings section or the catalog (nothing from an older PC).
@@ -134,6 +136,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     queue.disabled = true;
     const settings = adjust ? adjust.read() : {};
     if (adjust) remember(action, settings);
+    dropDraft(draftId(item, action));
     add(item, action, { choice, text, settings, recipe: adjust ? adjust.recipe() : null });
   }
   const asOf = known.models_as_of
@@ -153,6 +156,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     picker ? el("p", { class: "muted", text: PICKERS[action] }) : null,
     action === "another_model" ? savedListNote() : null,
     words ? el("p", { class: "muted", text: words.hint }) : null,
+    typed?.line,
     action === "more_like_this" ? el("p", { class: "muted", text: "4 new pictures, each with a new seed." }) : null,
     picker && !choices.length ? el("p", { text: "The PC has not listed any checkpoints yet." }) : null,
     picker ? el("div", { class: "choices", role: "group", "aria-label": "Options" }, buttons.map(([button]) => button)) : null,

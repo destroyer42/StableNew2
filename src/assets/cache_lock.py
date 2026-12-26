@@ -17,9 +17,8 @@ def registry_cache_lock(
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + 1200
     with path.with_suffix(path.suffix + ".lock").open("a+b") as stream:
-        if stream.tell() == 0:
-            stream.write(b"\0")
-            stream.flush()
+        # Nothing is written: byte 0 can be locked in an empty file, and a write to a byte another writer has
+        # locked fails on Windows.
         while True:
             if cancelled and cancelled():
                 raise InterruptedError("Checkpoint evidence refresh cancelled")

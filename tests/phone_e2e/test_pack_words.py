@@ -149,7 +149,7 @@ def test_own_words_are_read_and_saved_for_the_chosen_model(phone, gateway) -> No
     )
     expect(phone.locator("#sheet")).to_contain_text("Saved in the pack")
     expect(phone.locator(".pack-row").nth(1)).to_contain_text("An oak at noon.")
-    assert phone.evaluate("localStorage.getItem('rg.pack-words')") == "[]"
+    assert phone.evaluate("localStorage.getItem('rg.section.pack-words')") == "[]"
 
 
 def test_a_run_sends_only_what_differs_from_the_models_own_words(phone, gateway) -> None:

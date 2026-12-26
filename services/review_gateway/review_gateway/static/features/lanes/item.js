@@ -8,6 +8,7 @@
 import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
+import { batchId } from "../../core/drafts.js";
 import { chooseLane, defaultLane, holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { choiceNodes, decisionSheet, laneChips, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
 import { clipPreload, mediaUrl, soundButtonFor } from "../../core/media.js";
@@ -74,6 +75,7 @@ export function deleteSheet(media, items, deleted, { title = "", warn = true } =
   decisionSheet({
     verdict: "delete",
     media,
+    draft: batchId("why", items),
     count: items.length,
     max: 500,
     warnings,

@@ -74,10 +74,12 @@ CLIP_RATED: Final = "clip_rated"
 CLIP_LTX_LORA: Final = "clip_ltx_lora"
 CLIP_END_PICTURE: Final = "clip_end_picture"
 CLIP_TIMES: Final = "clip_times"
+CONTROL_USE: Final = "control_use"
 DEVICE_GRANTS: Final = "device_grants"
 DEVICE_GRANT_QUEUE: Final = "device_grant_queue"
 FACE_MATCH: Final = "face_match"
 FACE_MODELS: Final = "face_models"
+FOLLOW_SETTING: Final = "follow_setting"
 START_PICTURE: Final = "start_picture"
 CLIP_AGAIN_ENGINE: Final = "clip_again_engine"
 LANE_ITEM_NOTE: Final = "lane_item_note"
@@ -184,10 +186,12 @@ ALL_FLAGS: Final = frozenset(
         CLIP_LTX_LORA,
         CLIP_END_PICTURE,
         CLIP_TIMES,
+        CONTROL_USE,
         DEVICE_GRANTS,
         DEVICE_GRANT_QUEUE,
         FACE_MATCH,
         FACE_MODELS,
+        FOLLOW_SETTING,
         START_PICTURE,
         CLIP_AGAIN_ENGINE,
         LANE_ITEM_NOTE,

@@ -857,6 +857,7 @@ def main() -> None:
 
     # AUDIT-02: the job database is checked once the window is up, then backed up while no job is running.
     from src.app.job_database_care import schedule_job_database_care
+    from src.app.kept_output_copy import kept_records_path
 
     # USER-DATA-BACKUP: the user data is copied in the same pass.
     from src.app.user_data_backup import default_sources, off_pc_folder
@@ -870,12 +871,18 @@ def main() -> None:
         off_pc=off_pc_folder,
         library_root=load_library_root,
         output_dir=lambda: app_controller.output_dir or "output",
+        kept_records=kept_records_path,
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
     from src.app.runtime_stack import start_batch_inbox
 
     start_batch_inbox(app_controller)
+
+    # NIGHTLY-REAL-RUN: six small real jobs on an empty queue, once a night and once per app version.
+    from src.app.nightly_check.compose import start_nightly_check
+
+    start_nightly_check(app_controller)
 
     # VIDEO-ADAPT-150I: the Mac pilot is off by default; off builds no connector and contacts nothing.
     from src.services.mac_pilot_desk import start_mac_pilot
@@ -901,6 +908,11 @@ def main() -> None:
     from src.app.asset_catch_up import start_asset_catch_up
 
     start_asset_catch_up(app_controller)
+
+    # CONTROL-USE-COUNT: which controls are used, by name only, kept on this PC.
+    from src.gui.control_use_hook import start_control_use
+
+    start_control_use(root)
 
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(

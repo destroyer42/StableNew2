@@ -236,13 +236,13 @@ class WholeDriverOption(ttk.Frame):
                 source.frames,
                 join_blend_frames=self.join_blend_frames,
                 use_cache=bool(self.cache_var.get()),
-                engine=self._chosen_engine(),
+                engine=self.chosen_engine(),
             )
         except (KeyError, ValueError) as exc:
             return None, str(exc)
         return plan, ""
 
-    def _chosen_engine(self) -> tuple[str, str]:
+    def chosen_engine(self) -> tuple[str, str]:
         """The form's engine as ``(id, version)``, the one the pose cache was swapped in for if it was."""
 
         tab = self._tab

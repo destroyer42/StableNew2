@@ -5409,7 +5409,10 @@
             "align_unsupported",
             "fit_failed",
             "prepare_failed",
-            "frame_failed"
+            "frame_failed",
+            "setting_missing",
+            "setting_changed",
+            "setting_unusable"
           ]
         },
         "why": {
@@ -9363,7 +9366,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|clip_rated|face_match|face_models|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture|worker_choice)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|clip_rated|face_match|face_models|follow_setting|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture|worker_choice)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -12261,6 +12264,79 @@
         }
       }
     },
+    "control_use_taken": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/control-use): the PC has stored this batch; the gateway drops it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "batch"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "control_use_taken"
+        },
+        "batch": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "control_use_batch": {
+      "description": "Gateway to PC (GET /sync/v1/control-use): fixed control names and a count a day, held until the PC says it has them. batch is empty when nothing waits. Never which phone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "batch",
+        "counts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "control_use_batch"
+        },
+        "batch": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "counts": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "name",
+              "count"
+            ],
+            "properties": {
+              "day": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 81
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
+          }
+        }
+      }
+    },
     "device_grant": {
       "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) or 'queue' scope, exactly one of the two. seq rises with each change of that phone and scope on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. 'queue' is sent only to a gateway that lists device_grant_queue. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
       "type": "object",
@@ -12479,6 +12555,19 @@
               }
             }
           }
+        }
+      }
+    },
+    "section_body_follow_setting": {
+      "description": "COMPOSE-SCENE-FORM: offered says whether this PC can put the person of the start picture into a setting picture first. While it is true, follow_motion takes the settings setting_library_id and setting_sha256 (both or neither, never with variants). Without the section, or while it is false, the phone shows no setting and sends none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offered"
+      ],
+      "properties": {
+        "offered": {
+          "type": "boolean"
         }
       }
     },

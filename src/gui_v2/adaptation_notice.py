@@ -44,6 +44,7 @@ _LORA_LEFT_OUT = {
 #: stored-but-disabled global negative is never described as omitted.
 _CLEARED_PHRASES = {
     "negative_prompt": "negative prompt omitted",
+    "global_positive_left_out": "global positive omitted",
 }
 _MAX_PHRASES = 5
 

@@ -41,6 +41,8 @@ SYNC_ROUTES = (
     ("PUT", "/sync/v1/choice-catalog"),
     ("PUT", "/sync/v1/catalog-sections/settings"),
     ("GET", "/sync/v1/open-timings"),
+    ("GET", "/sync/v1/control-use"),
+    ("POST", "/sync/v1/control-use"),
     ("GET", f"/sync/v1/uploads/{UPLOAD_ID}"),
 )
 
@@ -306,10 +308,12 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "clip_ltx_lora",
             "clip_end_picture",
             "clip_times",
+            "control_use",
             "device_grants",
             "device_grant_queue",
             "face_match",
             "face_models",
+            "follow_setting",
             "start_picture",
             "clip_again_engine",
             "lane_item_note",

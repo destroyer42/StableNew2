@@ -14,6 +14,7 @@ from src.gui.view_contracts.job_summary_contract import (
     status_mark,
     summarize_job,
 )
+from src.gui.widgets.table_column_widths import MIN_WIDTH
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "njr"
 
@@ -75,7 +76,7 @@ def test_history_column_set_has_no_empty_by_design_columns() -> None:
     )
     assert set(HISTORY_HEADINGS) == set(HISTORY_COLUMNS) == set(HISTORY_COLUMN_WIDTHS)
     assert not {"row", "v", "b", "seed", "pack", "images"} & set(HISTORY_COLUMNS)
-    assert all(minimum <= width for width, minimum in HISTORY_COLUMN_WIDTHS.values())
+    assert all(width >= MIN_WIDTH for width in HISTORY_COLUMN_WIDTHS.values())
 
 
 def test_completed_and_status_formatting() -> None:

@@ -21,6 +21,7 @@ from typing import Any
 
 from src.app.batch_inbox.controls import STATE_NEEDS_OK, ActionResult, BatchRow, BatchSnapshot
 from src.gui.panels_v2.backend_hold_row_v2 import BackendHoldRow
+from src.gui.panels_v2.nightly_check_row import NightlyCheckRow
 from src.gui.theme_v2 import (
     SECONDARY_BUTTON_STYLE,
     STATUS_LABEL_STYLE,
@@ -65,6 +66,10 @@ class BatchRowsSection(ttk.Frame):
         self.row_widgets: dict[str, dict[str, Any]] = {}
         # VIDEO-BACKEND-HOLD-RECHECK: the "ComfyUI didn't start" row shares this section's place above the job list.
         self.backend_hold_row = BackendHoldRow(
+            master, controller=controller, anchor=anchor, on_message=on_message
+        )
+
+        self.nightly_row = NightlyCheckRow(
             master, controller=controller, anchor=anchor, on_message=on_message
         )
 

@@ -53,6 +53,7 @@ from src.gui.view_contracts.movie_clips_contract import extract_source_paths_fro
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
 from src.gui.widgets.media_inspector import MediaInspector as VideoPreviewWidget
+from src.gui.widgets.table_column_widths import TableColumnWidths
 from src.pipeline.artifact_contract import extract_artifact_paths
 from src.queue.job_history_store import (
     INTERRUPTED_RESTART_ACTION_REQUIRED,
@@ -285,7 +286,6 @@ class JobHistoryPanelV2(ttk.Frame):
         tree_frame = ttk.Frame(self, style=style_name)
         tree_frame.pack(fill=tk.BOTH, expand=True)
 
-        # Create scrollbar
         scrollbar = ttk.Scrollbar(tree_frame, orient="vertical")
 
         # Create treeview with scrollbar
@@ -296,10 +296,7 @@ class JobHistoryPanelV2(ttk.Frame):
 
         for col in columns:
             self.history_tree.heading(col, text=headings[col])
-            width, minwidth = HISTORY_COLUMN_WIDTHS[col]
-            self.history_tree.column(
-                col, anchor=tk.W, width=width, minwidth=minwidth, stretch=(col == "name")
-            )
+            self.history_tree.column(col, anchor=tk.W)
 
         # Layout treeview and scrollbar
         self.history_tree.grid(row=0, column=0, sticky="nsew")
@@ -351,12 +348,15 @@ class JobHistoryPanelV2(ttk.Frame):
             wraplength=640,
             justify=tk.LEFT,
             style="Dark.TLabel",
-        ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+        ).grid(row=3, column=0, columnspan=3, sticky="ew", pady=(4, 0))
         tree_frame.grid_rowconfigure(0, weight=1)
         tree_frame.grid_columnconfigure(0, weight=1)
         self.history_tree.bind("<<TreeviewSelect>>", self._on_select)
         self.history_tree.bind("<Motion>", self._on_tree_motion)
         self.history_tree.bind("<Leave>", self._hide_tooltip)
+        self.column_widths = TableColumnWidths(  # after the binds above: it adds to them
+            self.history_tree, "job_history", HISTORY_COLUMN_WIDTHS, scroll_row=1, controls_row=2
+        )
         self._history_menu = tk.Menu(self, tearoff=0)
         self._history_menu.add_command(label="Iterate from History...", command=self._on_iterate)
         self._history_menu.add_command(label="Compare with Parent", command=self._on_compare)

@@ -83,6 +83,14 @@ that would materially change behavior, data safety, runtime ownership,
 compatibility, security, supported hardware/platform scope, or irreversible
 shared external state.
 
+**Prefer a real test to an opinion** (owner's standing decision). Where running
+something can settle a question, run it, within the limits in section 5, and
+record the result in the PR or the document that answers the question.
+
+**Rating sets are about six items** (owner's standing decision). Use more only
+when a set has to show that one side is better than the other, and as many as
+its pass rule needs. What each item must show: `src/video/rating_set_rules.py`.
+
 Classify work as Narrow, Standard, or Architectural. If discovery proves a
 higher class, stop and recommend escalation instead of silently broadening
 scope. Every authored PR or bounded work package records its execution class, a
@@ -136,19 +144,24 @@ Full Access changes capability, not the scope of authorization. The owner's loca
   green." Confirmed the same day: "Yes blanket merge authority overrides." Repeated 2026-12-18: "You have merge authority. Keep things moving."
   No PR needs to be named and no per-PR instruction is needed. Work that is high risk or low certainty is outside it and is asked about first.
   A PR the owner has said he reviews is not merged until he has.
+  Since 2026-12-25 this covers any PR once its whole diff has been read and it is green, auto-merge included.
 - GPU runs, idle (2026-12-07): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it.
   Inbetween runs, check if there is anything that's been sent from the phone that's waiting to be queued, run that first".
   Its three limits: start only on an empty app queue, phone submissions first, never beside a live job.
 - GPU runs, any session or PR (2026-12-18): "I approve any session or PR that needs the GPU to run/validate/test anything."
   One GPU job at a time. No per-plan go-ahead is needed. Tests, gates and CI stay hermetic and never use a GPU.
+  It includes pausing the queue and, if needed, closing the app, then restarting and resuming.
   This does not widen anything else: a run still obeys the hold list in `STATUS.md`, resource limits and the stop policy of its harness.
 - Before and after a GPU run, use `python tools/queue_control.py` to check idle, pause and resume.
+- App and phone updates (2026-12-25): as needed when `main` is green, between the parts of a GPU run, closing and restarting
+  the app for it. No other deployment is covered.
 
 **Protected actions** need current explicit owner authorization naming the action and its target:
 force-push or history rewrite, direct push to `main`, remote branch deletion, tag/release, deployment, destructive
 migration, secrets or credentials, a material architecture decision, and any other irreversible or shared action. A
 repository policy may prescribe procedure or automation but cannot authorize the action. The merge authority above
-covers integration to `main` of a PR that meets the conditions under "How to merge"; it covers none of the others.
+covers integration to `main` of a PR that meets the conditions under "How to merge"; it covers none of the others, and
+the app and phone updates above are the only standing deployment authority.
 
 **How to merge.** Merge with `gh pr merge <number>`; never `--admin`, `[skip ci]` or a CI bypass. Auto-merge (owner, 2026-12-22):
 once the whole diff is reviewed and nothing else holds the PR, `gh pr merge <number> --squash --auto --match-head-commit <sha>`

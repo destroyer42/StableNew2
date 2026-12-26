@@ -1541,6 +1541,9 @@
   "src/gui/batch_model_picker.py": {
    "Entry search_var": "A search box; its list shows at once what it does"
   },
+  "src/gui/engine_settings_dialog.py": {
+   "Checkbutton _kept_off_pc_var": "The text under the box in the dialog says what it copies, its limit and what stays"
+  },
   "src/gui/help_window_v2.py": {
    "Checkbutton guidance_var": "The help switch itself; its label says what it shows",
    "Entry search_var": "A search box; its list shows at once what it does",

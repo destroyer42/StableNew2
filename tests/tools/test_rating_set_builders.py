@@ -7,8 +7,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 _DIRECT = "register_rating_task"
+_UNWRITTEN = "app_made"
 #: The registration itself, the shared checks, and the app's own features, which build one fixed kind of question from
 #: the app's records. A study builder or a batch sitting does not belong here: it calls ``register_checked``.
+#: The app features here are not experiments, so none of them writes a pass rule or a pilot note.
 _MAY_REGISTER = {
     "src/video/video_eval_rating_task.py",
     "src/video/rating_set_rules.py",
@@ -39,6 +41,18 @@ def test_only_the_shared_checks_and_named_app_features_register_directly() -> No
         and _uses_direct_registration(text)
     }
     assert found - _MAY_REGISTER == set(), "register through rating_set_rules.register_checked"
+
+
+def test_only_the_finished_batch_sitting_skips_the_pass_rule_and_pilot_note() -> None:
+    """It goes through the shared checks, but the app makes it by itself."""
+
+    found = {
+        path.relative_to(REPO).as_posix()
+        for top in ("src", "tools", "scripts")
+        for path in (REPO / top).rglob("*.py")
+        if f"{_UNWRITTEN}=True" in path.read_text(encoding="utf-8-sig")
+    }
+    assert found == {"src/app/batch_inbox/rating_sitting.py"}
 
 
 def test_both_ways_of_reaching_the_registration_are_seen() -> None:
