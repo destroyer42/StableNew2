@@ -907,6 +907,11 @@ def main() -> None:
 
     start_asset_catch_up(app_controller)
 
+    # CONTROL-USE-COUNT: which controls are used, by name only, kept on this PC.
+    from src.gui.control_use_hook import start_control_use
+
+    start_control_use(root)
+
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
             app_controller,
