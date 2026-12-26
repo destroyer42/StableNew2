@@ -15,7 +15,7 @@ Labels: **measured** = rated or timed, source named; **read** = seen in the code
 3. **What is still wrong:** a picture's start picture is dealt out in turn, so a front view can start from a side view.
    The start should match the head angle (CSE-1).
 4. **What is missing:** a second editor when one kind of picture keeps failing (CSE-2), and a way to use the character
-   without training a LoRA at all (CSE-3, the owner's choice, section 6).
+   without training a LoRA at all (CSE-3, which the owner chose, section 6).
 5. **The test after training gets the edit as its rival.** A LoRA that does not hold the person as well as an edit is
    kept, but the coach says to use the edit.
 
@@ -111,7 +111,7 @@ Six pairs is the standing size of a rating set. It can show a clear failure; it 
 What a LoRA may still be better at: many different pictures from a pack, strong pose or camera changes, and other SDXL
 styles. All three are guesses until this test runs.
 
-## 6. The owner's choice: use the character without training
+## 6. Use the character without training
 
 **CSE-3, "Make a picture".** A button on the character, on PC and phone, from the end of step 2:
 
@@ -122,13 +122,8 @@ styles. All three are guesses until this test runs.
 - The coach says after step 3: "You can already make pictures of this character. Train a LoRA when you want it in packs."
 - Not in it: a setting picture, two people, clips (CLIP-QWEN-EDIT-ROUTE), or a LoRA.
 
-| Option | Gain | Cost |
-|---|---|---|
-| **A. Button first, then the trainer (recommended)** | The better-rated route is usable at once; CHAR-TRAIN-6 follows | One M package before the trainer |
-| B. Edits for training pictures only | Least work; CSE-1 and CSE-2 only | No use of a character until a LoRA is trained |
-| C. Button, and park the trainer | Saves the two largest packages for now | No LoRA for packs; goes back on the plan of 23 December |
-
-Answer: **open**. CSE-1, CSE-2 and section 5 are the same under all three.
+**Decided 26 December 2026:** the owner chose "Button first, then training" on the decision card. CSE-3 is built before
+CHAR-TRAIN-6. Not chosen: edits for training pictures only; the button with the trainer parked.
 
 ## 7. Packages
 
@@ -138,7 +133,7 @@ Sizes as in the walkthrough: S under 300 lines with tests, M 300 to 800.
 |---|---|---|---|
 | CSE-1 | Start picture by head angle in new plans and their top-ups | - | S |
 | CSE-2 | The other editor for one framing or one angle, both screens; counts per editor | CSE-1 (same files) | M |
-| CSE-3 | "Make a picture" on both screens | Section 6; CSE-1 | M |
+| CSE-3 | "Make a picture" on both screens | CSE-1; built before CHAR-TRAIN-6 | M |
 | in CHAR-TRAIN-7 | The edit as the LoRA's rival | CHAR-TRAIN-6 | part |
 
 Architecture: unchanged. All jobs are Review edits on the one path. No new queue, runner, record kind or model file.
