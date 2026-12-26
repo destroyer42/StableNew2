@@ -411,6 +411,7 @@ LANDED = {
     "character_reference",
     "character_angles",
     "lora_labels",
+    "nightly_check",
 }
 
 

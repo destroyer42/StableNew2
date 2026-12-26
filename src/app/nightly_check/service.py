@@ -20,6 +20,7 @@ from typing import Any
 
 from src.app.nightly_check import checks
 from src.app.nightly_check.jobs import JOB_ID_PREFIX, Step
+from src.app.nightly_check.names import NameBook
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.queue.job_model import JobPriority, JobStatus
 from src.utils.atomic_io import atomic_write_json
@@ -53,6 +54,7 @@ class NightlyCheck:
         enabled: Callable[[], bool],
         forge_off: Callable[[], Callable[[], None]] | None = None,
         clock: Callable[[], datetime] = datetime.now,
+        names: NameBook | None = None,
     ) -> None:
         self._state_path = folder / "state.json"
         self.output_root = output_root
@@ -65,6 +67,8 @@ class NightlyCheck:
         self._restore_forge: Callable[[], None] | None = None
         self._forge_off_job = ""  # the job this process switched Forge off for
         self._clock = clock
+        #: What the PC and the phone choose the check's models with.
+        self.names = names
         self._lock = threading.Lock()
 
     # -- state -----------------------------------------------------------------------------------
@@ -85,6 +89,14 @@ class NightlyCheck:
     def _save(self, state: dict[str, Any]) -> None:
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(self._state_path, state, indent=2)
+
+    def changed_at(self) -> tuple[float, ...]:
+        """When what the screens show last changed on disk."""
+
+        paths = [self._state_path]
+        if self.names is not None:
+            paths.append(self.names.path)
+        return tuple(path.stat().st_mtime if path.is_file() else 0.0 for path in paths)
 
     # -- one pass --------------------------------------------------------------------------------
 

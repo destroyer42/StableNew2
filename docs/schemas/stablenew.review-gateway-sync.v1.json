@@ -1818,6 +1818,9 @@
                 "motion_scene_save": {
                   "$ref": "#/$defs/control_result_motion_scene_save"
                 },
+                "nightly_check": {
+                  "$ref": "#/$defs/control_result_nightly_check"
+                },
                 "pack_words_save": {
                   "$ref": "#/$defs/control_result_pack_words_save"
                 },
@@ -3145,6 +3148,7 @@
         "character_plan",
         "lora_labels",
         "motion_scene_save",
+        "nightly_check",
         "pack_words_save",
         "file_upload",
         "recipe_extras"
@@ -6635,6 +6639,27 @@
           "if": {
             "properties": {
               "control": {
+                "const": "nightly_check"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_nightly_check"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "pack_words_save"
               }
             }
@@ -9366,7 +9391,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|clip_rated|face_match|face_models|follow_setting|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture|worker_choice)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|backend_status|character_angles|character_pictures|character_set|character_reference|character_starts|characters|clip_rated|face_match|face_models|follow_setting|lora_labels|model_pages|model_pages/[0-9]{1,2}|motion_scenes|nightly_check|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|paint_part|uploads|picture_loras|recipe_extras|step_choices|use_picture|worker_choice)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -13247,6 +13272,233 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 100000000
+        }
+      }
+    },
+    "section_body_nightly_check": {
+      "description": "NIGHTLY-RUN-PHONE: the PC's nightly check. line and failed are the PC's own words, with any full path taken out. names are the models, LoRA and embedding it uses: chosen is a choice's id, empty for automatic, and missing is the stored name when it is not installed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "line",
+        "failed",
+        "automatic",
+        "names"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "failed": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "automatic": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "names": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "chosen",
+              "missing",
+              "choices"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,31}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "chosen": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{16})?$"
+              },
+              "missing": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 501,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{16}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "control_params_nightly_check": {
+      "description": "NIGHTLY-RUN-PHONE: on and off switch the check; name keeps one of its models, with the setting's key and a choice id from the section (empty: automatic).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "on",
+            "off",
+            "name"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$"
+        },
+        "choice": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{16})?$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "act"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "act"
+            ],
+            "properties": {
+              "act": {
+                "const": "name"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "name",
+              "choice"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "choice"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_nightly_check": {
+      "description": "What happened, or, on a refusal, why, in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 400
         }
       }
     },

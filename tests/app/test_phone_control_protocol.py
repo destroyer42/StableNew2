@@ -153,6 +153,11 @@ EXAMPLES = {
         {},
         {"step": "prepare", "act": "set", "lora": "0123456789abcdef", "family": "sdxl"},
     ),
+    # NIGHTLY-RUN-PHONE: one model of the nightly check, by id; no target.
+    "nightly_check": (
+        {},
+        {"step": "queue", "act": "name", "name": "lora", "choice": "0123456789abcdef"},
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},
