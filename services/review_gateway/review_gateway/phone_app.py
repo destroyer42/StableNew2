@@ -40,6 +40,8 @@ from .timing_routes import phone_timing_routes
 from .timing_store import TimingStore
 from .upload_routes import phone_upload_routes
 from .upload_store import UploadStore
+from .use_routes import phone_use_routes
+from .use_store import UseStore
 from .wakeups import ANSWER_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
@@ -160,6 +162,7 @@ def build_phone_app(
     uploads: UploadStore | None = None,
     pushes: PushStore | None = None,
     push_key: VapidKey | None = None,
+    uses: UseStore | None = None,
 ) -> Starlette:
     failures: deque = deque()
     site = load_static(static_root, environment_label=environment_label)
@@ -526,6 +529,7 @@ def build_phone_app(
             *phone_test_picture_routes(store, session),
             *phone_rating_routes(ratings, session),
             *phone_timing_routes(timings, session),
+            *(phone_use_routes(uses, static_root, session) if uses is not None else []),
             *phone_event_routes(store, session),
             *(phone_push_routes(pushes, push_key, session) if pushes and push_key else []),
             *(phone_motion_routes(motions, session) if motions is not None else []),
