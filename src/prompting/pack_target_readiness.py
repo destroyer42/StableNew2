@@ -235,6 +235,21 @@ def _size_offer(policy: ModelPolicy, width: int, height: int) -> SizeOffer | Non
     return ((width, height), nearest) if nearest is not None else None
 
 
+def _zimage_pose_refusal(declared: Any) -> str:
+    """Why a slot's units cannot guide a Z-Image picture, by the compiler's own rules (empty when they can)."""
+
+    from src.conditioning.controlnet import parse_units
+
+    try:
+        on = [unit for unit in parse_units(declared) if unit.settings.enabled]
+    except ValueError:
+        on = []
+    problems = [text for unit in on for text in pose_unit_problems(unit.settings)]
+    if len(on) != 1 or on[0].modality != "openpose":
+        problems.insert(0, "Z-Image takes exactly one Pose / Body Position unit")
+    return "; ".join(problems)
+
+
 def assess_pack_readiness(
     pack: Any,
     policy: ModelPolicy,
@@ -350,15 +365,8 @@ def assess_pack_readiness(
 
         declared = getattr(slot, "controlnet_units", None)
         if units_enabled(declared) and assess_zimage_pose_target(policy, backend_id):
-            try:
-                on = [unit for unit in parse_units(declared) if unit.settings.enabled]
-            except ValueError:
-                on = []
-            problems = [text for unit in on for text in pose_unit_problems(unit.settings)]
-            if len(on) != 1 or on[0].modality != "openpose":
-                problems.insert(0, "Z-Image takes exactly one Pose / Body Position unit")
-            if problems:
-                refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {'; '.join(problems)}")
+            if problem := _zimage_pose_refusal(declared):
+                refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {problem}")
         elif units_enabled(declared):
             try:  # owner decision Q2: observed runs count per ControlNet modality
                 modalities = tuple(
