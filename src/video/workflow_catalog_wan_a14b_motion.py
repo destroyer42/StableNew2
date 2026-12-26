@@ -7,6 +7,7 @@ version of ``wan22_i2v_a14b_4step_v1`` as it was. Nothing here reads a file at i
   LoRA at CFG > 1, then the high-noise expert with the LoRA at CFG 1, then the low-noise expert with the LoRA.
 * 1.7.0: the 1.0.0 graph with only the LoRA files changed to the 260412 ones.
 * 1.8.0: 1.6.0 with the 260412 LoRAs.
+* 1.16.0 (WAN-THREE-PASS-CLEAN): 1.9.0 (1.8.0 with longer clips and more sizes) with an 18-step first pass.
 
 1.5.0 is reserved for VIDEO-01 part B.
 
@@ -17,6 +18,7 @@ file listing).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import replace
 from typing import Any
@@ -31,6 +33,12 @@ from src.video.workflow_contracts import (
 WAN_A14B_THREE_PASS_VERSION = "1.6.0"
 WAN_A14B_260412_VERSION = "1.7.0"
 WAN_A14B_THREE_PASS_260412_VERSION = "1.8.0"
+WAN_A14B_THREE_PASS_260412_LIMITS_VERSION = "1.9.0"
+WAN_A14B_THREE_PASS_CLEAN_VERSION = "1.16.0"
+
+# The first pass covers the same noise range in 6 steps of 18 as the other three-pass versions do in 2 of 6.
+CLEAN_FIRST_PASS_STEPS = 18
+CLEAN_FIRST_PASS_END = 6
 
 # The ComfyUI these versions declare. Moving the runtime is these two lines plus re-pinning their digests.
 WAN_A14B_MOTION_COMFYUI_VERSION = "0.38.0"
@@ -261,6 +269,62 @@ def build_wan_a14b_motion_specs() -> tuple[WorkflowSpec, ...]:
     )
 
 
+def build_wan_a14b_three_pass_clean_spec(specs: Iterable[WorkflowSpec]) -> WorkflowSpec:
+    """1.9.0 (taken from ``specs``) with a finer first pass, which removes the see-through second figure.
+
+    Measured 2026-12-26 on 1.8.0's graph, same picture, words and seed in each of 4 pairs: the fault showed in
+    4 of 4 clips as published and in 0 of 4 with this first pass, at about 1.8 times the time.
+    """
+
+    wanted = (a14b.WAN_A14B_ID, WAN_A14B_THREE_PASS_260412_LIMITS_VERSION)
+    base = next(spec for spec in specs if (spec.workflow_id, spec.workflow_version) == wanted)
+    version = WAN_A14B_THREE_PASS_CLEAN_VERSION
+    defaults = deepcopy(base.backend_defaults)
+    total, first_end = (_THREE_PASS_CONTROLS[name][1] for name in ("total_steps", "first_pass_end"))
+    graph = defaults["prompt_template"]
+    graph["18"]["inputs"].update(steps=CLEAN_FIRST_PASS_STEPS, end_at_step=CLEAN_FIRST_PASS_END)
+    graph["13"]["inputs"].update(steps=total, start_at_step=first_end)
+    graph["14"]["inputs"].update(steps=total, end_at_step=total)
+
+    # The two step counts have to stay in proportion to the first pass, so they are fixed here.
+    fixed_controls = {"first_pass_end", "total_steps"}
+    defaults["operator_controls"] = [
+        control
+        for control in defaults["operator_controls"]
+        if control["name"] not in fixed_controls
+    ]
+    defaults["operator_projection"]["fixed_settings"]["steps"] = (
+        f"{CLEAN_FIRST_PASS_END} without LoRA (of an {CLEAN_FIRST_PASS_STEPS}-step schedule), then "
+        f"{total - first_end} with it, split where the switch control says"
+    )
+    defaults["provenance"]["qualification"] = (
+        "EXPERIMENTAL: 4 clips at 81 frames on ComfyUI 0.48.2 (2026-12-26), no see-through figure in any; "
+        "not rated by the owner, other lengths and sizes not run"
+    )
+    change = f"{WAN_A14B_THREE_PASS_260412_LIMITS_VERSION} with an {CLEAN_FIRST_PASS_STEPS}-step first pass"
+    return replace(
+        base,
+        workflow_version=version,
+        display_name=(
+            "Wan2.2 I2V-A14B 3-pass 260412, clean (Experimental), about 1.8x the time of the other 3-pass"
+        ),
+        description=(
+            "Experimental three-pass Wan2.2 I2V-A14B with a finer first pass. The other three-pass versions "
+            "showed a see-through second figure in 4 of 4 test clips, this one in 0 of 4. It takes about "
+            "1.8 times as long as they do (about 5 minutes for 81 frames on a 12 GB card)."
+        ),
+        input_bindings=tuple(
+            binding for binding in base.input_bindings if binding.binding_name not in fixed_controls
+        ),
+        pinned_revision=f"catalog:{a14b.WAN_A14B_ID}@{version}",
+        governance_notes=(
+            f"EXPERIMENTAL, per-job opt-in only (WAN-THREE-PASS-CLEAN): {change}. Everything else is "
+            f"{WAN_A14B_THREE_PASS_260412_LIMITS_VERSION}'s. No default or picker choice changes."
+        ),
+        backend_defaults=defaults,
+    )
+
+
 __all__ = [
     "WAN_A14B_260412_HIGH_LORA",
     "WAN_A14B_260412_LORA_REPO",
@@ -269,7 +333,10 @@ __all__ = [
     "WAN_A14B_260412_VERSION",
     "WAN_A14B_MOTION_COMFYUI_REVISION",
     "WAN_A14B_MOTION_COMFYUI_VERSION",
+    "WAN_A14B_THREE_PASS_260412_LIMITS_VERSION",
     "WAN_A14B_THREE_PASS_260412_VERSION",
+    "WAN_A14B_THREE_PASS_CLEAN_VERSION",
     "WAN_A14B_THREE_PASS_VERSION",
     "build_wan_a14b_motion_specs",
+    "build_wan_a14b_three_pass_clean_spec",
 ]

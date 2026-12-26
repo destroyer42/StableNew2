@@ -101,6 +101,7 @@ def test_the_versions_are_experimental_opt_in_and_change_no_default() -> None:
         "1.13.0",  # VIDEO-LIMITS-A14B-OLD
         "1.14.0",  # VIDEO-LIMITS-A14B-OLD
         "1.15.0",  # VIDEO-05A
+        "1.16.0",  # WAN-THREE-PASS-CLEAN
         "1.2.0",
         "1.3.0",
         "1.4.0",
@@ -260,3 +261,45 @@ def test_an_opted_in_job_completes_on_the_fake_runtime(
 
     assert result is not None
     assert len(client.queued) == 1
+
+
+def test_the_clean_three_pass_version_only_makes_the_first_pass_finer(tmp_path: Path) -> None:
+    """WAN-THREE-PASS-CLEAN: 6 steps of 18 without the LoRA, then the same LoRA steps as 1.9.0."""
+
+    for folder in ("a", "b"):
+        (tmp_path / folder).mkdir()
+    old, new = _compiled("1.9.0", tmp_path / "a"), _compiled("1.16.0", tmp_path / "b")
+    changed = {
+        (node, name): (old[node]["inputs"][name], value)
+        for node in new
+        for name, value in new[node]["inputs"].items()
+        if old[node]["inputs"][name] != value and name not in {"image", "filename_prefix"}
+    }
+    assert old.keys() == new.keys()
+    assert changed == {("18", "steps"): (6, 18), ("18", "end_at_step"): (2, 6)}
+    assert [(p["start_at_step"], p["end_at_step"], p["steps"]) for p in _step_ranges(new)] == [
+        (0, 6, 18),
+        (2, 4, 6),
+        (4, 6, 6),
+    ]
+
+
+def _step_ranges(graph: dict[str, Any]) -> list[dict[str, Any]]:
+    return [graph[node]["inputs"] for node in ("18", "13", "14")]
+
+
+def test_the_clean_version_fixes_the_step_counts_and_keeps_the_other_controls(
+    tmp_path: Path,
+) -> None:
+    spec = _spec("1.16.0")
+    assert [control["name"] for control in operator_controls(spec)] == [
+        "high_noise_end",
+        "first_pass_cfg",
+    ]
+    graph = _compiled("1.16.0", tmp_path, {"high_noise_end": 3, "first_pass_cfg": 4.0})
+    assert graph["13"]["inputs"]["end_at_step"] == graph["14"]["inputs"]["start_at_step"] == 3
+    assert graph["18"]["inputs"]["cfg"] == 4.0
+    assert spec.is_experimental and spec.backend_defaults["make_video_default"] is False
+    base = _spec("1.9.0").backend_defaults
+    for same in ("frame_count_policy", "source_preparation"):
+        assert spec.backend_defaults[same] == base[same]
