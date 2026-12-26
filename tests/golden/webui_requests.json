@@ -33,7 +33,7 @@
     "cfg_scale": 5.0,
     "clip_skip": 2,
     "denoising_strength": 0.4,
-    "height": 512,
+    "height": 64,
     "init_images": [
      "RGB 40x30 a689d23e5f8fb0308e268a7bc05ae8515d4dd40f74e8dc67d217fca99d9ba7c7"
     ],
@@ -44,7 +44,7 @@
     "scheduler": "Karras",
     "seed": 7,
     "steps": 4,
-    "width": 512
+    "width": 64
    },
    "stage": "img2img"
   },
