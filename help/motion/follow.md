@@ -20,7 +20,7 @@ settings:
   - id: motion.setting
     name: Setting picture
     what: "A picture of a place. First the person of your start picture is put there in a new picture, then the clip starts from that picture."
-    when: "Optional, for one clip. If the new picture fails or is cancelled, no clip is made. Without a setting the clip starts from your own picture."
+    when: "Optional, for one clip. If the new picture fails or is cancelled, no clip is made. Without a setting the clip starts from your own picture. Running that new picture again from History makes no second clip."
   - id: motion.finishing
     name: Finishing
     what: "Smoothing, Upscale and Deflicker for the clip that follows the movement, as in the PC's Finish fold. All but plain smoothing are off unless you turn them on."

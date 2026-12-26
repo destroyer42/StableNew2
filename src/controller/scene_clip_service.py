@@ -8,8 +8,10 @@ that is why the still carries a request and not a finished clip job, and why no 
 
 * The still is a normal output picture and stays, whatever the clip does. The clip records it as its source.
 * A still that fails or is cancelled makes no clip.
-* The request survives a restart while the still waits or runs. It is lost only if the app closes in the moment between the
-  still and the clip; the still can then be followed by hand.
+* The request survives a restart while the still waits or runs. A finished still whose clip is not queued yet is written
+  down in the job repository, so a close between the two is made up at the next start.
+* Running a still again from History makes a clip only when the still before it has not made one: after that, the run
+  makes a picture and nothing else (the clip has its own Replay).
 """
 
 from __future__ import annotations
@@ -35,6 +37,12 @@ log = logging.getLogger(__name__)
 SCENE_CLIP_KEY: Final = "scene_clip"
 SCENE_CLIP_VERSION: Final = 1
 _PREPARED: Final = "prepared_motion_source"
+#: Repository settings: finished stills still owed their clip (job id to failed tries), and stills whose clip was queued.
+OWED_SETTING: Final = "scene_clip_owed"
+MADE_SETTING: Final = "scene_clip_made"
+#: A clip that could not be queued is tried once more at the next start (a closing app refuses it too), then dropped.
+MAX_TRIES: Final = 2
+MADE_KEPT: Final = 500
 
 #: The words of the composed stills the owner rated, for any person.
 SCENE_INSTRUCTION: Final = (
@@ -179,6 +187,69 @@ def _stills(job: Any, result: Any) -> tuple[str, ...]:
     return ()
 
 
+class _ClipNotes:
+    """Which finished stills are owed a clip and which have theirs, kept in the job repository (none: in memory)."""
+
+    def __init__(self, repository: Any) -> None:
+        kept = callable(getattr(repository, "get_setting", None))
+        self._repository = repository if kept else None
+        self._memory: dict[str, Any] = {}
+        self._lock = threading.Lock()
+
+    def _read(self, key: str, default: Any) -> Any:
+        if self._repository is None:
+            return self._memory.get(key, default)
+        found = self._repository.get_setting(key, default)
+        return found if isinstance(found, type(default)) else default
+
+    def _change(self, key: str, default: Any, edit: Callable[[Any], Any]) -> None:
+        try:
+            with self._lock:
+                value = edit(self._read(key, default))
+                if self._repository is None:
+                    self._memory[key] = value
+                else:
+                    self._repository.set_setting(key, value)
+        except Exception:  # the clip matters more than the note about it
+            log.warning("A setting still's clip note was not saved", exc_info=True)
+
+    def owed(self) -> list[str]:
+        return list(self._read(OWED_SETTING, {}))
+
+    def owe(self, job_id: str) -> None:
+        self._change(OWED_SETTING, {}, lambda owed: {job_id: 0, **owed})
+
+    def failed(self, job_id: str) -> bool:
+        """Count a failed try; ``True`` while another is left."""
+
+        tries = int(self._read(OWED_SETTING, {}).get(job_id, 0)) + 1
+        if tries >= MAX_TRIES:
+            self.drop(job_id)
+            return False
+        self._change(OWED_SETTING, {}, lambda owed: {**owed, job_id: tries})
+        return True
+
+    def drop(self, job_id: str) -> None:
+        self._change(OWED_SETTING, {}, lambda owed: {k: v for k, v in owed.items() if k != job_id})
+
+    def has_clip(self, job_id: str) -> bool:
+        return job_id in self._read(MADE_SETTING, [])
+
+    def made(self, *job_ids: str) -> None:
+        self._change(MADE_SETTING, [], lambda done: [*done, *job_ids][-MADE_KEPT:])
+        for job_id in job_ids:
+            self.drop(job_id)
+
+
+def _run_again_of(job: Any) -> str:
+    """The id of the still this one is a History run of, or ``""``."""
+
+    metadata = getattr(getattr(job, "_normalized_record", None), "extra_metadata", None)
+    if not isinstance(metadata, Mapping) or not metadata.get("replay"):
+        return ""
+    return str(metadata.get("parent_job_id") or "")
+
+
 def attach_scene_clips(
     job_service: Any,
     video: Callable[[], Any],
@@ -187,21 +258,30 @@ def attach_scene_clips(
 ) -> None:
     """Make the clip of each finished setting still (composition root; a no-op for other jobs).
 
-    ``video`` gives the video workflow controller, ``spawn`` starts a tracked thread (lining up takes seconds and must not
-    hold the queue) and ``say`` shows the owner one sentence."""
+    Clips still owed from before the app closed are made first. ``video`` gives the video workflow controller, ``spawn``
+    starts a tracked thread (lining up takes seconds and must not hold the queue) and ``say`` shows the owner one
+    sentence."""
 
     register = getattr(job_service, "register_completion_handler", None)
     if not callable(register):
         return
+    repository = getattr(job_service, "history_store", None)
+    notes = _ClipNotes(repository)
     started: set[str] = set()
 
     def make(job: Any, request: Mapping[str, Any], still: Path) -> None:
+        job_id = str(job.job_id)
         try:
-            clip = submit_clip(video(), request, still, str(job.job_id), threading.Event())
+            clip = submit_clip(video(), request, still, job_id, threading.Event())
         except (LookupError, OSError, RuntimeError, TypeError, ValueError) as error:
             log.exception("The clip of a setting still could not be queued")
-            say(f"No clip was made: {error} The picture in the setting is kept.")
+            later = (
+                " StableNew tries once more when it next starts." if notes.failed(job_id) else ""
+            )
+            say(f"No clip was made: {error} The picture in the setting is kept.{later}")
             return
+        parent = _run_again_of(job)
+        notes.made(*(found for found in (job_id, parent) if found))
         say(f"The picture in the setting is ready; its clip is queued as job {clip}.")
 
     def finished(job: Any, result: Any) -> None:
@@ -215,11 +295,23 @@ def attach_scene_clips(
         if status is not JobStatus.COMPLETED:
             say("No clip was made: the picture in the setting failed.")
             return
+        parent = _run_again_of(job)
+        if parent and notes.has_clip(parent):
+            notes.made(str(job.job_id))  # so a run of this run makes none either
+            say(
+                "Only the picture was made: its clip was already queued the first time. "
+                "Run the clip again from History for another one."
+            )
+            return
         stills = _stills(job, result)
         if len(stills) != 1:
+            notes.drop(str(job.job_id))
             say("No clip was made: the picture in the setting was not found.")
             return
         started.add(job.job_id)
+        notes.owe(
+            str(job.job_id)
+        )  # before the thread: a close from here on is made up at the next start
         spawn(
             make,
             args=(job, request, Path(stills[0])),
@@ -227,7 +319,29 @@ def attach_scene_clips(
             purpose="Line the driving video up with a finished setting still and queue its clip",
         )
 
+    def resume(job_ids: list[str]) -> None:
+        for job_id in job_ids:
+            try:
+                job = repository.get_job_model(job_id)
+                if job is None or scene_request_of(job) is None:
+                    notes.drop(job_id)
+                    continue
+                say(
+                    "A clip was still waiting for its picture in the setting when StableNew closed."
+                )
+                finished(job, {"status": job.status})
+            except Exception:  # one unreadable job must not keep the others waiting
+                log.exception("A waiting setting still could not be read")
+
     register(finished)
+    waiting = notes.owed()
+    if waiting:
+        spawn(
+            resume,
+            args=(waiting,),
+            name="SceneClipResume",
+            purpose="Queue the clips that were waiting when the app closed",
+        )
 
 
 __all__ = [

@@ -15,6 +15,7 @@ from src.controller import scene_clip_service as scene
 from src.controller.qwen_edit_job import prepare_qwen_edit
 from src.image_backends import comfy_qwen_edit as qwen
 from src.pipeline.njr_core_v26 import thaw_json
+from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.job_model import JobStatus
 from src.video.motion_alignment_support import OUTCOME_FIELD, OUTCOME_OFF
 
@@ -70,14 +71,26 @@ class Video:
 class App:
     """The app around the service: a queue that only records, and threads that run at once."""
 
-    def __init__(self) -> None:
+    def __init__(self, stored: dict[str, Any] | None = None, *, threads_run: bool = True) -> None:
         self.video, self.jobs, self.said, self.handlers = Video(), [], [], []
-        self.service = SimpleNamespace(register_completion_handler=self.handlers.append)
+        self.stored = {} if stored is None else stored  # the job repository's settings
+        self.kept: dict[str, Any] = {}  # finished jobs it can give back
+        self.threads_run = threads_run
+        repository = SimpleNamespace(
+            get_setting=self.stored.get,
+            set_setting=self.stored.__setitem__,
+            get_job_model=lambda job_id: self.kept.get(job_id),
+        )
+        self.service = SimpleNamespace(
+            register_completion_handler=self.handlers.append, history_store=repository
+        )
+
+    def start(self) -> None:
         scene.attach_scene_clips(self.service, lambda: self.video, self.spawn, self.said.append)
 
-    @staticmethod
-    def spawn(target: Any, *, args: tuple = (), **_named: Any) -> None:
-        target(*args)
+    def spawn(self, target: Any, *, args: tuple = (), **_named: Any) -> None:
+        if self.threads_run:
+            target(*args)
 
     def extract_reprocess_baseline(self, _path: Any) -> dict[str, Any]:
         return {"model": "sdxl"}
@@ -87,16 +100,19 @@ class App:
         self.jobs.extend(preview.jobs)
         return len(preview.jobs)
 
-    def end(self, status: JobStatus, still: Path | None = None, *, record: Any = None) -> None:
+    def end(self, status: JobStatus, still: Path | None = None, *, record: Any = None) -> Any:
         njr = record or self.jobs[-1]
         job = SimpleNamespace(
             job_id=njr.job_id,
             created_at=datetime(2026, 1, 1),
             _normalized_record=njr,
+            status=status,
             result=None if still is None else {"variants": [{"path": str(still)}]},
         )
+        self.kept[njr.job_id] = job
         for handler in self.handlers:
             handler(job, {"success": status is JobStatus.COMPLETED, "status": status})
+        return job
 
 
 @pytest.fixture
@@ -116,8 +132,22 @@ def app(monkeypatch: pytest.MonkeyPatch) -> App:
         ),
     )
     built = App()
+    built.start()
     built.lined = lined
     return built
+
+
+def _again(record: Any) -> Any:
+    """The still run again from History."""
+
+    return compile_replay_intent(ReplayIntent(record))
+
+
+def _restarted(before: App) -> App:
+    after = App(before.stored)
+    after.kept = before.kept
+    after.start()
+    return after
 
 
 def _queue(app: App, tmp_path: Path, **asked: Any) -> str:
@@ -220,3 +250,63 @@ def test_the_whole_movement_is_planned_again_for_the_still(app, tmp_path) -> Non
     assert clip["source_image_path"] == str(made) and clip["cover"] == (480, 832)
     assert clip["plan"] == (241, {"join_blend_frames": 4, "use_cache": True, "engine": ("w", "1")})
     assert app.video.checked == [] and app.lined == []
+
+
+def test_a_clip_cut_off_by_closing_the_app_is_queued_at_the_next_start(app, tmp_path) -> None:
+    job_id = _queue(app, tmp_path)
+    app.threads_run = False  # the app closes before the clip's thread gets anywhere
+    made = _picture(tmp_path / "made.png", "green")
+    app.end(JobStatus.COMPLETED, made)
+    assert app.video.clips == []
+
+    after = _restarted(app)
+
+    [clip] = after.video.clips
+    assert clip["source_image_path"] == str(made)
+    assert clip["form_data"]["source_lineage"]["source_job_id"] == job_id
+    assert _restarted(after).video.clips == []  # once only
+
+
+def test_a_start_with_nothing_waiting_queues_and_says_nothing(app, tmp_path) -> None:
+    _queue(app, tmp_path)
+    app.end(JobStatus.COMPLETED, _picture(tmp_path / "made.png"))
+    after = _restarted(app)
+    assert after.video.clips == [] and after.said == []
+
+
+def test_a_refused_clip_is_tried_once_more_and_then_dropped(app, tmp_path) -> None:
+    _queue(app, tmp_path)
+    app.video.refuse = RuntimeError("The queue is closing.")
+    app.end(JobStatus.COMPLETED, _picture(tmp_path / "made.png"))
+    assert "once more" in app.said[-1]
+
+    second = App(app.stored)
+    second.kept, second.video.refuse = app.kept, app.video.refuse
+    second.start()
+
+    assert "queue is closing" in second.said[-1] and "once more" not in second.said[-1]
+    assert _restarted(second).video.clips == []
+
+
+def test_a_still_run_again_after_its_clip_makes_only_the_picture(app, tmp_path) -> None:
+    _queue(app, tmp_path)
+    made = _picture(tmp_path / "made.png")
+    app.end(JobStatus.COMPLETED, made)
+    again = _again(app.jobs[-1])
+
+    app.end(JobStatus.COMPLETED, made, record=again)
+    assert len(app.video.clips) == 1 and "Only the picture" in app.said[-1]
+    app.end(JobStatus.COMPLETED, made, record=_again(again))  # a run of that run
+    assert len(app.video.clips) == 1
+
+
+@pytest.mark.parametrize("status", [JobStatus.FAILED, JobStatus.CANCELLED])
+def test_a_still_that_never_made_its_clip_makes_it_when_run_again(app, tmp_path, status) -> None:
+    _queue(app, tmp_path)
+    app.end(status)
+    again = _again(app.jobs[-1])
+
+    app.end(JobStatus.COMPLETED, _picture(tmp_path / "made.png"), record=again)
+
+    [clip] = app.video.clips
+    assert clip["form_data"]["source_lineage"]["source_job_id"] == again.job_id
