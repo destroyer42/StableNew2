@@ -2,7 +2,7 @@
 
 [AGENTS.md](../../../AGENTS.md) is the authority (section 7, token discipline). This page is the procedure for one session that
 starts others; the [orchestrator skill](../../../.claude/skills/orchestrator/SKILL.md) says how that session takes over,
-keeps its state and stops. It applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SELECTION.md) to each child.
+keeps its state and stops; its [traps page](ORCHESTRATOR_TRAPS.md) lists what goes wrong. It applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SELECTION.md) to each child.
 
 ## Every child gets its own model and effort
 
@@ -28,6 +28,7 @@ several phone packages ran in parallel that each added the same `REVIEW_GATEWAY.
 result was a chain of conflict merges and CI re-runs, plus 80-minute local full suites that hosted CI repeated anyway.
 So:
 
+- keep 5 to 10 package sessions running (owner, 2026-12-25); one whose pull request is in CI makes room for the next;
 - build every work package that ends in its own branch or PR in a child session, never in an Agent-tool subagent or fork
   (split a large package across several sessions); the repository's `.claude/hooks/guard_agent.py` hook blocks Agent calls that
   look like a package;
@@ -96,4 +97,4 @@ Shared rules every brief carries (the orchestrator pastes them in):
 A clean trial merge shows the text combines, not that the code still works. On 2026-11-29 two PRs each passed CI and
 merged minutes apart, and together broke main: one added an object built without `__init__`, the other added a field
 set only in `__init__`. When a PR touches a file or module that another PR has changed on `main` since its CI ran,
-merge `main` into it and let CI pass again before merging.
+merge `main` into it and let CI pass again before merging. `python tools/orchestrator/merge_order.py` names those PRs.

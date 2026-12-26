@@ -36,6 +36,25 @@ Main read at <sha>. The PC app runs <sha, version>. Weekly use <n>% at <time>.
 `echo $CLAUDE_CODE_SESSION_ID` gives your session id. Keep the `Orchestrator:` line in this form: after a compaction, the hook
 `.claude/hooks/orchestrator_state.py` prints the file only to the session that line names.
 
+## The owner's standing answers
+
+Do not ask again for any of these. The newest words in the state file win.
+
+| Question | Answer (date) |
+|---|---|
+| May I merge? | Yes: any pull request once you have read it in full and it is green, auto-merge included (2026-12-25). One the owner says they will review waits. |
+| How many sessions? | 5 to 10 at once; start a new one when a pull request is in CI (2026-12-25). |
+| May I run the GPU? | Yes, for any package or pull request that needs it: pause the queue, close the app if needed, then restart and resume (2026-12-18). |
+| May I update the app and phone? | Yes, as needed, when main is green, between the parts of a GPU run (2026-12-25). This covers closing and restarting the app for it. |
+| Archive sessions? | Yes, your own finished ones (2026-12-25). |
+| Private model catalogue? | Keep it up to date with every test (2026-12-24). |
+| Hires? | No hires tests, pictures, sets or features; the code stays (2026-12-25). |
+| Which engine? | ComfyUI first (2026-12-25). |
+| Model and effort? | The defaults in `ORCHESTRATED_SESSIONS.md` (2026-12-21). |
+| Weekly usage? | Start nothing new from 85% (2026-12-25). |
+
+Still ask first: any download, delete, install or changed default, and every row the roadmap marks `rob`.
+
 ## 1. Take over
 
 1. Read the state file. If there is none, make it first (last section).
@@ -50,7 +69,9 @@ Main read at <sha>. The PC app runs <sha, version>. Weekly use <n>% at <time>.
    and merge or start nothing until that turn ends.
 5. Tell Rob in a few lines what is running, what is ready, what waits on him and what you are starting.
 6. In the same turn, pick up the work in flight, then start every ready package at once, up to the limit in section 2. The app
-   refuses to start a session in a turn Rob did not begin.
+   refuses to start a session in a turn the owner did not begin.
+7. Before the first start, merge or app update, read [the traps page](../../../docs/ai/workflows/ORCHESTRATOR_TRAPS.md). The
+   helper scripts it lists are in `tools/orchestrator/`.
 
 Rob's opening line covers the work in flight and every `ready` package, in the file's order. It never covers a row
 marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
@@ -60,7 +81,10 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
 - Write each brief with the `brief` skill, from the package's row and prompt on main. Model and effort come from the table in
   `ORCHESTRATED_SESSIONS.md`.
 - Each package gets its own session, its own worktree in `StableNew.worktrees` and a branch `claude/<id>` from fresh
-  `origin/main`. At most five run at once, and never two that touch the same files.
+  `origin/main`. Keep 5 to 10 running: a package whose pull request is in CI makes room for the next. Never two that touch
+  the same files.
+- A package leaves at most two left-overs, each with a named effect on a picture, clip or rating. Small ones are finished on
+  the spot.
 - In every turn Rob begins, start every `ready` package that fits (owner, 2026-12-20). In turns he did not begin, write the
   briefs of the next ones to `~/qual/tmp/briefs/`, so his next message starts them all.
 - Start no new package once weekly use reaches 85% (`AGENTS.md` section 7).
@@ -71,15 +95,16 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
   200,000 any more; a new session takes over only after a second compaction, or when what is left is really a separate job.
 - Send no follow-up to a package session past 120k tokens (`get_usage` with its id). Start a fresh session from a hand-over
   note instead.
-- If the app refuses to start a session, or you have no session tools, write the brief to a file under `~/qual/tmp/` and tell
-  Rob. Do not work around it.
+- If the app refuses to start a session, send the brief to an idle session or do the work yourself within what is allowed. Do
+  not ask for a "go". With no session tools at all, write the brief to a file under `~/qual/tmp/` and say so.
 
 ## 3. Review and merge
 
 - Read the whole diff yourself, against the package's row and prompt. Then make the checks in `AGENTS.md` section 5, and the
   one under "Merge order" in `ORCHESTRATED_SESSIONS.md`.
-- Merge when green with `gh pr merge <n> --squash --match-head-commit <sha>`. A pull request marked "Rob reviews" needs his yes,
-  unless a standing answer already covers it.
+- Merge when green with `gh pr merge <n> --squash --match-head-commit <sha>`; add `--auto` once the diff is read and nothing
+  else holds it. A pull request the owner says they will review waits for them.
+- Before a merge run `python tools/orchestrator/merge_order.py`. A pull request it names gets main merged in and CI again.
 - Use one background wait per pull request, not a polling loop.
 - Once a package is merged, put what it left over in the inbox and archive its session.
 - When a merged package validates a model, feature or timing, or adds a capability, run
@@ -147,8 +172,9 @@ Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, w
 
 ## Ask Rob first, every time
 
-Any deploy; closing or restarting the PC app; any GPU run; any model download; opening the real job database; changing any
-default; switching the ComfyUI runtime; anything the roadmap marks `rob`.
+Any model download, delete or install; changing any default; opening the real job database; switching the ComfyUI runtime;
+anything the roadmap marks `rob`; any deploy, or closing or restarting the PC app, other than for a GPU run or an app and
+phone update as above.
 
 ## Limits
 
