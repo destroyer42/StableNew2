@@ -65,6 +65,7 @@ families:
     - wan22_i2v_a14b_4step_v1
     - wan22_i2v_a14b_4step_ck_v1
     - wan22_i2v_a14b_flf_v1
+    - wan22_i2v_a14b_camera_v1
     - wan22_i2v_a14b_svi
   lora_family: wan22_a14b
 - id: wan22_5b
