@@ -110,7 +110,7 @@ function variantsSheet(held, done) {
     el("h2", { text: "Try variations" }),
     el("div", { class: "chips", role: "group", "aria-label": "Variations" }, [
       button("None", () => set(""), { "aria-pressed": String(held.vary === "") }),
-      button("Fit and not lined up", () => set("align"), { "aria-pressed": String(held.vary === "align") }),
+      button("Fit and not lined up", () => set("align"), { "aria-pressed": String(held.vary === "align"), hook: "follow.vary-align" }),
     ]),
     el("p", { class: "muted", text: `Or choose 2 to ${MAX_VARIANTS} movements:` }),
     list,
@@ -199,7 +199,7 @@ function screen(view) {
               "motion.finishing",
             )
           : null,
-        button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change)),
+        button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change), { hook: "follow.variations" }),
       ].filter(Boolean),
     );
   }

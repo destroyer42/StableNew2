@@ -65,7 +65,7 @@ def _with(env: Env, **values: Any) -> dict[str, Any]:
 
 
 def _carried(still: Any) -> dict[str, Any]:
-    return thaw_json(meta(still)[SCENE_CLIP_KEY])
+    return thaw_json(still.extra_metadata[SCENE_CLIP_KEY])
 
 
 @needs_ffmpeg
@@ -92,7 +92,7 @@ def test_the_clip_of_the_still_is_the_clip_the_same_form_makes_from_that_picture
     env.queue(**env.settings(seed=11))
     env.queue(**_with(env, seed=11))
     (plain,), (still,) = env.submitted
-    assert SCENE_CLIP_KEY not in meta(plain)
+    assert SCENE_CLIP_KEY not in plain.extra_metadata
 
     submit_clip(env.controller, _carried(still), env.image, still.job_id, threading.Event())
 

@@ -50,7 +50,7 @@ def test_a_chosen_setting_is_sent_by_its_id_and_digest(phone, gateway) -> None:
     gateway.acknowledge(
         confirmed["record_id"], receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway)}
     )
-    expect(phone.get_by_text("Its clip is queued by itself", exact=False)).to_be_visible()
+    expect(phone.locator("#sheet p.muted")).to_contain_text("Its clip is queued by itself")
 
 
 def test_a_removed_setting_is_not_sent(phone, gateway) -> None:
@@ -67,8 +67,8 @@ def test_a_removed_setting_is_not_sent(phone, gateway) -> None:
 def test_a_setting_and_variations_do_not_go_together(phone, gateway) -> None:
     start(phone, gateway)
     pick(phone)
-    phone.get_by_role("button", name="Variations", exact=True).click()
-    phone.get_by_role("button", name="Fit and not lined up").click()
+    hook(phone, "follow.variations").click()
+    hook(phone, "follow.vary-align").click()
 
     hook(phone, "flow.check").click()
 
